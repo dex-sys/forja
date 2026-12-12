@@ -1,0 +1,42 @@
+{
+  "name": "forja",
+  "productName": "Forja",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Frontend de escritorio para el descompilador jadx",
+  "license": "Apache-2.0",
+  "main": "./out/main/index.js",
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "scripts": {
+    "electron:install": "node scripts/ensure-electron.mjs",
+    "dev": "node scripts/ensure-electron.mjs && electron-vite dev",
+    "start": "node scripts/ensure-electron.mjs && electron-vite preview",
+    "build": "electron-vite build",
+    "lint": "eslint --max-warnings 0 .",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@electron/get": "5.1.0",
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.7.0",
+    "electron-vite": "6.0.0",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}
