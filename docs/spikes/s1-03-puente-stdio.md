@@ -120,9 +120,12 @@ indicador de carga a partir de 150 ms (criterio de S1-10) es necesario, no opcio
 | 3 | **La caché AOT sale del S1-12** (ya era la segunda en el orden de recorte) y pasa al S3-08 como optimización de `load()` | S1-12, S3-08, ADR-0003 |
 | 4 | Repositorio `google()` en el build del motor | S1-04, ADR-0005 |
 | 5 | Nada de dependencias nativas de npm sin probarlas en el equipo del PO (R-11) | Todas |
-| 6 | **RNF-02 necesita una decisión del PO** (abajo) | RNF-02, S3-08 |
+| 6 | **RNF-02 recalibrado: el PO eligió la opción A** el 2026-12-12 | RNF-02, S3-08 |
 
-### Propuesta para RNF-02 (decide el PO)
+### Propuesta para RNF-02
+
+> **Decisión del PO (2026-12-12): opción A.** RNF-02 queda recalibrado en
+> `docs/01-requisitos.md`.
 
 - **A (recomendada). Recalibrar:** feedback en menos de 200 ms; la UI responde durante
   toda la carga; se puede cancelar; progreso por fases y tiempo transcurrido visibles; y

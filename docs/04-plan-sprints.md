@@ -104,7 +104,7 @@ Historias S3-01 a S3-12. Si sobra capacidad: S3-13 (importar `.jadx`). **Release
 
 | ID | Riesgo | Prob. | Impacto | Mitigación |
 |---|---|---|---|---|
-| R-1 | `load()` de jadx lento o con mucha memoria en APKs grandes, sin cumplir RNF-02 y RNF-07 | **Materializado** | Alto | **Spike S1-03:** Element (31 k clases) tarda 20–25 s, monohilo y con cerca de la mitad en `UsageInfoVisitor`. Propuesta de recalibrar RNF-02 pendiente del PO; cancelar = reiniciar el motor; caché AOT en S3-08 (−13 %) |
+| R-1 | `load()` de jadx lento o con mucha memoria en APKs grandes, sin cumplir RNF-02 y RNF-07 | **Materializado** | Alto | **Spike S1-03:** Element (31 k clases) tarda 20–25 s, monohilo y con cerca de la mitad en `UsageInfoVisitor`. RNF-02 recalibrado por el PO (opción A, comparado con jadx-gui); cancelar = reiniciar el motor; caché AOT en S3-08 (−13 %) |
 | R-2 | stdout del motor contaminado por alguna biblioteca, lo que rompe el framing | Media | Alto | Redirigir `System.out` a stderr al arrancar; test específico (S1-04) |
 | R-3 | Empaquetado del JRE en el AppImage: tamaño, permisos o *sandbox* de Chromium | Media | Medio | Pipeline de release **ya en el S1** (S1-12), no al final; documentar los *user namespaces* |
 | R-4 | Detalles de XWayland o Hyprland: escalado fraccional borroso, fuentes, arrastrar y soltar | Media | Medio | Probar en la review en el equipo del PO; Wayland nativo como alternativa con un *flag* |
