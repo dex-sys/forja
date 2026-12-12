@@ -1,0 +1,70 @@
+[pool-1-thread-1] INFO jadx.api.JadxArgsValidator - output directory: de.markusfisch.android.binaryeye_184
+[pool-1-thread-1] INFO jadx.api.JadxDecompiler - loading ...
+[pool-1-thread-1] INFO jadx.core.dex.nodes.RootNode - Loaded classes: 3059, methods: 17471, instructions: 782497
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:22:0x0047, code lost:
+
+    r1 = r1 | java.lang.Thread.interrupted();
+ in method: aa.b():void, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:23:0x0048, code lost:
+
+    r4.run();
+ in method: aa.b():void, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:25:0x004c, code lost:
+
+    r2 = move-exception;
+ in method: aa.b():void, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:26:0x004d, code lost:
+
+    defpackage.jv.n("SequentialExecutor", "Exception while executing runnable " + r4, r2);
+ in method: aa.b():void, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:17:0x0038, code lost:
+
+    if (r1 == false) goto L46;
+ in method: aa.b():void, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:46:?, code lost:
+
+    return;
+ in method: aa.b():void, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:110:0x0157, code lost:
+
+    if (r16 > 0) goto L129;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:114:0x0175, code lost:
+
+    if (r5 > 0) goto L129;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:116:0x0178, code lost:
+
+    if (r16 < 0) goto L129;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:118:0x017b, code lost:
+
+    if (r5 < 0) goto L129;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:123:0x0184, code lost:
+
+    if ((r5 * r6) <= 0) goto L130;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:128:0x018d, code lost:
+
+    if ((r5 * r6) >= 0) goto L130;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.regions.AbstractRegion - Replace sub block not supported for class "class jadx.core.dex.regions.SwitchRegion"
+[pool-1-thread-1] WARN jadx.core.dex.regions.AbstractRegion - Replace sub block not supported for class "class jadx.core.dex.regions.SwitchRegion"
+[pool-1-thread-1] WARN jadx.core.dex.regions.AbstractRegion - Replace sub block not supported for class "class jadx.core.dex.regions.SwitchRegion"
+[pool-1-thread-1] INFO jadx.api.JadxArgsValidator - output directory: org.schabi.newpipe_1017
+[pool-1-thread-1] INFO jadx.api.JadxDecompiler - loading ...
+[pool-1-thread-1] INFO jadx.core.utils.android.AndroidResourcesUtils - Found several 'R' class candidates: [com.evernote.android.state.R, com.google.android.exoplayer2.common.R, com.google.android.exoplayer2.container.R, com.google.android.exoplayer2.core.R, com.google.android.exoplayer2.database.R, com.google.android.exoplayer2.decoder.R, com.google.android.exoplayer2.ext.mediasession.R, com.google.android.exoplayer2.extractor.R, com.google.android.exoplayer2.source.dash.R, com.google.android.exoplayer2.source.hls.R, com.google.android.exoplayer2.source.smoothstreaming.R, com.google.android.exoplayer2.ui.R, com.google.android.exoplayer2.upstream.R]
+[pool-1-thread-1] INFO jadx.core.utils.android.AndroidResourcesUtils - App 'R' class not found, put all resources ids into : 'org.schabi.newpipe.R'
+[pool-1-thread-1] INFO jadx.core.dex.nodes.RootNode - Loaded classes: 11521, methods: 68600, instructions: 2835811
+[pool-1-thread-1] INFO jadx.api.JadxArgsValidator - output directory: im.vector.app_40106624
+[pool-1-thread-1] INFO jadx.api.JadxDecompiler - loading ...
+[pool-1-thread-1] INFO jadx.core.dex.nodes.RootNode - Loaded classes: 66024, methods: 447460, instructions: 9843745

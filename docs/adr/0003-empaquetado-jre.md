@@ -23,10 +23,10 @@ desarrollo está OpenJDK 25.
 **Opción A.** En CI, **Eclipse Temurin 25 (LTS)** y `jlink --strip-debug --no-man-pages
 --no-header-files --compress=zip-6` con los módulos que dé `jdeps`. Además:
 
-- **Caché AOT del JDK 25** (JEP 483/514/515: carga y enlazado anticipados de clases y
-  perfilado de métodos). Se genera en el build con un entrenamiento sobre un fixture y se
-  usa con `-XX:AOTCache`. Hay que medir la ganancia en el Sprint 1; si no compensa, se
-  quita.
+- **Caché AOT del JDK 25** (JEP 483/514/515). **Medido en el spike S1-03:** no mejora la
+  disponibilidad del motor (unos 415 ms con y sin ella), pero acelera `load()` y la
+  decompilación un 10–15 %. Ocupa 28 MB. **Se aplaza al S3-08** como optimización y no
+  entra en el pipeline del S1-12.
 - El motor se empaqueta como `engine/lib/*.jar` más un lanzador, dentro de
   `extraResources` de electron-builder: `resources/engine/{jre,lib,aot}`.
 - Opciones por defecto de la JVM: `-Xmx` según RNF-07, G1, `-XX:+ExitOnOutOfMemoryError`

@@ -1,0 +1,631 @@
+[pool-1-thread-1] INFO jadx.api.JadxArgsValidator - output directory: de.markusfisch.android.binaryeye_184
+[pool-1-thread-1] INFO jadx.api.JadxDecompiler - loading ...
+[pool-1-thread-1] INFO jadx.core.dex.nodes.RootNode - Loaded classes: 3059, methods: 17471, instructions: 782497
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.regions.AbstractRegion - Replace sub block not supported for class "class jadx.core.dex.regions.SwitchRegion"
+[pool-1-thread-1] WARN jadx.core.dex.regions.AbstractRegion - Replace sub block not supported for class "class jadx.core.dex.regions.SwitchRegion"
+[pool-1-thread-1] WARN jadx.core.dex.regions.AbstractRegion - Replace sub block not supported for class "class jadx.core.dex.regions.SwitchRegion"
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:7:0x001e, code lost:
+
+    if (r0.isInstance(r6) != false) goto L27;
+ in method: q0.p(o0, boolean):f0, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:34:0x00c4, code lost:
+
+    if (r0 == r10) goto L35;
+ in method: as0.C(android.content.Context, java.lang.String, boolean, nq):java.lang.Object, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:605:0x0f11, code lost:
+
+    if (r6.O() != false) goto L651;
+ in method: q20.a(r20):r20, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:753:?, code lost:
+
+    return u();
+ in method: q20.a(r20):r20, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:638:0x0ffa, code lost:
+
+    if (r4.O() != false) goto L651;
+ in method: q20.a(r20):r20, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:650:0x1056, code lost:
+
+    if (r2.O() != false) goto L651;
+ in method: q20.a(r20):r20, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:110:0x0157, code lost:
+
+    if (r16 > 0) goto L129;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:114:0x0175, code lost:
+
+    if (r5 > 0) goto L129;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:116:0x0178, code lost:
+
+    if (r16 < 0) goto L129;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:118:0x017b, code lost:
+
+    if (r5 < 0) goto L129;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:123:0x0184, code lost:
+
+    if ((r5 * r6) <= 0) goto L130;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:128:0x018d, code lost:
+
+    if ((r5 * r6) >= 0) goto L130;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] INFO jadx.api.JadxArgsValidator - output directory: org.schabi.newpipe_1017
+[pool-1-thread-1] INFO jadx.api.JadxDecompiler - loading ...
+[pool-1-thread-1] INFO jadx.core.utils.android.AndroidResourcesUtils - Found several 'R' class candidates: [com.evernote.android.state.R, com.google.android.exoplayer2.common.R, com.google.android.exoplayer2.container.R, com.google.android.exoplayer2.core.R, com.google.android.exoplayer2.database.R, com.google.android.exoplayer2.decoder.R, com.google.android.exoplayer2.ext.mediasession.R, com.google.android.exoplayer2.extractor.R, com.google.android.exoplayer2.source.dash.R, com.google.android.exoplayer2.source.hls.R, com.google.android.exoplayer2.source.smoothstreaming.R, com.google.android.exoplayer2.ui.R, com.google.android.exoplayer2.upstream.R]
+[pool-1-thread-1] INFO jadx.core.utils.android.AndroidResourcesUtils - App 'R' class not found, put all resources ids into : 'org.schabi.newpipe.R'
+[pool-1-thread-1] INFO jadx.core.dex.nodes.RootNode - Loaded classes: 11521, methods: 68600, instructions: 2835811
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Bottom block not found for handler: all -> 0x004c in method: j$.util.concurrent.ConcurrentHashMap.compute(java.lang.Object, java.util.function.BiFunction):java.lang.Object, file: classes3.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Bottom block not found for handler: all -> 0x004b in method: j$.util.concurrent.ConcurrentHashMap.computeIfAbsent(java.lang.Object, java.util.function.Function):java.lang.Object, file: classes3.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:5:0x001a, code lost:
+
+    if (r0.a.compareAndSwapLong(r1, r2, r4, r6) == false) goto L41;
+ in method: j$.util.concurrent.ConcurrentHashMap.a(long, int):void, file: classes3.dex
+[pool-1-thread-1] ERROR jadx.core.utils.ErrorsCounter - Types fix failed in method: okio.Options.Companion.Pager-eLwUrMk(androidx.compose.ui.Modifier, androidx.compose.foundation.pager.DefaultPagerState, androidx.compose.foundation.layout.PaddingValuesImpl, androidx.compose.foundation.gestures.snapping.SnapFlingBehavior, boolean, androidx.compose.foundation.AndroidEdgeEffectOverscrollEffect, androidx.compose.foundation.pager.PageSize$Fill, androidx.compose.foundation.pager.DefaultPagerNestedScrollConnection, androidx.compose.ui.BiasAlignment$Vertical, androidx.compose.foundation.gestures.snapping.SnapPosition$Start, androidx.compose.runtime.internal.ComposableLambdaImpl, androidx.compose.runtime.GapComposer, int, int):void, file: classes.dex
+jadx.core.utils.exceptions.JadxRuntimeException: Type update failed for variable: r6v1 ??, new type: int
+	at jadx.core.dex.visitors.typeinference.TypeUpdate.apply(TypeUpdate.java:109)
+	at jadx.core.dex.visitors.typeinference.TypeUpdate.apply(TypeUpdate.java:59)
+	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.tryPossibleTypes(FixTypesVisitor.java:186)
+	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.deduceType(FixTypesVisitor.java:245)
+	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.tryDeduceTypes(FixTypesVisitor.java:224)
+	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.visit(FixTypesVisitor.java:94)
+	at jadx.core.dex.visitors.DepthTraversal.visit(DepthTraversal.java:25)
+	at jadx.core.dex.visitors.DepthTraversal.lambda$visit$1(DepthTraversal.java:13)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at jadx.core.dex.visitors.DepthTraversal.visit(DepthTraversal.java:13)
+	at jadx.core.dex.visitors.DepthTraversal.lambda$visit$0(DepthTraversal.java:12)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at jadx.core.dex.visitors.DepthTraversal.visit(DepthTraversal.java:12)
+	at jadx.core.ProcessClass.process(ProcessClass.java:83)
+	at jadx.core.ProcessClass.forceProcess(ProcessClass.java:147)
+	at jadx.core.ProcessClass.forceProcess(ProcessClass.java:143)
+	at jadx.core.dex.visitors.InlineMethods.processInvokeInsn(InlineMethods.java:67)
+	at jadx.core.dex.visitors.InlineMethods.visit(InlineMethods.java:50)
+	at jadx.core.dex.visitors.DepthTraversal.visit(DepthTraversal.java:25)
+	at jadx.core.dex.visitors.DepthTraversal.lambda$visit$1(DepthTraversal.java:13)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at jadx.core.dex.visitors.DepthTraversal.visit(DepthTraversal.java:13)
+	at jadx.core.ProcessClass.process(ProcessClass.java:83)
+	at jadx.core.ProcessClass.forceProcess(ProcessClass.java:147)
+	at jadx.core.dex.visitors.InlineMethods.processInvokeInsn(InlineMethods.java:67)
+	at jadx.core.dex.visitors.InlineMethods.visit(InlineMethods.java:50)
+	at jadx.core.dex.visitors.DepthTraversal.visit(DepthTraversal.java:25)
+	at jadx.core.dex.visitors.DepthTraversal.lambda$visit$1(DepthTraversal.java:13)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at jadx.core.dex.visitors.DepthTraversal.visit(DepthTraversal.java:13)
+	at jadx.core.dex.visitors.DepthTraversal.lambda$visit$0(DepthTraversal.java:12)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at jadx.core.dex.visitors.DepthTraversal.visit(DepthTraversal.java:12)
+	at jadx.core.ProcessClass.process(ProcessClass.java:83)
+	at jadx.core.ProcessClass.generateCode(ProcessClass.java:119)
+	at jadx.core.dex.nodes.ClassNode.generateClassCode(ClassNode.java:405)
+	at jadx.core.dex.nodes.ClassNode.decompile(ClassNode.java:393)
+	at jadx.core.dex.nodes.ClassNode.decompile(ClassNode.java:311)
+	at jadx.api.JavaClass.load(JavaClass.java:142)
+	at jadx.api.JavaClass.getCodeInfo(JavaClass.java:58)
+	at forja.spike.Main$Engine.doClassCode(Main.java:117)
+	at forja.spike.Main$Engine.lambda$classCode$0(Main.java:69)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+Caused by: java.lang.NullPointerException: Cannot invoke "jadx.core.dex.instructions.args.InsnArg.getType()" because "arg" is null
+	at jadx.core.dex.visitors.typeinference.TypeUpdate.verifyType(TypeUpdate.java:210)
+	at jadx.core.dex.visitors.typeinference.TypeUpdate.queueTypeUpdate(TypeUpdate.java:171)
+	at jadx.core.dex.visitors.typeinference.TypeUpdate.sameFirstArgListener(TypeUpdate.java:454)
+	at jadx.core.dex.visitors.typeinference.TypeUpdate.requestUpdate(TypeUpdate.java:310)
+	at jadx.core.dex.visitors.typeinference.TypeUpdate.runUpdate(TypeUpdate.java:124)
+	at jadx.core.dex.visitors.typeinference.TypeUpdate.apply(TypeUpdate.java:91)
+	... 45 more
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:19:0x0068, code lost:
+
+    if (r8 == r5) goto L20;
+ in method: androidx.room3.TransactorKt.useWriterConnection(androidx.room3.RoomDatabase, kotlin.jvm.functions.Function2, kotlin.coroutines.Continuation):java.lang.Object, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.dex.visitors.regions.LoopRegionVisitor - Generic type differs: 'java.lang.Object' and 'byte[]' in org.acra.util.PackageManagerWrapperKt.hasSignatures(android.content.pm.PackageManager, java.lang.String, java.util.Map):boolean
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:48:0x0126, code lost:
+
+    if (r4 == r6) goto L49;
+ in method: androidx.compose.foundation.AndroidEdgeEffectOverscrollEffect.applyToFling-BMRW4eQ(long, androidx.compose.foundation.gestures.ScrollingLogic$onScrollStopped$performFling$1, kotlin.coroutines.jvm.internal.ContinuationImpl):java.lang.Object, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:21:0x0065, code lost:
+
+    if (r6.scrollableState.scroll(r7, r8, r0) == r5) goto L22;
+ in method: androidx.compose.foundation.lazy.LazyListState.scroll(androidx.compose.foundation.MutatePriority, kotlin.jvm.functions.Function2, kotlin.coroutines.jvm.internal.ContinuationImpl):java.lang.Object, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] ERROR jadx.core.utils.ErrorsCounter - JadxRuntimeException in pass: RegionMakerVisitor in method: androidx.compose.runtime.GapComposer.recomposeToGroupEnd():void, file: classes.dex
+jadx.core.utils.exceptions.JadxRuntimeException: Not found exit edge by exit block: B:71:0x016e
+	at jadx.core.dex.visitors.regions.maker.LoopRegionMaker.checkLoopExits(LoopRegionMaker.java:272)
+	at jadx.core.dex.visitors.regions.maker.LoopRegionMaker.makeLoopRegion(LoopRegionMaker.java:237)
+	at jadx.core.dex.visitors.regions.maker.LoopRegionMaker.process(LoopRegionMaker.java:80)
+	at jadx.core.dex.visitors.regions.maker.RegionMaker.traverse(RegionMaker.java:92)
+	at jadx.core.dex.visitors.regions.maker.RegionMaker.makeRegion(RegionMaker.java:69)
+	at jadx.core.dex.visitors.regions.maker.IfRegionMaker.process(IfRegionMaker.java:111)
+	at jadx.core.dex.visitors.regions.maker.RegionMaker.traverse(RegionMaker.java:109)
+	at jadx.core.dex.visitors.regions.maker.RegionMaker.makeRegion(RegionMaker.java:69)
+	at jadx.core.dex.visitors.regions.maker.IfRegionMaker.process(IfRegionMaker.java:111)
+	at jadx.core.dex.visitors.regions.maker.RegionMaker.traverse(RegionMaker.java:109)
+	at jadx.core.dex.visitors.regions.maker.RegionMaker.makeRegion(RegionMaker.java:69)
+	at jadx.core.dex.visitors.regions.maker.IfRegionMaker.process(IfRegionMaker.java:117)
+	at jadx.core.dex.visitors.regions.maker.RegionMaker.traverse(RegionMaker.java:109)
+	at jadx.core.dex.visitors.regions.maker.RegionMaker.makeRegion(RegionMaker.java:69)
+	at jadx.core.dex.visitors.regions.maker.LoopRegionMaker.process(LoopRegionMaker.java:162)
+	at jadx.core.dex.visitors.regions.maker.RegionMaker.traverse(RegionMaker.java:92)
+	at jadx.core.dex.visitors.regions.maker.RegionMaker.makeRegion(RegionMaker.java:69)
+	at jadx.core.dex.visitors.regions.maker.RegionMaker.makeMthRegion(RegionMaker.java:49)
+	at jadx.core.dex.visitors.regions.RegionMakerVisitor.visit(RegionMakerVisitor.java:25)
+	at jadx.core.dex.visitors.DepthTraversal.visit(DepthTraversal.java:25)
+	at jadx.core.dex.visitors.DepthTraversal.lambda$visit$1(DepthTraversal.java:13)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at jadx.core.dex.visitors.DepthTraversal.visit(DepthTraversal.java:13)
+	at jadx.core.ProcessClass.process(ProcessClass.java:83)
+	at jadx.core.ProcessClass.generateCode(ProcessClass.java:119)
+	at jadx.core.dex.nodes.ClassNode.generateClassCode(ClassNode.java:405)
+	at jadx.core.dex.nodes.ClassNode.decompile(ClassNode.java:393)
+	at jadx.core.dex.nodes.ClassNode.decompile(ClassNode.java:311)
+	at jadx.api.JavaClass.load(JavaClass.java:142)
+	at jadx.api.JavaClass.getCodeInfo(JavaClass.java:58)
+	at forja.spike.Main$Engine.doClassCode(Main.java:117)
+	at forja.spike.Main$Engine.lambda$classCode$0(Main.java:69)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:22:0x001c, code lost:
+
+    r1 = true;
+ in method: com.google.android.exoplayer2.extractor.wav.WavExtractor.ImaAdPcmOutputWriter.sampleData(com.google.android.exoplayer2.extractor.ExtractorInput, long):boolean, file: classes.dex
+[pool-1-thread-1] ERROR jadx.core.utils.ErrorsCounter - Type inference failed in method: androidx.compose.ui.node.LayoutNode.applyModifier(androidx.compose.ui.Modifier):void, file: classes.dex, details: Type inference error: updates count limit reached with updateSeq = 5951. Try increasing type updates limit count.
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:17:0x0075, code lost:
+
+    if (android.text.TextUtils.equals(r3.uploader, r9.getUploaderName()) != false) goto L18;
+ in method: kotlinx.coroutines.rx3.RxCompletableKt$$ExternalSyntheticLambda0.apply(java.lang.Object):java.lang.Object, file: classes.dex
+[pool-1-thread-1] ERROR jadx.core.utils.ErrorsCounter - Type inference failed in method: org.mozilla.javascript.Interpreter.interpretLoop(org.mozilla.javascript.Context, org.mozilla.javascript.Interpreter$CallFrame, java.lang.Object):java.lang.Object, file: classes.dex, details: Type inference error: updates count limit reached with updateSeq = 65541. Try increasing type updates limit count.
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:35:0x005a, code lost:
+
+    if (r4 <= (r5 != 0 ? 8 : 7)) goto L36;
+ in method: org.mozilla.javascript.ScriptRuntime.indexFromString(java.lang.String):long, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.Namespace and jdk.dynalink.StandardNamespace
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.StandardNamespace and jdk.dynalink.Namespace
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.Operation and jdk.dynalink.StandardOperation
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.Operation and jdk.dynalink.StandardOperation
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.StandardOperation and jdk.dynalink.Operation
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.StandardOperation and jdk.dynalink.Operation
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.Operation and jdk.dynalink.StandardOperation
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.Operation and jdk.dynalink.StandardOperation
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.StandardOperation and jdk.dynalink.Operation
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.StandardOperation and jdk.dynalink.Operation
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.NamespaceOperation and jdk.dynalink.Operation
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.Namespace and jdk.dynalink.StandardNamespace
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.Operation and jdk.dynalink.StandardOperation
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.StandardNamespace and jdk.dynalink.Namespace
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: jdk.dynalink.StandardOperation and jdk.dynalink.Operation
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:19:0x0030, code lost:
+
+    if (r9 == 0) goto L75;
+ in method: androidx.recyclerview.widget.RecyclerView.fling(int, int, int, int):boolean, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:113:0x015c, code lost:
+
+    if (r16 > 0) goto L132;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:117:0x017a, code lost:
+
+    if (r5 > 0) goto L132;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:119:0x017d, code lost:
+
+    if (r16 < 0) goto L132;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:121:0x0180, code lost:
+
+    if (r5 < 0) goto L132;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:126:0x0188, code lost:
+
+    if ((r5 * r6) <= 0) goto L133;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:131:0x0190, code lost:
+
+    if ((r5 * r6) >= 0) goto L133;
+ in method: androidx.recyclerview.widget.RecyclerView.focusSearch(android.view.View, int):android.view.View, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:29:0x008e, code lost:
+
+    if (r1.emit(r10, r0) == r5) goto L30;
+ in method: kotlinx.coroutines.flow.StateFlowKt.emitAllImpl$FlowKt__ChannelsKt(kotlinx.coroutines.flow.FlowCollector, kotlinx.coroutines.channels.Channel, boolean, kotlin.coroutines.jvm.internal.ContinuationImpl):java.lang.Object, file: classes.dex
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:26:0x0081, code lost:
+
+    if (r0 != 7) goto L47;
+ in method: org.schabi.newpipe.error.ErrorPanelHelper.1.onNext(java.lang.Object):void, file: classes2.dex
+[pool-1-thread-1] WARN jadx.core.dex.visitors.regions.LoopRegionVisitor - Generic type differs: 'java.lang.Object' and 'org.schabi.newpipe.extractor.services.peertube.PeertubeInstance' in org.schabi.newpipe.settings.PeertubeInstanceListFragment.onPause():void
+[pool-1-thread-1] INFO jadx.api.JadxArgsValidator - output directory: im.vector.app_40106624
+[pool-1-thread-1] INFO jadx.api.JadxDecompiler - loading ...
+[pool-1-thread-1] INFO jadx.core.dex.nodes.RootNode - Loaded classes: 66024, methods: 447460, instructions: 9843745
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: org.checkerframework.javacutil.TreeUtils$1 and com.sun.source.tree.TreeVisitor
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.Tree$Kind and java.lang.Enum
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.Tree$Kind[] and java.lang.Enum[]
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.Tree$Kind and java.lang.Enum
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.Tree$Kind[] and java.lang.Enum[]
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Attribute$Compound and javax.lang.model.element.AnnotationMirror
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: java.util.List<javax.lang.model.element.AnnotationMirror> and java.util.List<? extends javax.lang.model.element.AnnotationMirror>
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.util.List and java.util.List
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: java.util.List<javax.lang.model.element.AnnotationMirror> and java.util.List<? extends javax.lang.model.element.AnnotationMirror>
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.util.List and java.util.List
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: java.util.List<javax.lang.model.element.AnnotationMirror> and java.util.List<? extends javax.lang.model.element.AnnotationMirror>
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.util.List and java.util.List
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: java.util.List<javax.lang.model.element.AnnotationMirror> and java.util.List<? extends javax.lang.model.element.AnnotationMirror>
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.IdentifierTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and com.sun.tools.javac.code.Symbol
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionStatementTree and com.sun.source.tree.StatementTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MethodInvocationTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.Name and java.lang.CharSequence
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCLiteral and com.sun.source.tree.LiteralTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and com.sun.tools.javac.code.Symbol
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.TypeElement and com.sun.tools.javac.code.Symbol
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and com.sun.tools.javac.code.Symbol
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.Tree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.Tree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCMethodInvocation and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCExpression and com.sun.tools.javac.tree.JCTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.AssignmentTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ArrayAccessTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCNewClass and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCMemberReference and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and com.sun.tools.javac.code.Symbol
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and com.sun.tools.javac.code.Symbol
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and com.sun.tools.javac.code.Symbol
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Type and javax.lang.model.type.TypeMirror
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and com.sun.tools.javac.code.Symbol
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Type and javax.lang.model.type.TypeMirror
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.type.NullType and javax.lang.model.type.TypeMirror
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.Tree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.Tree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ParameterizedTypeTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MemberSelectTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.AnnotatedTypeTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.UnionTypeTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MemberSelectTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MemberSelectTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCNewClass and com.sun.tools.javac.tree.JCTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCMethodDecl and com.sun.tools.javac.tree.JCTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCMethodInvocation and com.sun.tools.javac.tree.JCTree$JCExpression
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCExpression and com.sun.tools.javac.tree.JCTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and com.sun.tools.javac.code.Symbol
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MethodTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MethodTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionStatementTree and com.sun.source.tree.StatementTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.TypeElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol and javax.lang.model.element.ExecutableElement
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.BinaryTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.BinaryTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.BinaryTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.Name and java.lang.CharSequence
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.Name and java.lang.CharSequence
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCBinary and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCExpression and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCExpression and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.IdentifierTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.Tree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.Tree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.TypeCastTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ParenthesizedTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MemberSelectTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MemberSelectTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.IdentifierTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.IdentifierTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.TypeCastTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.TypeCastTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.TypeCastTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.TypeCastTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.TypeCastTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.IdentifierTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.CompoundAssignmentTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.tree.JCTree$JCExpression and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MemberSelectTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MemberSelectTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.IdentifierTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.IdentifierTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.util.SimpleTreeVisitor<java.lang.String, java.lang.Void> and com.sun.source.tree.TreeVisitor
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Type and javax.lang.model.type.TypeMirror
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and com.sun.tools.javac.code.Symbol
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ParenthesizedTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.TypeCastTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.TypeCastTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.TypeCastTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.TypeCastTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.TypeCastTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.UnaryTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.UnaryTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:24:0x008a, code lost:
+
+    if (r9.setupOutgoingCall(r8) == r0) goto L36;
+ in method: im.vector.app.features.call.webrtc.WebRtcCall.attachViewRenderers.1.invokeSuspend(java.lang.Object):java.lang.Object, file: classes4.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:36:0x00b3, code lost:
+
+    return r0;
+ in method: im.vector.app.features.call.webrtc.WebRtcCall.attachViewRenderers.1.invokeSuspend(java.lang.Object):java.lang.Object, file: classes4.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:30:0x009e, code lost:
+
+    if (r9.internalAcceptIncomingCall(r8) == r0) goto L36;
+ in method: im.vector.app.features.call.webrtc.WebRtcCall.attachViewRenderers.1.invokeSuspend(java.lang.Object):java.lang.Object, file: classes4.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:35:0x00b1, code lost:
+
+    if (r9.attachViewRenderersInternal(r8) == r0) goto L36;
+ in method: im.vector.app.features.call.webrtc.WebRtcCall.attachViewRenderers.1.invokeSuspend(java.lang.Object):java.lang.Object, file: classes4.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:25:0x0099, code lost:
+
+    if (im.vector.app.features.call.webrtc.WebRtcCall.terminate$default(r0, r1, false, r10, 2, null) == r6) goto L26;
+ in method: im.vector.app.features.call.webrtc.WebRtcCall.transferToCall.1.invokeSuspend(java.lang.Object):java.lang.Object, file: classes4.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:14:0x0049, code lost:
+
+    if (im.vector.app.features.call.webrtc.WebRtcCall.terminate$default(r3, r4, false, r6, 2, null) == r0) goto L15;
+ in method: im.vector.app.features.call.webrtc.WebRtcCall.transferToUser.1.invokeSuspend(java.lang.Object):java.lang.Object, file: classes4.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:21:0x0068, code lost:
+
+    if (im.vector.app.features.call.webrtc.WebRtcCallManager.startOutgoingCall$default(r3, r4, r5, false, null, r8, 8, null) == r0) goto L22;
+ in method: im.vector.app.features.call.dialpad.PstnDialActivity.handleStartCallWithPhoneNumber.1.invokeSuspend(java.lang.Object):java.lang.Object, file: classes4.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:34:0x00a0, code lost:
+
+    if (r10 == r1) goto L39;
+ in method: im.vector.app.features.createdirect.DirectRoomHelper.ensureDMExists(java.lang.String, kotlin.coroutines.Continuation<? super java.lang.String>):java.lang.Object, file: classes4.dex
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:38:0x00c6, code lost:
+
+    if (r10 == r1) goto L39;
+ in method: im.vector.app.features.createdirect.DirectRoomHelper.ensureDMExists(java.lang.String, kotlin.coroutines.Continuation<? super java.lang.String>):java.lang.Object, file: classes4.dex
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.utils.ErrorsCounter - Code restructure failed: missing block: B:15:0x008d, code lost:
+
+    if (kotlinx.coroutines.BuildersKt__Builders_commonKt.withContext(r2, r4, r21) == r1) goto L16;
+ in method: im.vector.app.features.rageshake.BugReporter.sendBugReport.1.invokeSuspend(java.lang.Object):java.lang.Object, file: classes5.dex
+[pool-1-thread-1] ERROR jadx.core.utils.ErrorsCounter - JadxOverflowException in pass: RegionMakerVisitor in method: im.vector.lib.core.utils.timer.CountUpTimer.startCounter.1.invokeSuspend(java.lang.Object):java.lang.Object, file: classes5.dex, details: Regions count limit reached at block B:0:?
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] ERROR jadx.core.utils.ErrorsCounter - Method code generation error in method: com.github.javaparser.resolution.types.ResolvedPrimitiveType.isNumericType():boolean, file: classes3.dex
+jadx.core.utils.exceptions.CodegenException: Error generate insn: 0x0004: RETURN 
+  (wrap boolean:0x0000: INVOKE 
+  (wrap java.util.stream.Stream:0x0004: INVOKE 
+  (wrap com.github.javaparser.resolution.types.ResolvedPrimitiveType[]:0x0000: INVOKE  STATIC call: com.github.javaparser.resolution.types.ResolvedPrimitiveType.getNumericPrimitiveTypes():com.github.javaparser.resolution.types.ResolvedPrimitiveType[] A[MD:():com.github.javaparser.resolution.types.ResolvedPrimitiveType[] (m), WRAPPED] (LINE:1))
+ STATIC call: java.util.Arrays.stream(java.lang.Object[]):java.util.stream.Stream A[MD:<T>:(T[]):java.util.stream.Stream<T> (c), WRAPPED] (LINE:1))
+  (wrap java.util.function.Predicate:0x000a: CONSTRUCTOR (r1v0 'this' com.github.javaparser.resolution.types.ResolvedPrimitiveType A[IMMUTABLE_TYPE, THIS]) A[MD:(com.github.javaparser.resolution.types.ResolvedType):void (m), WRAPPED] (LINE:11) call: com.github.javaparser.resolution.types.ResolvedType$$ExternalSyntheticLambda0.<init>(com.github.javaparser.resolution.types.ResolvedType):void type: CONSTRUCTOR)
+ INTERFACE call: java.util.stream.Stream.anyMatch(java.util.function.Predicate):boolean A[MD:(java.util.function.Predicate<? super T>):boolean (c), WRAPPED] (LINE:1))
+ (LINE:1) in method: com.github.javaparser.resolution.types.ResolvedPrimitiveType.isNumericType():boolean, file: classes3.dex
+	at jadx.core.codegen.InsnGen.makeInsn(InsnGen.java:310)
+	at jadx.core.codegen.InsnGen.makeInsn(InsnGen.java:273)
+	at jadx.core.codegen.RegionGen.makeSimpleBlock(RegionGen.java:94)
+	at jadx.core.dex.nodes.IBlock.generate(IBlock.java:15)
+	at jadx.core.codegen.RegionGen.makeRegion(RegionGen.java:66)
+	at jadx.core.dex.regions.Region.generate(Region.java:35)
+	at jadx.core.codegen.RegionGen.makeRegion(RegionGen.java:66)
+	at jadx.core.codegen.MethodGen.addRegionInsns(MethodGen.java:291)
+	at jadx.core.codegen.MethodGen.addInstructions(MethodGen.java:270)
+	at jadx.core.codegen.ClassGen.addMethodCode(ClassGen.java:420)
+	at jadx.core.codegen.ClassGen.addMethod(ClassGen.java:345)
+	at jadx.core.codegen.ClassGen.lambda$addInnerClsAndMethods$3(ClassGen.java:299)
+	at java.base/java.util.stream.ForEachOps$ForEachOp$OfRef.accept(ForEachOps.java:186)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.stream.SortedOps$RefSortingSink.end(SortedOps.java:395)
+	at java.base/java.util.stream.Sink$ChainedReference.end(Sink.java:261)
+	at java.base/java.util.stream.ReferencePipeline$7$1FlatMap.end(ReferencePipeline.java:284)
+	at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:571)
+	at java.base/java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:560)
+	at java.base/java.util.stream.ForEachOps$ForEachOp.evaluateSequential(ForEachOps.java:153)
+	at java.base/java.util.stream.ForEachOps$ForEachOp$OfRef.evaluateSequential(ForEachOps.java:176)
+	at java.base/java.util.stream.AbstractPipeline.evaluate(AbstractPipeline.java:265)
+	at java.base/java.util.stream.ReferencePipeline.forEach(ReferencePipeline.java:632)
+	at jadx.core.codegen.ClassGen.addInnerClsAndMethods(ClassGen.java:295)
+	at jadx.core.codegen.ClassGen.addClassBody(ClassGen.java:284)
+	at jadx.core.codegen.ClassGen.addClassBody(ClassGen.java:268)
+	at jadx.core.codegen.ClassGen.addClassCode(ClassGen.java:160)
+	at jadx.core.codegen.ClassGen.makeClass(ClassGen.java:104)
+	at jadx.core.codegen.CodeGen.wrapCodeGen(CodeGen.java:45)
+	at jadx.core.codegen.CodeGen.generateJavaCode(CodeGen.java:34)
+	at jadx.core.codegen.CodeGen.generate(CodeGen.java:22)
+	at jadx.core.ProcessClass.process(ProcessClass.java:89)
+	at jadx.core.ProcessClass.generateCode(ProcessClass.java:127)
+	at jadx.core.dex.nodes.ClassNode.generateClassCode(ClassNode.java:405)
+	at jadx.core.dex.nodes.ClassNode.decompile(ClassNode.java:393)
+	at jadx.core.dex.nodes.ClassNode.decompile(ClassNode.java:311)
+	at jadx.api.JavaClass.load(JavaClass.java:142)
+	at jadx.api.JavaClass.getCodeInfo(JavaClass.java:58)
+	at forja.spike.Main$Engine.doClassCode(Main.java:117)
+	at forja.spike.Main$Engine.lambda$classCode$0(Main.java:69)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+Caused by: jadx.core.utils.exceptions.JadxRuntimeException: Expected class to be processed at this point, class: com.github.javaparser.resolution.types.ResolvedType$$ExternalSyntheticLambda0, state: NOT_LOADED
+	at jadx.core.dex.nodes.ClassNode.ensureProcessed(ClassNode.java:306)
+	at jadx.core.codegen.InsnGen.inlineAnonymousConstructor(InsnGen.java:807)
+	at jadx.core.codegen.InsnGen.makeConstructor(InsnGen.java:730)
+	at jadx.core.codegen.InsnGen.makeInsnBody(InsnGen.java:418)
+	at jadx.core.codegen.InsnGen.addWrappedArg(InsnGen.java:145)
+	at jadx.core.codegen.InsnGen.addArg(InsnGen.java:121)
+	at jadx.core.codegen.InsnGen.addArg(InsnGen.java:108)
+	at jadx.core.codegen.InsnGen.generateMethodArguments(InsnGen.java:1143)
+	at jadx.core.codegen.InsnGen.makeInvoke(InsnGen.java:910)
+	at jadx.core.codegen.InsnGen.makeInsnBody(InsnGen.java:422)
+	at jadx.core.codegen.InsnGen.addWrappedArg(InsnGen.java:145)
+	at jadx.core.codegen.InsnGen.addArg(InsnGen.java:121)
+	at jadx.core.codegen.InsnGen.addArg(InsnGen.java:108)
+	at jadx.core.codegen.InsnGen.makeInsnBody(InsnGen.java:368)
+	at jadx.core.codegen.InsnGen.makeInsn(InsnGen.java:303)
+	... 43 more
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.type.ArrayType and javax.lang.model.type.TypeMirror
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol and javax.lang.model.element.VariableElement
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol$VarSymbol and javax.lang.model.element.VariableElement
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Type and javax.lang.model.type.TypeMirror
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol$VarSymbol and javax.lang.model.element.VariableElement
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MemberSelectTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MemberSelectTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ExpressionTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.ArrayAccessTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MethodInvocationTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MethodInvocationTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.ExecutableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.IdentifierTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.IdentifierTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.VariableTree and com.sun.source.tree.Tree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.NewClassTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.source.tree.MethodInvocationTree and com.sun.source.tree.ExpressionTree
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: javax.lang.model.element.VariableElement and javax.lang.model.element.Element
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol$VarSymbol and javax.lang.model.element.VariableElement
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol$VarSymbol and javax.lang.model.element.VariableElement
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Type and javax.lang.model.type.TypeMirror
+[pool-1-thread-1] WARN jadx.core.dex.visitors.typeinference.TypeUpdate - Can't compare types, unknown hierarchy: com.sun.tools.javac.code.Symbol$VarSymbol and javax.lang.model.element.VariableElement
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys
+[pool-1-thread-1] WARN jadx.core.dex.trycatch.ExceptionHandler - No support yet for finding bottom block of try body with multipe inner trys

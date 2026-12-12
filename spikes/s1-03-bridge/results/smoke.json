@@ -1,0 +1,96 @@
+{
+  "electron": "45.7.0",
+  "node": "24.23.0",
+  "aot": false,
+  "xmx": "3g",
+  "startup": {
+    "spawnToInitializeMs": 434.8,
+    "jvmUptimeAtInitMs": 379,
+    "java": "25.0.5.1+2-1-Debian",
+    "jadx": "1.5.6"
+  },
+  "pingRttMs": {
+    "p50": 0.31,
+    "p95": 0.48,
+    "p99": 0.79,
+    "max": 1.56
+  },
+  "payload2MB": {
+    "rpcMs": {
+      "p50": 19.39,
+      "max": 68.2
+    },
+    "ipcToRendererMs": {
+      "p50": 3.08,
+      "max": 5.34
+    },
+    "mainEventLoopDelayMaxMs": 9.3
+  },
+  "corpus": [
+    {
+      "apk": "de.markusfisch.android.binaryeye_184.apk",
+      "sizeMb": 7.2,
+      "wallMs": 2969.1,
+      "classesWithInners": 3059,
+      "heapMaxMb": 3072,
+      "classes": 2898,
+      "loadMs": 2859,
+      "resources": 926,
+      "listMs": 1,
+      "heapUsedMb": 100,
+      "mainEventLoopDelayMaxMs": 8.8,
+      "classesTimes": [
+        {
+          "name": "defpackage.a",
+          "length": 1727,
+          "annotations": 93,
+          "firstEngineMs": 655,
+          "firstWallMs": 658.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.8
+        },
+        {
+          "name": "defpackage.a0",
+          "length": 9310,
+          "annotations": 560,
+          "firstEngineMs": 140,
+          "firstWallMs": 141.2,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1
+        },
+        {
+          "name": "defpackage.a00",
+          "length": 259,
+          "annotations": 8,
+          "firstEngineMs": 10,
+          "firstWallMs": 11.5,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.1
+        },
+        {
+          "name": "defpackage.a01",
+          "length": 9217,
+          "annotations": 530,
+          "firstEngineMs": 905,
+          "firstWallMs": 906.9,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1
+        },
+        {
+          "name": "defpackage.a1",
+          "length": 1323,
+          "annotations": 88,
+          "firstEngineMs": 300,
+          "firstWallMs": 301.6,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        }
+      ]
+    }
+  ],
+  "engineExit": {
+    "code": 0,
+    "sig": null
+  },
+  "shutdownOnStdinCloseMs": 30.9
+}

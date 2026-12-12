@@ -17,6 +17,8 @@ Central** solo está hasta la **1.5.6**.
    build si `jadx.*` aparece fuera del adaptador.
 2. **Versión fijada** en `gradle/libs.versions.toml`: `jadx = "1.5.6"` desde Maven Central
    (`io.github.skylot:jadx-core`, `jadx-dex-input`, y `jadx-smali-input` solo para tests).
+   **Repositorios: `mavenCentral()` y `google()`**, porque `jadx-dex-input` depende de
+   `com.android.tools.smali:smali-baksmali`, que solo publica Google (spike S1-03).
    Se sube a la 1.5.7 cuando esté publicada, o se compila desde el tag con *composite build*
    si hiciera falta algún arreglo concreto.
 3. **Suite de contrato:** fixtures **smali escritas por nosotros** (`jadx-smali-input` las
