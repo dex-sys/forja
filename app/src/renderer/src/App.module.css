@@ -1,0 +1,21 @@
+.app {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+}
+.main {
+  display: grid;
+  place-content: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+.title {
+  margin: 0;
+  color: var(--color-fg-strong);
+  font-size: var(--size-xl);
+  font-weight: var(--weight-semibold);
+}
+.hint {
+  margin: 0;
+  color: var(--color-fg-muted);
+}

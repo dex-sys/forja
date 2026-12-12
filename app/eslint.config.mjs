@@ -22,6 +22,11 @@ export default defineConfig([
     },
   },
   {
+    // Asymmetric matchers (expect.stringContaining…) are typed `any` by design.
+    files: ['**/*.test.{ts,tsx}'],
+    rules: { '@typescript-eslint/no-unsafe-assignment': 'off' },
+  },
+  {
     files: ['src/renderer/**/*.{ts,tsx}'],
     extends: [reactHooks.configs.flat['recommended-latest']],
     languageOptions: { globals: globals.browser },

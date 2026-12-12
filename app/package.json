@@ -1,7 +1,7 @@
 {
   "name": "forja",
   "productName": "Forja",
-  "version": "0.0.0",
+  "version": "0.1.0-dev",
   "private": true,
   "description": "Frontend de escritorio para el descompilador jadx",
   "license": "Apache-2.0",
@@ -20,7 +20,8 @@
   },
   "dependencies": {
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "vscode-jsonrpc": "10.0.2"
   },
   "devDependencies": {
     "@electron/get": "5.1.0",

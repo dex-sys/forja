@@ -1,0 +1,60 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { EngineUnavailableError } from './engine-process';
+import { engineCommand, type LocateOptions } from './locate';
+
+const GB = 2 ** 30;
+
+function devTree(): string {
+  const root = mkdtempSync(join(tmpdir(), 'forja-locate-'));
+  const lib = join(root, 'engine/server/build/install/forja-engine/lib');
+  mkdirSync(lib, { recursive: true });
+  for (const jar of ['server.jar', 'lsp4j.jar', 'notes.txt']) writeFileSync(join(lib, jar), '');
+  mkdirSync(join(root, 'app'));
+  return root;
+}
+
+const base = (root: string): LocateOptions => ({
+  isPackaged: false,
+  appPath: join(root, 'app'),
+  resourcesPath: '/unused',
+  env: {},
+  totalMemoryBytes: 16 * GB,
+});
+
+describe('engineCommand', () => {
+  it('uses the Gradle install in development, sorted jars only', () => {
+    const root = devTree();
+    const cmd = engineCommand(base(root));
+    const lib = join(root, 'engine/server/build/install/forja-engine/lib');
+
+    expect(cmd.command).toBe('java');
+    expect(cmd.args.at(-1)).toBe('forja.server.Main');
+    expect(cmd.args[cmd.args.indexOf('-cp') + 1]).toBe(
+      [join(lib, 'lsp4j.jar'), join(lib, 'server.jar')].join(':'),
+    );
+  });
+
+  it('caps the heap at min(50 % of RAM, 4 GB)', () => {
+    const root = devTree();
+    expect(engineCommand(base(root)).args).toContain('-Xmx4096m');
+    expect(engineCommand({ ...base(root), totalMemoryBytes: 6 * GB }).args).toContain('-Xmx3072m');
+  });
+
+  it('honours FORJA_JAVA, then JAVA_HOME', () => {
+    const root = devTree();
+    const env = { JAVA_HOME: '/opt/jdk' };
+    expect(engineCommand({ ...base(root), env }).command).toBe('/opt/jdk/bin/java');
+    expect(engineCommand({ ...base(root), env: { ...env, FORJA_JAVA: '/x/java' } }).command).toBe(
+      '/x/java',
+    );
+  });
+
+  it('explains how to build the engine when it is missing', () => {
+    const root = mkdtempSync(join(tmpdir(), 'forja-empty-'));
+    expect(() => engineCommand(base(root))).toThrow(EngineUnavailableError);
+    expect(() => engineCommand(base(root))).toThrow('./gradlew :server:installDist');
+  });
+});

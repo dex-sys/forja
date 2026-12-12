@@ -1,0 +1,175 @@
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { EngineStatus } from '@shared/engine-status';
+import { ErrorCodes, type ProgressParams } from '@shared/protocol';
+import { EngineProcess, EngineUnavailableError } from './engine-process';
+
+const FAKE = fileURLToPath(new URL('./__fixtures__/fake-engine.mjs', import.meta.url));
+
+let engine: EngineProcess | undefined;
+
+function fakeEngine(...flags: string[]): EngineProcess {
+  engine = new EngineProcess(() => ({ command: process.execPath, args: [FAKE, ...flags] }), {
+    client: { name: 'test', version: '0' },
+    initializeTimeoutMs: 2_000,
+    shutdownTimeoutMs: 1_000,
+  });
+  return engine;
+}
+
+function nextStatus(e: EngineProcess, state: EngineStatus['state']): Promise<EngineStatus> {
+  return new Promise((resolve) => {
+    const off = e.onStatus((s) => {
+      if (s.state === state) {
+        off();
+        resolve(s);
+      }
+    });
+  });
+}
+
+afterEach(async () => {
+  await engine?.stop();
+  engine = undefined;
+});
+
+describe('EngineProcess', () => {
+  it('starts, negotiates the protocol and reports ready', async () => {
+    const e = fakeEngine();
+    const seen: string[] = [];
+    e.onStatus((s) => seen.push(s.state));
+
+    const status = await e.start();
+
+    expect(status.state).toBe('ready');
+    expect(status.state === 'ready' && status.engine.version).toBe('fake');
+    expect(seen).toEqual(['starting', 'ready']);
+  });
+
+  it('reports incompatible when the engine rejects our protocol version', async () => {
+    const status = await fakeEngine('--mismatch').start();
+    expect(status).toMatchObject({ state: 'incompatible', message: expect.stringContaining('9.0') });
+  });
+
+  it('reports incompatible when the engine answers with another major version', async () => {
+    const status = await fakeEngine('--protocol=3.0').start();
+    expect(status.state).toBe('incompatible');
+  });
+
+  it('detects a crash and keeps the stderr tail', async () => {
+    const e = fakeEngine();
+    await e.start();
+    const crashed = nextStatus(e, 'crashed');
+
+    await e.request('test/crash').catch(() => undefined);
+
+    expect(await crashed).toMatchObject({
+      state: 'crashed',
+      exitCode: 3,
+      signal: null,
+      stderrTail: ['fake engine booting', 'about to crash'],
+    });
+  });
+
+  it('detects an engine that dies before answering initialize', async () => {
+    const status = await fakeEngine('--die-on-start').start();
+    expect(status).toMatchObject({ state: 'crashed', exitCode: 7 });
+  });
+
+  it('gives up on an engine that never answers initialize', async () => {
+    const status = await fakeEngine('--silent').start();
+    expect(status).toMatchObject({
+      state: 'unavailable',
+      message: expect.stringContaining("no answer to 'initialize'"),
+    });
+  });
+
+  it('restarts after a crash with a new process', async () => {
+    const e = fakeEngine();
+    const first = await e.start();
+    const crashed = nextStatus(e, 'crashed');
+    await e.request('test/crash').catch(() => undefined);
+    await crashed;
+
+    const second = await e.restart();
+
+    expect(second.state).toBe('ready');
+    expect(first.state === 'ready' && second.state === 'ready').toBe(true);
+    if (first.state === 'ready' && second.state === 'ready') {
+      expect(second.engine.pid).not.toBe(first.engine.pid);
+    }
+  });
+
+  it('stops gracefully and does not report it as a crash', async () => {
+    const e = fakeEngine();
+    await e.start();
+    const seen: string[] = [];
+    e.onStatus((s) => seen.push(s.state));
+
+    await e.stop();
+
+    expect(e.status.state).toBe('stopped');
+    expect(seen).toEqual(['stopped']);
+  });
+
+  it('kills an engine that hangs on shutdown', async () => {
+    const e = fakeEngine('--hang-on-shutdown');
+    await e.start();
+    const t0 = Date.now();
+
+    await e.stop();
+
+    expect(e.status.state).toBe('stopped');
+    expect(Date.now() - t0).toBeLessThan(4_000);
+  });
+
+  it('cancels a request when its AbortSignal fires', async () => {
+    const e = fakeEngine();
+    await e.start();
+    const abort = new AbortController();
+
+    const pending = e.request('test/wait', {}, abort.signal);
+    abort.abort();
+
+    await expect(pending).rejects.toMatchObject({ code: ErrorCodes.RequestCancelled });
+  });
+
+  it('forwards $/progress notifications', async () => {
+    const e = fakeEngine();
+    await e.start();
+    const progress: ProgressParams[] = [];
+    e.onProgress((p) => progress.push(p));
+
+    await e.request('test/progress', { token: 't1' });
+
+    expect(progress.map((p) => [p.token, p.value.percentage])).toEqual([
+      ['t1', 50],
+      ['t1', 100],
+    ]);
+  });
+
+  it('rejects requests while the engine is not ready', async () => {
+    await expect(fakeEngine().request('test/wait')).rejects.toThrow('not ready (stopped)');
+  });
+
+  it('reports unavailable when the engine cannot be located or launched', async () => {
+    engine = new EngineProcess(
+      () => {
+        throw new EngineUnavailableError('The engine is not built.');
+      },
+      { client: { name: 'test', version: '0' } },
+    );
+    expect(await engine.start()).toEqual({
+      state: 'unavailable',
+      message: 'The engine is not built.',
+    });
+
+    engine = new EngineProcess(() => ({ command: '/nonexistent/java', args: [] }), {
+      client: { name: 'test', version: '0' },
+    });
+    expect(await engine.start()).toMatchObject({
+      state: 'unavailable',
+      message: expect.stringContaining("Could not launch the engine with '/nonexistent/java'"),
+    });
+  });
+});
