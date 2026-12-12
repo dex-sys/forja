@@ -1,0 +1,49 @@
+name: Bug
+description: Algo no funciona como debería.
+title: "bug: "
+labels: ["type:bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **No adjuntes APKs de terceros ni datos sensibles.** Si el fallo depende de un APK concreto, indica de dónde se puede obtener o reprodúcelo con un fixture.
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: Qué pasó
+      description: Lo que viste, con capturas si es visual.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      value: |
+        1. 
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué esperabas
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de Forja y de jadx
+      description: La barra de estado muestra la de jadx.
+      placeholder: Forja v0.1.0, jadx 1.5.6
+    validations:
+      required: true
+  - type: input
+    id: entorno
+    attributes:
+      label: Entorno
+      placeholder: Debian 13, Hyprland, XWayland, escala 1.25
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs del motor
+      description: Panel de diagnóstico o stderr del motor.
+      render: text

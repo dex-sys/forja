@@ -1,0 +1,29 @@
+name: Spike
+description: Investigación con timebox para resolver una incertidumbre antes de construir.
+title: "spike: "
+labels: ["type:spike"]
+body:
+  - type: textarea
+    id: pregunta
+    attributes:
+      label: Pregunta que hay que responder
+    validations:
+      required: true
+  - type: input
+    id: timebox
+    attributes:
+      label: Timebox
+      placeholder: 1 día
+    validations:
+      required: true
+  - type: textarea
+    id: salida
+    attributes:
+      label: Criterio de salida
+      description: Qué decisión, medición o documento produce. El código del spike es desechable.
+    validations:
+      required: true
+  - type: textarea
+    id: fuera
+    attributes:
+      label: Fuera de alcance

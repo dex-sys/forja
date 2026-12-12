@@ -1,0 +1,57 @@
+name: Historia de usuario
+description: Una historia del backlog con criterios de aceptación verificables.
+title: "SN-NN · "
+labels: ["type:story"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Una historia entra en un sprint solo si cumple la **Definition of Ready** (`docs/04-plan-sprints.md`).
+  - type: textarea
+    id: historia
+    attributes:
+      label: Historia
+      description: Como [rol] quiero [algo] para [valor].
+      placeholder: Como investigador quiero … para …
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Criterios de aceptación
+      description: Cada criterio se tiene que poder comprobar con un test o en la demo.
+      value: |
+        - [ ] 
+    validations:
+      required: true
+  - type: dropdown
+    id: epica
+    attributes:
+      label: Épica
+      options: [E0 · Fundaciones, E1 · Motor y puente, E2 · Design system y shell, E3 · Leer, E4 · Navegar, E5 · Buscar, E6 · Smali y recursos, E7 · Workbench RE, E8 · Empaquetado y release, E9 · Calidad transversal]
+    validations:
+      required: true
+  - type: dropdown
+    id: puntos
+    attributes:
+      label: Puntos
+      description: Fibonacci. Una historia de más de 8 puntos se divide.
+      options: ["1", "2", "3", "5", "8"]
+    validations:
+      required: true
+  - type: dropdown
+    id: prioridad
+    attributes:
+      label: Prioridad (MoSCoW)
+      options: [Must, Should, Could]
+    validations:
+      required: true
+  - type: checkboxes
+    id: dor
+    attributes:
+      label: Definition of Ready
+      options:
+        - label: Tiene criterios de aceptación verificables y está estimada (≤ 8 puntos).
+        - label: Sus dependencias están resueltas o planificadas antes en el mismo sprint.
+        - label: Si tiene UI, los tokens y componentes existen en el design system (o la historia los crea).
+        - label: El PO la ha priorizado.
