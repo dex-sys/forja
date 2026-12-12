@@ -42,6 +42,29 @@ Toda la documentación del proyecto está en español, en [`docs/`](docs/README.
 /.github  Plantillas de issue y PR, workflows de CI
 ```
 
+## Desarrollo
+
+Requisitos: **JDK 25**, **Node 24 LTS** (versión en [`.nvmrc`](.nvmrc)) y `unzip`. Gradle no hace
+falta: el motor trae su wrapper.
+
+```sh
+# Motor: formato (Spotless), compilación y tests
+cd engine && ./gradlew build
+
+# App: dependencias, comprobaciones y ventana de desarrollo
+cd app
+npm ci                  # .npmrc impide que los paquetes de terceros ejecuten scripts
+npm run lint && npm run typecheck && npm test
+npm run dev             # instala el binario de Electron si falta y abre la app
+```
+
+`npm run dev` instala Electron con [`app/scripts/ensure-electron.mjs`](app/scripts/ensure-electron.mjs).
+En CPUs sin AVX2, el extractor oficial cae con SIGILL; en ese caso el script descarga el mismo zip,
+verifica su checksum y lo descomprime con `unzip` (riesgo R-11).
+
+La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) ejecuta lo mismo en cada PR y en
+cada push a `main`.
+
 ## Cómo se trabaja
 
 - `main` siempre se puede ejecutar. Hay una rama por historia (`feat/s1-09-class-tree`) y

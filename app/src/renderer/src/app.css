@@ -1,0 +1,16 @@
+/* Provisional hasta S1-06 (design system en código). Valores de docs/design-system/tokens.css. */
+:root {
+  color-scheme: dark;
+  background: #16191d;
+  color: #c9d0d7;
+  font-family: system-ui, sans-serif;
+}
+body {
+  margin: 0;
+}
+.skeleton {
+  display: grid;
+  place-content: center;
+  min-height: 100vh;
+  text-align: center;
+}
