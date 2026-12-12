@@ -1,0 +1,47 @@
+# Sprint 1: Esqueleto andante y lectura
+
+## Planning (2026-12-12)
+
+**Objetivo:** *"Abro un APK real desde el AppImage descargado y leo cualquier clase
+decompilada en un visor que ya se ve mejor que jadx-gui."*
+
+**Milestone:** [Sprint 1](https://github.com/dex-sys/forja/milestone/1) · **Compromiso:**
+55 puntos · **Release prevista:** `v0.1.0` (AppImage).
+
+| Issue | Historia | Pts |
+|---|---|---|
+| #1 | S1-01 · Repositorio y gobierno del proyecto | 3 |
+| #2 | S1-02 · CI en cada PR | 3 |
+| #3 | S1-03 · Spike: puente stdio y mediciones | 2 |
+| #4 | S1-04 · Motor: servidor JSON-RPC y ciclo de vida | 5 |
+| #5 | S1-05 · Motor: abrir un APK y servir árbol y código | 5 |
+| #6 | S1-06 · Design system v1 en código | 5 |
+| #7 | S1-07 · Shell de la aplicación endurecida | 5 |
+| #8 | S1-08 · Abrir APK desde la UI | 3 |
+| #9 | S1-09 · Árbol de paquetes y clases | 8 |
+| #10 | S1-10 · Vista de código Java | 8 |
+| #11 | S1-11 · Smoke test e2e sin red | 3 |
+| #12 | S1-12 · Pipeline de release (esqueleto) | 5 |
+
+**Decisiones del PO en la inception:** nombre Forja; repo público `dex-sys/forja` con
+Apache-2.0; React + React Aria + CodeMirror 6; UI en inglés; IBM Plex Sans para la UI e
+Iosevka para el código; sprints por objetivo; corpus de F-Droid; solo x86_64; RF-33 y
+RF-45 como Could.
+
+**Orden de recorte acordado** (si vamos por detrás, y siempre con el OK del PO): primero
+el filtro del árbol (parte de S1-09), después la medición AOT (parte de S1-12). El walking
+skeleton no se recorta.
+
+## Seguimiento
+
+| Fecha | Historia | Estado | Nota |
+|---|---|---|---|
+| 2026-12-12 | S1-01 | En curso | Repo creado; 43 issues, etiquetas y milestones. Plantillas y guía en PR. Tablero pendiente del permiso `project` del token de `gh`. |
+
+## Review
+
+*Pendiente.*
+
+## Retrospectiva
+
+*Pendiente.*
