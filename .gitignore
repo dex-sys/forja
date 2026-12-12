@@ -1,0 +1,36 @@
+# Dependencias y builds
+node_modules/
+dist/
+out/
+release/
+build/
+.gradle/
+*.class
+
+# Tests y cobertura
+coverage/
+playwright-report/
+test-results/
+
+# IDE y sistema
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Secretos y entorno local
+.env
+.env.*
+
+# Nunca subir binarios analizados: el corpus vive solo en local
+*.apk
+*.apks
+*.xapk
+*.apkm
+*.aab
+*.dex
+corpus/
+
+# Proyectos de análisis locales
+*.forja.json
+!**/fixtures/**/*.forja.json

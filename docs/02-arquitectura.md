@@ -1,0 +1,114 @@
+# Arquitectura (propuesta)
+
+> **Estado:** v1.0 · **aprobado por el PO el 2026-12-12**
+> Las decisiones se detallan en los ADR de `docs/adr/`.
+
+## 1. Vista general
+
+```
+┌──────────────────────────── Electron ─────────────────────────────┐
+│                                                                    │
+│  Renderer (sandbox, sin Node)          Main (Node)                 │
+│  ┌──────────────────────────┐          ┌────────────────────────┐  │
+│  │ UI: React 19 + React Aria│  IPC     │ Ventanas, menús,       │  │
+│  │ Editor: CodeMirror 6     │◄────────►│ diálogos de fichero,   │  │
+│  │ Design system (CSS vars) │ preload  │ ciclo de vida del      │  │
+│  │ Estado de navegación     │ (API     │ motor, cliente         │  │
+│  └──────────────────────────┘ tipada)  │ JSON-RPC               │  │
+│                                         └───────────┬────────────┘  │
+└─────────────────────────────────────────────────────┼──────────────┘
+                                                      │ stdin/stdout
+                                JSON-RPC 2.0, framing │ Content-Length
+                                (stderr = logs)       │ (sin red, sin puertos)
+┌─────────────────────────────────────────────────────▼──────────────┐
+│ Engine (JVM, JRE propio incluido con jlink)                        │
+│  server    ─ dispatcher JSON-RPC, cancelación, progreso            │
+│  protocol  ─ DTOs propios (records), versión del protocolo         │
+│  core      ─ sesiones, caché, scheduler (prioriza lo visible)      │
+│  jadx-adapter ─ ÚNICO módulo que importa jadx.* (capa             │
+│                 anticorrupción frente a cambios de la API)         │
+│        │                                                           │
+│        ▼                                                           │
+│  jadx-core 1.5.x + jadx-dex-input (+ plugins de entrada)           │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+## 2. Flujos clave
+
+**Abrir APK.** El renderer llama a `project.open(path)` y el main reenvía la petición al
+motor. Este hace `JadxDecompiler.load()` en un hilo de trabajo y emite notificaciones
+`$/progress`; al terminar devuelve el resumen y la raíz del árbol. El árbol se pide **por
+niveles** (`tree/children`) para no serializar 50 000 nodos de golpe.
+
+**Abrir clase.** `class/code(classId)` devuelve el código y un **mapa de anotaciones
+compacto**: `[inicio, fin, tipo, nodeId, esDeclaración]`, sacado de `ICodeInfo` y
+`ICodeMetadata`. El renderer lo usa para dos cosas:
+
+- **Resaltado semántico**: decoraciones de CodeMirror según el tipo de símbolo.
+- **Ir a definición sin ida y vuelta al motor**: el `nodeId` ya identifica el destino; solo
+  se pide al motor la clase de destino si no está en caché.
+
+Los offsets de jadx son índices UTF-16 sobre un `String` de Java, igual que en JavaScript,
+así que se usan tal cual.
+
+**Usos (xrefs).** `node/usages(nodeId)` llama a `JavaNode.getUseIn()` y, para cada clase que
+lo usa, a `JavaClass.getUsePlacesFor()`, que da las líneas exactas. Esto obliga a decompilar
+las clases que lo usan, así que la respuesta es incremental y cancelable.
+
+**Renombrar.** `node/rename(nodeId, nombre)` añade un `JadxCodeRename` a `JadxCodeData` y
+llama a `reloadCodeData()`. Después recarga las clases afectadas (la del nodo más las de
+`getUseIn()`) y notifica `code/invalidated` con esos ids para que el renderer refresque las
+pestañas abiertas.
+
+## 3. Identificadores estables
+
+Los `nodeId` se construyen con los **nombres originales (raw)** de jadx: clase
+`Lcom/a/b;`, método `Lcom/a/b;->m(I)V`, campo `Lcom/a/b;->f:I`. Así sobreviven a los
+renombres y a reinicios, y sirven también como claves en el fichero de proyecto (ADR-0004) y
+en los hooks de Frida, que necesitan precisamente los nombres de runtime.
+
+## 4. Hilos y rendimiento en el motor
+
+- `JadxArgs.threadsCount` se fija al número de núcleos menos 1, y un **scheduler propio con
+  prioridad**: lo que pide la UI para la pestaña visible pasa delante de búsquedas y
+  precargas.
+- El código decompilado se cachea en `ICodeCache` (memoria con LRU, y disco opcional).
+- La cancelación se propaga por `$/cancelRequest` a tareas interrumpibles.
+- `System.out` se redirige a stderr al arrancar, para que **nada** contamine el canal stdio.
+
+## 5. Estructura del monorepo
+
+```
+/engine                     Gradle (Kotlin DSL), JDK 25
+  /protocol                 DTOs + versión del protocolo
+  /jadx-adapter             único consumidor de jadx.*
+  /server                   JSON-RPC (lsp4j.jsonrpc), main()
+  /contract-tests           fixtures .smali propias → suite de contrato
+/app                        Electron + electron-vite + React 19 + TS
+  /src/main                 proceso main: ventanas, motor, cliente RPC
+  /src/preload              API tipada vía contextBridge
+  /src/renderer             UI, design system, vistas
+  /src/shared/protocol.ts   tipos del protocolo (espejo de /engine/protocol)
+/docs                       visión, requisitos, ADRs, design system, sprints
+/.github                    plantillas de issue y PR, workflows
+```
+
+## 6. Calidad y CI (resumen)
+
+| Job | Contenido |
+|---|---|
+| `engine` | `./gradlew build`: compila, Spotless, tests unitarios, ArchUnit (regla de que solo `jadx-adapter` importe `jadx.*`) y tests de contrato |
+| `app` | `npm ci`, ESLint, `tsc --noEmit`, Vitest y build |
+| `e2e` | Playwright para Electron bajo `xvfb-run` **y sin red** (`unshare -rn`): arranca la app, abre un fixture, ve una clase y guarda capturas como artefactos |
+| `licenses` | Inventario de licencias npm y Gradle; falla ante licencias no permitidas |
+| `release` (al etiquetar) | electron-builder → AppImage (+ .deb desde el S3), JRE con jlink y GitHub Release |
+
+## 7. ADRs
+
+| ADR | Decisión | Estado |
+|---|---|---|
+| [0001](adr/0001-puente-electron-jvm.md) | Puente Electron↔JVM: JSON-RPC 2.0 por **stdio** | **Aceptado** |
+| [0002](adr/0002-stack-renderer.md) | Renderer: **React 19 + React Aria + CodeMirror 6** | **Aceptado** (PO) |
+| [0003](adr/0003-empaquetado-jre.md) | JRE propio con **jlink** (Temurin 25) y caché AOT | **Aceptado** |
+| [0004](adr/0004-formato-proyecto.md) | Fichero de proyecto **JSON propio y versionado** | **Aceptado** |
+| [0005](adr/0005-aislamiento-jadx.md) | Capa anticorrupción frente a jadx y suite de contrato | **Aceptado** |

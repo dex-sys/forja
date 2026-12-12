@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forja · Design system specimen</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  body { overflow: auto; }
+  .page { max-width: 1180px; padding: 56px 72px 96px; }
+  .page > h1 { display: flex; align-items: center; gap: var(--space-5); margin: 0 0 var(--space-3); font-size: var(--size-xl); font-weight: var(--weight-semibold); color: var(--color-fg-strong); }
+  .page > p { margin: 0 0 var(--space-10); color: var(--color-fg-muted); max-width: 72ch; }
+  section { margin-top: var(--space-10); }
+  h2 { margin: 0 0 var(--space-2); font-size: var(--size-lg); font-weight: var(--weight-medium); color: var(--color-fg-strong); }
+  h2 + p { margin: 0 0 var(--space-6); color: var(--color-fg-muted); max-width: 80ch; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--space-5); }
+  .sw { display: grid; gap: var(--space-2); font-size: var(--size-xs); }
+  .sw__chip { height: 48px; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--color-line-default); }
+  .sw__name { color: var(--color-fg-default); }
+  .sw__hex { color: var(--color-fg-subtle); font-family: var(--font-code); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+  .cell { display: grid; gap: var(--space-3); justify-items: start; }
+  .cell__cap { font-size: var(--size-2xs); color: var(--color-fg-subtle); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-8); }
+  .box { background: var(--color-bg-app); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-md); padding: var(--space-5); }
+  .scale > div { display: flex; align-items: baseline; gap: var(--space-6); padding: var(--space-2) 0; }
+  .scale .cap { width: 120px; flex: none; font-size: var(--size-2xs); color: var(--color-fg-subtle); font-family: var(--font-code); }
+  .temper { display: grid; grid-template-columns: repeat(7, 1fr); border-radius: var(--radius-sm); overflow: hidden; margin-bottom: var(--space-6); }
+  .temper > div { height: 40px; display: flex; align-items: end; padding: var(--space-2) var(--space-3); font-size: var(--size-2xs); color: var(--color-bg-sunken); font-weight: var(--weight-medium); }
+  .tree.mini { width: 300px; background: var(--color-bg-app); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-md); }
+  .tabs.mini { border: 1px solid var(--color-line-subtle); border-radius: var(--radius-md) var(--radius-md) 0 0; overflow: hidden; width: max-content; }
+  .frames { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-5); }
+  .frame .code { border-radius: var(--radius-sm); border: 1px solid var(--color-line-subtle); }
+  .frame .code__content { padding: var(--space-2) 0; }
+  .lig { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-5); }
+  .lig .code { border-radius: var(--radius-sm); padding: var(--space-3) var(--space-5); display: block; white-space: pre; }
+  .space-ruler { display: flex; align-items: end; gap: var(--space-5); }
+  .space-ruler div { background: var(--color-accent-tint); box-shadow: inset 0 0 0 1px var(--color-accent); }
+  .radii { display: flex; gap: var(--space-6); }
+  .radii div { width: 64px; height: 40px; background: var(--color-bg-raised); border: 1px solid var(--color-line-strong); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="16" height="10" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-package" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-file-code" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
+</svg>
+<div class="page">
+  <h1><span class="mark mark--lg" aria-hidden="true"></span>Forja design system</h1>
+  <p>Tokens v1.0. Every color, size and duration here comes from <span class="ident">tokens.json</span>. Text that comes from the APK (classes, methods, packages, strings) is always set in Iosevka; text written by Forja itself uses IBM Plex Sans.</p>
+
+  <section>
+    <h2>Surfaces and lines</h2>
+    <p>Charcoal with a steel cast. The editor is one step lighter than the chrome around it, so the code reads as the main surface.</p>
+    <div class="swatches">
+      <div class="sw"><div class="sw__chip" style="background:var(--color-bg-sunken)"></div><span class="sw__name">bg-sunken</span><span class="sw__hex">#111417</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-bg-app)"></div><span class="sw__name">bg-app</span><span class="sw__hex">#16191D</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-bg-editor)"></div><span class="sw__name">bg-editor</span><span class="sw__hex">#1B1F24</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-bg-raised)"></div><span class="sw__name">bg-raised / hover</span><span class="sw__hex">#21262C</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-bg-overlay)"></div><span class="sw__name">bg-overlay</span><span class="sw__hex">#262C33</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-bg-selected)"></div><span class="sw__name">bg-selected</span><span class="sw__hex">#2C333B</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-bg-selected-focus)"></div><span class="sw__name">bg-selected-focus</span><span class="sw__hex">#263240</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-line-control)"></div><span class="sw__name">line-control</span><span class="sw__hex">#626D78</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Text, accent and signals</h2>
+    <p>The accent is a dull red, like iron just below glowing heat. It marks what is current (active tab, selected row, the cursor, the main action) and nothing else. The focus ring is pale steel so it is visible on every surface, the accent included.</p>
+    <div class="swatches">
+      <div class="sw"><div class="sw__chip" style="background:var(--color-fg-strong)"></div><span class="sw__name">fg-strong</span><span class="sw__hex">#EDF0F3</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-fg-default)"></div><span class="sw__name">fg-default</span><span class="sw__hex">#C9D0D7</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-fg-muted)"></div><span class="sw__name">fg-muted</span><span class="sw__hex">#A0A9B3</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-fg-subtle)"></div><span class="sw__name">fg-subtle</span><span class="sw__hex">#848F9A</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-accent)"></div><span class="sw__name">accent (ember)</span><span class="sw__hex">#CC5E4F</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-accent-strong)"></div><span class="sw__name">accent-strong</span><span class="sw__hex">#A8463B</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-focus-ring)"></div><span class="sw__name">focus-ring (steel)</span><span class="sw__hex">#B4C5D7</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-danger)"></div><span class="sw__name">danger</span><span class="sw__hex">#EA6C61</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-warning)"></div><span class="sw__name">warning</span><span class="sw__hex">#D9B86E</span></div>
+      <div class="sw"><div class="sw__chip" style="background:var(--color-success)"></div><span class="sw__name">success</span><span class="sw__hex">#88B794</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Syntax: temper colors</h2>
+    <p>When steel is tempered it shifts from straw to bronze, purple and blue as it heats. The code palette takes those oxide colors, so each kind of symbol has its own hue and they all read as one material. Members get semibold at their declaration, using jadx's metadata.</p>
+    <div class="temper">
+      <div style="background:var(--syntax-annotation)">pale straw</div>
+      <div style="background:var(--syntax-type)">straw</div>
+      <div style="background:var(--syntax-string)">bronze</div>
+      <div style="background:var(--syntax-number)">rose</div>
+      <div style="background:var(--syntax-field)">purple</div>
+      <div style="background:var(--syntax-method)">blue</div>
+      <div style="background:var(--syntax-keyword)">grey-blue</div>
+    </div>
+    <div class="code" style="border-radius:var(--radius-md); border:1px solid var(--color-line-subtle)">
+<div class="code__gutter"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div></div>
+<div class="code__content">
+<div class="code__line"><span class="t-an">@Override</span> <span class="t-cm">// annotation, comment</span></div>
+<div class="code__line"><span class="t-kw">public final class</span> <span class="t-ty t-decl">SyncClient</span> <span class="t-kw">extends</span> <span class="t-ty">C0413a</span> <span class="t-pu">{</span>  <span class="t-cm">// keyword, type, declaration</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-kw">private static final</span> <span class="t-ty">String</span> <span class="t-co t-decl">HOST</span> <span class="t-pu">=</span> <span class="t-st">"sync.lumen.example"</span><span class="t-pu">;</span>  <span class="t-cm">// constant, string</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-kw">private int</span> <span class="t-fi t-decl">retries</span> <span class="t-pu">=</span> <span class="t-nu">3</span><span class="t-pu">;</span>  <span class="t-cm">// field, number</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-wa">/* JADX WARN: Code restructure failed */</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-kw">void</span> <span class="t-me t-decl">m91c</span><span class="t-pu">()</span> <span class="t-pu">{</span> <span class="t-me">connect</span><span class="t-pu">(</span><span class="t-co">HOST</span><span class="t-pu">,</span> <span class="t-kw">this</span><span class="t-pu">.</span><span class="t-fi">retries</span><span class="t-pu">);</span> <span class="t-pu">}</span>  <span class="t-cm">// method</span></div>
+</div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div>
+      <h2>Type</h2>
+      <p>IBM Plex Sans for the interface, Iosevka for anything from the APK. One scale, few sizes.</p>
+      <div class="scale">
+        <div><span class="cap">display 36</span><span style="font-size:var(--size-display);font-weight:600;color:var(--color-fg-strong);line-height:1.1">Forja</span></div>
+        <div><span class="cap">xl 21</span><span style="font-size:var(--size-xl);font-weight:600;color:var(--color-fg-strong)">Usages of decryptPayload</span></div>
+        <div><span class="cap">lg 16</span><span style="font-size:var(--size-lg)">Open an APK to start</span></div>
+        <div><span class="cap">md 14</span><span style="font-size:var(--size-md)">Panel titles and dialog text</span></div>
+        <div><span class="cap">sm 13 (base)</span><span style="font-size:var(--size-sm)">Buttons, tree, tabs, menus</span></div>
+        <div><span class="cap">xs 12</span><span style="font-size:var(--size-xs);color:var(--color-fg-muted)">Status bar and secondary info</span></div>
+        <div><span class="cap">2xs 11</span><span style="font-size:var(--size-2xs);color:var(--color-fg-muted)">Counts and key caps</span></div>
+        <div><span class="cap">code 14 / 22</span><span class="ident" style="font-size:var(--code-size)">C0413a.m412a(payload, 0, 16)</span></div>
+      </div>
+    </div>
+    <div>
+      <h2>Ligatures</h2>
+      <p>Off by default: when reading decompiled code every character matters. They can be turned on in settings.</p>
+      <div class="lig">
+        <div class="cell"><span class="cell__cap">Off (default)</span><div class="code" style="font-feature-settings:'calt' 0">if (k == null &amp;&amp; n != 0)
+  f = x -&gt; x &gt;= 2;</div></div>
+        <div class="cell"><span class="cell__cap">On</span><div class="code" style="font-feature-settings:'calt' 1">if (k == null &amp;&amp; n != 0)
+  f = x -&gt; x &gt;= 2;</div></div>
+      </div>
+      <h2 style="margin-top:var(--space-8)">Spacing and radius</h2>
+      <p>4 px base. Radius grows with how much something floats: panels 0, controls 4, popovers 6, dialogs 8.</p>
+      <div class="space-ruler">
+        <div style="width:4px;height:4px"></div><div style="width:8px;height:8px"></div><div style="width:12px;height:12px"></div><div style="width:16px;height:16px"></div><div style="width:24px;height:24px"></div><div style="width:32px;height:32px"></div><div style="width:48px;height:48px"></div><div style="width:64px;height:64px"></div>
+      </div>
+      <div class="radii" style="margin-top:var(--space-6)">
+        <div style="border-radius:0"></div><div style="border-radius:var(--radius-xs)"></div><div style="border-radius:var(--radius-sm)"></div><div style="border-radius:var(--radius-md)"></div><div style="border-radius:var(--radius-lg)"></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Controls and their states</h2>
+    <p>Hover lifts the surface one step, pressed sinks it to the selected tone, and focus is always the 2 px steel ring. Disabled controls lose their fill and keep a faint outline.</p>
+    <div class="row">
+      <div class="cell"><button class="btn">Default</button><span class="cell__cap">default</span></div>
+      <div class="cell"><button class="btn is-hover">Hover</button><span class="cell__cap">hover</span></div>
+      <div class="cell"><button class="btn is-active">Pressed</button><span class="cell__cap">pressed</span></div>
+      <div class="cell"><button class="btn is-focus">Focused</button><span class="cell__cap">focus</span></div>
+      <div class="cell"><button class="btn" disabled>Disabled</button><span class="cell__cap">disabled</span></div>
+      <div class="cell"><button class="btn btn--primary">Open APK…</button><span class="cell__cap">primary</span></div>
+      <div class="cell"><button class="btn btn--primary is-hover">Open APK…</button><span class="cell__cap">primary hover</span></div>
+      <div class="cell"><button class="btn btn--primary is-focus">Open APK…</button><span class="cell__cap">primary focus</span></div>
+      <div class="cell"><button class="btn btn--ghost btn--icon is-hover" aria-label="Back"><svg class="icon"><use href="#i-arrow-left"/></svg></button><span class="cell__cap">icon hover</span></div>
+    </div>
+    <div class="row" style="margin-top:var(--space-8); align-items:start">
+      <div class="cell" style="width:240px"><label class="field"><svg class="icon" style="color:var(--color-fg-subtle)"><use href="#i-search"/></svg><input class="field__input" placeholder="Filter classes"></label><span class="cell__cap">empty</span></div>
+      <div class="cell" style="width:240px"><label class="field is-focus"><svg class="icon" style="color:var(--color-fg-subtle)"><use href="#i-search"/></svg><input class="field__input ident" value="KeyStore"></label><span class="cell__cap">focus, typed</span></div>
+      <div class="cell" style="width:240px"><div><label class="field is-error"><input class="field__input ident" value="2faHelper"></label><div class="field-hint is-error">Java names can't start with a digit.</div></div><span class="cell__cap">error (rename)</span></div>
+      <div class="cell"><span><span class="kbd">Ctrl</span><span class="kbd">Shift</span><span class="kbd">P</span></span><span class="cell__cap">key caps</span></div>
+      <div class="cell"><span class="row" style="gap:var(--space-3)"><span class="kind kind--class">C</span><span class="kind kind--interface">I</span><span class="kind kind--enum">E</span><span class="kind kind--annotation">@</span><span class="kind kind--method">m</span><span class="kind kind--field">f</span></span><span class="cell__cap">symbol kinds</span></div>
+    </div>
+    <div class="row" style="margin-top:var(--space-8); align-items:start">
+      <div class="cell">
+        <ul class="tree mini" role="tree">
+          <li class="tree__row" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="kind kind--class">C</span><span class="tree__label ident">SyncClient</span><span class="tree__count">default</span></li>
+          <li class="tree__row is-hover" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="kind kind--class">C</span><span class="tree__label ident">SyncWorker</span><span class="tree__count">hover</span></li>
+          <li class="tree__row is-selected" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="kind kind--class">C</span><span class="tree__label ident">KeyStoreHelper</span><span class="tree__count">selected</span></li>
+          <li class="tree__row is-selected is-focus-within is-focus" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="kind kind--class">C</span><span class="tree__label ident">NoteRepository</span><span class="tree__count">selected + focus</span></li>
+          <li class="tree__row" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="kind kind--class">C</span><span class="tree__label ident"><span class="tree__match">KeyS</span>toreHelper</span><span class="tree__count">filter match</span></li>
+        </ul>
+      </div>
+      <div class="cell">
+        <div class="tabs mini" role="tablist">
+          <div class="tab is-active"><span class="kind kind--class">C</span><span class="tab__label ident">KeyStoreHelper</span><span class="tab__close"><svg class="icon" style="width:14px;height:14px"><use href="#i-x"/></svg></span></div>
+          <div class="tab is-hover"><span class="kind kind--class">C</span><span class="tab__label ident">SyncWorker</span><span class="tab__close"><svg class="icon" style="width:14px;height:14px"><use href="#i-x"/></svg></span></div>
+          <div class="tab is-preview"><span class="kind kind--class">C</span><span class="tab__label ident">C0413a</span><span class="tab__close"><svg class="icon" style="width:14px;height:14px"><use href="#i-x"/></svg></span></div>
+        </div>
+        <span class="cell__cap">active, hover, preview (italic: replaced on next single click)</span>
+        <div class="segmented" style="margin-top:var(--space-5)"><button class="segmented__item is-selected">Java</button><button class="segmented__item">Smali</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Motion: the landing</h2>
+    <p>The only transition with intent. After a jump (to a definition, a usage or a search hit) the target line glows ember and cools to the editor's color over 900 ms, so the eye finds where it landed. With reduced motion, the line keeps a static ember marker instead and nothing animates.</p>
+    <div class="frames">
+      <div class="frame cell"><div class="code"><div class="code__gutter"><div>21</div></div><div class="code__content"><div class="code__line is-landing"><span class="t-kw">public</span> <span class="t-me t-decl">decryptPayload</span><span class="t-pu">(…)</span></div></div></div><span class="cell__cap">0 ms</span></div>
+      <div class="frame cell"><div class="code"><div class="code__gutter"><div>21</div></div><div class="code__content"><div class="code__line" style="background:color-mix(in srgb, var(--syntax-landing) 55%, var(--color-bg-editor)); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-accent) 55%, var(--color-bg-editor))"><span class="t-kw">public</span> <span class="t-me t-decl">decryptPayload</span><span class="t-pu">(…)</span></div></div></div><span class="cell__cap">300 ms</span></div>
+      <div class="frame cell"><div class="code"><div class="code__gutter"><div>21</div></div><div class="code__content"><div class="code__line is-active"><span class="t-kw">public</span> <span class="t-me t-decl">decryptPayload</span><span class="t-pu">(…)</span></div></div></div><span class="cell__cap">900 ms: active line</span></div>
+      <div class="frame cell"><div class="code"><div class="code__gutter"><div>21</div></div><div class="code__content"><div class="code__line is-active" style="box-shadow: inset 2px 0 0 var(--color-accent)"><span class="t-kw">public</span> <span class="t-me t-decl">decryptPayload</span><span class="t-pu">(…)</span></div></div></div><span class="cell__cap">reduced motion</span></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

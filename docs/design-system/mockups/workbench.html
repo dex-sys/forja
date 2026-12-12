@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forja · Workbench (mockup)</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .body { display: grid; grid-template-columns: 288px 1fr 352px; min-height: 0; }
+  .sidebar { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--color-line-subtle); }
+  .sidebar__top { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-3); }
+  .sidebar__top .segmented { align-self: flex-start; }
+  .editor { display: grid; grid-template-rows: var(--size-tab) 30px 1fr; min-width: 0; min-height: 0; background: var(--color-bg-editor); }
+  .crumbs { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) 0 var(--space-3); border-bottom: 1px solid var(--color-line-subtle); font-size: var(--size-xs); color: var(--color-fg-muted); }
+  .crumbs .btn--icon { width: 24px; height: 24px; }
+  .crumbs__sep { width: 12px; height: 12px; color: var(--color-fg-subtle); }
+  .crumbs__path { display: flex; align-items: center; gap: var(--space-2); margin-left: var(--space-3); }
+  .crumbs__here { color: var(--color-fg-strong); }
+  .crumbs__spacer { flex: 1; }
+  .usages { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--color-line-subtle); }
+  .usages__summary { padding: var(--space-4) var(--space-5); color: var(--color-fg-muted); font-size: var(--size-xs); border-bottom: 1px solid var(--color-line-subtle); }
+  .usages__summary .ident { color: var(--color-fg-default); }
+  .ugroup { padding: var(--space-3) 0 var(--space-2); }
+  .ugroup__head { display: flex; align-items: center; gap: var(--space-3); height: var(--size-row); padding: 0 var(--space-5); }
+  .ugroup__pkg { color: var(--color-fg-subtle); }
+  .ugroup__cls { color: var(--color-fg-strong); }
+  .ugroup__n { margin-left: auto; font-size: var(--size-2xs); color: var(--color-fg-subtle); }
+  .uline { position: relative; display: grid; grid-template-columns: 36px 1fr; align-items: center; height: var(--size-row); padding: 0 var(--space-5) 0 var(--space-7); font: var(--size-xs) / 1 var(--font-code); white-space: nowrap; overflow: hidden; }
+  .uline__n { color: var(--color-fg-subtle); text-align: right; padding-right: var(--space-4); font-variant-numeric: tabular-nums; }
+  .uline__code { overflow: hidden; text-overflow: ellipsis; color: var(--syntax-text); }
+  .uline.is-selected { background: var(--color-bg-selected-focus); }
+  .uline.is-selected::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--size-marker-width); background: var(--color-accent); }
+  .uline.is-focus { outline-offset: -2px; }
+  .hit { color: var(--syntax-method); background: var(--syntax-match); border-radius: 2px; box-shadow: 0 0 0 1px var(--syntax-match); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="16" height="10" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-package" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-file-code" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
+</svg>
+<div class="app">
+  <header class="header">
+    <div class="header__brand"><span class="mark" aria-hidden="true"></span>Forja</div>
+    <div class="header__file">
+      <span class="header__file-name">lumen-notes-4.12.0.apk</span>
+      <span class="header__file-meta ident">io.lumen.notes</span>
+      <span class="header__file-meta">version 4.12.0</span>
+    </div>
+    <div class="header__spacer"></div>
+    <div class="goto" role="button" tabindex="0">
+      <svg class="icon"><use href="#i-search"/></svg>
+      <span class="goto__label">Go to class or symbol</span>
+      <span><span class="kbd">Ctrl</span><span class="kbd">P</span></span>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- Árbol -->
+    <aside class="sidebar" aria-label="Classes">
+      <div class="sidebar__top">
+        <div class="segmented" role="tablist">
+          <button class="segmented__item is-selected" role="tab" aria-selected="true">Classes</button>
+          <button class="segmented__item" role="tab">Resources</button>
+        </div>
+        <label class="field">
+          <svg class="icon" style="color:var(--color-fg-subtle)"><use href="#i-search"/></svg>
+          <input class="field__input" placeholder="Filter classes">
+        </label>
+      </div>
+      <ul class="tree" role="tree">
+        <li class="tree__row" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-down"/></svg><span class="tree__label tree__label--pkg ident">io.lumen.notes</span></li>
+        <li class="tree__row" style="--depth:1"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="tree__label tree__label--pkg ident">data</span><span class="tree__count">18</span></li>
+        <li class="tree__row" style="--depth:1"><svg class="icon tree__twisty"><use href="#i-chevron-down"/></svg><span class="tree__label tree__label--pkg ident">sync</span></li>
+        <li class="tree__row is-selected" style="--depth:2" aria-selected="true"><svg class="icon tree__twisty tree__twisty--leaf"><use href="#i-chevron-right"/></svg><span class="kind kind--class">C</span><span class="tree__label ident">KeyStoreHelper</span></li>
+        <li class="tree__row" style="--depth:2"><svg class="icon tree__twisty tree__twisty--leaf"><use href="#i-chevron-right"/></svg><span class="kind kind--class">C</span><span class="tree__label ident">SyncClient</span></li>
+        <li class="tree__row is-hover" style="--depth:2"><svg class="icon tree__twisty tree__twisty--leaf"><use href="#i-chevron-right"/></svg><span class="kind kind--interface">I</span><span class="tree__label ident">SyncListener</span></li>
+        <li class="tree__row" style="--depth:2"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="kind kind--class">C</span><span class="tree__label ident">SyncWorker</span></li>
+        <li class="tree__row" style="--depth:1"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="tree__label tree__label--pkg ident">ui</span><span class="tree__count">41</span></li>
+        <li class="tree__row" style="--depth:1"><svg class="icon tree__twisty tree__twisty--leaf"><use href="#i-chevron-right"/></svg><span class="kind kind--class">C</span><span class="tree__label ident">NotesApp</span></li>
+        <li class="tree__row" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="tree__label tree__label--pkg ident">a</span><span class="tree__count">96</span></li>
+        <li class="tree__row" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-down"/></svg><span class="tree__label tree__label--pkg ident">b</span></li>
+        <li class="tree__row" style="--depth:1"><svg class="icon tree__twisty tree__twisty--leaf"><use href="#i-chevron-right"/></svg><span class="kind kind--class">C</span><span class="tree__label ident">C0413a</span></li>
+        <li class="tree__row" style="--depth:1"><svg class="icon tree__twisty tree__twisty--leaf"><use href="#i-chevron-right"/></svg><span class="kind kind--class">C</span><span class="tree__label ident">C0420h</span></li>
+        <li class="tree__row" style="--depth:1"><svg class="icon tree__twisty tree__twisty--leaf"><use href="#i-chevron-right"/></svg><span class="kind kind--enum">E</span><span class="tree__label ident">EnumC0431q</span></li>
+        <li class="tree__row" style="--depth:1"><svg class="icon tree__twisty tree__twisty--leaf"><use href="#i-chevron-right"/></svg><span class="kind kind--annotation">@</span><span class="tree__label ident">InterfaceC0447e</span></li>
+        <li class="tree__row" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="tree__label tree__label--pkg ident">okhttp3</span><span class="tree__count">512</span></li>
+        <li class="tree__row" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="tree__label tree__label--pkg ident">kotlin</span><span class="tree__count">1,874</span></li>
+        <li class="tree__row" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="tree__label tree__label--pkg ident">androidx</span><span class="tree__count">6,203</span></li>
+        <li class="tree__row" style="--depth:0"><svg class="icon tree__twisty"><use href="#i-chevron-right"/></svg><span class="tree__label tree__label--pkg ident">com.google.android.material</span><span class="tree__count">1,411</span></li>
+      </ul>
+    </aside>
+
+    <!-- Editor -->
+    <main class="editor">
+      <div class="tabs" role="tablist">
+        <div class="tab is-active" role="tab" aria-selected="true"><span class="kind kind--class">C</span><span class="tab__label ident">KeyStoreHelper</span><span class="tab__close"><svg class="icon" style="width:14px;height:14px"><use href="#i-x"/></svg></span></div>
+        <div class="tab" role="tab"><span class="kind kind--class">C</span><span class="tab__label ident">SyncWorker</span><span class="tab__close"><svg class="icon" style="width:14px;height:14px"><use href="#i-x"/></svg></span></div>
+        <div class="tab is-preview" role="tab"><span class="kind kind--class">C</span><span class="tab__label ident">C0413a</span><span class="tab__close"><svg class="icon" style="width:14px;height:14px"><use href="#i-x"/></svg></span></div>
+      </div>
+      <nav class="crumbs" aria-label="Location">
+        <button class="btn btn--ghost btn--icon" aria-label="Back"><svg class="icon"><use href="#i-arrow-left"/></svg></button>
+        <button class="btn btn--ghost btn--icon" aria-label="Forward" disabled><svg class="icon"><use href="#i-arrow-right"/></svg></button>
+        <span class="crumbs__path ident">
+          <span>io.lumen.notes.sync</span><svg class="icon crumbs__sep"><use href="#i-chevron-right"/></svg>
+          <span>KeyStoreHelper</span><svg class="icon crumbs__sep"><use href="#i-chevron-right"/></svg>
+          <span class="crumbs__here">decryptPayload(byte[])</span>
+        </span>
+        <span class="crumbs__spacer"></span>
+        <div class="segmented" role="tablist" aria-label="View">
+          <button class="segmented__item is-selected" role="tab" aria-selected="true">Java</button>
+          <button class="segmented__item" role="tab">Smali</button>
+        </div>
+      </nav>
+      <div class="code" role="textbox" aria-readonly="true" aria-label="KeyStoreHelper.java">
+<div class="code__gutter"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div><div>10</div><div>11</div><div>12</div><div>13</div><div>14</div><div>15</div><div>16</div><div>17</div><div>18</div><div>19</div><div>20</div><div class="is-active">21</div><div>22</div><div>23</div><div>24</div><div>25</div><div>26</div><div>27</div><div>28</div><div>29</div><div>30</div><div>31</div><div>32</div><div>33</div><div>34</div><div>35</div><div>36</div><div>37</div><div>38</div></div>
+<div class="code__content">
+<div class="code__line"><span class="t-kw">package</span> <span class="t-pk">io.lumen.notes.sync</span><span class="t-pu">;</span></div>
+<div class="code__line"> </div>
+<div class="code__line"><span class="t-kw">import</span> <span class="t-pk">android.content.</span><span class="t-ty">Context</span><span class="t-pu">;</span></div>
+<div class="code__line"><span class="t-kw">import</span> <span class="t-pk">android.util.</span><span class="t-ty">Base64</span><span class="t-pu">;</span></div>
+<div class="code__line"><span class="t-kw">import</span> <span class="t-pk">b.</span><span class="t-ty">C0413a</span><span class="t-pu">;</span></div>
+<div class="code__line"><span class="t-kw">import</span> <span class="t-pk">javax.crypto.</span><span class="t-ty">Cipher</span><span class="t-pu">;</span></div>
+<div class="code__line"><span class="t-kw">import</span> <span class="t-pk">javax.crypto.spec.</span><span class="t-ty">IvParameterSpec</span><span class="t-pu">;</span></div>
+<div class="code__line"><span class="t-kw">import</span> <span class="t-pk">javax.crypto.spec.</span><span class="t-ty">SecretKeySpec</span><span class="t-pu">;</span></div>
+<div class="code__line"> </div>
+<div class="code__line"><span class="t-cm">/* loaded from: classes2.dex */</span></div>
+<div class="code__line"><span class="t-kw">public final class</span> <span class="t-ty t-decl">KeyStoreHelper</span> <span class="t-pu">{</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-kw">private static final</span> <span class="t-ty">String</span> <span class="t-co t-decl">ALGORITHM</span> <span class="t-pu">=</span> <span class="t-st">"AES/CBC/PKCS5Padding"</span><span class="t-pu">;</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-kw">private static final int</span> <span class="t-co t-decl">VERSION</span> <span class="t-pu">=</span> <span class="t-nu">3</span><span class="t-pu">;</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-kw">private final</span> <span class="t-ty">Context</span> <span class="t-fi t-decl">context</span><span class="t-pu">;</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-kw">private byte</span><span class="t-pu">[]</span> <span class="t-fi t-decl">cachedKey</span><span class="t-pu">;</span></div>
+<div class="code__line"><span class="indent">    </span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-kw">public</span> <span class="t-me t-decl">KeyStoreHelper</span><span class="t-pu">(</span><span class="t-ty">Context</span> context<span class="t-pu">)</span> <span class="t-pu">{</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span><span class="t-kw">this</span><span class="t-pu">.</span><span class="t-fi">context</span> <span class="t-pu">=</span> context<span class="t-pu">;</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-pu">}</span></div>
+<div class="code__line"><span class="indent">    </span></div>
+<div class="code__line is-landing"><span class="indent">    </span><span class="t-kw">public final</span> <span class="t-ty">String</span> <span class="caret"></span><span class="t-me t-decl">decryptPayload</span><span class="t-pu">(</span><span class="t-kw">byte</span><span class="t-pu">[]</span> payload<span class="t-pu">)</span> <span class="t-kw">throws</span> <span class="t-ty">Exception</span> <span class="t-pu">{</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span><span class="t-kw">if</span> <span class="t-pu">(</span>payload<span class="t-pu">.</span>length <span class="t-pu">&lt;</span> <span class="t-nu">17</span><span class="t-pu">)</span> <span class="t-pu">{</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span><span class="indent">    </span><span class="t-kw">throw new</span> <span class="t-ty">IllegalArgumentException</span><span class="t-pu">(</span><span class="t-st">"payload too short: "</span> <span class="t-pu">+</span> payload<span class="t-pu">.</span>length<span class="t-pu">);</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span><span class="t-pu">}</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span><span class="t-kw">byte</span><span class="t-pu">[]</span> iv <span class="t-pu">=</span> <span class="t-ty">C0413a</span><span class="t-pu">.</span><span class="t-me t-link">m412a</span><span class="t-pu">(</span>payload<span class="t-pu">,</span> <span class="t-nu">0</span><span class="t-pu">,</span> <span class="t-nu">16</span><span class="t-pu">);</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span><span class="t-ty">Cipher</span> cipher <span class="t-pu">=</span> <span class="t-ty">Cipher</span><span class="t-pu">.</span><span class="t-me">getInstance</span><span class="t-pu">(</span><span class="t-co">ALGORITHM</span><span class="t-pu">);</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span>cipher<span class="t-pu">.</span><span class="t-me">init</span><span class="t-pu">(</span><span class="t-nu">2</span><span class="t-pu">,</span> <span class="t-kw">new</span> <span class="t-ty">SecretKeySpec</span><span class="t-pu">(</span><span class="t-me">m88b</span><span class="t-pu">(),</span> <span class="t-st">"AES"</span><span class="t-pu">),</span> <span class="t-kw">new</span> <span class="t-ty">IvParameterSpec</span><span class="t-pu">(</span>iv<span class="t-pu">));</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span><span class="t-kw">return new</span> <span class="t-ty">String</span><span class="t-pu">(</span>cipher<span class="t-pu">.</span><span class="t-me">doFinal</span><span class="t-pu">(</span>payload<span class="t-pu">,</span> <span class="t-nu">16</span><span class="t-pu">,</span> payload<span class="t-pu">.</span>length <span class="t-pu">-</span> <span class="t-nu">16</span><span class="t-pu">),</span> <span class="t-st">"UTF-8"</span><span class="t-pu">);</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-pu">}</span></div>
+<div class="code__line"><span class="indent">    </span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-wa">/* JADX WARN: Multi-variable type inference failed */</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-kw">private final byte</span><span class="t-pu">[]</span> <span class="t-me t-decl">m88b</span><span class="t-pu">()</span> <span class="t-pu">{</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span><span class="t-kw">if</span> <span class="t-pu">(</span><span class="t-kw">this</span><span class="t-pu">.</span><span class="t-fi">cachedKey</span> <span class="t-pu">==</span> <span class="t-kw">null</span><span class="t-pu">)</span> <span class="t-pu">{</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span><span class="indent">    </span><span class="t-kw">this</span><span class="t-pu">.</span><span class="t-fi">cachedKey</span> <span class="t-pu">=</span> <span class="t-ty">Base64</span><span class="t-pu">.</span><span class="t-me">decode</span><span class="t-pu">(</span><span class="t-st">"bHVtZW4tc3luYy1rZXktdjM="</span><span class="t-pu">,</span> <span class="t-nu">0</span><span class="t-pu">);</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span><span class="t-pu">}</span></div>
+<div class="code__line"><span class="indent">    </span><span class="indent">    </span><span class="t-kw">return this</span><span class="t-pu">.</span><span class="t-fi">cachedKey</span><span class="t-pu">;</span></div>
+<div class="code__line"><span class="indent">    </span><span class="t-pu">}</span></div>
+<div class="code__line"><span class="t-pu">}</span></div>
+</div>
+      </div>
+    </main>
+
+    <!-- Usos -->
+    <section class="usages" aria-label="Usages">
+      <div class="panel-head">Usages<span class="header__spacer"></span><button class="btn btn--ghost btn--icon" aria-label="Close panel"><svg class="icon" style="width:14px;height:14px"><use href="#i-x"/></svg></button></div>
+      <div class="usages__summary"><span class="ident">decryptPayload(byte[])</span> is used 4 times in 3 classes</div>
+      <div class="ugroup">
+        <div class="ugroup__head"><span class="kind kind--class">C</span><span class="ident"><span class="ugroup__pkg">io.lumen.notes.sync.</span><span class="ugroup__cls">SyncWorker</span></span><span class="ugroup__n">2</span></div>
+        <div class="uline is-selected is-focus" tabindex="0"><span class="uline__n">58</span><span class="uline__code">String body = <span class="t-kw">this</span>.<span class="t-fi">helper</span>.<span class="hit">decryptPayload</span>(response.<span class="t-me">m2031c</span>());</span></div>
+        <div class="uline"><span class="uline__n">112</span><span class="uline__code">notes = <span class="t-ty">C0420h</span>.<span class="t-me">m501a</span>(helper.<span class="hit">decryptPayload</span>(blob));</span></div>
+      </div>
+      <div class="ugroup">
+        <div class="ugroup__head"><span class="kind kind--class">C</span><span class="ident"><span class="ugroup__pkg">io.lumen.notes.data.</span><span class="ugroup__cls">NoteRepository</span></span><span class="ugroup__n">1</span></div>
+        <div class="uline"><span class="uline__n">77</span><span class="uline__code"><span class="t-kw">return this</span>.<span class="t-fi">keyStore</span>.<span class="hit">decryptPayload</span>(row.<span class="t-me">getBlob</span>(<span class="t-nu">3</span>));</span></div>
+      </div>
+      <div class="ugroup">
+        <div class="ugroup__head"><span class="kind kind--class">C</span><span class="ident"><span class="ugroup__pkg">b.</span><span class="ugroup__cls">C0420h</span></span><span class="ugroup__n">1</span></div>
+        <div class="uline"><span class="uline__n">41</span><span class="uline__code">String s = <span class="t-fi">f1127a</span>.<span class="hit">decryptPayload</span>(bArr);</span></div>
+      </div>
+    </section>
+  </div>
+
+  <footer class="status">
+    <div class="status__item"><span class="status__dot" aria-hidden="true"></span>Engine ready</div>
+    <div class="status__item">jadx 1.5.6</div>
+    <div class="status__item">12,408 classes</div>
+    <div class="status__spacer"></div>
+    <div class="status__item">Ln 21, Col 25</div>
+    <div class="status__item">Java</div>
+    <div class="status__item"><svg class="icon" style="width:13px;height:13px"><use href="#i-lock"/></svg>Local only</div>
+  </footer>
+</div>
+</body>
+</html>

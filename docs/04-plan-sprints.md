@@ -1,0 +1,124 @@
+# Plan de sprints, DoR, DoD y riesgos
+
+> **Estado:** v1.0 · **aprobado por el PO el 2026-12-12**
+
+## 1. Cadencia y ceremonias
+
+- **Duración:** cada sprint se cierra por **objetivo cumplido y review con el PO**, no por
+  calendario, porque el equipo de desarrollo es un agente que trabaja por sesiones. La
+  velocidad se mide en puntos terminados (que cumplen la DoD) por sprint.
+  *(Si prefieres sprints de calendario, por ejemplo de 1 semana, se cambia aquí.)*
+- **Planning:** el PO aprueba el objetivo y el sprint backlog. Las historias se refinan hasta
+  cumplir la DoR.
+- **Seguimiento:** el tablero de GitHub (To do / In progress / Review / Done) más una nota
+  breve en `docs/sprints/sprint-N.md` al terminar cada historia: qué se hizo, qué queda y
+  bloqueos.
+- **Review:** demo del incremento **ejecutable** (AppImage de la release etiquetada), hecha
+  **solo con teclado**, capturas de cada pantalla con autocrítica frente al design system, y
+  comparativa con jadx-gui (CE-1). El PO acepta o rechaza cada historia.
+- **Retrospectiva:** qué fue bien, qué mejorar y 1–3 acciones concretas para el siguiente
+  sprint. Velocidad real frente a la planificada.
+
+## 2. Definition of Ready (una historia entra en un sprint si…)
+
+1. Sigue el formato "Como [rol] quiero [algo] para [valor]".
+2. Tiene **criterios de aceptación verificables**: cada uno se puede comprobar con un test o
+   una demo.
+3. Está **estimada** y vale ≤ 8 puntos (si no, se divide).
+4. Sus dependencias están resueltas o planificadas antes dentro del mismo sprint.
+5. Si tiene UI: los tokens y componentes que necesita existen en el design system, o la
+   historia incluye crearlos, y hay una maqueta o referencia visual aprobada.
+6. El PO la ha priorizado.
+
+## 3. Definition of Done (común a todas las historias)
+
+- [ ] Los criterios de aceptación se cumplen y se pueden **demostrar en el build de `main`**.
+- [ ] El código está **revisado**: PR con descripción, checklist de la DoD y revisión
+  automática (`/code-review`) con los hallazgos resueltos o justificados.
+- [ ] Hay **tests donde aportan**: unitarios en el motor, el protocolo y la lógica; de
+  contrato si se toca el adaptador de jadx; e2e si cambia un flujo principal.
+- [ ] La **CI está en verde**: build, lint, tipos, tests, e2e sin red y licencias.
+- [ ] **No rompe nada anterior**: el smoke e2e y la suite de contrato pasan.
+- [ ] **Revisado contra el design system**: capturas en el PR; solo tokens, sin valores
+  sueltos; foco visible; contraste AA; `prefers-reduced-motion` respetado; usable con
+  teclado.
+- [ ] Está **documentado**: docs, ADR si hay una decisión nueva, CHANGELOG y atajos nuevos
+  en la hoja de atajos.
+- [ ] **Sin red ni licencias nuevas problemáticas**: cualquier dependencia nueva está
+  revisada (licencia y que no use red).
+- [ ] Commits con **Conventional Commits**; la rama de la historia se fusiona por PR a
+  `main`.
+
+## 4. Plan de los 3 sprints
+
+### Sprint 1: Esqueleto andante y lectura (55 pts)
+
+**Objetivo:** *"Abro un APK real desde el AppImage descargado y leo cualquier clase
+decompilada en un visor que ya se ve mejor que jadx-gui."*
+
+| Historia | Pts |
+|---|---|
+| S1-01 Repositorio y gobierno · S1-02 CI | 3 + 3 |
+| S1-03 Spike del puente (timebox) | 2 |
+| S1-04 Motor: JSON-RPC y ciclo de vida · S1-05 Motor: abrir APK, árbol y código | 5 + 5 |
+| S1-06 Design system v1 · S1-07 Shell endurecida | 5 + 5 |
+| S1-08 Abrir APK · S1-09 Árbol · S1-10 Vista de código | 3 + 8 + 8 |
+| S1-11 Smoke e2e sin red · S1-12 Pipeline de release | 3 + 5 |
+
+**Antes de picar código (inception, dentro del S1):**
+
+1. El PO aprueba este borrador: visión, RF/RNF, ADRs y plan.
+2. Design system en papel: tokens y 2 pantallas maquetadas (bienvenida y vista principal
+   con árbol y código), en HTML estático para verlas tal como se renderizan. El PO las
+   aprueba.
+3. Se crea el repo público `dex-sys/forja` (Apache-2.0), con milestones, tablero y los issues
+   del backlog.
+
+**Release:** `v0.1.0` (AppImage).
+
+### Sprint 2: Navegar (Lector Cómodo completo) (50 pts + 8 Could)
+
+**Objetivo:** *"Sigo el rastro de cualquier símbolo (definición, usos, búsqueda, smali y
+recursos) sin tocar el ratón."*
+
+Historias S2-01 a S2-12 (Must y Should). Si sobra capacidad: S2-13 (info al pasar el ratón)
+y S2-14 (resumen del APK, 🟡 pendiente del OK del PO). **Release:** `v0.2.0`.
+
+### Sprint 3: Workbench RE y release (45 pts + 5 Could)
+
+**Objetivo:** *"Hago una sesión de RE completa: renombro, anoto, marco, saco un hook de Frida,
+cierro y al día siguiente lo encuentro todo igual. Lo instalo desde un .deb."*
+
+Historias S3-01 a S3-12. Si sobra capacidad: S3-13 (importar `.jadx`). **Release:**
+`v1.0.0` (AppImage y .deb).
+
+> **Aviso sobre la capacidad:** la velocidad del S1 es desconocida y 55 puntos es una carga
+> alta. Si a mitad del sprint vamos por detrás, las primeras en salir (de vuelta al backlog
+> y con tu OK) son el filtro del árbol (parte de S1-09) y la medición AOT (parte de S1-12).
+> El walking skeleton no se recorta.
+
+## 5. Riesgos
+
+| ID | Riesgo | Prob. | Impacto | Mitigación |
+|---|---|---|---|---|
+| R-1 | `load()` de jadx lento o con mucha memoria en APKs grandes, sin cumplir RNF-02 y RNF-07 | Media | Alto | Medición en el spike S1-03 con el corpus; heap configurable; RNF recalibrados con el PO si la cifra es inalcanzable |
+| R-2 | stdout del motor contaminado por alguna biblioteca, lo que rompe el framing | Media | Alto | Redirigir `System.out` a stderr al arrancar; test específico (S1-04) |
+| R-3 | Empaquetado del JRE en el AppImage: tamaño, permisos o *sandbox* de Chromium | Media | Medio | Pipeline de release **ya en el S1** (S1-12), no al final; documentar los *user namespaces* |
+| R-4 | Detalles de XWayland o Hyprland: escalado fraccional borroso, fuentes, arrastrar y soltar | Media | Medio | Probar en la review en el equipo del PO; Wayland nativo como alternativa con un *flag* |
+| R-5 | Cambios de API de jadx o retraso en Maven Central (1.5.7 no publicada) | Media | Medio | ADR-0005: capa anticorrupción, versión fijada y suite de contrato |
+| R-6 | Renombrar es costoso: hay que redecompilar las clases afectadas | Media | Medio | Recarga incremental solo de las clases visibles y las que usan el símbolo; el resto se invalida en la caché (S3-01) |
+| R-7 | El perfeccionismo estético alarga las historias | Alta | Medio | Design system aprobado **antes**; la revisión visual es un punto de la DoD con criterios, no un gusto; iteraciones estéticas como historias explícitas |
+| R-8 | Errores de accesibilidad en árbol, pestañas y paleta, o fricción al tematizar React Aria a fondo | Baja | Medio | Se usan los componentes sin estilos de React Aria (patrones WAI-ARIA ya resueltos), estilizados solo con tokens; axe-core en e2e; demo solo con teclado |
+| R-9 | Velocidad desconocida en el S1 | Alta | Bajo | Orden de recorte acordado (ver aviso de capacidad) |
+| R-10 | Toolchain local desactualizada (Node 20 fuera de soporte) | Cierta | Bajo | Node 24 LTS fijado en `.nvmrc`; instrucciones en el README |
+
+## 6. Preguntas abiertas (no bloquean la aprobación)
+
+- ~~**Q-1** Idioma de la UI~~ → **inglés** (decidido por el PO el 2026-12-12).
+- **Q-2** ¿Sprints por objetivo (propuesta) o de calendario?
+- **Q-3** Corpus de rendimiento: ¿tienes un APK "grande y real" de los que analizas
+  habitualmente (solo en local, nunca en el repo)? Si no, propongo 3 de F-Droid (pequeño,
+  mediano y grande) con checksum fijado.
+- **Q-4** RF-33 (resumen del APK) y RF-45 (importar `.jadx`) son propuestas mías: ¿entran
+  como Could?
+- **Q-5** Arquitectura objetivo: asumo **solo x86_64**. ¿Necesitas ARM64?

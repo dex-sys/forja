@@ -1,0 +1,18 @@
+# Documentación: inception del Sprint 1
+
+> **v1.0 · aprobado por el PO el 2026-12-12.**
+>
+> **Decisiones del PO (2026-12-12):** nombre **Forja**; repo **público** `dex-sys/forja` con
+> licencia **Apache-2.0**; renderer **React + React Aria + CodeMirror 6**; UI en **inglés**.
+
+| Documento | Contenido |
+|---|---|
+| [00-vision.md](00-vision.md) | Problema, usuario, propuesta de valor, principios, alcance y criterios de éxito |
+| [01-requisitos.md](01-requisitos.md) | RF y RNF numerados, priorizados y asignados a sprint |
+| [02-arquitectura.md](02-arquitectura.md) | Vista general, flujos, monorepo, CI e índice de ADRs |
+| [adr/](adr/) | ADR-0001 a ADR-0005 |
+| [03-backlog.md](03-backlog.md) | Épicas, historias con puntos y criterios, y épicas futuras con viabilidad |
+| [04-plan-sprints.md](04-plan-sprints.md) | Ceremonias, DoR, DoD, plan de 3 sprints, riesgos y preguntas abiertas |
+| [design-system/](design-system/README.md) | **Design system v1.0** (aprobado): tokens, maquetas, capturas y autocrítica |
+
+**Inception cerrada el 2026-12-12.** Seguimiento del sprint en [sprints/sprint-1.md](sprints/sprint-1.md).

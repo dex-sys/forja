@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forja · Welcome (mockup)</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .welcome { display: grid; grid-template-columns: 400px minmax(0, 720px); gap: var(--space-12) 96px; align-content: start; padding: 120px 96px 0; min-height: 0; }
+  .intro .mark--lg { margin-bottom: var(--space-7); }
+  .intro h1 { margin: 0; font-size: var(--size-display); line-height: 1.1; font-weight: var(--weight-semibold); color: var(--color-fg-strong); letter-spacing: -0.01em; }
+  .intro p { margin: var(--space-4) 0 0; font-size: var(--size-lg); color: var(--color-fg-muted); max-width: 34ch; }
+  .actions { list-style: none; margin: var(--space-9) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+  .action { display: flex; align-items: center; gap: var(--space-4); height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-sm); color: var(--color-fg-default); cursor: pointer; }
+  .action:hover, .action.is-hover { background: var(--color-bg-hover); }
+  .action .icon { color: var(--color-fg-muted); }
+  .action__label { flex: 1; }
+  .action--primary { background: var(--color-accent-strong); color: var(--color-on-accent); font-weight: var(--weight-medium); }
+  .action--primary .icon { color: var(--color-on-accent); }
+  .action--primary .kbd { background: transparent; border-color: color-mix(in srgb, var(--color-on-accent) 45%, transparent); color: var(--color-on-accent); }
+  .intro .drop-hint { margin: var(--space-6) 0 0; padding-left: var(--space-4); font-size: var(--size-xs); color: var(--color-fg-subtle); }
+  .recent h2 { margin: 0 0 var(--space-4); padding-left: var(--space-5); font-size: var(--size-md); font-weight: var(--weight-medium); color: var(--color-fg-strong); }
+  .recent ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-line-subtle); }
+  .rrow { display: grid; grid-template-columns: 20px 1fr auto; gap: 2px var(--space-5); align-items: center; padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-line-subtle); cursor: pointer; }
+  .rrow:hover, .rrow.is-hover { background: var(--color-bg-hover); }
+  .rrow.is-focus { outline-offset: -2px; border-radius: var(--radius-xs); }
+  .rrow .icon { grid-row: span 2; color: var(--color-fg-muted); }
+  .rrow__name { color: var(--color-fg-strong); font-weight: var(--weight-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rrow__when { color: var(--color-fg-muted); font-size: var(--size-xs); text-align: right; }
+  .rrow__meta { display: flex; gap: var(--space-5); font-size: var(--size-xs); color: var(--color-fg-muted); white-space: nowrap; overflow: hidden; }
+  .rrow__meta .ident { color: var(--color-fg-default); }
+  .rrow__size { color: var(--color-fg-subtle); font-size: var(--size-xs); text-align: right; }
+  .tag { display: inline-flex; align-items: center; height: 18px; padding: 0 var(--space-3); border-radius: var(--radius-xs); font-size: var(--size-2xs); color: var(--color-accent-text); background: color-mix(in srgb, var(--color-accent) 16%, transparent); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="16" height="10" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-package" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-file-code" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
+</svg>
+<div class="app">
+  <header class="header">
+    <div class="header__brand"><span class="mark" aria-hidden="true"></span>Forja</div>
+  </header>
+
+  <main class="welcome">
+    <section class="intro">
+      <span class="mark mark--lg" aria-hidden="true"></span>
+      <h1>Forja</h1>
+      <p>Read, navigate and annotate decompiled Android apps.</p>
+      <ul class="actions">
+        <li class="action action--primary"><svg class="icon"><use href="#i-folder-open"/></svg><span class="action__label">Open APK or DEX…</span><span><span class="kbd">Ctrl</span><span class="kbd">O</span></span></li>
+        <li class="action"><svg class="icon"><use href="#i-file-code"/></svg><span class="action__label">Open project…</span><span><span class="kbd">Ctrl</span><span class="kbd">Shift</span><span class="kbd">O</span></span></li>
+        <li class="action"><svg class="icon"><use href="#i-search"/></svg><span class="action__label">Keyboard shortcuts</span><span><span class="kbd">Ctrl</span><span class="kbd">/</span></span></li>
+      </ul>
+      <p class="drop-hint">You can also drop a file anywhere in this window.</p>
+    </section>
+
+    <section class="recent" aria-labelledby="recent-h">
+      <h2 id="recent-h">Recent</h2>
+      <ul role="listbox" aria-labelledby="recent-h">
+        <li class="rrow is-focus" role="option" tabindex="0">
+          <svg class="icon"><use href="#i-file-code"/></svg>
+          <span class="rrow__name">lumen-notes <span class="tag">Project</span></span>
+          <span class="rrow__when">Today, 18:42</span>
+          <span class="rrow__meta"><span class="ident">io.lumen.notes</span><span>4.12.0</span><span>23 renames, 6 notes</span></span>
+          <span class="rrow__size">48.2 MB</span>
+        </li>
+        <li class="rrow" role="option">
+          <svg class="icon"><use href="#i-package"/></svg>
+          <span class="rrow__name">quillmail-3.8.1.apk</span>
+          <span class="rrow__when">Yesterday</span>
+          <span class="rrow__meta"><span class="ident">com.quillmail.android</span><span>3.8.1</span><span>~/re/targets</span></span>
+          <span class="rrow__size">71.9 MB</span>
+        </li>
+        <li class="rrow" role="option">
+          <svg class="icon"><use href="#i-package"/></svg>
+          <span class="rrow__name">hearthlock-companion-2.0.4.apk</span>
+          <span class="rrow__when">3 days ago</span>
+          <span class="rrow__meta"><span class="ident">net.hearthlock.companion</span><span>2.0.4</span><span>~/re/iot</span></span>
+          <span class="rrow__size">22.6 MB</span>
+        </li>
+        <li class="rrow" role="option">
+          <svg class="icon"><use href="#i-package"/></svg>
+          <span class="rrow__name">classes3.dex</span>
+          <span class="rrow__when">Dec 2</span>
+          <span class="rrow__meta"><span>~/re/ctf/droid-2026</span></span>
+          <span class="rrow__size">3.1 MB</span>
+        </li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="status">
+    <div class="status__item"><span class="status__dot" aria-hidden="true"></span>Engine ready</div>
+    <div class="status__item">jadx 1.5.6</div>
+    <div class="status__spacer"></div>
+    <div class="status__item"><svg class="icon" style="width:13px;height:13px"><use href="#i-lock"/></svg>Local only</div>
+  </footer>
+</div>
+</body>
+</html>

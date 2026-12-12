@@ -1,0 +1,56 @@
+<p align="center"><img src="docs/design-system/screens/workbench.png" alt="Maqueta de la vista principal de Forja: árbol de clases, código Java decompilado y panel de usos" width="860"></p>
+
+# Forja
+
+**Frontend de escritorio para el descompilador de Android [jadx](https://github.com/skylot/jadx),
+pensado para leer y navegar cómodamente y para usarse con el teclado.** 100 % local, sin red y
+sin telemetría.
+
+> **Estado:** Sprint 1 en curso. Todavía no hay una versión que se pueda ejecutar. La imagen de
+> arriba es la **maqueta aprobada** del design system, no una captura de la app.
+
+## Qué es
+
+Forja usa `jadx-core` como motor (en un proceso JVM hijo) y le pone encima una interfaz
+Electron cuidada:
+
+- **Lector:** árbol de clases, Java decompilado con resaltado semántico, ir a definición,
+  usos (xrefs), búsqueda global, smali y recursos (AndroidManifest, strings).
+- **Workbench de ingeniería inversa:** renombrar con persistencia, proyectos, marcadores,
+  notas y "copiar como hook de Frida".
+
+No reimplementa ningún descompilador: todo el análisis lo hace jadx.
+
+## Documentación
+
+Toda la documentación del proyecto está en español, en [`docs/`](docs/README.md):
+
+| | |
+|---|---|
+| [Visión](docs/00-vision.md) | Problema, principios y criterios de éxito |
+| [Requisitos](docs/01-requisitos.md) | RF y RNF numerados |
+| [Arquitectura](docs/02-arquitectura.md) y [ADRs](docs/adr/) | Puente JSON-RPC por stdio, React + CodeMirror 6, JRE con jlink |
+| [Backlog](docs/03-backlog.md) y [plan de sprints](docs/04-plan-sprints.md) | Historias, DoR, DoD y riesgos |
+| [Design system](docs/design-system/README.md) | Tokens, maquetas y estados |
+
+## Estructura
+
+```
+/engine   Motor JVM sobre jadx-core (Gradle)          · Sprint 1
+/app      Aplicación Electron (React + CodeMirror 6)  · Sprint 1
+/docs     Visión, requisitos, ADRs, design system, sprints
+/.github  Plantillas de issue y PR, workflows de CI
+```
+
+## Cómo se trabaja
+
+- `main` siempre se puede ejecutar. Hay una rama por historia (`feat/s1-09-class-tree`) y
+  los cambios entran **solo por Pull Request**, con la checklist de la Definition of Done.
+- Commits con [Conventional Commits](https://www.conventionalcommits.org/).
+- Milestones = sprints. Release etiquetada al cerrar cada sprint.
+
+## Licencia y atribución
+
+[Apache-2.0](LICENSE). Forja es un proyecto independiente: **no está afiliado al proyecto
+jadx ni respaldado por él**. jadx es © Skylot y colaboradores, Apache-2.0. Ver
+[NOTICE](NOTICE).

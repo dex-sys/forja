@@ -1,0 +1,226 @@
+# Design system de Forja: v1.0
+
+> **Estado:** **aprobado por el PO el 2026-12-12**, con IBM Plex Sans como fuente de la UI.
+> **Fuente de verdad:** [`tokens.json`](tokens.json). [`tokens.css`](tokens.css) se **genera**
+> con `node tools/build-tokens.mjs`, que además **verifica los contrastes WCAG** (69 de 69
+> pares cumplen AA). En el S1-06 este flujo pasa al build de la app.
+
+| Pantalla | Captura | Maqueta (HTML) |
+|---|---|---|
+| Bienvenida | [`screens/welcome.png`](screens/welcome.png) | [`mockups/welcome.html`](mockups/welcome.html) |
+| Vista principal (árbol, código, usos) | [`screens/workbench.png`](screens/workbench.png) | [`mockups/workbench.html`](mockups/workbench.html) |
+| Especímenes: tokens, componentes y estados | [`screens/specimen.png`](screens/specimen.png) | [`mockups/specimen.html`](mockups/specimen.html) |
+
+Las maquetas son HTML estático que solo usa tokens. Se abren directamente en el navegador.
+Las capturas son a 1440×900 y 1x, renderizadas con Chromium headless.
+
+---
+
+## 1. Dirección
+
+**Forja**: carbón, acero y brasa. Se mantiene tu identidad (paleta carbón/acero con acento
+rojo apagado e Iosevka para el código) y se le añade una idea propia del oficio: **los
+colores de revenido del acero**.
+
+El acero templado, al calentarse, toma una secuencia de colores de óxido: paja, bronce,
+púrpura y azul. Esa secuencia es la **paleta del código**. Es el único sitio donde el diseño
+se permite ser atrevido, porque el código es lo que miras ocho horas. Todo lo demás (árbol,
+paneles, barras) se queda en carbón, callado y disciplinado.
+
+### Principios visuales
+
+1. **El código es lo principal.** El editor tiene una superficie un paso más clara que lo
+   que lo rodea. El color está en la sintaxis, no en la interfaz.
+2. **Lo que viene del APK se ve distinto.** Clases, métodos, paquetes y strings van
+   **siempre** en Iosevka; el texto de la propia Forja va en IBM Plex Sans. Así se distingue
+   de un vistazo qué es dato del binario y qué es la herramienta hablando, y un APK no puede
+   hacer pasar un nombre de clase por un mensaje de la app.
+3. **El rojo significa "actual", no "error".** La brasa marca solo lo activo: pestaña,
+   fila seleccionada, cursor, la línea donde aterrizas y la acción principal. Los errores
+   llevan un rojo más vivo y **siempre** un icono y un texto.
+4. **El foco nunca se pierde.** Anillo de acero claro de 2 px, visible sobre cualquier
+   superficie, incluido el botón rojo.
+5. **Una sola transición con intención:** el aterrizaje (§6). Nada más se anima.
+
+### Decisiones tomadas frente a lo que habría salido por defecto
+
+| Por defecto habría salido… | Decidido | Por qué |
+|---|---|---|
+| Inter para la UI y monoespaciada en todo lo pequeño | **IBM Plex Sans** para la UI e **Iosevka** solo para datos del APK | Separar el texto de la app del texto del binario es información y defensa (principio 2). Plex tiene un aire de ingeniería que encaja con el acero |
+| Cabeceras de panel en MAYÚSCULAS espaciadas ("EXPLORER") | Mayúscula solo inicial, peso medio | Menos ruido, más legible |
+| Anillo de foco del color de acento (rojo) | Anillo de **acero claro** | Un anillo rojo parece un error y desaparece sobre el botón primario |
+| Línea de destino resaltada en rojo saturado | **Tinte de brasa suave con marcador lateral** que se enfría | El rojo a línea completa es la convención de *breakpoint* o error en los IDEs. Corregido en la autocrítica |
+| Ligaduras activadas | **Desactivadas por defecto**, activables en Ajustes | En ingeniería inversa cada carácter importa (`==`, `!=`, `->`) |
+| Degradado como decoración | Solo en la **marca**: una barra de acero que pasa del gris a los colores de revenido | Es el logotipo y cuenta la idea; no se usa como fondo |
+
+---
+
+## 2. Color
+
+### Superficies y líneas
+
+| Token | Valor | Uso |
+|---|---|---|
+| `bg-sunken` | `#111417` | Campos de texto y huecos |
+| `bg-app` | `#16191D` | Chrome: cabecera, barra lateral, paneles, barra de estado |
+| `bg-editor` | `#1B1F24` | Superficie del código y pestaña activa |
+| `bg-raised` / `bg-hover` | `#21262C` | Botones y *hover* |
+| `bg-overlay` | `#262C33` | Paleta de comandos, menús y popovers |
+| `bg-selected` | `#2C333B` | Selección sin foco |
+| `bg-selected-focus` | `#263240` | Selección con foco (tinte de acero) |
+| `line-subtle` / `line-default` / `line-strong` | `#21262C` / `#2C333B` / `#3A424C` | Separadores |
+| `line-control` | `#626D78` | Borde de campos y botones (≥ 3:1, WCAG 1.4.11) |
+
+### Texto, acento y señales
+
+| Token | Valor | Uso |
+|---|---|---|
+| `fg-strong` / `fg-default` / `fg-muted` / `fg-subtle` | `#EDF0F3` / `#C9D0D7` / `#A0A9B3` / `#848F9A` | Jerarquía de texto. Incluso `fg-subtle` (*placeholders*, números de línea) cumple 4,5:1 |
+| `accent` (brasa) | `#CC5E4F` | Marcadores de "actual" (barra de 2 px) y cursor |
+| `accent-strong` | `#A8463B` | Fondo de la **única** acción primaria de cada pantalla |
+| `accent-text` | `#DB7563` | Texto en acento (etiqueta "Project") |
+| `focus-ring` (acero) | `#B4C5D7` | Anillo de foco |
+| `danger` / `warning` / `success` / `info` | `#EA6C61` / `#D9B86E` / `#88B794` / `#86ACDB` | Siempre acompañados de icono o texto |
+
+### Sintaxis: colores de revenido
+
+| Token | Color | Se aplica a |
+|---|---|---|
+| `syntax.type` | paja `#D9B86E` | Clases, interfaces y tipos |
+| `syntax.annotation` | paja pálida `#E3D3A0` | Anotaciones |
+| `syntax.string` | bronce `#D69C6B` | Strings (claves, URLs: lo que más se busca en RE) |
+| `syntax.number` / `syntax.constant` | rosa óxido `#D293A9` | Números y constantes `static final` |
+| `syntax.field` | púrpura `#B89CDB` | Campos |
+| `syntax.method` | azul `#86ACDB` | Métodos y constructores |
+| `syntax.keyword` | gris azulado `#93A5BB` | Palabras clave y tipos primitivos (frecuentes y discretas) |
+| `syntax.text` | `#C9D0D7` | Variables locales y parámetros |
+| `syntax.comment` | `#848F9A` itálica | Comentarios de jadx (`/* loaded from … */`) |
+| `syntax.jadx-warning` | paja itálica | `/* JADX WARN … */`: avisos del descompilador, que conviene ver |
+| **declaración** | peso 600 | El miembro en su definición, gracias a la metadata de jadx (`isDecl`) |
+
+El resaltado es **semántico**: viene de las anotaciones de `ICodeMetadata`, no de una
+gramática. Así un campo es púrpura donde se declara y también en `this.f1127a`.
+
+---
+
+## 3. Tipografía
+
+| Rol | Fuente | Tamaños |
+|---|---|---|
+| Interfaz | **IBM Plex Sans** 400/500/600 (OFL) | 11 · 12 · **13 (base)** · 14 · 16 · 21 · 36 |
+| Datos del APK y código | **Iosevka** 400/400 itálica/600 (OFL) | Código 14/22 (configurable); identificadores en la UI, 12–13 |
+
+- Las ligaduras están **desactivadas** por defecto (`"calt" 0`) y se activan en Ajustes.
+- Las cifras de la barra de estado y del gutter son tabulares.
+- Las fuentes se incluyen en la app y no dependen de las del sistema. En las maquetas van
+  en `assets/fonts/`: subconjunto latino de Fontsource, con sus licencias OFL al lado.
+- **Alternativa descartada: Iosevka Aile para la UI** (misma familia que el código, aspecto
+  muy "terminal"): ver [`screens/alt-aile-workbench.png`](screens/alt-aile-workbench.png) y
+  [`screens/alt-aile-welcome.png`](screens/alt-aile-welcome.png). Era más uniforme, pero el
+  texto de la UI y el del APK casi no se distinguían. **El PO eligió IBM Plex Sans el
+  2026-12-12.**
+
+---
+
+## 4. Espaciado, tamaños, radios y elevación
+
+- **Espaciado** sobre una base de 4 px: `2 · 4 · 6 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48 · 64`.
+- **Tamaños fijos:** fila de árbol o lista 24, pestaña 34, cabecera 40, barra de estado 26,
+  icono 16, foco 2, marcador 2.
+- **Radio según lo que flota:** paneles 0 (se tocan borde con borde), etiquetas 3,
+  controles 4, popovers 6, diálogos y paleta 8.
+- **Elevación:** solo los *overlays* (paleta, menús) llevan sombra:
+  `0 16px 40px rgba(5,7,9,.55)` más un borde de 1 px. Los paneles no llevan sombra: se
+  separan con líneas.
+
+## 5. Iconografía
+
+- **Acciones:** trazos de [Lucide](https://lucide.dev) (ISC), 16 px y trazo 1,6, en
+  `currentColor`.
+- **Tipo de símbolo:** glifos propios en Iosevka 600, 16×16: `C` clase, `I` interfaz (solo
+  contorno), `E` enum, `@` anotación, `m` método y `f` campo, con el color de revenido de su
+  tipo. El mismo color en el árbol y en el código refuerza la asociación.
+
+## 6. Movimiento
+
+| Token | Valor | Uso |
+|---|---|---|
+| `duration-fast` | 90 ms | *Hover* y pulsado |
+| `duration-base` | 140 ms | Abrir y cerrar *overlays* |
+| `duration-slow` | 220 ms | Mostrar u ocultar paneles |
+| `duration-cooling` | 900 ms | **El aterrizaje** |
+
+**El aterrizaje** es la transición con intención. Tras saltar a una definición, un uso o un
+resultado de búsqueda, la línea de destino se enciende en brasa y **se enfría** hasta el
+color del editor, como el metal al sacarlo de la fragua. Le dice al ojo dónde has caído sin
+añadir ningún adorno.
+
+Con `prefers-reduced-motion`, **todas** las duraciones pasan a 0 (lo hace `tokens.css`) y el
+aterrizaje se sustituye por un marcador estático de brasa en el borde de la línea.
+
+## 7. Estados
+
+| Estado | Tratamiento |
+|---|---|
+| Hover | La superficie sube un paso (`bg-hover`) |
+| Pulsado | `bg-selected` |
+| Foco | Anillo de 2 px de `focus-ring`, con desplazamiento de 2 px (‑2 px dentro de filas y listas) |
+| Seleccionado (sin foco) | `bg-selected` y barra de brasa de 2 px a la izquierda |
+| Seleccionado con foco | `bg-selected-focus`, la barra de brasa y el anillo |
+| Activo (pestaña) | Superficie del editor, barra de brasa arriba y texto fuerte |
+| Previsualización (pestaña) | Etiqueta en itálica: se reemplaza al siguiente clic simple |
+| Deshabilitado | Sin relleno, borde tenue y `fg-disabled`. Un botón *ghost* deshabilitado no lleva borde |
+| Error | Borde `danger` y mensaje bajo el campo que dice qué pasa y cómo arreglarlo |
+| Coincidencia de filtro o búsqueda | Subrayado de brasa en el árbol; fondo `syntax.match` en el código |
+
+## 8. Accesibilidad (verificado)
+
+- **Contraste:** `node tools/build-tokens.mjs` comprueba 69 pares (texto ≥ 4,5:1, UI y foco
+  ≥ 3:1), incluidos todos los colores de sintaxis sobre fondo normal, línea activa,
+  selección y coincidencia. **69 de 69 cumplen**. En la primera pasada fallaron 5, que se
+  ajustaron.
+- Foco siempre visible; movimiento reducido respetado; el tamaño de la fuente de código es
+  configurable y el diseño se basa en filas de altura fija que escalan con el zoom.
+- Roles ARIA en las maquetas (`tree`, `tablist`, `listbox`). En la app los pone React Aria.
+
+---
+
+## 9. Autocrítica de las pantallas
+
+**Corregido durante la revisión** (comparando la primera y la segunda pasada de capturas):
+
+1. El **aterrizaje** era una barra roja saturada a todo lo ancho que parecía un
+   *breakpoint*. Ahora es un tinte suave con marcador.
+2. El **texto de "drop"** de la bienvenida salía a 16 px por un error de especificidad CSS
+   (`.intro p` pisaba `.drop-hint`).
+3. El botón **"Forward" deshabilitado** mostraba un borde que el botón "Back" no tenía.
+4. En el panel de usos, el **símbolo buscado** no se distinguía de otras llamadas a
+   métodos. Ahora lleva el fondo de coincidencia.
+5. La **marca** era un arcoíris pastel; ahora es acero que vira (gris, paja, bronce,
+   púrpura y azul).
+6. Con las **ligaduras**, `==` se convertía en una doble barra que cuesta distinguir de `=`
+   a 1x. Ahora están desactivadas por defecto.
+
+**Pendiente de vigilar** (no lo doy por resuelto):
+
+- **La comparativa con jadx-gui (CE-1) aún no está hecha.** Para que sea honesta necesita la
+  app real abriendo el mismo APK. Será la primera comparativa de la review del Sprint 1.
+- La bienvenida deja la mitad inferior vacía a 900 px de alto. Es intencionado (pocas
+  cosas y bien ordenadas), pero se revisa con contenido real.
+- En el panel de usos, las líneas largas se truncan con "…". En el S2 hará falta un
+  *tooltip* o ensanchar el panel.
+- Los glifos de tipo (16 px con letra de 11 px) e Iosevka a 14 px en pantallas 1x son
+  justos. **Hay que verlos en tu pantalla bajo XWayland** (riesgo R-4), donde el
+  renderizado de fuentes puede cambiar.
+- Las maquetas imitan el DOM de CodeMirror 6, pero no son CodeMirror. Si el editor real
+  obliga a alguna concesión (gutter, línea activa), lo veremos en el S1-10.
+
+## 10. Fuera de v0.1
+
+Tema claro (los tokens son semánticos, así que añadirlo es posible), densidad compacta y
+temas de sintaxis alternativos. Van al backlog si los pides.
+
+## 11. Licencias de los recursos
+
+- Iosevka e IBM Plex Sans: SIL OFL 1.1. Ver `assets/fonts/OFL-*.txt`.
+- Iconos: trazos de Lucide, licencia ISC. Se atribuye en "Acerca de".
