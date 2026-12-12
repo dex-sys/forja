@@ -6,11 +6,11 @@ import type { Plugin } from 'vite';
 const shared = { '@shared': resolve(__dirname, 'src/shared') };
 
 /**
- * Content-Security-Policy del renderer.
+ * Content-Security-Policy of the renderer.
  *
- * En producción es estricta: solo recursos propios y ninguna conexión de red. En desarrollo
- * hay que permitir el preámbulo inline de React Refresh, los <style> que inyecta Vite y el
- * WebSocket de HMR contra el servidor local.
+ * Strict in builds: own resources only and no network connections at all. Development has to
+ * allow the inline React Refresh preamble, the <style> elements Vite injects and the HMR
+ * WebSocket to the local dev server.
  */
 const CSP = {
   build: [

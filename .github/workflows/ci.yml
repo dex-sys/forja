@@ -1,5 +1,5 @@
-# CI de Forja (S1-02): se ejecuta en cada PR y en cada push a main.
-# Los nombres de los jobs (engine, app) son los checks obligatorios de la protección de main.
+# Forja CI (S1-02): runs on every PR and every push to main.
+# The job names (engine, app) are the required checks of main's branch protection.
 name: CI
 
 on:
@@ -30,13 +30,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      # Valida el checksum de gradle-wrapper.jar y cachea dependencias.
+      # Validates the gradle-wrapper.jar checksum and caches dependencies.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Build (Spotless, compilación, tests)
+      - name: Build (Spotless, compile, tests)
         run: ./gradlew build
-      - name: Informes de tests
+      - name: Test reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -52,7 +52,7 @@ jobs:
       run:
         working-directory: app
     env:
-      # Este job no ejecuta Electron; el e2e (S1-11) sí lo instalará.
+      # This job never runs Electron; the e2e job (S1-11) will install it.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,11 +63,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: Instalar dependencias (sin scripts de terceros, ver app/.npmrc)
+      - name: Install dependencies (no third-party scripts, see app/.npmrc)
         run: npm ci
       - name: Lint
         run: npm run lint
-      - name: Tipos
+      - name: Types
         run: npm run typecheck
       - name: Tests
         run: npm test
