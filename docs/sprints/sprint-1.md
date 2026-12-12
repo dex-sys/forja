@@ -36,7 +36,8 @@ skeleton no se recorta.
 
 | Fecha | Historia | Estado | Nota |
 |---|---|---|---|
-| 2026-12-12 | S1-01 | En curso | Repo creado; 43 issues, etiquetas y milestones. Plantillas y guía en PR. Tablero pendiente del permiso `project` del token de `gh`. |
+| 2026-12-12 | S1-01 | En curso | Repo creado; 43 issues, etiquetas y milestones. Plantillas y guía fusionadas (#44). Tablero pendiente del permiso `project` del token de `gh`. |
+| 2026-12-12 | S1-03 | Review | Spike hecho ([informe](../spikes/s1-03-puente-stdio.md)): ADR-0001 confirmado; arranque del motor 0,41 s; Element (31 k clases) tarda 20–25 s en `load()`, lo que **incumplía RNF-02** → el PO lo recalibró (opción A: no más lento que jadx-gui en la misma máquina, con la UI siempre respondiendo y cancelable); AOT aplazado al S3-08; riesgo nuevo R-11 (CPU sin AVX2). |
 
 ## Review
 

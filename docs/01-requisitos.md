@@ -84,7 +84,7 @@
 | ID | Requisito | Verificación |
 |---|---|---|
 | RNF-01 | **UI nunca bloqueada:** ninguna *long task* de más de 50 ms en el renderer durante la carga, la búsqueda o la decompilación. Todo el trabajo de jadx corre en el proceso JVM, en hilos de trabajo. | Traza de rendimiento en el benchmark |
-| RNF-02 | **Carga:** feedback visual en menos de 200 ms. Árbol navegable en ≤ 10 s para un APK de unas 30 000 clases. | Benchmark con el corpus |
+| RNF-02 | **Carga** *(recalibrado por el PO el 2026-12-12 tras el spike S1-03)*: feedback visual en menos de 200 ms; la UI sigue respondiendo y se puede cancelar durante toda la carga; progreso por fases y tiempo transcurrido visibles; tiempo de carga **no superior al de jadx-gui en la misma máquina (+10 % como mucho)**. Referencia en el equipo del PO: Element (31 k clases), 20–25 s. | Benchmark con el corpus, comparado con jadx-gui |
 | RNF-03 | **Abrir una clase:** primera decompilación de una clase típica con p95 ≤ 1,5 s. Desde la caché, p95 ≤ 150 ms del clic al código pintado. | Benchmark |
 | RNF-04 | **Fluidez:** árbol de más de 50 000 nodos y fichero de más de 10 000 líneas con desplazamiento sin saltos (virtualización en árbol, listas y editor). | Prueba manual con trazas |
 | RNF-05 | **Caché:** caché LRU en memoria del código decompilado y caché opcional en disco (`~/.cache/forja/<sha256-del-apk>/`), que se puede borrar desde los ajustes. | Test |

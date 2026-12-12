@@ -13,6 +13,7 @@
 | [adr/](adr/) | ADR-0001 a ADR-0005 |
 | [03-backlog.md](03-backlog.md) | Épicas, historias con puntos y criterios, y épicas futuras con viabilidad |
 | [04-plan-sprints.md](04-plan-sprints.md) | Ceremonias, DoR, DoD, plan de 3 sprints, riesgos y preguntas abiertas |
+| [spikes/](spikes/) | Informes de spikes: [S1-03, puente stdio](spikes/s1-03-puente-stdio.md) |
 | [design-system/](design-system/README.md) | **Design system v1.0** (aprobado): tokens, maquetas, capturas y autocrítica |
 
 **Inception cerrada el 2026-12-12.** Seguimiento del sprint en [sprints/sprint-1.md](sprints/sprint-1.md).

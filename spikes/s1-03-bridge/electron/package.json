@@ -1,0 +1,13 @@
+{
+  "name": "forja-spike-electron",
+  "private": true,
+  "description": "SPIKE S1-03: código desechable para medir el puente Electron↔JVM.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "electron": "45.7.0",
+    "vscode-jsonrpc": "10.0.2"
+  }
+}

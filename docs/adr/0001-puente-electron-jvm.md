@@ -36,6 +36,13 @@ varios MB) y un ciclo de vida atado a la app.
 - **Versionado:** `initialize` intercambia `protocolVersion` (semver). Si las versiones
   mayores no coinciden, la app no arranca el motor y lo explica.
 
+## Validación (spike S1-03, 2026-12-12)
+
+Ida y vuelta p50 de 0,31 ms; 2 MB por RPC en 19 ms (p50) con un bloqueo máximo del event loop
+del main de unos 10 ms; el motor sale solo en 100–245 ms al cerrar stdin. **Se mantiene el
+cliente en el main**; no hace falta `utilityProcess`. Ver
+[`docs/spikes/s1-03-puente-stdio.md`](../spikes/s1-03-puente-stdio.md).
+
 ## Consecuencias
 
 - (+) Ninguna superficie de red: RNF-16 se cumple por construcción.

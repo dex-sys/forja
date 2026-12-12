@@ -96,12 +96,15 @@ Historias S3-01 a S3-12. Si sobra capacidad: S3-13 (importar `.jadx`). **Release
 > alta. Si a mitad del sprint vamos por detrás, las primeras en salir (de vuelta al backlog
 > y con tu OK) son el filtro del árbol (parte de S1-09) y la medición AOT (parte de S1-12).
 > El walking skeleton no se recorta.
+>
+> *Actualización 2026-12-12 (spike S1-03):* la medición AOT sale del S1-12 y pasa al
+> S3-08, porque no mejora el arranque y solo acelera `load()` un 10–15 %.
 
 ## 5. Riesgos
 
 | ID | Riesgo | Prob. | Impacto | Mitigación |
 |---|---|---|---|---|
-| R-1 | `load()` de jadx lento o con mucha memoria en APKs grandes, sin cumplir RNF-02 y RNF-07 | Media | Alto | Medición en el spike S1-03 con el corpus; heap configurable; RNF recalibrados con el PO si la cifra es inalcanzable |
+| R-1 | `load()` de jadx lento o con mucha memoria en APKs grandes, sin cumplir RNF-02 y RNF-07 | **Materializado** | Alto | **Spike S1-03:** Element (31 k clases) tarda 20–25 s, monohilo y con cerca de la mitad en `UsageInfoVisitor`. RNF-02 recalibrado por el PO (opción A, comparado con jadx-gui); cancelar = reiniciar el motor; caché AOT en S3-08 (−13 %) |
 | R-2 | stdout del motor contaminado por alguna biblioteca, lo que rompe el framing | Media | Alto | Redirigir `System.out` a stderr al arrancar; test específico (S1-04) |
 | R-3 | Empaquetado del JRE en el AppImage: tamaño, permisos o *sandbox* de Chromium | Media | Medio | Pipeline de release **ya en el S1** (S1-12), no al final; documentar los *user namespaces* |
 | R-4 | Detalles de XWayland o Hyprland: escalado fraccional borroso, fuentes, arrastrar y soltar | Media | Medio | Probar en la review en el equipo del PO; Wayland nativo como alternativa con un *flag* |
@@ -110,7 +113,8 @@ Historias S3-01 a S3-12. Si sobra capacidad: S3-13 (importar `.jadx`). **Release
 | R-7 | El perfeccionismo estético alarga las historias | Alta | Medio | Design system aprobado **antes**; la revisión visual es un punto de la DoD con criterios, no un gusto; iteraciones estéticas como historias explícitas |
 | R-8 | Errores de accesibilidad en árbol, pestañas y paleta, o fricción al tematizar React Aria a fondo | Baja | Medio | Se usan los componentes sin estilos de React Aria (patrones WAI-ARIA ya resueltos), estilizados solo con tokens; axe-core en e2e; demo solo con teclado |
 | R-9 | Velocidad desconocida en el S1 | Alta | Bajo | Orden de recorte acordado (ver aviso de capacidad) |
-| R-10 | Toolchain local desactualizada (Node 20 fuera de soporte) | Cierta | Bajo | Node 24 LTS fijado en `.nvmrc`; instrucciones en el README |
+| R-10 | Toolchain local desactualizada (Node 20 fuera de soporte) | Cierta | Bajo | Node 24 LTS fijado en `.nvmrc`; instrucciones en el README. Confirmado: Electron 45 exige Node ≥ 22.12 |
+| R-11 | **CPU del equipo de referencia sin AVX2** (Xeon E5-1650): los módulos nativos de npm pueden caer con SIGILL | Cierta | Medio | Detectado en el spike S1-03 (extractor de Electron). Evitar dependencias nativas; si alguna es imprescindible, probarla en el equipo del PO; Electron y la JVM funcionan |
 
 ## 6. Preguntas abiertas (no bloquean la aprobación)
 

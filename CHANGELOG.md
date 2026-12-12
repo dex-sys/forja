@@ -10,3 +10,5 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   de sprints y design system v1.0.
 - Gobierno del repositorio: plantillas de issue (historia, bug, spike) y de PR con la
   Definition of Done, guía de contribución y registro del Sprint 1.
+- Spike S1-03: prototipo desechable del puente Electron↔JVM por stdio y su informe de
+  mediciones (arranque, latencia, payloads, carga y decompilación con 3 APKs reales).

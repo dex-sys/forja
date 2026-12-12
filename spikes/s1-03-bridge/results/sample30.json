@@ -1,0 +1,891 @@
+{
+  "electron": "45.7.0",
+  "node": "24.23.0",
+  "aot": false,
+  "xmx": "3g",
+  "startup": {
+    "spawnToInitializeMs": 471,
+    "jvmUptimeAtInitMs": 426,
+    "java": "25.0.5.1+2-1-Debian",
+    "jadx": "1.5.6"
+  },
+  "pingRttMs": {
+    "p50": 0.32,
+    "p95": 0.51,
+    "p99": 0.84,
+    "max": 1.45
+  },
+  "payload2MB": {
+    "rpcMs": {
+      "p50": 17.83,
+      "max": 63.03
+    },
+    "ipcToRendererMs": {
+      "p50": 3.22,
+      "max": 4.92
+    },
+    "mainEventLoopDelayMaxMs": 10.5
+  },
+  "corpus": [
+    {
+      "apk": "de.markusfisch.android.binaryeye_184.apk",
+      "sizeMb": 7.2,
+      "wallMs": 2826.7,
+      "classesWithInners": 3059,
+      "heapMaxMb": 3072,
+      "classes": 2898,
+      "loadMs": 2726,
+      "resources": 926,
+      "listMs": 0,
+      "heapUsedMb": 100,
+      "mainEventLoopDelayMaxMs": 11.9,
+      "classesTimes": [
+        {
+          "name": "de.tsenger.vdstools.EcdsaSigner",
+          "length": 13327,
+          "annotations": 871,
+          "firstEngineMs": 1784,
+          "firstWallMs": 1788.2,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.3
+        },
+        {
+          "name": "defpackage.m50",
+          "length": 500,
+          "annotations": 34,
+          "firstEngineMs": 4,
+          "firstWallMs": 5.3,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "defpackage.xj",
+          "length": 874,
+          "annotations": 36,
+          "firstEngineMs": 7,
+          "firstWallMs": 8.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "defpackage.as1",
+          "length": 1340,
+          "annotations": 47,
+          "firstEngineMs": 14,
+          "firstWallMs": 15.2,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "defpackage.gz",
+          "length": 1537,
+          "annotations": 116,
+          "firstEngineMs": 26,
+          "firstWallMs": 27,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.8
+        },
+        {
+          "name": "defpackage.ep",
+          "length": 4139,
+          "annotations": 243,
+          "firstEngineMs": 78,
+          "firstWallMs": 78.9,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.8
+        },
+        {
+          "name": "defpackage.aa1",
+          "length": 5208,
+          "annotations": 499,
+          "firstEngineMs": 230,
+          "firstWallMs": 231.5,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.9
+        },
+        {
+          "name": "defpackage.su0",
+          "length": 228,
+          "annotations": 12,
+          "firstEngineMs": 1,
+          "firstWallMs": 2.6,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "defpackage.fv0",
+          "length": 371,
+          "annotations": 25,
+          "firstEngineMs": 2,
+          "firstWallMs": 3,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "defpackage.at0",
+          "length": 828,
+          "annotations": 22,
+          "firstEngineMs": 1,
+          "firstWallMs": 2.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "defpackage.rr1",
+          "length": 2139,
+          "annotations": 172,
+          "firstEngineMs": 31,
+          "firstWallMs": 32.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "defpackage.gb1",
+          "length": 1982,
+          "annotations": 135,
+          "firstEngineMs": 260,
+          "firstWallMs": 260.9,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 3.1
+        },
+        {
+          "name": "defpackage.id1",
+          "length": 569,
+          "annotations": 25,
+          "firstEngineMs": 3,
+          "firstWallMs": 4.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.8
+        },
+        {
+          "name": "defpackage.w7",
+          "length": 2280,
+          "annotations": 119,
+          "firstEngineMs": 53,
+          "firstWallMs": 54.2,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "defpackage.en0",
+          "length": 318,
+          "annotations": 3,
+          "firstEngineMs": 0,
+          "firstWallMs": 1.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.5
+        },
+        {
+          "name": "defpackage.v51",
+          "length": 408,
+          "annotations": 13,
+          "firstEngineMs": 1,
+          "firstWallMs": 2.6,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "defpackage.om0",
+          "length": 609,
+          "annotations": 27,
+          "firstEngineMs": 2,
+          "firstWallMs": 2.9,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "defpackage.t41",
+          "length": 414,
+          "annotations": 12,
+          "firstEngineMs": 1,
+          "firstWallMs": 2.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "defpackage.va",
+          "length": 1801,
+          "annotations": 125,
+          "firstEngineMs": 16,
+          "firstWallMs": 16.8,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "defpackage.k",
+          "length": 588,
+          "annotations": 37,
+          "firstEngineMs": 1,
+          "firstWallMs": 2.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "defpackage.lr1",
+          "length": 1243,
+          "annotations": 69,
+          "firstEngineMs": 9,
+          "firstWallMs": 9.9,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.9
+        },
+        {
+          "name": "defpackage.k41",
+          "length": 766,
+          "annotations": 32,
+          "firstEngineMs": 163,
+          "firstWallMs": 164.7,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.2
+        },
+        {
+          "name": "defpackage.cf",
+          "length": 206,
+          "annotations": 3,
+          "firstEngineMs": 0,
+          "firstWallMs": 1.3,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "defpackage.h90",
+          "length": 1235,
+          "annotations": 58,
+          "firstEngineMs": 103,
+          "firstWallMs": 105,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "defpackage.m7",
+          "length": 6274,
+          "annotations": 388,
+          "firstEngineMs": 84,
+          "firstWallMs": 86,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.2
+        },
+        {
+          "name": "defpackage.fa",
+          "length": 1252,
+          "annotations": 59,
+          "firstEngineMs": 3,
+          "firstWallMs": 4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.9
+        },
+        {
+          "name": "defpackage.d70",
+          "length": 527,
+          "annotations": 27,
+          "firstEngineMs": 1,
+          "firstWallMs": 2.6,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.5
+        },
+        {
+          "name": "defpackage.zr1",
+          "length": 11384,
+          "annotations": 507,
+          "firstEngineMs": 6,
+          "firstWallMs": 10,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.7
+        },
+        {
+          "name": "defpackage.da0",
+          "length": 716,
+          "annotations": 34,
+          "firstEngineMs": 1,
+          "firstWallMs": 2.9,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.4
+        },
+        {
+          "name": "defpackage.y10",
+          "length": 2325,
+          "annotations": 141,
+          "firstEngineMs": 11,
+          "firstWallMs": 12.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.8
+        }
+      ]
+    },
+    {
+      "apk": "org.schabi.newpipe_1017.apk",
+      "sizeMb": 16.2,
+      "wallMs": 4396.1,
+      "classesWithInners": 11521,
+      "heapMaxMb": 3072,
+      "classes": 7723,
+      "loadMs": 4169,
+      "resources": 1325,
+      "listMs": 1,
+      "heapUsedMb": 267,
+      "mainEventLoopDelayMaxMs": 12.3,
+      "classesTimes": [
+        {
+          "name": "java.util.function.DoubleConsumer",
+          "length": 241,
+          "annotations": 4,
+          "firstEngineMs": 1,
+          "firstWallMs": 2.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.8
+        },
+        {
+          "name": "j$.util.concurrent.p",
+          "length": 5647,
+          "annotations": 323,
+          "firstEngineMs": 131,
+          "firstWallMs": 132.7,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.8
+        },
+        {
+          "name": "org.schabi.newpipe.player.playback.MediaSourceManager$$ExternalSyntheticLambda0",
+          "length": 1159,
+          "annotations": 46,
+          "firstEngineMs": 216,
+          "firstWallMs": 217.5,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "org.commonmark.node.Heading",
+          "length": 408,
+          "annotations": 12,
+          "firstEngineMs": 371,
+          "firstWallMs": 372.5,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "org.schabi.newpipe.extractor.timeago.patterns.am",
+          "length": 1009,
+          "annotations": 32,
+          "firstEngineMs": 6,
+          "firstWallMs": 8.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.3
+        },
+        {
+          "name": "org.schabi.newpipe.extractor.timeago.patterns.el",
+          "length": 1047,
+          "annotations": 32,
+          "firstEngineMs": 4,
+          "firstWallMs": 4.9,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "org.chromium.support_lib_boundary.WebResourceErrorBoundaryInterface",
+          "length": 307,
+          "annotations": 4,
+          "firstEngineMs": 0,
+          "firstWallMs": 0.8,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.5
+        },
+        {
+          "name": "org.jsoup.nodes.Attribute",
+          "length": 6612,
+          "annotations": 325,
+          "firstEngineMs": 230,
+          "firstWallMs": 231.3,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1
+        },
+        {
+          "name": "org.commonmark.internal.Bracket",
+          "length": 738,
+          "annotations": 38,
+          "firstEngineMs": 1,
+          "firstWallMs": 2.7,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "j$.util.stream.p6",
+          "length": 1296,
+          "annotations": 80,
+          "firstEngineMs": 4,
+          "firstWallMs": 5.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "org.schabi.newpipe.fragments.detail.VideoDetailFragment$$ExternalSyntheticLambda17",
+          "length": 1948,
+          "annotations": 52,
+          "firstEngineMs": 3,
+          "firstWallMs": 4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "org.schabi.newpipe.extractor.kiosk.KioskList$KioskEntry",
+          "length": 705,
+          "annotations": 19,
+          "firstEngineMs": 2,
+          "firstWallMs": 3.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "org.schabi.newpipe.fragments.detail.BaseDescriptionFragment$$ExternalSyntheticLambda0",
+          "length": 2518,
+          "annotations": 96,
+          "firstEngineMs": 286,
+          "firstWallMs": 287.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "org.ocpsoft.prettytime.i18n.Resources_pl",
+          "length": 6878,
+          "annotations": 262,
+          "firstEngineMs": 9,
+          "firstWallMs": 11.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.5
+        },
+        {
+          "name": "org.mozilla.javascript.ImplementationVersion",
+          "length": 2866,
+          "annotations": 80,
+          "firstEngineMs": 4,
+          "firstWallMs": 5.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "okio.ForwardingTimeout",
+          "length": 1394,
+          "annotations": 58,
+          "firstEngineMs": 3,
+          "firstWallMs": 3.7,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "org.schabi.newpipe.database.feed.dao.FeedDAO_Impl$unlinkStreamsOlderThan$1",
+          "length": 3221,
+          "annotations": 138,
+          "firstEngineMs": 58,
+          "firstWallMs": 59.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.2
+        },
+        {
+          "name": "okio.Okio__JvmOkioKt",
+          "length": 98474,
+          "annotations": 4023,
+          "firstEngineMs": 1528,
+          "firstWallMs": 1530.6,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 2.2
+        },
+        {
+          "name": "coil3.network.ConnectivityCheckerApi21",
+          "length": 1372,
+          "annotations": 36,
+          "firstEngineMs": 2,
+          "firstWallMs": 3.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.8
+        },
+        {
+          "name": "org.mozilla.javascript.InterpretedFunction",
+          "length": 5876,
+          "annotations": 309,
+          "firstEngineMs": 1415,
+          "firstWallMs": 1416.2,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.7
+        },
+        {
+          "name": "org.mozilla.javascript.optimizer.BaseFunctionLinker",
+          "length": 2419,
+          "annotations": 66,
+          "firstEngineMs": 40,
+          "firstWallMs": 41.3,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.9
+        },
+        {
+          "name": "j$.nio.file.spi.c",
+          "length": 11775,
+          "annotations": 715,
+          "firstEngineMs": 58,
+          "firstWallMs": 63.2,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.8
+        },
+        {
+          "name": "org.schabi.newpipe.fragments.list.search.SearchFragment",
+          "length": 51042,
+          "annotations": 2011,
+          "firstEngineMs": 1124,
+          "firstWallMs": 1126.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.4
+        },
+        {
+          "name": "j$.util.stream.y6",
+          "length": 5663,
+          "annotations": 404,
+          "firstEngineMs": 16,
+          "firstWallMs": 17.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.9
+        },
+        {
+          "name": "org.mozilla.javascript.HashSlotMap",
+          "length": 3904,
+          "annotations": 194,
+          "firstEngineMs": 12,
+          "firstWallMs": 12.8,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.8
+        },
+        {
+          "name": "org.schabi.newpipe.extractor.timeago.patterns.sk",
+          "length": 1055,
+          "annotations": 32,
+          "firstEngineMs": 1,
+          "firstWallMs": 2.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "org.mozilla.javascript.NativeStringIterator",
+          "length": 1650,
+          "annotations": 72,
+          "firstEngineMs": 21,
+          "firstWallMs": 21.9,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.1
+        },
+        {
+          "name": "j$.util.stream.a2",
+          "length": 225,
+          "annotations": 5,
+          "firstEngineMs": 0,
+          "firstWallMs": 1.5,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.9
+        },
+        {
+          "name": "j$.util.stream.b7",
+          "length": 8775,
+          "annotations": 416,
+          "firstEngineMs": 38,
+          "firstWallMs": 39.7,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "org.schabi.newpipe.util.SparseItemUtil$$ExternalSyntheticLambda4",
+          "length": 1415,
+          "annotations": 48,
+          "firstEngineMs": 35,
+          "firstWallMs": 36.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.8
+        }
+      ]
+    },
+    {
+      "apk": "im.vector.app_40106624.apk",
+      "sizeMb": 70.4,
+      "wallMs": 21210.2,
+      "classesWithInners": 66024,
+      "heapMaxMb": 3072,
+      "classes": 31420,
+      "loadMs": 20294,
+      "resources": 6839,
+      "listMs": 8,
+      "heapUsedMb": 1512,
+      "mainEventLoopDelayMaxMs": 18.3,
+      "classesTimes": [
+        {
+          "name": "org.checkerframework.dataflow.cfg.node.UnaryOperationNode",
+          "length": 1076,
+          "annotations": 39,
+          "firstEngineMs": 62,
+          "firstWallMs": 63.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.9
+        },
+        {
+          "name": "com.facebook.cache.common.DebuggingCacheKey",
+          "length": 701,
+          "annotations": 35,
+          "firstEngineMs": 4,
+          "firstWallMs": 4.8,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "im.vector.app.features.voicebroadcast.VoiceBroadcastHelper$startVoiceBroadcast$1",
+          "length": 1642,
+          "annotations": 49,
+          "firstEngineMs": 8,
+          "firstWallMs": 9.2,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1
+        },
+        {
+          "name": "im.vector.app.features.call.dialpad.PstnDialActivity_MembersInjector",
+          "length": 7366,
+          "annotations": 398,
+          "firstEngineMs": 3663,
+          "firstWallMs": 3664.5,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 3
+        },
+        {
+          "name": "org.checkerframework.com.google.common.base.Functions",
+          "length": 11121,
+          "annotations": 472,
+          "firstEngineMs": 29,
+          "firstWallMs": 30.2,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1
+        },
+        {
+          "name": "org.checkerframework.common.value.ValueCheckerUtils$$ExternalSyntheticLambda4",
+          "length": 392,
+          "annotations": 7,
+          "firstEngineMs": 8,
+          "firstWallMs": 9.7,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "im.vector.app.features.pin.lockscreen.utils.FlagExtensionsKt",
+          "length": 230,
+          "annotations": 9,
+          "firstEngineMs": 0,
+          "firstWallMs": 1.2,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.5
+        },
+        {
+          "name": "im.vector.app.features.home.room.detail.composer.MessageComposerAction",
+          "length": 40780,
+          "annotations": 1996,
+          "firstEngineMs": 98,
+          "firstWallMs": 99.5,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.1
+        },
+        {
+          "name": "io.sentry.android.core.SentryInitProvider",
+          "length": 1832,
+          "annotations": 69,
+          "firstEngineMs": 114,
+          "firstWallMs": 115.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "com.facebook.drawee.debug.listener.ImageLoadingTimeListener",
+          "length": 166,
+          "annotations": 4,
+          "firstEngineMs": 0,
+          "firstWallMs": 0.6,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.5
+        },
+        {
+          "name": "org.matrix.android.sdk.internal.crypto.keysbackup.model.rest.DefaultKeysAlgorithmAndDataJsonAdapter",
+          "length": 3978,
+          "annotations": 189,
+          "firstEngineMs": 45,
+          "firstWallMs": 46.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "com.github.javaparser.resolution.types.ResolvedPrimitiveType",
+          "length": 20943,
+          "annotations": 544,
+          "firstEngineMs": 53,
+          "firstWallMs": 54.6,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.9
+        },
+        {
+          "name": "com.github.javaparser.CommentsInserter$$ExternalSyntheticApiModelOutline6",
+          "length": 165,
+          "annotations": 2,
+          "firstEngineMs": 0,
+          "firstWallMs": 0.7,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.5
+        },
+        {
+          "name": "org.matrix.android.sdk.api.session.room.model.message.MessageNoticeContent",
+          "length": 8148,
+          "annotations": 412,
+          "firstEngineMs": 7,
+          "firstWallMs": 8.7,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.9
+        },
+        {
+          "name": "io.sentry.protocol.Mechanism",
+          "length": 8424,
+          "annotations": 429,
+          "firstEngineMs": 9,
+          "firstWallMs": 10.7,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "com.reactnativecommunity.webview.RNCWebView$$ExternalSyntheticBackport0",
+          "length": 163,
+          "annotations": 2,
+          "firstEngineMs": 0,
+          "firstWallMs": 1.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.8
+        },
+        {
+          "name": "im.vector.app.features.roomprofile.polls.list.ui.RoomPollLoadMoreItemBuilder",
+          "length": 2406,
+          "annotations": 81,
+          "firstEngineMs": 33,
+          "firstWallMs": 34.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 1.1
+        },
+        {
+          "name": "com.facebook.fresco.ui.common.NoOpImagePerfNotifier",
+          "length": 980,
+          "annotations": 41,
+          "firstEngineMs": 10,
+          "firstWallMs": 11.5,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "org.checkerframework.dataflow.expression.JavaExpressionScanner",
+          "length": 7342,
+          "annotations": 239,
+          "firstEngineMs": 75,
+          "firstWallMs": 76.2,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "io.sentry.android.core.ActivityLifecycleIntegration",
+          "length": 36256,
+          "annotations": 1685,
+          "firstEngineMs": 119,
+          "firstWallMs": 121.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.9
+        },
+        {
+          "name": "io.sentry.android.core.ViewHierarchyEventProcessor",
+          "length": 11681,
+          "annotations": 548,
+          "firstEngineMs": 50,
+          "firstWallMs": 51.3,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "im.vector.app.features.spaces.create.CreateSpaceEvents",
+          "length": 9480,
+          "annotations": 467,
+          "firstEngineMs": 6,
+          "firstWallMs": 7.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "io.sentry.android.replay.capture.BufferCaptureStrategy",
+          "length": 19324,
+          "annotations": 806,
+          "firstEngineMs": 131,
+          "firstWallMs": 132,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "com.facebook.react.views.text.TextTransformKt",
+          "length": 3372,
+          "annotations": 158,
+          "firstEngineMs": 3,
+          "firstWallMs": 4.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "io.noties.markwon.syntax.SyntaxHighlightNoOp",
+          "length": 393,
+          "annotations": 14,
+          "firstEngineMs": 0,
+          "firstWallMs": 1.1,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.5
+        },
+        {
+          "name": "im.vector.app.features.onboarding.ftueauth.FtueAuthCaptchaFragmentArgument",
+          "length": 3246,
+          "annotations": 134,
+          "firstEngineMs": 2,
+          "firstWallMs": 2.7,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "org.matrix.android.sdk.internal.crypto.tasks.EncryptEventTask",
+          "length": 4376,
+          "annotations": 255,
+          "firstEngineMs": 19,
+          "firstWallMs": 19.9,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        },
+        {
+          "name": "org.webrtc.NativeLibraryLoader",
+          "length": 134,
+          "annotations": 4,
+          "firstEngineMs": 0,
+          "firstWallMs": 0.8,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.5
+        },
+        {
+          "name": "im.vector.app.features.roomdirectory.picker.RoomDirectoryItem",
+          "length": 7426,
+          "annotations": 305,
+          "firstEngineMs": 76,
+          "firstWallMs": 77.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.7
+        },
+        {
+          "name": "com.github.javaparser.ast.nodeTypes.NodeWithMembers$$ExternalSyntheticLambda14",
+          "length": 504,
+          "annotations": 11,
+          "firstEngineMs": 24,
+          "firstWallMs": 25.4,
+          "cachedEngineMs": 0,
+          "cachedWallMs": 0.6
+        }
+      ]
+    }
+  ],
+  "engineExit": {
+    "code": 0,
+    "sig": null
+  },
+  "shutdownOnStdinCloseMs": 101.5
+}
