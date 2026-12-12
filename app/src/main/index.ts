@@ -1,5 +1,7 @@
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow } from 'electron';
+import { isAppUrl } from './navigation';
 
 // Color de --color-bg-app: evita el destello blanco antes de pintar el renderer.
 const BG_APP = '#16191D';
@@ -25,12 +27,17 @@ function createWindow(): void {
   win.once('ready-to-show', () => {
     win.show();
   });
-  // El endurecimiento completo (navegación, permisos, CSP por cabecera) llega con S1-07.
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
+  const appUrl = devUrl ?? pathToFileURL(join(__dirname, '../renderer/index.html')).href;
 
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
-  if (!app.isPackaged && devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(join(__dirname, '../renderer/index.html'));
+  // La ventana con la API del preload solo muestra la propia app: ni ventanas nuevas ni
+  // navegación a otra URL. El resto del endurecimiento (permisos, CSP por cabecera) es S1-07.
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!isAppUrl(url, appUrl)) event.preventDefault();
+  });
+
+  void win.loadURL(appUrl);
 }
 
 void app.whenReady().then(createWindow);
