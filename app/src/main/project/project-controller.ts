@@ -122,7 +122,9 @@ export class ProjectController {
 
     await this.#restarting;
     const status = await this.#deps.engine.start();
-    if (this.#attempt !== attempt) return;
+    // Cancelled while the engine was starting: cancel() restarts it and shows the welcome
+    // screen, with no failure (the start it cut short reports 'stopped').
+    if (this.#stale(attempt)) return;
     if (status.state !== 'ready') {
       this.#finish(attempt, {
         kind: 'none',
@@ -145,13 +147,13 @@ export class ProjectController {
       );
     } catch (e) {
       // A cancelled attempt ends in cancel(); a replaced one is no longer shown.
-      if (this.#attempt === attempt && !attempt.cancelled) {
+      if (!this.#stale(attempt)) {
         this.#finish(attempt, { kind: 'none', failure: describeOpenError(e, check.name) });
       }
       return;
     }
     // An answer that beat the cancel to the engine still dies with the restart cancel() makes.
-    if (this.#attempt !== attempt || attempt.cancelled) return;
+    if (this.#stale(attempt)) return;
     this.#finish(attempt, { kind: 'open', path, project: result.project, roots: result.roots });
     this.#deps.remember({
       path,
@@ -207,6 +209,14 @@ export class ProjectController {
         },
       });
     }
+  }
+
+  /**
+   * Replaced by a newer open, or cancelled. A method on purpose: cancel() changes the attempt
+   * while open() awaits, which flow analysis would not see in an inline check.
+   */
+  #stale(attempt: Attempt): boolean {
+    return this.#attempt !== attempt || attempt.cancelled;
   }
 
   #finish(attempt: Attempt, state: ProjectState): void {

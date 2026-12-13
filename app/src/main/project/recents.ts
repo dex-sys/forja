@@ -58,70 +58,74 @@ export function displayFolder(path: string, home: string): string {
   return folder;
 }
 
-/** Reads and writes the list in `dir` (the app's profile); writes are atomic. */
+/**
+ * Reads and writes the list in `dir` (the app's profile); writes are atomic. Every operation
+ * waits for the previous one, so a read never overwrites a change made meanwhile.
+ */
 export class RecentFiles {
   readonly #file: string;
   readonly #home: string;
   #list: RecentEntry[] | undefined;
-  #writing: Promise<void> = Promise.resolve();
+  #queue: Promise<unknown> = Promise.resolve();
 
   constructor(dir: string, home: string) {
     this.#file = join(dir, RECENTS_FILE);
     this.#home = home;
   }
 
-  async #load(): Promise<RecentEntry[]> {
-    if (!this.#list) {
-      try {
-        this.#list = parseRecents(await readFile(this.#file, 'utf8'));
-      } catch {
-        this.#list = [];
+  /** Runs `op` on the current list after every operation queued before it. */
+  #run<T>(op: (list: RecentEntry[]) => Promise<T>): Promise<T> {
+    const result = this.#queue.then(async () => {
+      if (!this.#list) {
+        try {
+          this.#list = parseRecents(await readFile(this.#file, 'utf8'));
+        } catch {
+          this.#list = [];
+        }
       }
-    }
-    return this.#list;
+      return op(this.#list);
+    });
+    this.#queue = result.catch(() => undefined);
+    return result;
   }
 
-  async list(): Promise<RecentFile[]> {
-    const entries = await this.#load();
-    return Promise.all(
-      entries.map(async (e) => ({
-        ...e,
-        folder: displayFolder(e.path, this.#home),
-        missing: await access(e.path).then(
-          () => false,
-          () => true,
-        ),
-      })),
+  list(): Promise<RecentFile[]> {
+    return this.#run((entries) =>
+      Promise.all(
+        entries.map(async (e) => ({
+          ...e,
+          folder: displayFolder(e.path, this.#home),
+          missing: await access(e.path).then(
+            () => false,
+            () => true,
+          ),
+        })),
+      ),
     );
   }
 
-  async has(path: string): Promise<boolean> {
-    return (await this.#load()).some((e) => e.path === path);
+  has(path: string): Promise<boolean> {
+    return this.#run((entries) => Promise.resolve(entries.some((e) => e.path === path)));
   }
 
-  async add(entry: RecentEntry): Promise<void> {
-    this.#list = withRecent(await this.#load(), entry);
-    await this.#save();
+  add(entry: RecentEntry): Promise<void> {
+    return this.#run((entries) => this.#save(withRecent(entries, entry)));
   }
 
-  async remove(path: string): Promise<void> {
-    this.#list = withoutRecent(await this.#load(), path);
-    await this.#save();
+  remove(path: string): Promise<void> {
+    return this.#run((entries) => this.#save(withoutRecent(entries, path)));
   }
 
-  #save(): Promise<void> {
-    const content = serializeRecents(this.#list ?? []);
-    // One write at a time, each through a temporary file and a rename.
-    this.#writing = this.#writing.then(async () => {
-      const tmp = `${this.#file}.${randomUUID()}.tmp`;
-      try {
-        await mkdir(dirname(this.#file), { recursive: true });
-        await writeFile(tmp, content, { mode: 0o600 });
-        await rename(tmp, this.#file);
-      } catch {
-        // Not remembered this time; opening files keeps working.
-      }
-    });
-    return this.#writing;
+  /** Keeps `list` and writes it through a temporary file and a rename. */
+  async #save(list: RecentEntry[]): Promise<void> {
+    this.#list = list;
+    const tmp = `${this.#file}.${randomUUID()}.tmp`;
+    try {
+      await mkdir(dirname(this.#file), { recursive: true });
+      await writeFile(tmp, serializeRecents(list), { mode: 0o600 });
+      await rename(tmp, this.#file);
+    } catch {
+      // Not remembered on disk this time; opening files keeps working.
+    }
   }
 }

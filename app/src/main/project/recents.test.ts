@@ -66,6 +66,27 @@ describe('RecentFiles', () => {
     if (dir) await rm(dir, { recursive: true, force: true });
   });
 
+  it('loses nothing when operations overlap', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'forja-recents-'));
+    const profile = join(dir, 'profile');
+    await new RecentFiles(profile, dir).add(entry(1));
+    // A fresh store (as at launch): the first operations all start before the file is read.
+    const store = new RecentFiles(profile, dir);
+    const [listed] = await Promise.all([
+      store.list(),
+      store.add(entry(2)),
+      store.add(entry(3)),
+      store.remove('/re/app1.apk'),
+    ]);
+    expect(listed.map((f) => f.name)).toEqual(['app1.apk']);
+    expect((await store.list()).map((f) => f.name)).toEqual(['app3.apk', 'app2.apk']);
+    const file = join(profile, RECENTS_FILE);
+    expect(parseRecents(await readFile(file, 'utf8')).map((e) => e.name)).toEqual([
+      'app3.apk',
+      'app2.apk',
+    ]);
+  });
+
   it('keeps the list in the profile, private, and marks missing files', async () => {
     dir = await mkdtemp(join(tmpdir(), 'forja-recents-'));
     const apk = join(dir, 'here.apk');

@@ -37,9 +37,18 @@ function fakeEngine() {
     reject: (e: unknown) => void;
   }[] = [];
   let restartDone: () => void = () => undefined;
+  /** While set, start() waits until the test calls releaseStart(). */
+  let heldStart: ((s: EngineStatus) => void) | undefined;
+  let holdStart = false;
   const engine = {
     startStatus: READY,
-    start: vi.fn(() => Promise.resolve(engine.startStatus)),
+    start: vi.fn(() =>
+      holdStart
+        ? new Promise<EngineStatus>((resolve) => {
+            heldStart = resolve;
+          })
+        : Promise.resolve(engine.startStatus),
+    ),
     restart: vi.fn(
       () =>
         new Promise<EngineStatus>((resolve) => {
@@ -73,6 +82,13 @@ function fakeEngine() {
     pending,
     finishRestart: () => {
       restartDone();
+    },
+    holdStart: () => {
+      holdStart = true;
+    },
+    releaseStart: (s: EngineStatus) => {
+      holdStart = false;
+      heldStart?.(s);
     },
     progress: (token: string, message: string) => {
       for (const l of progress) l({ token, value: { kind: 'report', message } });
@@ -177,6 +193,22 @@ describe('ProjectController', () => {
     await cancelled;
     expect(t.controller.state).toEqual({ kind: 'none' });
     expect(t.remember).not.toHaveBeenCalled();
+  });
+
+  it('cancels quietly while the engine is still starting', async () => {
+    const t = setup();
+    t.holdStart();
+    const done = t.controller.open('/re/app.apk');
+    await flush();
+    expect(t.controller.state).toMatchObject({ kind: 'opening', phase: null });
+    const cancelled = t.controller.cancel();
+    // The restart cuts the start short: it reports 'stopped'.
+    t.releaseStart({ state: 'stopped' });
+    await done;
+    t.finishRestart();
+    await cancelled;
+    expect(t.controller.state).toEqual({ kind: 'none' });
+    expect(t.pending).toHaveLength(0);
   });
 
   it('keeps the project when the answer arrived before the cancel', async () => {
