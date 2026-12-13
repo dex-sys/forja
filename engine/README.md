@@ -54,8 +54,10 @@ como abierto (o pedir `project/close`).
 lectura, y abrir o cerrar lo sustituye bajo el de escritura: nunca se cierra un proyecto mientras
 se decompila una de sus clases. Las aperturas van en un hilo propio, fuera del pool de trabajo,
 para que el árbol y el código no esperen detrás de una carga. Las decompilaciones también tienen
-sus hilos (núcleos menos 2, al menos uno): jadx no puede parar una clase a medias, y unas pocas
-lentas ocuparían todo el pool y dejarían esperando a `tree/children` y `tree/filter`.
+sus hilos, tantos como el pool compartido (núcleos menos 1, al menos dos): jadx no puede parar
+una clase a medias, y unas pocas lentas ocuparían todo el pool y dejarían esperando a
+`tree/children` y `tree/filter`. Con un solo hilo, la clase siguiente esperaría a la que el
+usuario dejó.
 
 Errores: `-32002` antes de `initialize`, `-32600` tras `shutdown`, `-32602` parámetros no
 válidos, `-32603` error interno con un mensaje legible (la traza va a stderr), `-32011` no hay

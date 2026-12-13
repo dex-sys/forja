@@ -191,6 +191,22 @@ class ProjectServiceTest {
     }
 
     @Test
+    void aClassLeftDecompilingNeverKeepsTheNextWaitingEvenOnTwoCores() throws Exception {
+        var pool = ProjectService.newDecompilers(2);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        try {
+            pool.submit(() -> {
+                release.await(); // the class the user left, still decompiling
+                return null;
+            });
+            assertThat(pool.submit(() -> "next").get(5, SECONDS)).isEqualTo("next");
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void annotationsTravelAsCompactTuples() {
         var gson = new GsonBuilder();
         Main.configureGson(gson);

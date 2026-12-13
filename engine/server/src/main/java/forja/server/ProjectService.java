@@ -70,7 +70,7 @@ public final class ProjectService {
     private volatile CompletableFuture<?> pendingOpen;
 
     public ProjectService(Tasks tasks, JadxProject.Options options) {
-        this(tasks, options, newDecompilers());
+        this(tasks, options, newDecompilers(Runtime.getRuntime().availableProcessors()));
     }
 
     /** With {@code decompilers} for {@code class/code} (tests hold them back). */
@@ -80,9 +80,13 @@ public final class ProjectService {
         this.decompilers = decompilers;
     }
 
-    /** Threads for decompiling: one per core but two, at least one. */
-    static ExecutorService newDecompilers() {
-        int size = Math.max(1, Runtime.getRuntime().availableProcessors() - 2);
+    /**
+     * Threads for decompiling: one per core but one, at least two, like the shared pool. A class
+     * the user left keeps decompiling (jadx cannot stop it), so with a single thread the next class
+     * would wait for it.
+     */
+    static ExecutorService newDecompilers(int cores) {
+        int size = Math.max(2, cores - 1);
         var counter = new AtomicInteger();
         return Executors.newFixedThreadPool(
                 size,
