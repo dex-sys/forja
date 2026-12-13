@@ -1,0 +1,229 @@
+import { describe, expect, it } from 'vitest';
+import type { FilterNode, TreeNode } from '@shared/protocol';
+import { countMarked, filterExpandedKeys, firstMatch, ipcErrorMessage, pathTo } from './tree-filter';
+import { LOAD_BATCH_MS, SLOW_LOAD_MS, TreeStore } from './tree-store';
+
+const pkg = (id: string, classes = 1): TreeNode => ({
+  id: `pkg:${id}`,
+  kind: 'package',
+  name: id,
+  hasChildren: true,
+  classes,
+});
+const cls = (name: string): TreeNode => ({
+  id: `L${name};`,
+  kind: 'class',
+  name,
+  hasChildren: false,
+});
+
+function setup(clock = { now: 0 }) {
+  const pending = new Map<string, { resolve: (v: readonly TreeNode[] | null) => void; reject: (e: Error) => void }>();
+  const timers: (() => void)[] = [];
+  const delays: number[] = [];
+  const store = new TreeStore(
+    [pkg('com.a'), pkg('com.b')],
+    (id) =>
+      new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+      }),
+    (fn, ms) => {
+      timers.push(fn);
+      delays.push(ms);
+    },
+    () => clock.now,
+  );
+  let emits = 0;
+  store.subscribe(() => {
+    emits++;
+  });
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  return { store, pending, timers, delays, emits: () => emits, settle };
+}
+
+describe('TreeStore', () => {
+  it('loads the children of a node when it is expanded, once', async () => {
+    const { store, pending, settle } = setup();
+    store.setExpanded(['pkg:com.a']);
+    expect(store.visibleChildren('pkg:com.a')).toEqual([]);
+    store.setExpanded(['pkg:com.a']); // still loading: no second request
+    expect([...pending.keys()]).toEqual(['pkg:com.a']);
+
+    pending.get('pkg:com.a')?.resolve([cls('A')]);
+    await settle();
+    expect(store.visibleChildren('pkg:com.a')).toEqual([cls('A')]);
+  });
+
+  it('hides the children of a collapsed node but keeps them for later', async () => {
+    const { store, pending, settle } = setup();
+    store.setExpanded(['pkg:com.a']);
+    pending.get('pkg:com.a')?.resolve([cls('A')]);
+    await settle();
+    const shown = store.visibleChildren('pkg:com.a');
+
+    store.toggle('pkg:com.a');
+    expect(store.visibleChildren('pkg:com.a')).toEqual([]);
+    pending.clear();
+    store.toggle('pkg:com.a');
+    expect(pending.size).toBe(0);
+    // The same array: rows that did not change are not re-rendered.
+    expect(store.visibleChildren('pkg:com.a')).toBe(shown);
+  });
+
+  it('gives a new set of expanded keys on every change', () => {
+    const { store } = setup();
+    const before = store.expanded;
+    store.toggle('pkg:com.a');
+    expect(store.expanded).not.toBe(before);
+    expect([...store.expanded]).toEqual(['pkg:com.a']);
+  });
+
+  it('gives one notice for loads that finish together, and one at once for the user', async () => {
+    const { store, pending, timers, emits, settle } = setup();
+    store.setExpanded(['pkg:com.a', 'pkg:com.b']);
+    expect(emits()).toBe(1); // the expansion itself, at once
+    timers.length = 0; // the slow-load timers
+    pending.get('pkg:com.a')?.resolve([cls('A')]);
+    pending.get('pkg:com.b')?.resolve([cls('B')]);
+    await settle();
+    expect(emits()).toBe(1);
+    expect(timers).toHaveLength(1);
+    timers[0]?.();
+    expect(emits()).toBe(2);
+    expect(store.visibleChildren('pkg:com.b')).toEqual([cls('B')]);
+  });
+
+  it('batches loads within LOAD_BATCH_MS of the last notice, and not after a quiet spell', async () => {
+    const clock = { now: 1000 };
+    const { store, pending, timers, delays, settle } = setup(clock);
+    store.setExpanded(['pkg:com.a']); // a notice at t = 1000
+    delays.length = 0;
+    clock.now = 1010;
+    pending.get('pkg:com.a')?.resolve([]);
+    await settle();
+    expect(delays).toEqual([LOAD_BATCH_MS - 10]);
+    timers.splice(0).forEach((fire) => {
+      fire();
+    });
+
+    clock.now = 5000;
+    store.toggle('pkg:com.b'); // notice at t = 5000
+    delays.length = 0;
+    clock.now = 5200; // quiet for longer than the window
+    pending.get('pkg:com.b')?.resolve([]);
+    await settle();
+    expect(delays).toEqual([0]);
+  });
+
+  it('gives one notice for many loads turning slow at once', () => {
+    const { store, timers, emits } = setup();
+    store.setExpanded(['pkg:com.a', 'pkg:com.b']);
+    const before = emits();
+    const slowTimers = timers.splice(0);
+    slowTimers.forEach((fire) => {
+      fire();
+    });
+    expect(store.isSlow('pkg:com.a') && store.isSlow('pkg:com.b')).toBe(true);
+    expect(emits()).toBe(before); // not one each, synchronously
+    expect(timers).toHaveLength(1); // a single batched notice
+  });
+
+  it('marks a load as slow only after SLOW_LOAD_MS', async () => {
+    const { store, pending, timers, settle } = setup();
+    expect(SLOW_LOAD_MS).toBe(150);
+    store.setExpanded(['pkg:com.a']);
+    expect(store.isSlow('pkg:com.a')).toBe(false);
+    timers.forEach((fire) => {
+      fire();
+    });
+    expect(store.isSlow('pkg:com.a')).toBe(true);
+    pending.get('pkg:com.a')?.resolve([]);
+    await settle();
+    expect(store.isSlow('pkg:com.a')).toBe(false);
+  });
+
+  it('a fast load never shows as slow', async () => {
+    const { store, pending, timers, settle } = setup();
+    store.setExpanded(['pkg:com.a']);
+    pending.get('pkg:com.a')?.resolve([]);
+    await settle();
+    timers.forEach((fire) => {
+      fire();
+    });
+    expect(store.isSlow('pkg:com.a')).toBe(false);
+  });
+
+  it('collapses a node whose load failed and says why; expanding again retries', async () => {
+    const { store, pending, settle } = setup();
+    store.setExpanded(['pkg:com.a']);
+    pending.get('pkg:com.a')?.reject(new Error('The engine stopped.'));
+    await settle();
+    expect(store.expanded.has('pkg:com.a')).toBe(false);
+    expect(store.failure).toEqual({ nodeId: 'pkg:com.a', message: 'The engine stopped.' });
+
+    store.dismissFailure();
+    expect(store.failure).toBeNull();
+    pending.clear();
+    store.toggle('pkg:com.a');
+    expect([...pending.keys()]).toEqual(['pkg:com.a']);
+  });
+
+  it('reveals a path by loading and expanding each step in order', async () => {
+    const { store, pending, settle } = setup();
+    const done = store.reveal(['pkg:com.a', 'LOuter;']);
+    await settle();
+    expect([...pending.keys()]).toEqual(['pkg:com.a']); // one step at a time
+    pending.get('pkg:com.a')?.resolve([cls('Outer')]);
+    await settle();
+    pending.get('LOuter;')?.resolve([cls('Outer$Inner')]);
+    await expect(done).resolves.toBe(true);
+    expect([...store.expanded]).toEqual(['pkg:com.a', 'LOuter;']);
+  });
+
+  it('stops revealing when the project changed', async () => {
+    const { store, pending, settle } = setup();
+    const done = store.reveal(['pkg:com.a', 'LOuter;']);
+    await settle();
+    pending.get('pkg:com.a')?.resolve(null);
+    await expect(done).resolves.toBe(false);
+    expect(store.expanded.size).toBe(0);
+  });
+});
+
+describe('filtered tree helpers', () => {
+  const f = (node: TreeNode, children: FilterNode[] = [], match?: [number, number]): FilterNode => ({
+    node,
+    children,
+    ...(match ? { match: { start: match[0], end: match[1] } } : {}),
+  });
+  const inner = f(cls('Outer$Inner'), [], [0, 5]);
+  const outer = f(cls('Outer'), [inner]);
+  const dog = f(cls('Dog'), [], [0, 3]);
+  const roots = [f(pkg('com.a'), [outer, dog])];
+
+  it('opens every node that kept children', () => {
+    expect([...filterExpandedKeys(roots)]).toEqual(['pkg:com.a', 'LOuter;']);
+  });
+
+  it('finds the path to a node', () => {
+    expect(pathTo(roots, 'LOuter$Inner;')).toEqual(['pkg:com.a', 'LOuter;']);
+    expect(pathTo(roots, 'pkg:com.a')).toEqual([]);
+    expect(pathTo(roots, 'LNope;')).toBeNull();
+  });
+
+  it('counts the classes that carry a match', () => {
+    expect(countMarked(roots)).toBe(2);
+    expect(countMarked([])).toBe(0);
+  });
+
+  it('finds the first match in tree order', () => {
+    expect(firstMatch(roots)).toBe(inner);
+    expect(firstMatch([])).toBeNull();
+  });
+
+  it('strips the prefix Electron adds to errors from the main process', () => {
+    const e = new Error("Error invoking remote method 'tree:children': Error: No APK is open.");
+    expect(ipcErrorMessage(e)).toBe('No APK is open.');
+    expect(ipcErrorMessage(new Error('plain'))).toBe('plain');
+  });
+});

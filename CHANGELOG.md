@@ -6,6 +6,18 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- Árbol de paquetes y clases (S1-09):
+  - **Árbol virtualizado:** carga un nivel cada vez; los paquetes plegados muestran cuántas
+    clases tienen, y las clases internas cuelgan de su clase.
+  - **Teclado del patrón WAI-ARIA *tree*:** ↑↓, ← y →, Inicio y Fin, búsqueda por las primeras
+    letras, e Intro o doble clic para abrir una clase.
+  - **Filtro** (tecla `/`): busca en todo el APK y marca la parte del nombre que coincide; con un
+    punto busca también en el paquete. Esc vuelve al árbol completo, abierto hasta la clase
+    elegida.
+  - **Motor:** `tree/filter`, y el número de clases de cada paquete en `tree/children`. El
+    protocolo pasa a la versión 0.2.
+  - **Fluido con APKs enormes:** con Element entero desplegado (55 767 filas), el desplazamiento
+    va a 60 fps.
 - Ventana de la app (S1-07): barra lateral, separador redimensionable con ratón y teclado,
   zona principal y barra de estado; el ancho de la barra lateral se recuerda entre sesiones.
 - Zoom de la interfaz del 80 % al 200 % con Ctrl+= / Ctrl+- / Ctrl+0 y Ctrl+rueda (RNF-12).

@@ -19,6 +19,52 @@ npm run lint && npm run typecheck && npm test && npm run build
 - Los tokens salen de `docs/design-system/tokens.json` al compilar, y el build falla si un
   contraste no llega a AA. Ver [el design system](../docs/design-system/README.md#11-en-la-app-s1-06).
 
+## Árbol de clases (S1-09)
+
+- **Componentes:** el `Tree` de React Aria con su `Virtualizer`, filas de 24 px. Solo se montan
+  las filas que se ven, también con el árbol entero de Element desplegado (55 767 nodos).
+- **Carga por niveles:** `TreeStore` (`project/tree/tree-store.ts`) pide los hijos de un nodo
+  al desplegarlo y los guarda.
+  - Cada fila lee sus propios hijos con `useSyncExternalStore`, así que desplegar un nodo solo
+    vuelve a pintar esa fila.
+  - Si la carga tarda más de 150 ms, aparece la fila "Loading…".
+  - Si falla, el nodo se pliega y un aviso dice por qué.
+- **Teclado (patrón WAI-ARIA *tree*):**
+  - ↑↓ para moverse; → despliega y, sobre un nodo ya desplegado, baja al primer hijo; ← pliega o
+    sube al padre.
+  - Inicio y Fin, búsqueda por las primeras letras, e Intro (o doble clic) abre una clase o
+    pliega y despliega un paquete.
+  - El chevron no recibe foco: se pulsa con el ratón.
+  - React Aria pone el rol `treegrid` a la lista, porque sus filas podrían llevar controles; la
+    navegación con el teclado es la del patrón *tree*.
+- **Filtro:**
+  - Se enfoca con `/` desde cualquier sitio que no sea un campo de texto.
+  - Busca en todo el APK con `tree/filter`: el motor tiene todas las clases y el árbol del
+    renderer solo las que se han desplegado.
+  - **Al escribir:** cada pulsación lanza un filtro nuevo tras 80 ms de espera, y el *main*
+    cancela el anterior.
+  - **Resultado:** el árbol podado sale desplegado entero, con la coincidencia subrayada en
+    brasa. Se muestran como mucho 2000 coincidencias, con un aviso cuando hay más.
+  - **Teclas:** ↓ o Intro llevan a la primera coincidencia. Esc vuelve al árbol completo,
+    desplegado hasta la clase elegida, con el foco en ella.
+- **Escala** (medida con Element):
+  - **Avisos agrupados:** las cargas que terminan juntas comparten un aviso a React, como mucho
+    uno cada 50 ms. Con un aviso por carga, desplegar miles de nodos repintaba el árbol entero
+    miles de veces y no terminaba.
+  - **`TreeLayout`** (`project/tree/tree-layout.ts`): el `ListLayout` de React Aria recorre
+    todas las filas cada vez que el desplazamiento entra en filas sin calcular. Calcular unas 8
+    pantallas por delante deja ese recorrido en uno cada varias decenas de fotogramas: de 30 a
+    60 fps con 55 767 filas.
+  - **Pendiente:** pintar una respuesta del filtro o desplegar un paquete de unas 1000 clases
+    deja una *long task* de 55 a 90 ms. Viene de React Aria: *layout* forzado en su
+    `Virtualizer` y la colección construida de forma síncrona. Propuesto para S3-08.
+- **Respuestas de otro proyecto:** `TreeService`, en el *main*, devuelve `null` si entre la
+  petición y la respuesta se abrió otro fichero, para no mezclar nodos de dos APKs con el mismo
+  id.
+- **Idioma de React Aria:** la app se envuelve en `I18nProvider locale="en-US"`. Sin él, React
+  Aria anunciaba la selección en el idioma del sistema ("seleccionado"), mientras la interfaz
+  está en inglés.
+
 ## Abrir ficheros (S1-08)
 
 - **Tres caminos:**

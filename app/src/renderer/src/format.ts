@@ -15,6 +15,18 @@ export function formatBytes(bytes: number): string {
 }
 
 /** `12,345` */
+/** `Lcom/a/Outer$Inner;` → `com.a.Outer$Inner`: the qualified name of a class id. */
+export function qualifiedName(classId: string): string {
+  return classId.replace(/^L/, '').replace(/;$/, '').replaceAll('/', '.');
+}
+
+/** The package part of a class id: `Lcom/a/B;` → `com.a`; empty for the default package. */
+export function packageName(classId: string): string {
+  const name = qualifiedName(classId);
+  const dot = name.lastIndexOf('.');
+  return dot < 0 ? '' : name.slice(0, dot);
+}
+
 export function formatCount(n: number): string {
   return new Intl.NumberFormat('en').format(n);
 }

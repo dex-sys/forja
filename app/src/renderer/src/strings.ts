@@ -5,7 +5,6 @@ export const strings = {
   shell: {
     sidebar: 'Packages and classes',
     resizeSidebar: 'Resize sidebar',
-    packages: 'Packages',
     localOnly: 'Local only',
   },
   welcome: {
@@ -45,8 +44,26 @@ export const strings = {
   },
   workbench: {
     classes: (n: string) => `${n} classes`,
-    placeholder: 'The package tree and the code arrive with the next stories of Sprint 1.',
+    placeholder: 'Open a class from the tree: double-click it, or select it and press Enter.',
+    codeArrives: 'Its decompiled code arrives with the next story of Sprint 1.',
     defaultPackage: '(default package)',
+  },
+  tree: {
+    label: 'Classes',
+    filteredLabel: (query: string) => `Classes matching ${query}`,
+    filterLabel: 'Filter classes',
+    filterPlaceholder: 'Filter classes',
+    loading: 'Loading…',
+    matches: (n: number, formatted: string) =>
+      n === 1 ? '1 matching class' : `${formatted} matching classes`,
+    truncated: (shown: string, total: string) =>
+      `First ${shown} of ${total} matching classes. Type more to narrow them down.`,
+    noMatches: (query: string) => `No class name contains “${query}”.`,
+    /** Followed by the example, set in the code font. */
+    noMatchesHint: 'Type a dot to match the package too, as in',
+    noMatchesExample: 'okhttp3.Call',
+    filterFailed: (message: string) => `Could not filter: ${message}`,
+    loadFailed: (message: string) => `Could not open this branch of the tree. ${message}`,
   },
   /** Names of the kinds of symbol, read by screen readers on the kind glyphs. */
   nodeKind: {

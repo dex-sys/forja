@@ -1,0 +1,484 @@
+import { Search, TriangleAlert, X } from 'lucide-react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type Ref,
+  type RefObject,
+} from 'react';
+import {
+  Collection,
+  Tree,
+  TreeItem,
+  TreeItemContent,
+  TreeLoadMoreItem,
+  Virtualizer,
+  type Key,
+  type Selection,
+} from 'react-aria-components';
+import type { FilterNode, TreeNode } from '@shared/protocol';
+import { formatCount } from '../../format';
+import { strings } from '../../strings';
+import { IconButton } from '../../ui/Button';
+import { cx, iconProps } from '../../ui/cx';
+import { Kbd } from '../../ui/Kbd';
+import { TextField } from '../../ui/TextField';
+import { treeClass, TreeRowContent } from '../../ui/TreeRow';
+import styles from './ClassTree.module.css';
+import { countMarked, filterExpandedKeys, firstMatch, pathTo } from './tree-filter';
+import { TreeLayout } from './tree-layout';
+import { TreeStore } from './tree-store';
+import { useTreeFilter } from './useTreeFilter';
+
+/** Fixed row height of trees and lists (design system §4, `--size-row`). */
+const ROW_HEIGHT = 24;
+const LAYOUT = { rowHeight: ROW_HEIGHT, loaderHeight: ROW_HEIGHT, padding: 4 };
+
+/** The key that focuses the filter from anywhere but a text field. */
+export const FILTER_KEY = '/';
+
+interface RowActions {
+  readonly open: (node: TreeNode) => void;
+  readonly toggle: (id: string) => void;
+}
+const RowActionsContext = createContext<RowActions | null>(null);
+const StoreContext = createContext<TreeStore | null>(null);
+
+function useRowActions(): RowActions {
+  const actions = useContext(RowActionsContext);
+  if (!actions) throw new Error('A tree row outside its tree');
+  return actions;
+}
+
+const labelOf = (node: TreeNode) => node.name || strings.workbench.defaultPackage;
+
+/** Enter or a double click: a package opens or closes, a class opens in the editor. */
+function act(actions: RowActions, node: TreeNode) {
+  if (node.kind === 'package') actions.toggle(node.id);
+  else actions.open(node);
+}
+
+// --- Browsing: the whole tree, loaded a level at a time ------------------------------------
+
+function BrowseRow({ id, node }: { readonly id: string; readonly node: TreeNode }) {
+  const store = useContext(StoreContext);
+  if (!store) throw new Error('A tree row outside its tree');
+  const actions = useRowActions();
+  // Each row reads only its own children: expanding a node re-renders that row alone.
+  const children = useSyncExternalStore(store.subscribe, () => store.visibleChildren(node.id));
+  const slow = useSyncExternalStore(store.subscribe, () => store.isSlow(node.id));
+  return (
+    <TreeItem
+      id={id}
+      textValue={labelOf(node)}
+      hasChildItems={node.hasChildren}
+      className={treeClass.row}
+      onAction={() => {
+        act(actions, node);
+      }}
+    >
+      <TreeItemContent>
+        {({ level, isExpanded }) => (
+          <TreeRowContent
+            kind={node.kind}
+            label={labelOf(node)}
+            unnamed={node.name === ''}
+            level={level}
+            hasChildren={node.hasChildren}
+            count={!isExpanded && node.classes != null ? node.classes : undefined}
+            onToggle={() => {
+              actions.toggle(node.id);
+            }}
+          />
+        )}
+      </TreeItemContent>
+      <Collection items={children}>{renderBrowseRow}</Collection>
+      {slow && (
+        <TreeLoadMoreItem isLoading className={cx(styles.loading)}>
+          {({ level }) => (
+            <span className={cx(styles.loadingText)} style={{ '--level': level } as CSSProperties}>
+              {strings.tree.loading}
+            </span>
+          )}
+        </TreeLoadMoreItem>
+      )}
+    </TreeItem>
+  );
+}
+
+function renderBrowseRow(node: TreeNode) {
+  return <BrowseRow id={node.id} node={node} />;
+}
+
+// --- Filtering: the engine's pruned tree, opened whole --------------------------------------
+
+function FilterRow({ id, item }: { readonly id: string; readonly item: FilterNode }) {
+  const actions = useRowActions();
+  const { node, match, children } = item;
+  const hasChildren = children.length > 0;
+  return (
+    <TreeItem
+      id={id}
+      textValue={labelOf(node)}
+      hasChildItems={hasChildren}
+      className={treeClass.row}
+      onAction={() => {
+        act(actions, node);
+      }}
+    >
+      <TreeItemContent>
+        {({ level }) => (
+          <TreeRowContent
+            kind={node.kind}
+            label={labelOf(node)}
+            unnamed={node.name === ''}
+            level={level}
+            hasChildren={hasChildren}
+            // A qualified query can match only the package part: nothing to mark in the name.
+            match={match && match.end > match.start ? [match.start, match.end] : undefined}
+            onToggle={() => {
+              actions.toggle(node.id);
+            }}
+          />
+        )}
+      </TreeItemContent>
+      <Collection items={children}>{renderFilterRow}</Collection>
+    </TreeItem>
+  );
+}
+
+function renderFilterRow(item: FilterNode) {
+  return <FilterRow id={item.node.id} item={item} />;
+}
+
+// --- The panel ------------------------------------------------------------------------------
+
+export interface ClassTreeProps {
+  readonly roots: readonly TreeNode[];
+  /** A class was opened (Enter or double click). */
+  readonly onOpen: (node: TreeNode) => void;
+}
+
+/**
+ * The package and class tree with its filter (S1-09). Virtualized; browsing loads a level at a
+ * time and filtering asks the engine, which searches the whole APK.
+ */
+export function ClassTree({ roots, onOpen }: ClassTreeProps) {
+  const [store] = useState(() => new TreeStore(roots, (id) => window.forja.tree.children(id)));
+
+  // Row actions are a context value: a new object on every render would re-render every row,
+  // which is what the store's per-row subscriptions avoid. `open` always calls the latest onOpen.
+  const onOpenRef = useRef(onOpen);
+  useEffect(() => {
+    onOpenRef.current = onOpen;
+  });
+  const open = useCallback((node: TreeNode) => {
+    onOpenRef.current(node);
+  }, []);
+  const browseActions = useMemo<RowActions>(
+    () => ({
+      open,
+      toggle: (id) => {
+        store.toggle(id);
+      },
+    }),
+    [open, store],
+  );
+  const expanded = useSyncExternalStore(store.subscribe, () => store.expanded);
+  const failure = useSyncExternalStore(store.subscribe, () => store.failure);
+
+  const [query, setQuery] = useState('');
+  const filter = useTreeFilter(query);
+  const answer = filter.answer;
+  const filtered = filter.active && answer?.result ? answer.result : null;
+
+  const [selected, setSelected] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
+
+  // Focus moves to the tree after the render that shows it (and after a reveal finishes). A tree
+  // just mounted fills its rows a frame later: focusing it empty would leave the focus on the
+  // container. React Aria then focuses the selected row, or the first one.
+  // Each request names the row expected to take the focus (the selected one), if any.
+  const [focusRequest, setFocusRequest] = useState<{ readonly id: string | null } | null>(null);
+  useEffect(() => {
+    if (!focusRequest) return;
+    let frame = 0;
+    let tries = 0;
+    const attempt = () => {
+      const tree = treeRef.current;
+      if (!tree) return;
+      const { id } = focusRequest;
+      const target = id ? `[role=row][data-key="${CSS.escape(id)}"]` : '[role=row]';
+      // A selected row far down is not in the DOM even once the tree is ready: give up waiting.
+      if (tree.querySelector(target) || ++tries > 10) tree.focus();
+      else frame = requestAnimationFrame(attempt);
+    };
+    attempt();
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [focusRequest]);
+  const focusTree = (id: string | null) => {
+    setFocusRequest({ id });
+  };
+
+  useFilterKey(inputRef);
+
+  /** Back to the whole tree, opened down to the class picked in the filtered one. */
+  const leaveFilter = (thenFocusTree: boolean) => {
+    const path = selected && answer?.result ? pathTo(answer.result.roots, selected) : null;
+    setQuery('');
+    if (path && path.length > 0) {
+      void store.reveal(path).then(() => {
+        if (thenFocusTree) focusTree(selected);
+      });
+    } else if (thenFocusTree) {
+      focusTree(selected);
+    }
+  };
+
+  const onFieldKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (query) leaveFilter(true);
+      else focusTree(selected);
+    } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
+      e.preventDefault();
+      let target = selected;
+      if (filtered) {
+        // Into the results: the class picked before, if it is still there, or the first match.
+        const keep = selected && pathTo(filtered.roots, selected) !== null;
+        const first = firstMatch(filtered.roots);
+        if (!keep && first) target = first.node.id;
+        setSelected(target);
+      }
+      focusTree(target);
+    }
+  };
+
+  const onTreeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && filter.active) {
+      e.preventDefault();
+      e.stopPropagation();
+      leaveFilter(true);
+      return;
+    }
+    // WAI-ARIA tree: → on an open node moves to its first child, which is the next row.
+    if (e.key !== 'ArrowRight' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const row = e.target instanceof HTMLElement ? e.target.closest('[role="row"]') : null;
+    if (row?.getAttribute('aria-expanded') !== 'true') return;
+    e.preventDefault();
+    e.stopPropagation();
+    row.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }),
+    );
+  };
+
+
+  return (
+    <div className={cx(styles.panel)}>
+      <div className={cx(styles.top)}>
+        <TextField
+          label={strings.tree.filterLabel}
+          hideLabel
+          placeholder={strings.tree.filterPlaceholder}
+          value={query}
+          onChange={(value) => {
+            if (value.trim() === '' && query.trim() !== '') leaveFilter(false);
+            else setQuery(value);
+          }}
+          onKeyDown={onFieldKeyDown}
+          inputRef={inputRef}
+          icon={<Search {...iconProps} />}
+          trailing={query === '' && <Kbd>{FILTER_KEY}</Kbd>}
+          aria-keyshortcuts={FILTER_KEY}
+          autoComplete="off"
+          spellCheck="false"
+        />
+        <FilterStatus filter={filter} />
+      </div>
+      {failure && (
+        <div className={cx(styles.alert)} role="alert">
+          <TriangleAlert {...iconProps} className={cx(styles.alertIcon)} />
+          <p className={cx(styles.alertText)}>{strings.tree.loadFailed(failure.message)}</p>
+          <IconButton
+            label={strings.failure.dismiss}
+            onPress={() => {
+              store.dismissFailure();
+            }}
+          >
+            <X {...iconProps} />
+          </IconButton>
+        </div>
+      )}
+      {/* Capture: these keys must be seen before React Aria's own handling. */}
+      <div className={cx(styles.body)} onKeyDownCapture={onTreeKeyDown}>
+        {filtered && answer ? (
+          <FilteredTree
+            key={answer.version}
+            treeRef={treeRef}
+            roots={filtered.roots}
+            query={answer.query}
+            selected={selected}
+            onSelect={setSelected}
+            onOpen={open}
+          />
+        ) : (
+          <StoreContext.Provider value={store}>
+            <RowActionsContext.Provider value={browseActions}>
+              <Virtualizer layout={TreeLayout} layoutOptions={LAYOUT}>
+                <Tree
+                  ref={treeRef}
+                  aria-label={strings.tree.label}
+                  className={cx(treeClass.tree, styles.tree)}
+                  items={store.roots}
+                  selectionMode="single"
+                  selectionBehavior="replace"
+                  escapeKeyBehavior="none"
+                  selectedKeys={selected ? [selected] : []}
+                  onSelectionChange={(keys) => {
+                    setSelected(onlyKey(keys));
+                  }}
+                  expandedKeys={expanded}
+                  onExpandedChange={(keys) => {
+                    store.setExpanded(stringKeys(keys));
+                  }}
+                >
+                  {renderBrowseRow}
+                </Tree>
+              </Virtualizer>
+            </RowActionsContext.Provider>
+          </StoreContext.Provider>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FilteredTree({
+  treeRef,
+  roots,
+  query,
+  selected,
+  onSelect,
+  onOpen,
+}: {
+  readonly treeRef: Ref<HTMLDivElement>;
+  readonly roots: readonly FilterNode[];
+  readonly query: string;
+  readonly selected: string | null;
+  readonly onSelect: (id: string | null) => void;
+  readonly onOpen: (node: TreeNode) => void;
+}) {
+  // Opened whole; the user may still close branches.
+  const [expanded, setExpanded] = useState(() => filterExpandedKeys(roots));
+  const actions = useMemo<RowActions>(
+    () => ({
+      open: onOpen,
+      toggle: (id) => {
+        setExpanded((keys) => {
+          const next = new Set(keys);
+          if (!next.delete(id)) next.add(id);
+          return next;
+        });
+      },
+    }),
+    [onOpen],
+  );
+  return (
+    <RowActionsContext.Provider value={actions}>
+      <Virtualizer layout={TreeLayout} layoutOptions={LAYOUT}>
+        <Tree
+          ref={treeRef}
+          aria-label={strings.tree.filteredLabel(query)}
+          className={cx(treeClass.tree, styles.tree)}
+          items={roots}
+          selectionMode="single"
+          selectionBehavior="replace"
+          escapeKeyBehavior="none"
+          selectedKeys={selected ? [selected] : []}
+          onSelectionChange={(keys) => {
+            onSelect(onlyKey(keys));
+          }}
+          expandedKeys={expanded}
+          onExpandedChange={(keys) => {
+            setExpanded(new Set(stringKeys(keys)));
+          }}
+          renderEmptyState={() => (
+            <div className={cx(styles.empty)}>
+              <p className={cx(styles.emptyTitle)}>{strings.tree.noMatches(query)}</p>
+              <p className={cx(styles.emptyHint)}>
+                {strings.tree.noMatchesHint}{' '}
+                <span className="ident">{strings.tree.noMatchesExample}</span>.
+              </p>
+            </div>
+          )}
+        >
+          {renderFilterRow}
+        </Tree>
+      </Virtualizer>
+    </RowActionsContext.Provider>
+  );
+}
+
+/** How many classes match, read out as the filter changes. */
+function FilterStatus({ filter }: { readonly filter: ReturnType<typeof useTreeFilter> }) {
+  const answer = filter.active ? filter.answer : null;
+  let text = '';
+  if (answer?.error) text = strings.tree.filterFailed(answer.error);
+  else if (answer?.result && answer.result.matches > 0) {
+    const { matches, truncated } = answer.result;
+    text = truncated
+      ? strings.tree.truncated(formatCount(countMarked(answer.result.roots)), formatCount(matches))
+      : strings.tree.matches(matches, formatCount(matches));
+  }
+  return (
+    <p
+      className={cx(
+        styles.status,
+        filter.active && styles.statusActive,
+        answer?.error && styles.statusError,
+      )}
+      aria-live="polite"
+    >
+      {text}
+    </p>
+  );
+}
+
+/** The "/" key focuses the filter, unless the user is typing in a field. */
+function useFilterKey(inputRef: RefObject<HTMLInputElement | null>) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== FILTER_KEY || e.ctrlKey || e.altKey || e.metaKey) return;
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || t.closest('input, textarea'))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [inputRef]);
+}
+
+function onlyKey(keys: Selection): string | null {
+  if (keys === 'all') return null;
+  const [first] = keys;
+  return first === undefined ? null : String(first);
+}
+
+function stringKeys(keys: Iterable<Key>): string[] {
+  return [...keys].map(String);
+}

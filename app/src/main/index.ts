@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, session } from 'electron';
 import { IpcChannels } from '@shared/engine-status';
 import { ProjectChannels } from '@shared/project';
+import { TreeChannels } from '@shared/tree';
 import { APP_ENTRY } from './app-files';
 import { registerAppScheme, serveApp } from './app-protocol';
 import { EngineProcess } from './engine/engine-process';
@@ -12,6 +13,7 @@ import { fileFromArgv } from './project/cli';
 import { checkOpenable, OPENABLE_EXTENSIONS, parseOpenArgs } from './project/open-file';
 import { ProjectController } from './project/project-controller';
 import { RecentFiles } from './project/recents';
+import { parseFilterArgs, parseNodeIdArgs, TreeService } from './project/tree-service';
 import { handleFromApp, hardenSession, lockDownWebContents } from './security';
 import { nextZoomFactor, zoomCommand } from './zoom';
 
@@ -61,6 +63,7 @@ const project = new ProjectController({
     });
   },
 });
+const tree = new TreeService({ engine, state: () => project.state });
 
 let mainWindow: BrowserWindow | undefined;
 
@@ -156,6 +159,8 @@ handleFromApp(ProjectChannels.cancelOpen, appUrl, noArgs, () => {
   void project.cancel();
 });
 handleFromApp(ProjectChannels.recents, appUrl, noArgs, () => recents.list());
+handleFromApp(TreeChannels.children, appUrl, parseNodeIdArgs, (id) => tree.children(id));
+handleFromApp(TreeChannels.filter, appUrl, parseFilterArgs, (query) => tree.filter(query));
 handleFromApp(ProjectChannels.removeRecent, appUrl, parseOpenArgs, async (path) => {
   await recents.remove(path);
   broadcast(ProjectChannels.recentsChanged);
