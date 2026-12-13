@@ -13,4 +13,16 @@ public final class Methods {
 
     /** App-to-engine notification that cancels a pending request (handled by lsp4j). */
     public static final String CANCEL_REQUEST = "$/cancelRequest";
+
+    /** Loads an APK (or DEX, JAR, AAR) and replaces the open project, if any. */
+    public static final String PROJECT_OPEN = "project/open";
+
+    /** Closes the open project and frees its memory. */
+    public static final String PROJECT_CLOSE = "project/close";
+
+    /** One level of the package and class tree. */
+    public static final String TREE_CHILDREN = "tree/children";
+
+    /** Decompiled Java of a class, with its semantic annotations. */
+    public static final String CLASS_CODE = "class/code";
 }

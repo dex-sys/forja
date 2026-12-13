@@ -3,7 +3,15 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ErrorCodes, formatProtocolVersion, Methods, PROTOCOL_VERSION } from './protocol';
+import {
+  ErrorCodes,
+  formatProtocolVersion,
+  Methods,
+  NodeIdPrefixes,
+  NodeKind,
+  OpenPhase,
+  PROTOCOL_VERSION,
+} from './protocol';
 
 const JAVA = resolve(__dirname, '../../../engine/protocol/src/main/java/forja/protocol');
 const java = (file: string) => readFileSync(resolve(JAVA, file), 'utf8');
@@ -32,8 +40,14 @@ describe('protocol mirror (TypeScript ↔ Java)', () => {
     );
   });
 
-  it('has the same method names', () => {
-    const fromJava = javaConstants(java('Methods.java'), 'String');
-    expect(Object.fromEntries([...fromJava].map(([k, v]) => [camel(k), v]))).toEqual(Methods);
+  it.each([
+    ['Methods.java', Methods],
+    ['NodeKind.java', NodeKind],
+    ['OpenPhase.java', OpenPhase],
+    ['NodeIds.java', NodeIdPrefixes],
+  ])('has the same string constants as %s', (file, mirror) => {
+    const fromJava = javaConstants(java(file), 'String');
+    expect(fromJava.size).toBeGreaterThan(0);
+    expect(Object.fromEntries([...fromJava].map(([k, v]) => [camel(k), v]))).toEqual(mirror);
   });
 });

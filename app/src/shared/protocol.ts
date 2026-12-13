@@ -34,6 +34,10 @@ export const Methods = {
   exit: 'exit',
   progress: '$/progress',
   cancelRequest: '$/cancelRequest',
+  projectOpen: 'project/open',
+  projectClose: 'project/close',
+  treeChildren: 'tree/children',
+  classCode: 'class/code',
 } as const;
 
 /** JSON-RPC error codes (forja.protocol.ErrorCodes). */
@@ -44,6 +48,9 @@ export const ErrorCodes = {
   InternalError: -32603,
   ServerNotInitialized: -32002,
   ProtocolMismatch: -32010,
+  ProjectNotOpen: -32011,
+  NodeNotFound: -32012,
+  InputUnreadable: -32013,
   RequestCancelled: -32800,
 } as const;
 
@@ -78,4 +85,102 @@ export interface WorkDoneProgress {
 export interface ProgressParams {
   readonly token: string;
   readonly value: WorkDoneProgress;
+}
+
+/** Kinds of tree nodes and code annotations (forja.protocol.NodeKind). */
+export const NodeKind = {
+  package: 'package',
+  class: 'class',
+  interface: 'interface',
+  enum: 'enum',
+  annotation: 'annotation',
+  record: 'record',
+  method: 'method',
+  field: 'field',
+  local: 'local',
+} as const;
+
+export type TreeNodeKind = (typeof NodeKind)[
+  'package' | 'class' | 'interface' | 'enum' | 'annotation' | 'record'
+];
+export type AnnotationKind = (typeof NodeKind)['package' | 'class' | 'method' | 'field' | 'local'];
+
+/** Phases of project/open, sent as the progress message (forja.protocol.OpenPhase). */
+export const OpenPhase = {
+  reading: 'reading',
+  loading: 'loading',
+  indexing: 'indexing',
+} as const;
+
+export type OpenPhaseCode = (typeof OpenPhase)[keyof typeof OpenPhase];
+
+/**
+ * Prefixes of node ids (forja.protocol.NodeIds). Classes are `Lcom/a/B;`, methods
+ * `Lcom/a/B;->m(I)V`, fields `Lcom/a/B;->f:I`; all of them use the original names.
+ */
+export const NodeIdPrefixes = {
+  packagePrefix: 'pkg:',
+  localPrefix: 'local:',
+} as const;
+
+export interface OpenProjectParams {
+  /** Absolute path of the APK, DEX, JAR or AAR. */
+  readonly path: string;
+  readonly progressToken?: string;
+}
+
+export interface ProjectSummary {
+  readonly name: string;
+  readonly sizeBytes: number;
+  readonly sha256: string;
+  readonly classCount: number;
+  readonly loadMillis: number;
+  readonly jadxVersion: string;
+}
+
+export interface TreeNode {
+  readonly id: string;
+  readonly kind: TreeNodeKind;
+  /** Empty for the default package, which the app names with its own strings. */
+  readonly name: string;
+  readonly hasChildren: boolean;
+}
+
+export interface OpenProjectResult {
+  readonly project: ProjectSummary;
+  readonly roots: readonly TreeNode[];
+}
+
+export interface TreeChildrenParams {
+  /** `null` asks for the roots. */
+  readonly nodeId: string | null;
+}
+
+export interface TreeChildrenResult {
+  readonly children: readonly TreeNode[];
+}
+
+export interface ClassCodeParams {
+  readonly classId: string;
+}
+
+/**
+ * A symbol in the code, as it travels: `[start, end, kind, nodeId, declaration]`. Offsets are
+ * UTF-16 indexes into `code`. The range may cover a keyword: `super`/`this` for constructor
+ * calls and `new` for the declaration of an anonymous class.
+ */
+export type CodeAnnotation = readonly [
+  start: number,
+  end: number,
+  kind: AnnotationKind,
+  nodeId: string,
+  declaration: boolean,
+];
+
+export interface ClassCodeResult {
+  /** The top-level class rendered; an inner class is found among the annotations. */
+  readonly classId: string;
+  readonly code: string;
+  /** Sorted by start. */
+  readonly annotations: readonly CodeAnnotation[];
 }

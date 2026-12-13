@@ -1,5 +1,6 @@
 package forja.server;
 
+import forja.adapter.JadxProject;
 import forja.protocol.ProgressParams;
 import java.io.IOException;
 import java.io.PipedInputStream;
@@ -34,7 +35,13 @@ final class EngineHarness implements AutoCloseable {
         var tasks = new Tasks(lifecycle, workers);
         var server = new EngineServer(lifecycle, tasks, exitCodes::add);
         Launcher<ForjaClient> serverLauncher =
-                Main.launcher(List.of(server, new TestService(tasks)), serverIn, toClient);
+                Main.launcher(
+                        List.of(
+                                server,
+                                new ProjectService(tasks, JadxProject.Options.defaults()),
+                                new TestService(tasks)),
+                        serverIn,
+                        toClient);
         server.connect(serverLauncher.getRemoteProxy());
 
         ForjaClient client = progress::add;
@@ -43,6 +50,7 @@ final class EngineHarness implements AutoCloseable {
                         .setLocalService(client)
                         .setRemoteInterface(EngineApi.class)
                         .setClassLoader(EngineApi.class.getClassLoader())
+                        .configureGson(Main::configureGson)
                         .setInput(clientIn)
                         .setOutput(toServer)
                         .create();

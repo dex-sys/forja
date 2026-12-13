@@ -16,6 +16,15 @@ public final class ErrorCodes {
     /** The app and the engine speak incompatible major protocol versions. */
     public static final int PROTOCOL_MISMATCH = -32010;
 
+    /** The request needs an open project and there is none. */
+    public static final int PROJECT_NOT_OPEN = -32011;
+
+    /** The node id does not exist in the open project. */
+    public static final int NODE_NOT_FOUND = -32012;
+
+    /** The input file cannot be opened: missing, unreadable, or not an APK, DEX, JAR or AAR. */
+    public static final int INPUT_UNREADABLE = -32013;
+
     /** Request cancelled with {@code $/cancelRequest}. Same code as LSP. */
     public static final int REQUEST_CANCELLED = -32800;
 }

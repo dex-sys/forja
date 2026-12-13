@@ -6,6 +6,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- El motor abre APKs y sirve árbol y código (S1-05): `project/open` con progreso por fases y
+  errores legibles, `tree/children` (paquetes compactados, clases internas anidadas, paquete por
+  defecto agrupado) y `class/code` con anotaciones semánticas, decompilación perezosa y caché
+  LRU. Nuevos módulos `jadx-adapter` (único que ve jadx) y `contract-tests` (fixtures smali
+  propias). Abrir cuesta lo mismo que el `load()` de jadx: 2,8 s Binary Eye y 23,9 s Element.
 - Inception del Sprint 1 aprobada: visión, requisitos, ADR-0001 a ADR-0005, backlog, plan
   de sprints y design system v1.0.
 - Gobierno del repositorio: plantillas de issue (historia, bug, spike) y de PR con la

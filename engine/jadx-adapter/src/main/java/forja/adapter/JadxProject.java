@@ -1,0 +1,168 @@
+package forja.adapter;
+
+import forja.protocol.ClassCodeResult;
+import forja.protocol.OpenPhase;
+import forja.protocol.TreeNode;
+import jadx.api.ICodeInfo;
+import jadx.api.JadxArgs;
+import jadx.api.JadxDecompiler;
+import jadx.api.JavaClass;
+import jadx.core.dex.nodes.ClassNode;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CancellationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * An APK (or DEX, JAR, AAR) loaded in jadx. Classes are decompiled lazily, when {@link #classCode}
+ * asks for them, and kept in an LRU cache.
+ *
+ * <p>Thread-safe: the tree is immutable and jadx decompiles each class under its own lock.
+ */
+public final class JadxProject implements AutoCloseable {
+
+    private static final Logger log = LoggerFactory.getLogger(JadxProject.class);
+
+    /**
+     * @param threads jadx worker threads
+     * @param codeCacheBudget size of the decompiled code cache, in chars of code (see {@link
+     *     LruCodeCache})
+     */
+    public record Options(int threads, long codeCacheBudget) {
+        public static Options defaults() {
+            int cores = Runtime.getRuntime().availableProcessors();
+            return new Options(Math.max(1, cores - 1), 16_000_000L);
+        }
+    }
+
+    private final JadxDecompiler jadx;
+    private final LruCodeCache cache;
+    private final PackageTree tree;
+
+    private JadxProject(JadxDecompiler jadx, LruCodeCache cache) {
+        this.jadx = jadx;
+        this.cache = cache;
+        this.tree =
+                new PackageTree(jadx.getClasses().stream().map(JavaClass::getClassNode).toList());
+    }
+
+    /**
+     * Loads {@code inputs}. jadx cannot interrupt its loading phase: a cancellation is noticed when
+     * the phase ends (to stop at once, the app restarts the engine; spike S1-03).
+     *
+     * @throws InputException if the inputs cannot be opened; the message is readable
+     * @throws CancellationException if {@code listener} reports a cancellation
+     */
+    public static JadxProject open(List<Path> inputs, Options options, OpenListener listener)
+            throws InputException {
+        for (Path input : inputs) {
+            if (!Files.isRegularFile(input)) {
+                throw new InputException("File not found: " + input.getFileName());
+            }
+            if (!Files.isReadable(input)) {
+                throw new InputException("Cannot read " + input.getFileName() + ": access denied.");
+            }
+        }
+        var cache = new LruCodeCache(options.codeCacheBudget());
+        var args = new JadxArgs();
+        args.setInputFiles(inputs.stream().map(Path::toFile).toList());
+        args.setThreadsCount(options.threads());
+        args.setCodeCache(cache);
+        // Like jadx-gui: show the best effort for methods jadx could not fully decompile.
+        args.setShowInconsistentCode(true);
+        var jadx = new JadxDecompiler(args);
+        try {
+            listener.checkCancelled();
+            listener.phase(OpenPhase.LOADING);
+            jadx.load();
+            listener.checkCancelled();
+            listener.phase(OpenPhase.INDEXING);
+            var project = new JadxProject(jadx, cache);
+            if (project.classCount() == 0 && !hasResources(jadx, inputs)) {
+                throw new InputException(
+                        nameOf(inputs)
+                                + " has no classes or resources: it is not an APK, DEX, JAR or"
+                                + " AAR file, or it is damaged.");
+            }
+            listener.checkCancelled();
+            return project;
+        } catch (InputException | CancellationException e) {
+            jadx.close();
+            throw e;
+        } catch (RuntimeException e) {
+            jadx.close();
+            log.warn("jadx could not load {}", nameOf(inputs), e);
+            throw new InputException("Forja cannot open " + nameOf(inputs) + ": " + describe(e), e);
+        } catch (Throwable e) {
+            jadx.close();
+            throw e;
+        }
+    }
+
+    public static String jadxVersion() {
+        return JadxDecompiler.getVersion();
+    }
+
+    /** Top-level classes. */
+    public int classCount() {
+        return tree.classCount();
+    }
+
+    /** First level of the tree. */
+    public List<TreeNode> roots() {
+        return tree.roots();
+    }
+
+    /**
+     * Children of a package (subpackages, then classes) or of a class (its inner classes).
+     *
+     * @throws UnknownNodeException if the id does not exist
+     */
+    public List<TreeNode> children(String nodeId) {
+        return tree.children(nodeId);
+    }
+
+    /**
+     * Decompiles a class (or takes it from the cache). An inner class is answered with its
+     * top-level class, where its declaration is among the annotations.
+     *
+     * @throws UnknownNodeException if the id is not a class of the project
+     */
+    public ClassCodeResult classCode(String classId) {
+        ClassNode top = tree.clazz(classId).getTopParentClass();
+        ICodeInfo info = top.getCode();
+        return new ClassCodeResult(Ids.of(top), info.getCodeStr(), Annotations.of(info));
+    }
+
+    /** Decompiled classes currently in the cache (for tests and diagnostics). */
+    public int cachedClasses() {
+        return cache.size();
+    }
+
+    @Override
+    public void close() {
+        jadx.close();
+    }
+
+    /** jadx lists each input file among the resources: those do not count. */
+    private static boolean hasResources(JadxDecompiler jadx, List<Path> inputs) {
+        var inputNames = inputs.stream().map(p -> p.toFile().getPath()).toList();
+        return jadx.getResources().stream()
+                .anyMatch(r -> !inputNames.contains(r.getOriginalName()));
+    }
+
+    private static String nameOf(List<Path> inputs) {
+        return inputs.size() == 1
+                ? inputs.getFirst().getFileName().toString()
+                : inputs.size() + " files";
+    }
+
+    private static String describe(Throwable e) {
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        String msg = root.getMessage();
+        return msg == null || msg.isBlank() ? root.getClass().getSimpleName() : msg;
+    }
+}

@@ -7,7 +7,8 @@ la API de jadx en un único módulo (ADR-0005).
 |---|---|
 | `protocol` | DTOs, nombres de métodos, códigos de error y versión del protocolo. Solo depende del JDK (regla ArchUnit); su espejo en TypeScript es `app/src/shared/protocol.ts`, y un test comprueba que coinciden |
 | `server` | `Main`, ciclo de vida de la sesión (`initialize`/`shutdown`/`exit`) y `Tasks`, el único camino para las peticiones con trabajo real: pool de trabajo, progreso y cancelación |
-| `jadx-adapter`, `contract-tests` | Llegan con S1-05 |
+| `jadx-adapter` | El **único** módulo que ve jadx. Lo declara como dependencia `implementation`, así que fuera de aquí ni siquiera compila; la regla ArchUnit es la segunda red (y un test demuestra que detecta una violación). Traduce jadx a los DTOs de `protocol`: árbol, código con anotaciones y caché LRU |
+| `contract-tests` | Suite de contrato con fixtures smali propias: fija el comportamiento de jadx del que depende Forja. Se ejecuta en cada actualización de jadx (ADR-0005) |
 
 ```sh
 ./gradlew build                      # Spotless, compilación, tests y reglas ArchUnit
@@ -27,6 +28,36 @@ y cualquier `System.out` van a stderr (lo verifica `EngineProcessTest`).
 | `exit` | app → motor | Sale con código 0 tras `shutdown`, con 1 si no. Cerrar stdin equivale a `exit` |
 | `$/cancelRequest {id}` | app → motor | La petición responde `-32800`; la tarea para en su siguiente comprobación |
 | `$/progress {token, value}` | motor → app | `begin`/`report`/`end` (forma de LSP) si la petición trae `progressToken` |
+| `project/open {path, progressToken}` | app → motor | Ruta absoluta de un APK, DEX, JAR o AAR. Cierra el proyecto anterior **antes** de cargar (dos APKs grandes no caben a la vez). Progreso con códigos de fase (`reading`, `loading`, `indexing`) que la app traduce con sus strings. Devuelve `{project: {name, sizeBytes, sha256, classCount, loadMillis, jadxVersion}, roots}` |
+| `project/close` | app → motor | Libera la memoria del proyecto |
+| `tree/children {nodeId}` | app → motor | Un nivel del árbol (`null` = raíces): subpaquetes y después clases, por nombre. Paquetes compactados (`com.example`); las clases del paquete por defecto, agrupadas en `pkg:` (nombre vacío); las internas cuelgan de su clase, sin las anónimas |
+| `class/code {classId}` | app → motor | `{classId, code, annotations}`. Decompila al pedirlo y guarda en una caché LRU acotada. Una clase interna se sirve con su clase de primer nivel |
+
+**Ids de nodo** (nombres originales, sobreviven a renombres): `pkg:com.a`, `Lcom/a/B;`,
+`Lcom/a/B;->m(I)V`, `Lcom/a/B;->f:I` y `local:<offset de su declaración>` para variables locales
+(válido solo dentro del mismo código).
+
+**Anotaciones** como tuplas `[inicio, fin, tipo, nodeId, esDeclaración]` (offsets UTF-16, iguales
+en Java y en JavaScript). El tipo es `package`, `class`, `method`, `field` o `local`. Ojo: el
+rango puede caer en una palabra clave: `super`/`this` en llamadas a constructores, y `new` en la
+declaración de una clase anónima.
+
+**Cancelar `project/open`:** jadx no puede interrumpir su fase `loading`, así que la cancelación
+se nota al acabar la fase. Para parar al instante, la app reinicia el motor (spike S1-03).
 
 Errores: `-32002` antes de `initialize`, `-32600` tras `shutdown`, `-32602` parámetros no
-válidos, `-32603` error interno con un mensaje legible (la traza va a stderr).
+válidos, `-32603` error interno con un mensaje legible (la traza va a stderr), `-32011` no hay
+proyecto abierto, `-32012` nodo desconocido y `-32013` fichero que no se puede abrir (no existe,
+sin permiso, o no es un APK, DEX, JAR ni AAR), con un mensaje legible.
+
+## Rendimiento medido (S1-05, equipo de referencia)
+
+| APK | Abrir | Clases | Árbol completo | `class/code` en frío p50 / p95 | En caché p95 | Heap |
+|---|---|---|---|---|---|---|
+| Binary Eye | 2,8 s | 2.898 | 3.032 nodos, 31 ms | 12 / 438 ms | 1,1 ms | 104 MB |
+| NewPipe | 7,8 s | 7.723 | 11.369 nodos, 162 ms | 38 / 1.398 ms | 2,3 ms | 272 MB |
+| Element | 23,9 s | 31.420 | 55.767 nodos, 239 ms | 65 / 1.257 ms | 1,0 ms | 1,5 GB |
+
+Abrir cuesta lo mismo que el `load()` de jadx solo (spike S1-03: 2,8 y 25,0 s). En caché se
+cumple RNF-03 con margen; en frío, las clases grandes pasan del segundo (S1-10 muestra un
+indicador de carga).
