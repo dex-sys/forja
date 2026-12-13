@@ -23,7 +23,9 @@ import java.util.TreeMap;
  *   <li>Classes in the default package are grouped under one node with an empty name, last among
  *       the roots: obfuscators leave thousands there ({@code a}, {@code a0}…).
  *   <li>Inner classes hang from their class. Anonymous and synthetic ones are left out (they are
- *       inlined in their parent's code), but they still have an id for {@code class/code}.
+ *       inlined in their parent's code), but they still have an id for {@code class/code}. Which
+ *       ones are visible is decided once, right after loading: decompiling changes jadx's flags,
+ *       and the tree must not change under the user's feet.
  *   <li>Structure and ids use raw names; renames (Sprint 3) will only change display names.
  * </ul>
  *
@@ -51,6 +53,7 @@ final class PackageTree {
     private final Pkg root = new Pkg("", "");
     private final Map<String, Pkg> packages = new HashMap<>();
     private final Map<String, ClassNode> classes = new HashMap<>();
+    private final Map<ClassNode, List<ClassNode>> visibleInner = new HashMap<>();
     private final int topLevelCount;
 
     PackageTree(List<ClassNode> topLevel) {
@@ -82,10 +85,10 @@ final class PackageTree {
             Pkg pkg = packages.get(nodeId);
             if (pkg == null) throw new UnknownNodeException(nodeId);
             // The default package node holds only its classes: the packages are the roots.
-            if (pkg == root) return root.classes.stream().map(PackageTree::classNode).toList();
+            if (pkg == root) return root.classes.stream().map(this::classNode).toList();
             return childrenOf(pkg);
         }
-        return visibleInner(clazz(nodeId)).stream().map(PackageTree::classNode).toList();
+        return visibleInner(clazz(nodeId)).stream().map(this::classNode).toList();
     }
 
     ClassNode clazz(String classId) {
@@ -96,6 +99,13 @@ final class PackageTree {
 
     private void register(ClassNode cls) {
         classes.put(Ids.of(cls), cls);
+        visibleInner.put(
+                cls,
+                cls.getInnerClasses().stream()
+                        .filter(c -> !c.isAnonymous() && !c.isSynthetic())
+                        .filter(c -> !c.contains(AFlag.DONT_GENERATE))
+                        .sorted(CLASSES_BY_NAME)
+                        .toList());
         cls.getInnerClasses().forEach(this::register);
     }
 
@@ -110,7 +120,7 @@ final class PackageTree {
         return cur;
     }
 
-    private static List<TreeNode> childrenOf(Pkg pkg) {
+    private List<TreeNode> childrenOf(Pkg pkg) {
         var out = new ArrayList<TreeNode>(pkg.subs.size() + pkg.classes.size());
         pkg.subs.values().forEach(sub -> out.add(compacted(sub)));
         pkg.classes.forEach(cls -> out.add(classNode(cls)));
@@ -128,17 +138,13 @@ final class PackageTree {
                 NodeIds.ofPackage(cur.fullName), NodeKind.PACKAGE, name.toString(), true);
     }
 
-    private static TreeNode classNode(ClassNode cls) {
+    private TreeNode classNode(ClassNode cls) {
         return new TreeNode(
                 Ids.of(cls), kindOf(cls), displayName(cls), !visibleInner(cls).isEmpty());
     }
 
-    private static List<ClassNode> visibleInner(ClassNode cls) {
-        return cls.getInnerClasses().stream()
-                .filter(c -> !c.isAnonymous() && !c.isSynthetic())
-                .filter(c -> !c.contains(AFlag.DONT_GENERATE))
-                .sorted(CLASSES_BY_NAME)
-                .toList();
+    private List<ClassNode> visibleInner(ClassNode cls) {
+        return visibleInner.getOrDefault(cls, List.of());
     }
 
     private static String displayName(ClassNode cls) {

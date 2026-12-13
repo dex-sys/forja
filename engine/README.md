@@ -28,7 +28,7 @@ y cualquier `System.out` van a stderr (lo verifica `EngineProcessTest`).
 | `exit` | app → motor | Sale con código 0 tras `shutdown`, con 1 si no. Cerrar stdin equivale a `exit` |
 | `$/cancelRequest {id}` | app → motor | La petición responde `-32800`; la tarea para en su siguiente comprobación |
 | `$/progress {token, value}` | motor → app | `begin`/`report`/`end` (forma de LSP) si la petición trae `progressToken` |
-| `project/open {path, progressToken}` | app → motor | Ruta absoluta de un APK, DEX, JAR o AAR. Cierra el proyecto anterior **antes** de cargar (dos APKs grandes no caben a la vez). Progreso con códigos de fase (`reading`, `loading`, `indexing`) que la app traduce con sus strings. Devuelve `{project: {name, sizeBytes, sha256, classCount, loadMillis, jadxVersion}, roots}` |
+| `project/open {path, progressToken}` | app → motor | Ruta absoluta de un APK, DEX, JAR o AAR. Primero comprueba y lee el fichero: si eso falla o se cancela, el proyecto abierto sigue igual. Al empezar la carga cierra el anterior, aunque la carga falle después (dos APKs grandes no caben a la vez). Un `project/open` nuevo cancela el que siga pendiente. Progreso con códigos de fase (`reading`, `loading`, `indexing`) que la app traduce con sus strings. Devuelve `{project: {name, sizeBytes, sha256, classCount, loadMillis, jadxVersion}, roots}` |
 | `project/close` | app → motor | Libera la memoria del proyecto |
 | `tree/children {nodeId}` | app → motor | Un nivel del árbol (`null` = raíces): subpaquetes y después clases, por nombre. Paquetes compactados (`com.example`); las clases del paquete por defecto, agrupadas en `pkg:` (nombre vacío); las internas cuelgan de su clase, sin las anónimas |
 | `class/code {classId}` | app → motor | `{classId, code, annotations}`. Decompila al pedirlo y guarda en una caché LRU acotada. Una clase interna se sirve con su clase de primer nivel |
@@ -40,15 +40,24 @@ y cualquier `System.out` van a stderr (lo verifica `EngineProcessTest`).
 **Anotaciones** como tuplas `[inicio, fin, tipo, nodeId, esDeclaración]` (offsets UTF-16, iguales
 en Java y en JavaScript). El tipo es `package`, `class`, `method`, `field` o `local`. Ojo: el
 rango puede caer en una palabra clave: `super`/`this` en llamadas a constructores, y `new` en la
-declaración de una clase anónima.
+declaración de una clase anónima. Un nombre cualificado (`Outer.Inner`) lleva una anotación por
+clase, y en `new Foo()` el nombre apunta a la clase (jadx a veces lo marca como constructor si
+decompila clases relacionadas a la vez; se normaliza para que el resultado sea siempre el mismo).
 
 **Cancelar `project/open`:** jadx no puede interrumpir su fase `loading`, así que la cancelación
-se nota al acabar la fase. Para parar al instante, la app reinicia el motor (spike S1-03).
+se nota al acabar la fase. Para parar al instante, la app reinicia el motor (spike S1-03). Si la
+cancelación llega cuando el motor ya respondió, manda la respuesta: la app debe tomar el proyecto
+como abierto (o pedir `project/close`).
+
+**Concurrencia:** las lecturas (`tree/children`, `class/code`) usan el proyecto bajo un candado de
+lectura, y abrir o cerrar lo sustituye bajo el de escritura: nunca se cierra un proyecto mientras
+se decompila una de sus clases. Las aperturas van en un hilo propio, fuera del pool de trabajo,
+para que el árbol y el código no esperen detrás de una carga.
 
 Errores: `-32002` antes de `initialize`, `-32600` tras `shutdown`, `-32602` parámetros no
 válidos, `-32603` error interno con un mensaje legible (la traza va a stderr), `-32011` no hay
 proyecto abierto, `-32012` nodo desconocido y `-32013` fichero que no se puede abrir (no existe,
-sin permiso, o no es un APK, DEX, JAR ni AAR), con un mensaje legible.
+sin permiso, no es un fichero normal, o no es un APK, DEX, JAR ni AAR), con un mensaje legible.
 
 ## Rendimiento medido (S1-05, equipo de referencia)
 

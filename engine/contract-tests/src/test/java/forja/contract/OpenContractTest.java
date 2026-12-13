@@ -6,12 +6,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import forja.adapter.InputException;
 import forja.adapter.JadxProject;
 import forja.adapter.OpenListener;
+import forja.protocol.NodeKind;
 import forja.protocol.OpenPhase;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -49,6 +55,47 @@ class OpenContractTest {
                                 recorder(phases, OpenPhase.LOADING)))
                 .isInstanceOf(CancellationException.class);
         assertThat(phases).containsExactly(OpenPhase.LOADING);
+    }
+
+    @Test
+    void opensAJar() throws Exception {
+        Path jar = tmp.resolve("lib.jar");
+        Files.write(jar, zip("forja/protocol/NodeKind.class", classBytes(NodeKind.class)));
+        assertOpensNodeKind(jar);
+    }
+
+    @Test
+    void opensAnAar() throws Exception {
+        byte[] classesJar = zip("forja/protocol/NodeKind.class", classBytes(NodeKind.class));
+        Path aar = tmp.resolve("lib.aar");
+        Files.write(aar, zip("classes.jar", classesJar));
+        assertOpensNodeKind(aar);
+    }
+
+    private static void assertOpensNodeKind(Path input) throws InputException {
+        try (var p =
+                JadxProject.open(
+                        List.of(input), JadxProject.Options.defaults(), OpenListener.NONE)) {
+            assertThat(p.classCount()).isEqualTo(1);
+            assertThat(p.classCode("Lforja/protocol/NodeKind;").code())
+                    .contains("public final class NodeKind");
+        }
+    }
+
+    private static byte[] classBytes(Class<?> cls) throws IOException {
+        try (InputStream in = cls.getResourceAsStream(cls.getSimpleName() + ".class")) {
+            return in.readAllBytes();
+        }
+    }
+
+    private static byte[] zip(String entry, byte[] content) throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry(entry));
+            zip.write(content);
+            zip.closeEntry();
+        }
+        return bytes.toByteArray();
     }
 
     @Test

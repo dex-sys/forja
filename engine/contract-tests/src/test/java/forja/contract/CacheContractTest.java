@@ -39,6 +39,11 @@ class CacheContractTest {
         }
     }
 
+    /**
+     * Also pins a race in jadx: decompiling related classes at the same time, it sometimes marks
+     * {@code new Outer.Inner()} as the constructor instead of the class (28 rounds in 30 before
+     * Annotations normalised it).
+     */
     @Test
     void concurrentRequestsGetTheSameCodeAsSequentialOnes() throws Exception {
         List<ClassCodeResult> sequential;

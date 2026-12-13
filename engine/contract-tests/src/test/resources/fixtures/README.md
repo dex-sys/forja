@@ -8,6 +8,7 @@ compiles them to dex inside the tests (`jadx-smali-input`), so no Android SDK is
 | `Animal`, `Dog` | Inheritance and an abstract method |
 | `Outer`, `Outer$Inner`, `Outer$1` | A nested class (in the tree) and an anonymous one (not in the tree) |
 | `Calc` | Overloads, and local variables |
+| `Holder` | A qualified inner class name (`Outer.Inner`) used from another class |
 | `Lambdas` | A lambda (`invoke-custom` + `LambdaMetafactory`) |
 | `Config` | Static fields: a constant and a counter |
 | `com/forja/other/Shape` | An interface in a sibling package (package compaction) |

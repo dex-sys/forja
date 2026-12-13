@@ -19,6 +19,11 @@ record FileFacts(String name, long sizeBytes, String sha256) {
     static FileFacts read(Path path, Tasks.TaskContext ctx) throws InputException {
         String name = path.getFileName().toString();
         if (Files.isDirectory(path)) throw new InputException(name + " is a folder, not a file.");
+        if (!Files.exists(path)) throw new InputException("File not found: " + name);
+        // A device or a FIFO would be hashed forever, or block in read() for good.
+        if (!Files.isRegularFile(path)) {
+            throw new InputException(name + " is not a regular file.");
+        }
         try (InputStream in = Files.newInputStream(path)) {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             byte[] buf = new byte[CHUNK];

@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,6 +41,7 @@ public final class JadxProject implements AutoCloseable {
     private final JadxDecompiler jadx;
     private final LruCodeCache cache;
     private final PackageTree tree;
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     private JadxProject(JadxDecompiler jadx, LruCodeCache cache) {
         this.jadx = jadx;
@@ -141,9 +143,10 @@ public final class JadxProject implements AutoCloseable {
         return cache.size();
     }
 
+    /** Frees jadx's memory. Idempotent. */
     @Override
     public void close() {
-        jadx.close();
+        if (closed.compareAndSet(false, true)) jadx.close();
     }
 
     /** jadx lists each input file among the resources: those do not count. */

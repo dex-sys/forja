@@ -18,6 +18,8 @@ import forja.protocol.ProtocolVersion;
 import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeNode;
 import forja.protocol.WorkDoneProgress;
+import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,6 +31,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -169,6 +172,83 @@ class ProjectServiceTest {
 
         assertThat(errorCode(h.engine.open(new OpenProjectParams("relative.apk", null))))
                 .isEqualTo(ErrorCodes.INVALID_PARAMS);
+    }
+
+    @Test
+    void rejectsPathsThatAreNotFiles() throws Exception {
+        assertThat(errorCode(h.engine.open(new OpenProjectParams("/", null))))
+                .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        Assumptions.assumeTrue(Files.exists(Path.of("/dev/null")), "needs /dev/null");
+        // A device would be hashed forever (or block): it is refused before reading it.
+        var device = error(h.engine.open(new OpenProjectParams("/dev/null", null)));
+        assertThat(device.getCode()).isEqualTo(ErrorCodes.INPUT_UNREADABLE);
+        assertThat(device.getMessage()).isEqualTo("null is not a regular file.");
+    }
+
+    @Test
+    void anOpenCancelledOrFailedBeforeLoadingKeepsTheOpenProject() throws Exception {
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+        var open = h.engine.open(new OpenProjectParams(slowFile().toString(), "slow"));
+        awaitPhase("slow", OpenPhase.READING);
+
+        open.cancel(true); // sends $/cancelRequest
+        var missing =
+                h.engine.open(new OpenProjectParams(tmp.resolve("gone.apk").toString(), null));
+
+        assertThat(errorCode(missing)).isEqualTo(ErrorCodes.INPUT_UNREADABLE);
+        assertThat(h.engine.children(new TreeChildrenParams(null)).get(10, SECONDS).children())
+                .extracting(TreeNode::id)
+                .containsExactly("pkg:com.forja.hello");
+    }
+
+    @Test
+    void aNewOpenReplacesOneStillPending() throws Exception {
+        var first = h.engine.open(new OpenProjectParams(slowFile().toString(), "slow"));
+        awaitPhase("slow", OpenPhase.READING);
+
+        var second = h.engine.open(new OpenProjectParams(hello().toString(), null));
+
+        assertThat(errorCode(first)).isEqualTo(ErrorCodes.REQUEST_CANCELLED);
+        assertThat(second.get(30, SECONDS).project().name()).isEqualTo("Hello.smali");
+    }
+
+    @Test
+    void readsRacingWithReopensNeverFailInternally() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            var open = h.engine.open(new OpenProjectParams(hello().toString(), null));
+            var reads = new ArrayList<CompletableFuture<?>>();
+            for (int i = 0; i < 20; i++) {
+                reads.add(h.engine.classCode(new ClassCodeParams(HELLO)));
+                reads.add(h.engine.children(new TreeChildrenParams(null)));
+            }
+            open.get(30, SECONDS);
+            for (CompletableFuture<?> r : reads) {
+                try {
+                    r.get(30, SECONDS);
+                } catch (ExecutionException e) {
+                    // Before the first open, or while reopening: "no project", never a crash.
+                    assertThat(((ResponseErrorException) e.getCause()).getResponseError().getCode())
+                            .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+                }
+            }
+        }
+    }
+
+    /** A sparse file big enough to keep the reading phase busy for a while. */
+    private Path slowFile() throws IOException {
+        Path file = tmp.resolve("big.apk");
+        try (var raf = new RandomAccessFile(file.toFile(), "rw")) {
+            raf.setLength(2L << 30);
+        }
+        return file;
+    }
+
+    private void awaitPhase(String token, String phase) throws InterruptedException {
+        ProgressParams p;
+        do {
+            p = h.progress.poll(10, SECONDS);
+            assertThat(p).as("progress %s", phase).isNotNull();
+        } while (!(token.equals(p.token()) && phase.equals(p.value().message())));
     }
 
     private List<ProgressParams> drainUntilEnd() throws InterruptedException {

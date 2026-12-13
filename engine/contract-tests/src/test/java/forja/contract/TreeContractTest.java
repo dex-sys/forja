@@ -44,7 +44,7 @@ class TreeContractTest {
                 .containsExactly("pkg:com.forja.fixtures", "pkg:com.forja.other");
         assertThat(project.children("pkg:com.forja.fixtures"))
                 .extracting(TreeNode::name)
-                .containsExactly("Animal", "Calc", "Config", "Dog", "Lambdas", "Outer");
+                .containsExactly("Animal", "Calc", "Config", "Dog", "Holder", "Lambdas", "Outer");
     }
 
     @Test
@@ -77,7 +77,7 @@ class TreeContractTest {
     @Test
     void hasChildrenTellsTheTruthEverywhere() {
         walk(project.roots());
-        assertThat(project.classCount()).isEqualTo(8);
+        assertThat(project.classCount()).isEqualTo(9);
     }
 
     @Test

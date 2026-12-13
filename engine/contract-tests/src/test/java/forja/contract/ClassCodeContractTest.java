@@ -40,6 +40,7 @@ class ClassCodeContractTest {
                         "Dog",
                         "Calc",
                         "Config",
+                        "Holder",
                         "Lambdas",
                         "Outer",
                         "Outer$Inner",
@@ -90,6 +91,18 @@ class ClassCodeContractTest {
         assertThat(anonymous.code()).contains("return new Runnable() {");
         // jadx declares an anonymous class on its `new` keyword.
         assertThat(text(anonymous, decl(anonymous, PKG + "Outer$1;"))).isEqualTo("new");
+    }
+
+    @Test
+    void aQualifiedInnerClassNameLinksEachClassItNames() {
+        var r = project.classCode(PKG + "Holder;");
+        int at = r.code().indexOf("Outer.Inner inner()");
+        assertThat(at).isPositive();
+        assertThat(r.annotations())
+                .contains(
+                        new CodeAnnotation(at, at + 5, NodeKind.CLASS, PKG + "Outer;", false),
+                        new CodeAnnotation(
+                                at + 6, at + 11, NodeKind.CLASS, PKG + "Outer$Inner;", false));
     }
 
     @Test
