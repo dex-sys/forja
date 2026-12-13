@@ -1,12 +1,9 @@
-.app {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  height: 100%;
-}
-.main {
+.welcome {
   display: grid;
   place-content: center;
   gap: var(--space-4);
+  flex: 1;
+  padding: var(--space-6);
   text-align: center;
 }
 .title {
@@ -17,5 +14,10 @@
 }
 .hint {
   margin: 0;
+  color: var(--color-fg-muted);
+}
+.empty {
+  margin: 0;
+  padding: var(--space-5);
   color: var(--color-fg-muted);
 }

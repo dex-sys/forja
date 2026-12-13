@@ -6,6 +6,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- Ventana de la app (S1-07): barra lateral, separador redimensionable con ratón y teclado,
+  zona principal y barra de estado; el ancho de la barra lateral se recuerda entre sesiones.
+- Zoom de la interfaz del 80 % al 200 % con Ctrl+= / Ctrl+- / Ctrl+0 y Ctrl+rueda (RNF-12).
 - Design system v1.1 en código (S1-06): los tokens salen de `tokens.json` al compilar y el
   build falla si algún contraste no llega a AA (83 de 83 pares cumplen); IBM Plex Sans e
   Iosevka empaquetadas, con ligaduras de código que se pueden activar o desactivar; componentes
@@ -37,3 +40,13 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ### Corregido
 - El botón primario en *hover* no cumplía AA (3,48:1): ahora usa dos tonos de brasa nuevos
   (4,56:1 en *hover* y 6,21:1 pulsado).
+
+### Seguridad
+- Proceso de renderizado endurecido (S1-07):
+  - **Servido desde `forja://app/`**, no desde `file://`, con la CSP como cabecera y sin
+    acceso a nada fuera del build.
+  - **Permisos y red:** todos los permisos denegados y ninguna petición de red desde la
+    sesión.
+  - **Ventana:** sin ventanas nuevas, sin navegación fuera de la app, sin `<webview>` y sin
+    menú nativo.
+  - **IPC:** solo responde al documento de la app y valida los argumentos.

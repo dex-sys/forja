@@ -8,37 +8,13 @@ import {
   contrastReport,
   type DesignTokens,
 } from './src/shared/design-tokens';
+import { cspForMeta, type CspMode } from './src/shared/csp';
 
 const shared = { '@shared': resolve(__dirname, 'src/shared') };
 
-/**
- * Content-Security-Policy of the renderer.
- *
- * Strict in builds: own resources only and no network connections at all. Development has to
- * allow the inline React Refresh preamble, the <style> elements Vite injects and the HMR
- * WebSocket to the local dev server.
- */
-const CSP = {
-  build: [
-    "default-src 'none'",
-    "script-src 'self'",
-    "style-src 'self'",
-    "img-src 'self' data:",
-    "font-src 'self'",
-    "connect-src 'none'",
-  ],
-  serve: [
-    "default-src 'none'",
-    "script-src 'self' 'unsafe-inline'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
-    "font-src 'self'",
-    "connect-src 'self' ws://localhost:*",
-  ],
-};
-
+/** Content-Security-Policy of the renderer as a <meta> tag (src/shared/csp.ts). */
 function contentSecurityPolicy(): Plugin {
-  let mode: keyof typeof CSP = 'build';
+  let mode: CspMode = 'build';
   return {
     name: 'forja:csp',
     configResolved(config) {
@@ -47,7 +23,7 @@ function contentSecurityPolicy(): Plugin {
     transformIndexHtml: () => [
       {
         tag: 'meta',
-        attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP[mode].join('; ') },
+        attrs: { 'http-equiv': 'Content-Security-Policy', content: cspForMeta(mode) },
         injectTo: 'head-prepend',
       },
     ],
