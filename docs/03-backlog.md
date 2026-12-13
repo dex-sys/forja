@@ -165,8 +165,9 @@ Como investigador quiero descargar y ejecutar el incremento sin compilar nada.
 | S2-17 | Vista de grafo de flujo de método (RF-54) | E10 | 8 | M | Estilo IDA con el diseño de Forja; modos smali y Java; zoom, minimapa y teclado; clic → código |
 | S2-18 | Modo clase: llamadas entre métodos (RF-55) | E10 | 5 | S | Métodos de la clase y vecinos plegados; clic → código, doble clic → flujo |
 | S2-19 | Modo entre clases: herencia y llamadas (RF-56) | E10 | 8 | C | Centrado en una clase, profundidad N, agrupado por paquete; incremental y cancelable |
+| S2-20 | Miembros en el árbol (RF-03) | E3 | 3 | M | Métodos y campos bajo cada clase, sin decompilar; clic o Intro → su línea en el código. Decisión del PO del 2026-12-13: sale de S1-09 y va después de S1-10 |
 
-**Must: 59 pts** · Should: 5 · Could: 8 · **Total: 72 pts**, por encima de la
+**Must: 62 pts** · Should: 5 · Could: 8 · **Total: 75 pts**, por encima de la
 velocidad de referencia (~55 pts comprometidos en el S1). Orden de recorte: S2-19, después S2-18.
 El compromiso se fija en la planning del Sprint 2 con la velocidad real del Sprint 1.
 

@@ -76,18 +76,21 @@ decompilada en un visor que ya se ve mejor que jadx-gui."*
 
 **Release:** `v0.1.0` (AppImage).
 
-### Sprint 2: Navegar y ver el flujo (59 Must + 5 Should + 8 Could)
+### Sprint 2: Navegar y ver el flujo (62 Must + 5 Should + 8 Could)
 
 **Objetivo:** *"Sigo el rastro de cualquier símbolo (definición, usos, búsqueda, smali y
 recursos) sin tocar el ratón, y veo el flujo de un método como en IDA."*
 
-Historias S2-01 a S2-05, S2-07 a S2-10, S2-12 y la épica E10 (grafos): S2-15 a S2-17 (Must),
-S2-18 (Should) y S2-19 (Could). **Release:** `v0.2.0`.
+Historias S2-01 a S2-05, S2-07 a S2-10, S2-12 y S2-20 (miembros en el árbol), y la épica E10
+(grafos): S2-15 a S2-17 (Must), S2-18 (Should) y S2-19 (Could). **Release:** `v0.2.0`.
 
 > **Cambio del PO (2026-12-13):** entran los grafos al estilo IDA con sus cuatro modos y pasan
 > al Sprint 3 S2-06 (paleta), S2-11 (tabla de strings), S2-13 (hover) y S2-14 (resumen del APK).
 > De esos 14 puntos solo 6 estaban comprometidos (los otros 8 eran Could), así que el sprint
 > queda en **72 pts** frente a ~55 de referencia. Orden de recorte: S2-19 y después S2-18.
+>
+> **Cambio del PO (2026-12-13, S1-09):** los miembros del árbol (parte de RF-03) salen de S1-09
+> y pasan a S2-20 (3 pts, Must), después de S1-10. El sprint queda en **75 pts**.
 
 ### Sprint 3: Workbench RE y release (51 pts + 13 Could)
 
@@ -123,7 +126,7 @@ Historias S3-01 a S3-12, más S2-06 y S2-11 movidas desde el S2. Si sobra capaci
 | R-11 | **CPU del equipo de referencia sin AVX2** (Xeon E5-1650): los módulos nativos de npm pueden caer con SIGILL | Cierta | Medio | Detectado en el spike S1-03 (extractor de Electron). Evitar dependencias nativas; si alguna es imprescindible, probarla en el equipo del PO; Electron y la JVM funcionan |
 | R-12 | **Grafos:** los bloques básicos y las regiones son API interna de jadx (`jadx.core`), no pública | Media | Alto | Spike S2-15 antes de comprometer la vista; todo dentro de `jadx-adapter` con tests de contrato (ADR-0005) |
 | R-13 | **Grafos:** layout lento o ilegible en métodos enormes (miles de bloques) o en grafos entre clases | Media | Medio | Límite de tamaño con respuesta parcial y aviso; plegado; layout fuera del hilo de UI; cifra objetivo en el spike |
-| R-14 | **Sprint 2 sobrecargado** (72 pts frente a ~55) tras añadir la épica E10 | Alta | Medio | Orden de recorte acordado (S2-19, S2-18); compromiso fijado en la planning con la velocidad real del S1 |
+| R-14 | **Sprint 2 sobrecargado** (75 pts frente a ~55) tras añadir la épica E10 y S2-20 | Alta | Medio | Orden de recorte acordado (S2-19, S2-18); compromiso fijado en la planning con la velocidad real del S1 |
 
 ## 6. Preguntas abiertas (no bloquean la aprobación)
 

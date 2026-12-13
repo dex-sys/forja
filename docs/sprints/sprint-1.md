@@ -54,6 +54,8 @@ skeleton no se recorta.
 | 2026-12-13 | S1-08 | Review | Abrir con Ctrl+O, arrastrando o desde la línea de comandos (instancia única). Pantalla de carga con fases y cancelar con Esc (reinicia el motor). Bienvenida con recientes. Los ficheros que no se pueden abrir se rechazan sin cerrar el proyecto abierto. 41 comprobaciones *headless* sobre el build real, todas en verde. Incidencia: una limpieza del sistema vació el scratchpad (Node 24, scripts del tablero y de comprobación); se reinstaló Node 24 verificando la suma y se rehicieron los scripts. |
 | 2026-12-13 | S1-07 | Review | Prueba en el escritorio del PO, con su permiso: Wayland nativo y XWayland con los mismos resultados (ventana, escala 1, fuentes, selector real del portal, instancia única). Hecha con perfil aislado; las ventanas se cerraron y no quedó ningún proceso. Cierra el último criterio: se fusiona con el PR de S1-08. |
 | 2026-12-13 | S1-08 | Review | La revisión encontró 2 fallos, corregidos con un test cada uno, que falla sin el arreglo: cancelar mientras el motor arranca mostraba un error falso, y dos operaciones simultáneas sobre los recientes podían perder una entrada. |
+| 2026-12-13 | S1-07, S1-08 | Hecho | Fusionadas (#57 cierra #7 y #8). |
+| 2026-12-13 | S1-09 | En curso | **Decisión del PO:** los miembros del árbol (RF-03) salen de S1-09 y pasan a la historia nueva S2-20 (#58, 3 pts), después de S1-10. Interpretación del filtro: busca en todo el APK, desde el motor (con un árbol perezoso, filtrar solo lo desplegado no serviría). |
 
 ## Review
 
