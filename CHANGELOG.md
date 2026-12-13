@@ -6,14 +6,27 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- Vista de código Java (S1-10):
+  - **Editor de solo lectura** con el tema de Forja: Iosevka, números de línea, guías de
+    sangría y línea activa.
+  - **Colores semánticos:** clases, métodos, campos, constantes (también los valores de un
+    `enum`) y variables salen de las anotaciones de jadx, con las declaraciones en negrita, y la
+    gramática de Java colorea el resto. Los avisos de jadx van en paja y cursiva.
+  - **Abrir desde el árbol:** el foco se queda en el árbol, y una clase interna abre su clase
+    de primer nivel en su declaración. Las migas muestran dónde se está.
+  - **Carga:** si tarda más de 150 ms, "Decompiling…" sustituye al código anterior. Desde la
+    caché, con Element, el p95 es de 53 ms.
+  - **Copiar, y buscar con Ctrl+F** en el estilo de la app.
+  - **Motor:** las constantes son un tipo propio de anotación y el protocolo pasa a la versión
+    0.3. Los valores de un `enum` se anotan como declaraciones, aunque jadx no las marca.
 - Árbol de paquetes y clases (S1-09):
   - **Árbol virtualizado:** carga un nivel cada vez; los paquetes plegados muestran cuántas
     clases tienen, y las clases internas cuelgan de su clase.
   - **Teclado del patrón WAI-ARIA *tree*:** ↑↓, ← y →, Inicio y Fin, búsqueda por las primeras
     letras, e Intro o doble clic para abrir una clase.
-  - **Filtro** (tecla `/`): busca en todo el APK y marca la parte del nombre que coincide; con un
-    punto busca también en el paquete. Esc vuelve al árbol completo, abierto hasta la clase
-    elegida.
+  - **Filtro** (tecla `/`, también desde el código): busca en todo el APK y marca la parte del
+    nombre que coincide; con un punto busca también en el paquete. Esc vuelve al árbol completo,
+    abierto hasta la clase elegida.
   - **Motor:** `tree/filter`, y el número de clases de cada paquete en `tree/children`. El
     protocolo pasa a la versión 0.2.
   - **Fluido con APKs enormes:** con Element entero desplegado (55 767 filas), el desplazamiento

@@ -45,8 +45,31 @@ export const strings = {
   workbench: {
     classes: (n: string) => `${n} classes`,
     placeholder: 'Open a class from the tree: double-click it, or select it and press Enter.',
-    codeArrives: 'Its decompiled code arrives with the next story of Sprint 1.',
     defaultPackage: '(default package)',
+  },
+  code: {
+    /** The code view as a landmark. */
+    region: 'Code',
+    location: 'Location',
+    /** What a screen reader calls the code of a class. */
+    label: (className: string) => `${className}.java`,
+    decompiling: (className: string) => `Decompiling ${className}…`,
+    slowHint: 'Large classes can take a few seconds. The rest of the app keeps working.',
+    failed: (className: string) => `${className} could not be decompiled.`,
+    retry: 'Try again',
+    /** CodeMirror's search panel (Ctrl+F), in sentence case. */
+    search: {
+      Find: 'Find',
+      next: 'Next',
+      previous: 'Previous',
+      all: 'All',
+      'match case': 'Match case',
+      'by word': 'Whole word',
+      regexp: 'Regex',
+      close: 'Close',
+      'current match': 'Current match',
+      'on line': 'on line',
+    },
   },
   tree: {
     label: 'Classes',

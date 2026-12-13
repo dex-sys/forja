@@ -1,6 +1,6 @@
 import { startTransition, useEffect, useState } from 'react';
 import type { TreeFilterResult } from '@shared/protocol';
-import { ipcErrorMessage } from './tree-filter';
+import { ipcErrorMessage } from '../../ipc';
 
 /** Typing pauses this long before the engine is asked: one request per burst of keys. */
 export const FILTER_DELAY_MS = 80;

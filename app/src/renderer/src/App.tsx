@@ -5,7 +5,8 @@ import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
 import { describeEngine } from './engine/engine-view';
 import { useEngineStatus } from './engine/useEngineStatus';
-import { formatCount, packageName } from './format';
+import { CodePane } from './code/CodePane';
+import { formatCount } from './format';
 import { DropZone } from './project/DropZone';
 import { FailureNotice } from './project/FailureNotice';
 import { Opening } from './project/Opening';
@@ -16,7 +17,6 @@ import { AppHeader } from './shell/AppHeader';
 import { Shell } from './shell/Shell';
 import { StatusBar } from './StatusBar';
 import { strings } from './strings';
-import { KindGlyph } from './ui/KindGlyph';
 import { Welcome } from './welcome/Welcome';
 
 export function App() {
@@ -92,22 +92,7 @@ export function App() {
           }
           statusBar={statusBar}
         >
-          <div className={styles.placeholder}>
-            {openedHere ? (
-              <div className={styles.opened}>
-                <p className={styles.openedName}>
-                  {openedHere.kind !== 'package' && <KindGlyph kind={openedHere.kind} />}
-                  <span className="ident">{openedHere.name}</span>
-                </p>
-                <p className={`ident ${styles.openedPackage ?? ''}`}>
-                  {packageName(openedHere.id) || strings.workbench.defaultPackage}
-                </p>
-                <p className={styles.hint}>{strings.workbench.codeArrives}</p>
-              </div>
-            ) : (
-              <p className={styles.hint}>{strings.workbench.placeholder}</p>
-            )}
-          </div>
+          <CodePane key={projectKey} node={openedHere ?? null} />
         </Shell>
       );
       break;

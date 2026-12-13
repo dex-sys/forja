@@ -41,9 +41,3 @@ export function countMarked(nodes: readonly FilterNode[]): number {
   for (const node of nodes) n += (node.match != null ? 1 : 0) + countMarked(node.children);
   return n;
 }
-
-/** Electron prefixes errors from the main process; the user only needs the message. */
-export function ipcErrorMessage(e: unknown): string {
-  const text = e instanceof Error ? e.message : String(e);
-  return text.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
-}
