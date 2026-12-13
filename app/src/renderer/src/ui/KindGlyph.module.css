@@ -33,3 +33,9 @@
   color: var(--syntax-field);
   background: color-mix(in srgb, var(--syntax-field) 14%, transparent);
 }
+
+/* A static final field: still an "f", in the colour constants have in the code. */
+.constant {
+  color: var(--syntax-constant);
+  background: color-mix(in srgb, var(--syntax-constant) 14%, transparent);
+}

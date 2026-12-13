@@ -2,6 +2,7 @@ package forja.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import forja.adapter.JadxProject;
 import forja.adapter.UnknownNodeException;
@@ -40,6 +41,7 @@ class ClassCodeContractTest {
                         "Dog",
                         "Calc",
                         "Config",
+                        "Config$Level",
                         "Holder",
                         "Lambdas",
                         "Outer",
@@ -120,6 +122,38 @@ class ClassCodeContractTest {
                 .filteredOn(a -> a.nodeId().equals(counter))
                 .extracting(CodeAnnotation::declaration)
                 .containsExactly(true, false, false);
+        // A static final field is a constant; a static one alone is a field.
+        assertThat(r.annotations())
+                .filteredOn(a -> a.nodeId().equals(counter))
+                .extracting(CodeAnnotation::kind)
+                .containsOnly(NodeKind.FIELD);
+        assertThat(r.annotations())
+                .filteredOn(a -> a.nodeId().equals(PKG + "Config;->NAME:Ljava/lang/String;"))
+                .extracting(CodeAnnotation::kind, CodeAnnotation::declaration)
+                .containsExactly(tuple(NodeKind.CONSTANT, true));
+    }
+
+    @Test
+    void enumValuesAreDeclaredConstants() {
+        var r = project.classCode(PKG + "Config$Level;");
+        assertThat(r.classId()).isEqualTo(PKG + "Config;");
+        assertThat(r.code())
+                .contains("    public enum Level {\n        LOW(1),\n        HIGH(9);\n");
+        String low = PKG + "Config$Level;->LOW:" + PKG + "Config$Level;";
+        String high = PKG + "Config$Level;->HIGH:" + PKG + "Config$Level;";
+        // jadx does not mark them as declarations; the adapter finds them, in order.
+        assertThat(r.annotations())
+                .filteredOn(a -> a.declaration() && a.kind().equals(NodeKind.CONSTANT))
+                .extracting(CodeAnnotation::nodeId, a -> text(r, a))
+                .containsExactly(
+                        tuple(PKG + "Config;->NAME:Ljava/lang/String;", "NAME"),
+                        tuple(low, "LOW"),
+                        tuple(high, "HIGH"));
+        // Where they are used they are constants too.
+        assertThat(r.annotations())
+                .filteredOn(a -> a.nodeId().equals(low) && !a.declaration())
+                .extracting(CodeAnnotation::kind)
+                .containsExactly(NodeKind.CONSTANT);
     }
 
     @Test
@@ -147,7 +181,8 @@ class ClassCodeContractTest {
             String text = text(r, a);
             switch (a.kind()) {
                 case NodeKind.METHOD -> assertThat(text).isIn(methodNames(a.nodeId()));
-                case NodeKind.FIELD -> assertThat(a.nodeId()).contains("->" + text + ":");
+                case NodeKind.FIELD, NodeKind.CONSTANT ->
+                        assertThat(a.nodeId()).contains("->" + text + ":");
                 case NodeKind.CLASS -> assertThat(text).isIn(simpleName(a.nodeId()), "new");
                 default -> assertThat(text).matches("[\\p{L}_$][\\p{L}\\p{N}_$.]*");
             }

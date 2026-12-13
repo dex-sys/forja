@@ -53,6 +53,17 @@ compacto**: `[inicio, fin, tipo, nodeId, esDeclaración]`, sacado de `ICodeInfo`
 Los offsets de jadx son índices UTF-16 sobre un `String` de Java, igual que en JavaScript,
 así que se usan tal cual.
 
+Cómo lo resuelve S1-10:
+- **Clases internas:** una clase interna se sirve con su clase de primer nivel, y la vista se
+  coloca en su declaración.
+- **Valores de un `enum`:** jadx no los marca como declaraciones, así que el adaptador los
+  busca en el código.
+- **Dos capas de color:** las anotaciones van por encima de la gramática Lezer de Java; donde
+  jadx sabe qué es un nombre, manda su color.
+- **CSP:** CodeMirror vive en un *shadow root*. Ahí sus estilos van en hojas construidas
+  (`adoptedStyleSheets`), que la CSP `style-src 'self'` permite; en el documento añadiría
+  elementos `<style>`, que bloquea.
+
 **Usos (xrefs).** `node/usages(nodeId)` llama a `JavaNode.getUseIn()` y, para cada clase que
 lo usa, a `JavaClass.getUsePlacesFor()`, que da las líneas exactas. Esto obliga a decompilar
 las clases que lo usan, así que la respuesta es incremental y cancelable.
@@ -76,6 +87,10 @@ en los hooks de Frida, que necesitan precisamente los nombres de runtime.
   precargas.
 - El código decompilado se cachea en `ICodeCache` (memoria con LRU, y disco opcional).
 - La cancelación se propaga por `$/cancelRequest` a tareas interrumpibles.
+- Las decompilaciones de `class/code` tienen hilos propios, fuera del pool que atiende el árbol y
+  el filtro: jadx no puede parar una clase a medias, y unas pocas lentas dejarían el árbol
+  esperando (revisión de S1-10). La app cancela la petición anterior al abrir otra clase; si aún
+  no había empezado, no llega a correr.
 - `System.out` se redirige a stderr al arrancar, para que **nada** contamine el canal stdio.
 
 ## 5. Estructura del monorepo

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterNode, TreeNode } from '@shared/protocol';
-import { countMarked, filterExpandedKeys, firstMatch, ipcErrorMessage, pathTo } from './tree-filter';
+import { countMarked, filterExpandedKeys, firstMatch, pathTo } from './tree-filter';
+import { ipcErrorMessage } from '../../ipc';
 import { LOAD_BATCH_MS, SLOW_LOAD_MS, TreeStore } from './tree-store';
 
 const pkg = (id: string, classes = 1): TreeNode => ({

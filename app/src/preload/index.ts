@@ -4,9 +4,11 @@ import { ProjectChannels, type ProjectState, type RecentFile } from '@shared/pro
 import {
   formatProtocolVersion,
   PROTOCOL_VERSION,
+  type ClassCodeResult,
   type TreeFilterResult,
   type TreeNode,
 } from '@shared/protocol';
+import { CodeChannels } from '@shared/code';
 import { TreeChannels } from '@shared/tree';
 
 /** IPC payloads arrive untyped: each caller states what its channel carries. */
@@ -61,6 +63,11 @@ const api = {
     /** The tree pruned to the matching classes; `null` if a newer filter replaced this one. */
     filter: (query: string): Promise<TreeFilterResult | null> =>
       ipcRenderer.invoke(TreeChannels.filter, query) as Promise<TreeFilterResult | null>,
+  },
+  code: {
+    /** Decompiled code of the top-level class holding `classId`; `null` if another project opened. */
+    classCode: (classId: string): Promise<ClassCodeResult | null> =>
+      ipcRenderer.invoke(CodeChannels.classCode, classId) as Promise<ClassCodeResult | null>,
   },
   recents: {
     list: (): Promise<RecentFile[]> =>

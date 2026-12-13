@@ -4,8 +4,8 @@ Aplicación Electron de Forja: React 19, React Aria y CodeMirror 6 (ADR-0002), c
 tokens del design system.
 
 Ahora abre ficheros (S1-08) en la ventana endurecida (S1-07), con el design system en código
-(S1-06): bienvenida con recientes, pantalla de carga, y cabecera, paquetes de primer nivel y
-barra de estado del proyecto abierto. El árbol y el código llegan con S1-09 y S1-10.
+(S1-06): bienvenida con recientes y pantalla de carga; con el proyecto abierto, el árbol de
+clases con su filtro (S1-09) y el código Java de la clase elegida (S1-10).
 
 ```sh
 npm ci && npm run dev     # desarrollo
@@ -18,6 +18,60 @@ npm run lint && npm run typecheck && npm test && npm run build
   separador de paneles, fila de árbol, barra de estado, *tooltip*) y las fuentes empaquetadas.
 - Los tokens salen de `docs/design-system/tokens.json` al compilar, y el build falla si un
   contraste no llega a AA. Ver [el design system](../docs/design-system/README.md#11-en-la-app-s1-06).
+
+## Vista de código (S1-10)
+
+- **Editor:** CodeMirror 6 de solo lectura (`code/`), con el tema sacado de los tokens:
+  - Iosevka a 14/22 px, números de línea, una guía de sangría por cada nivel de 4 espacios
+    (también a través de las líneas en blanco) y la línea activa apenas marcada.
+  - El cursor es de 2 px en brasa. El editor no lleva anillo de foco: el cursor y la línea
+    activa ya dicen dónde está el foco.
+- **Colores, en dos capas:**
+  - **Gramática:** la de Lezer para Java (palabras clave, cadenas, números, comentarios,
+    anotaciones, puntuación).
+  - **Semántica:** las anotaciones de jadx (`class/code`) colorean paquetes, clases, métodos,
+    campos, constantes (`static final`, también los valores de un `enum`) y variables locales,
+    y las declaraciones van en peso 600. Esta capa va por encima: donde jadx sabe qué es un
+    nombre, manda su color.
+  - **Además:** los avisos de jadx (`/* JADX WARN … */`) van en paja y cursiva. En las líneas
+    `package` e `import`, las clases del *framework* (`android.content.Context`), que jadx no
+    anota, también salen como tipos.
+- **Abrir una clase:** con Intro o doble clic en el árbol.
+  - El foco se queda en el árbol, para seguir recorriéndolo; Tab lleva al código.
+  - Una clase interna abre su clase de primer nivel, con la declaración centrada y el cursor
+    en ella.
+  - Las migas muestran el paquete y la cadena de clases, de fuera adentro.
+- **Mientras carga:**
+  - Sigue a la vista el código anterior.
+  - A los 150 ms lo sustituye "Decompiling X…", un texto fijo sin animación.
+  - Si el motor devuelve un error, aparece el motivo con un botón para reintentar.
+  - Las respuestas que llegan tarde, de una clase anterior, se descartan, y abrir otra clase
+    cancela la petición anterior en el motor: si aún no había empezado, no llega a decompilarse.
+  - El aviso es de cada petición: una clase que fue lenta y vuelve desde la caché no lo enseña.
+- **Solo lectura de verdad:** el contenido sigue siendo editable para que existan el cursor, la
+  selección y Ctrl+F. Pero se cancela todo `beforeinput`: si no, al teclear sobre una selección
+  el navegador editaría el DOM antes de que CodeMirror lo repusiera, dejando atributos `style`
+  que la CSP rechaza.
+- **Copiar y buscar:**
+  - Copiar funciona con la selección normal (Ctrl+A, Ctrl+C).
+  - Ctrl+F abre la búsqueda de CodeMirror con los campos y botones de la app. Intro y
+    Mayús+Intro van a la siguiente y a la anterior coincidencia, y Esc vuelve al código.
+  - `/` desde el código lleva al filtro del árbol: en un texto de solo lectura no escribe nada.
+- **CSP:** CodeMirror inyecta sus estilos en tiempo de ejecución. Por eso el editor vive en un
+  *shadow root*:
+  - Ahí usa hojas de estilo construidas (`adoptedStyleSheets`), que `style-src 'self'` permite.
+  - En el documento añadiría elementos `<style>`, que la CSP bloquea.
+  - Los estilos propios del panel de búsqueda nombran `.cm-panel.cm-search`, para pesar más
+    que el tema base del panel.
+- **Medido con Element** (30 clases de la app, de Intro a código pintado):
+  - **Desde la caché:** p50 41 ms, p95 53 ms (RNF-03 pide ≤ 150 ms).
+  - **En frío:** p50 81 ms, p95 512 ms y máximo 3,3 s.
+  - **El aviso de carga:** apareció en todas las aperturas de más de 300 ms, entre los 159 y los
+    180 ms, y en ninguna de menos de 120 ms.
+  - ***Long tasks*:** una de 95 ms en la primera apertura (CodeMirror se inicializa); ninguna
+    después.
+- **Fuera de esta historia:** pestañas (S2-01), atrás y adelante (S2-03), smali (S2-09) e ir a
+  la definición.
 
 ## Árbol de clases (S1-09)
 
@@ -38,7 +92,8 @@ npm run lint && npm run typecheck && npm test && npm run build
   - React Aria pone el rol `treegrid` a la lista, porque sus filas podrían llevar controles; la
     navegación con el teclado es la del patrón *tree*.
 - **Filtro:**
-  - Se enfoca con `/` desde cualquier sitio que no sea un campo de texto.
+  - Se enfoca con `/` desde cualquier sitio que no sea un campo de texto. El código, que es de
+    solo lectura, no cuenta como campo.
   - Busca en todo el APK con `tree/filter`: el motor tiene todas las clases y el árbol del
     renderer solo las que se han desplegado.
   - **Al escribir:** cada pulsación lanza un filtro nuevo tras 80 ms de espera, y el *main*
@@ -57,7 +112,7 @@ npm run lint && npm run typecheck && npm test && npm run build
     60 fps con 55 767 filas.
   - **Pendiente:** pintar una respuesta del filtro o desplegar un paquete de unas 1000 clases
     deja una *long task* de 55 a 90 ms. Viene de React Aria: *layout* forzado en su
-    `Virtualizer` y la colección construida de forma síncrona. Propuesto para S3-08.
+    `Virtualizer` y la colección construida de forma síncrona. El PO lo ha llevado a S3-08.
 - **Respuestas de otro proyecto:** `TreeService`, en el *main*, devuelve `null` si entre la
   petición y la respuesta se abrió otro fichero, para no mezclar nodos de dos APKs con el mismo
   id.

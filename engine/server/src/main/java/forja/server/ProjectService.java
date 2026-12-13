@@ -19,9 +19,11 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Function;
@@ -38,6 +40,9 @@ import org.slf4j.LoggerFactory;
  *       it under the write lock. A project is never closed while a request is using it.
  *   <li>Opens and closes run one at a time on their own thread, never on the shared workers: a load
  *       of 25 s must not keep the tree and the code waiting.
+ *   <li>Decompiles run on their own threads, never on the shared workers either: jadx cannot stop a
+ *       class halfway, so a few slow ones would hold every worker and leave {@code tree/children}
+ *       and {@code tree/filter} waiting.
  *   <li>A new {@code project/open} cancels the one still pending, if any.
  *   <li>An open that ends cancelled leaves no project behind, even if it was cancelled right after
  *       loading.
@@ -59,13 +64,37 @@ public final class ProjectService {
                 t.setDaemon(true);
                 return t;
             });
+    private final Executor decompilers;
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
     private JadxProject current; // guarded by lock
     private volatile CompletableFuture<?> pendingOpen;
 
     public ProjectService(Tasks tasks, JadxProject.Options options) {
+        this(tasks, options, newDecompilers(Runtime.getRuntime().availableProcessors()));
+    }
+
+    /** With {@code decompilers} for {@code class/code} (tests hold them back). */
+    ProjectService(Tasks tasks, JadxProject.Options options, Executor decompilers) {
         this.tasks = tasks;
         this.options = options;
+        this.decompilers = decompilers;
+    }
+
+    /**
+     * Threads for decompiling: one per core but one, at least two, like the shared pool. A class
+     * the user left keeps decompiling (jadx cannot stop it), so with a single thread the next class
+     * would wait for it.
+     */
+    static ExecutorService newDecompilers(int cores) {
+        int size = Math.max(2, cores - 1);
+        var counter = new AtomicInteger();
+        return Executors.newFixedThreadPool(
+                size,
+                r -> {
+                    var t = new Thread(r, "forja-decompiler-" + counter.incrementAndGet());
+                    t.setDaemon(true);
+                    return t;
+                });
     }
 
     /**
@@ -155,7 +184,8 @@ public final class ProjectService {
             return invalidParams("class/code needs a classId.");
         }
         String id = params.classId();
-        return tasks.submit("Decompile " + id, null, ctx -> withProject(p -> p.classCode(id)));
+        return tasks.submit(
+                "Decompile " + id, null, decompilers, ctx -> withProject(p -> p.classCode(id)));
     }
 
     private OpenProjectResult openNow(

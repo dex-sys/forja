@@ -15,6 +15,7 @@ import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.PackageNode;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -23,17 +24,76 @@ import java.util.Map;
  * the end is found by reading the identifier in the code.
  */
 final class Annotations {
+    /** jadx's indentation step. */
+    private static final String INDENT = "    ";
+
     private Annotations() {}
 
-    static List<CodeAnnotation> of(ICodeInfo info) {
+    /** The annotations of {@code top}'s code (its inner classes included). */
+    static List<CodeAnnotation> of(ClassNode top, ICodeInfo info) {
         String code = info.getCodeStr();
         Map<Integer, ICodeAnnotation> map = info.getCodeMetadata().getAsMap();
         List<CodeAnnotation> out = new ArrayList<>(map.size());
         for (Map.Entry<Integer, ICodeAnnotation> e : map.entrySet()) {
             convert(out, code, e.getKey(), e.getValue());
         }
+        enumValues(out, code, top, declarations(out));
         out.sort((x, y) -> Integer.compare(x.start(), y.start()));
         return out;
+    }
+
+    /** Where jadx declared each symbol, by id. */
+    private static Map<String, Integer> declarations(List<CodeAnnotation> out) {
+        Map<String, Integer> decls = new HashMap<>();
+        for (CodeAnnotation a : out) {
+            if (a.declaration()) decls.put(a.nodeId(), a.start());
+        }
+        return decls;
+    }
+
+    /**
+     * jadx (1.5.6) prints enum values without marking them as declarations, so they are found in
+     * the code: each starts a line one level inside its enum, before any other member. The values
+     * are the fields flagged {@code enum} (jadx has dropped the attribute that lists them by now).
+     * A value already declared (an enum jadx printed as a class) is left as jadx marked it.
+     *
+     * <p>One pass over the lines of the enum's body, which stops once every value is found or the
+     * body ends: generated classes hold hundreds of enums among tens of thousands of symbols, and
+     * this runs on every request, cached code included.
+     */
+    private static void enumValues(
+            List<CodeAnnotation> out, String code, ClassNode cls, Map<String, Integer> decls) {
+        for (ClassNode inner : cls.getInnerClasses()) enumValues(out, code, inner, decls);
+        if (!cls.getAccessFlags().isEnum()) return;
+        Map<String, FieldNode> wanted = new HashMap<>();
+        for (FieldNode fld : cls.getFields()) {
+            if (fld.getAccessFlags().isEnum() && !decls.containsKey(Ids.of(fld))) {
+                wanted.put(fld.getAlias(), fld);
+            }
+        }
+        Integer decl = decls.get(Ids.of(cls));
+        int body = wanted.isEmpty() || decl == null ? -1 : code.indexOf('{', decl);
+        if (body < 0) return;
+        int lineStart = code.lastIndexOf('\n', decl) + 1;
+        int indent = lineStart;
+        while (indent < decl && code.charAt(indent) == ' ') indent++;
+        int depth = indent - lineStart + INDENT.length(); // where the values start
+        for (int nl = code.indexOf('\n', body); nl >= 0 && !wanted.isEmpty(); ) {
+            int line = nl + 1;
+            nl = code.indexOf('\n', line);
+            int end = nl < 0 ? code.length() : nl;
+            int start = line;
+            while (start < end && code.charAt(start) == ' ') start++;
+            if (start == end) continue; // blank
+            if (start - line < depth) return; // the end of the enum
+            if (start - line > depth) continue; // inside a value's body
+            int stop = start;
+            while (isIdentPart(code, stop)) stop++;
+            FieldNode fld = wanted.remove(code.substring(start, stop));
+            if (fld != null) {
+                out.add(new CodeAnnotation(start, stop, fieldKind(fld), Ids.of(fld), true));
+            }
+        }
     }
 
     private static void convert(
@@ -61,11 +121,17 @@ final class Annotations {
                     add(out, at(code, pos, NodeKind.METHOD, Ids.of(mth), decl));
                 }
             }
-            case FieldNode fld -> add(out, at(code, pos, NodeKind.FIELD, Ids.of(fld), decl));
+            case FieldNode fld -> add(out, at(code, pos, fieldKind(fld), Ids.of(fld), decl));
             case PackageNode pkg -> add(out, packageAt(code, pos, pkg, decl));
             case VarNode var -> add(out, local(code, pos, var.getDefPosition(), true));
             default -> {}
         }
+    }
+
+    /** {@code static final} fields are constants (enum values included), coloured as numbers. */
+    private static String fieldKind(FieldNode fld) {
+        var flags = fld.getAccessFlags();
+        return flags.isStatic() && flags.isFinal() ? NodeKind.CONSTANT : NodeKind.FIELD;
     }
 
     private static void add(List<CodeAnnotation> out, CodeAnnotation a) {

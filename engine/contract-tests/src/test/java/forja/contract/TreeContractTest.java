@@ -85,7 +85,7 @@ class TreeContractTest {
     @Test
     void hasChildrenTellsTheTruthEverywhere() {
         walk(project.roots());
-        assertThat(project.classCount()).isEqualTo(9);
+        assertThat(project.classCount()).isEqualTo(9); // top-level classes
     }
 
     @Test

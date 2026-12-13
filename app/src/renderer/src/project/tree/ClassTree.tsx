@@ -516,8 +516,14 @@ function useFilterKey(inputRef: RefObject<HTMLInputElement | null>) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== FILTER_KEY || e.ctrlKey || e.altKey || e.metaKey) return;
-      const t = e.target;
-      if (t instanceof HTMLElement && (t.isContentEditable || t.closest('input, textarea'))) return;
+      // The real target: the code view lives in a shadow root, which hides its fields. The code
+      // itself is editable for its caret but read only, so "/" there goes to the filter too.
+      const t = e.composedPath()[0] ?? e.target;
+      const typing =
+        t instanceof HTMLElement &&
+        (t.closest('input, textarea') !== null ||
+          (t.isContentEditable && t.getAttribute('aria-readonly') !== 'true'));
+      if (typing) return;
       e.preventDefault();
       e.stopPropagation();
       inputRef.current?.focus();

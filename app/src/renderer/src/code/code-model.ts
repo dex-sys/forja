@@ -1,0 +1,146 @@
+import type { AnnotationKind, CodeAnnotation } from '@shared/protocol';
+
+/** A run of code and the classes that colour it. */
+export interface CodeMark {
+  readonly from: number;
+  readonly to: number;
+  readonly className: string;
+}
+
+/** Semantic classes (design system §2, "Sintaxis"): one per kind of symbol. */
+const KIND_CLASS: Readonly<Record<AnnotationKind, string>> = {
+  package: 'tok-package',
+  class: 'tok-type',
+  method: 'tok-method',
+  field: 'tok-field',
+  constant: 'tok-constant',
+  local: 'tok-local',
+};
+
+/** A declaration is drawn heavier (`isDecl` in jadx's metadata). */
+export const DECLARATION_CLASS = 'tok-decl';
+
+/** jadx annotates these keywords (a constructor call, an anonymous class): they stay keywords. */
+const KEYWORDS: ReadonlySet<string> = new Set(['this', 'super', 'new']);
+
+/**
+ * The semantic colouring of the code, from jadx's annotations: a field is a field where it is
+ * declared and wherever it is used, whatever the grammar thinks. Annotations of an unknown kind
+ * (a newer engine) or out of bounds are left to the grammar.
+ */
+export function semanticMarks(code: string, annotations: readonly CodeAnnotation[]): CodeMark[] {
+  const out: CodeMark[] = [];
+  for (const [from, to, kind, , declaration] of annotations) {
+    const base = (KIND_CLASS as Partial<Record<string, string>>)[kind];
+    if (!base || from < 0 || to <= from || to > code.length) continue;
+    if (KEYWORDS.has(code.slice(from, to))) continue;
+    out.push({ from, to, className: declaration ? `${base} ${DECLARATION_CLASS}` : base });
+  }
+  return out;
+}
+
+/** jadx's warnings in the code, as block or line comments: `/* JADX WARN: … *\/`. */
+const JADX_WARNING =
+  /\/\*\s*JADX (?:WARN|WARNING|ERROR)\b[\s\S]*?\*\/|\/\/\s*JADX (?:WARN|WARNING|ERROR)\b[^\n]*/g;
+
+/** Where jadx warns about its own output: worth seeing, so they get their own colour. */
+export function jadxWarnings(code: string): CodeMark[] {
+  return [...code.matchAll(JADX_WARNING)].map((m) => ({
+    from: m.index,
+    to: m.index + m[0].length,
+    className: 'tok-jadx-warning',
+  }));
+}
+
+/** `package a.b;` and `import a.b.C;` lines: the qualified name after the keyword. */
+const HEADER_LINE = /^(?:package|import)[ \t]+(static[ \t]+)?([\w$]+(?:\.[\w$*]+)*)[ \t]*;/gm;
+
+/**
+ * The package and import lines, coloured as the tree is: packages grey, classes in straw. jadx
+ * only annotates the classes of the APK; this covers the rest (`android.content.Context`) and is
+ * drawn beneath the annotations. A segment is a class if it is the last one or starts with a
+ * capital (`Outer.Inner`); the last one of a static import is a member, left as it is.
+ */
+export function headerMarks(code: string): CodeMark[] {
+  const out: CodeMark[] = [];
+  for (const m of code.matchAll(HEADER_LINE)) {
+    const isPackage = m[0].startsWith('package');
+    const isStatic = m[1] !== undefined;
+    const name = m[2] ?? '';
+    const segments = name.split('.');
+    let at = m.index + m[0].indexOf(name, isPackage ? 7 : 6);
+    segments.forEach((segment, i) => {
+      const last = i === segments.length - 1;
+      const kind = isPackage
+        ? 'tok-package'
+        : last && isStatic
+          ? null
+          : segment === '*'
+            ? null
+            : last || /^[A-Z]/.test(segment)
+              ? 'tok-type'
+              : 'tok-package';
+      if (kind) out.push({ from: at, to: at + segment.length, className: kind });
+      at += segment.length + 1;
+    });
+  }
+  return out;
+}
+
+/** Spaces per indentation level in jadx's output. */
+export const INDENT_UNIT = 4;
+
+/**
+ * Indentation level of each line, for the guides. A blank line takes the lower level of the
+ * lines around it, so the guides of a block run through its blank lines.
+ */
+export function indentLevels(code: string, unit = INDENT_UNIT): number[] {
+  const levels = code.split('\n').map((line) => {
+    if (line.trim() === '') return -1;
+    let spaces = 0;
+    while (line.charCodeAt(spaces) === 32) spaces++;
+    return Math.floor(spaces / unit);
+  });
+  let previous = 0;
+  for (let i = 0; i < levels.length; i++) {
+    if ((levels[i] ?? 0) >= 0) {
+      previous = levels[i] ?? 0;
+      continue;
+    }
+    let end = i;
+    while (end < levels.length && (levels[end] ?? 0) < 0) end++;
+    const fill = Math.min(previous, levels[end] ?? 0);
+    levels.fill(fill, i, end);
+    i = end - 1;
+  }
+  return levels;
+}
+
+/** Where the class (or method, or field) `nodeId` is declared in the code, if it is. */
+export function declarationOf(
+  annotations: readonly CodeAnnotation[],
+  nodeId: string,
+): { readonly from: number; readonly to: number } | null {
+  const found = annotations.find(([, , , id, declaration]) => declaration && id === nodeId);
+  return found ? { from: found[0], to: found[1] } : null;
+}
+
+/**
+ * The classes from the top-level one down to `classId`, by their names in the code (which may
+ * be jadx's renames). An inner class id is its outer class id plus `$Inner`; a `$` that is part
+ * of a name declares nothing and is skipped.
+ */
+export function classPath(
+  code: string,
+  annotations: readonly CodeAnnotation[],
+  classId: string,
+): string[] {
+  const body = classId.endsWith(';') ? classId.slice(0, -1) : classId;
+  const names: string[] = [];
+  for (let at = body.indexOf('$'); ; at = body.indexOf('$', at + 1)) {
+    const id = at < 0 ? classId : `${body.slice(0, at)};`;
+    const decl = declarationOf(annotations, id);
+    if (decl) names.push(code.slice(decl.from, decl.to));
+    if (at < 0) return names;
+  }
+}

@@ -146,7 +146,7 @@ public final class JadxProject implements AutoCloseable {
     public ClassCodeResult classCode(String classId) {
         ClassNode top = tree.clazz(classId).getTopParentClass();
         ICodeInfo info = top.getCode();
-        return new ClassCodeResult(Ids.of(top), info.getCodeStr(), Annotations.of(info));
+        return new ClassCodeResult(Ids.of(top), info.getCodeStr(), Annotations.of(top, info));
     }
 
     /** Decompiled classes currently in the cache (for tests and diagnostics). */

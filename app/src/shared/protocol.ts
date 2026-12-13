@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 2 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 3 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -98,13 +98,17 @@ export const NodeKind = {
   record: 'record',
   method: 'method',
   field: 'field',
+  /** A static final field (its id is a field id), coloured as a constant. */
+  constant: 'constant',
   local: 'local',
 } as const;
 
 export type TreeNodeKind = (typeof NodeKind)[
   'package' | 'class' | 'interface' | 'enum' | 'annotation' | 'record'
 ];
-export type AnnotationKind = (typeof NodeKind)['package' | 'class' | 'method' | 'field' | 'local'];
+export type AnnotationKind = (typeof NodeKind)[
+  'package' | 'class' | 'method' | 'field' | 'constant' | 'local'
+];
 
 /** Phases of project/open, sent as the progress message (forja.protocol.OpenPhase). */
 export const OpenPhase = {

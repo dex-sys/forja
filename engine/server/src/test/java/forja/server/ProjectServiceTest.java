@@ -155,6 +155,58 @@ class ProjectServiceTest {
     }
 
     @Test
+    void decompilesNeverHoldTheWorkersOfTheTree() throws Exception {
+        // Decompiles that never end (jadx cannot stop one): held back here until released.
+        var held = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        try (var engine = new EngineHarness(held::add)) {
+            engine.engine
+                    .initialize(
+                            new InitializeParams(
+                                    ProtocolVersion.CURRENT.toString(),
+                                    new ClientInfo("test", "0")))
+                    .get(5, SECONDS);
+            engine.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+            int workers = Runtime.getRuntime().availableProcessors() + 1; // more than the pool
+            var decompiles = new ArrayList<CompletableFuture<?>>();
+            for (int i = 0; i < workers; i++) {
+                decompiles.add(engine.engine.classCode(new ClassCodeParams(HELLO)));
+            }
+            assertThat(
+                            engine.engine
+                                    .children(new TreeChildrenParams(null))
+                                    .get(5, SECONDS)
+                                    .children())
+                    .isNotEmpty();
+            assertThat(
+                            engine.engine
+                                    .filter(new TreeFilterParams("hello", null))
+                                    .get(5, SECONDS)
+                                    .matches())
+                    .isEqualTo(1);
+            assertThat(decompiles).noneMatch(CompletableFuture::isDone);
+            Runnable r;
+            while ((r = held.poll(1, SECONDS)) != null) r.run();
+            for (var d : decompiles) assertThat(d.get(30, SECONDS)).isNotNull();
+        }
+    }
+
+    @Test
+    void aClassLeftDecompilingNeverKeepsTheNextWaitingEvenOnTwoCores() throws Exception {
+        var pool = ProjectService.newDecompilers(2);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        try {
+            pool.submit(() -> {
+                release.await(); // the class the user left, still decompiling
+                return null;
+            });
+            assertThat(pool.submit(() -> "next").get(5, SECONDS)).isEqualTo("next");
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void annotationsTravelAsCompactTuples() {
         var gson = new GsonBuilder();
         Main.configureGson(gson);

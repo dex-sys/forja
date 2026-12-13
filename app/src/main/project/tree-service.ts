@@ -10,7 +10,7 @@ import {
 import { MAX_FILTER_QUERY, MAX_NODE_ID } from '@shared/tree';
 
 /** The engine answered that the request was cancelled. */
-function isCancelled(e: unknown): boolean {
+export function isCancelled(e: unknown): boolean {
   return typeof e === 'object' && e !== null && 'code' in e && e.code === ErrorCodes.RequestCancelled;
 }
 

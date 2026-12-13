@@ -7,6 +7,7 @@ import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -27,6 +28,11 @@ final class EngineHarness implements AutoCloseable {
     private final PipedOutputStream toClient;
 
     EngineHarness() throws IOException {
+        this(null);
+    }
+
+    /** With {@code decompilers} for {@code class/code}, or the engine's own if {@code null}. */
+    EngineHarness(Executor decompilers) throws IOException {
         var serverIn = new PipedInputStream(1 << 16);
         var clientIn = new PipedInputStream(1 << 16);
         toServer = new PipedOutputStream(serverIn);
@@ -38,7 +44,10 @@ final class EngineHarness implements AutoCloseable {
                 Main.launcher(
                         List.of(
                                 server,
-                                new ProjectService(tasks, JadxProject.Options.defaults()),
+                                decompilers == null
+                                        ? new ProjectService(tasks, JadxProject.Options.defaults())
+                                        : new ProjectService(
+                                                tasks, JadxProject.Options.defaults(), decompilers),
                                 new TestService(tasks)),
                         serverIn,
                         toClient);
