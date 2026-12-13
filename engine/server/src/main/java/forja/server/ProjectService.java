@@ -1,0 +1,231 @@
+package forja.server;
+
+import forja.adapter.InputException;
+import forja.adapter.JadxProject;
+import forja.adapter.OpenListener;
+import forja.adapter.UnknownNodeException;
+import forja.protocol.ClassCodeParams;
+import forja.protocol.ClassCodeResult;
+import forja.protocol.ErrorCodes;
+import forja.protocol.OpenPhase;
+import forja.protocol.OpenProjectParams;
+import forja.protocol.OpenProjectResult;
+import forja.protocol.ProjectSummary;
+import forja.protocol.TreeChildrenParams;
+import forja.protocol.TreeChildrenResult;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Function;
+import org.eclipse.lsp4j.jsonrpc.services.JsonRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The open project: {@code project/open}, {@code project/close}, {@code tree/children} and {@code
+ * class/code}. One project at a time.
+ *
+ * <ul>
+ *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
+ *       it under the write lock. A project is never closed while a request is using it.
+ *   <li>Opens and closes run one at a time on their own thread, never on the shared workers: a load
+ *       of 25 s must not keep the tree and the code waiting.
+ *   <li>A new {@code project/open} cancels the one still pending, if any.
+ *   <li>An open that ends cancelled leaves no project behind, even if it was cancelled right after
+ *       loading.
+ * </ul>
+ */
+public final class ProjectService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProjectService.class);
+
+    private final Tasks tasks;
+    private final JadxProject.Options options;
+    private final ExecutorService opener =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "forja-opener");
+                t.setDaemon(true);
+                return t;
+            });
+    private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
+    private JadxProject current; // guarded by lock
+    private volatile CompletableFuture<?> pendingOpen;
+
+    public ProjectService(Tasks tasks, JadxProject.Options options) {
+        this.tasks = tasks;
+        this.options = options;
+    }
+
+    /**
+     * Opens an APK, replacing the open project. The file is checked and read first; if that fails
+     * or is cancelled, the open project stays as it was. Once loading starts the previous project
+     * is closed, even if the load then fails: two big APKs may not fit in memory at once.
+     */
+    @JsonRequest("project/open")
+    public CompletableFuture<OpenProjectResult> open(OpenProjectParams params) {
+        Path path;
+        try {
+            path = Path.of(params == null || params.path() == null ? "" : params.path());
+        } catch (InvalidPathException e) {
+            return invalidParams("project/open needs a valid path: " + e.getMessage());
+        }
+        if (!path.isAbsolute() || path.getFileName() == null) {
+            return invalidParams("project/open needs the absolute path of a file.");
+        }
+
+        cancelPendingOpen();
+        var installed = new AtomicReference<JadxProject>();
+        CompletableFuture<OpenProjectResult> future =
+                tasks.submit(
+                        "Open " + path.getFileName(),
+                        params.progressToken(),
+                        opener,
+                        ctx -> openNow(path, ctx, installed));
+        pendingOpen = future;
+        // The app was told "cancelled": no project may stay behind (see openNow for the rest).
+        // Async: this runs on the canceller's thread, maybe lsp4j's reader, which must not wait.
+        future.whenCompleteAsync((r, e) -> {
+            if (future.isCancelled()) discard(installed.get());
+        });
+        return future;
+    }
+
+    /** Closes the project; also cancels an open still pending. */
+    @JsonRequest("project/close")
+    public CompletableFuture<Object> close() {
+        cancelPendingOpen();
+        return tasks.submit(
+                "Close project",
+                null,
+                opener,
+                ctx -> {
+                    install(null);
+                    return null;
+                });
+    }
+
+    /** Children of a node; a {@code null} id (or params) asks for the roots. */
+    @JsonRequest("tree/children")
+    public CompletableFuture<TreeChildrenResult> children(TreeChildrenParams params) {
+        String id = params == null ? null : params.nodeId();
+        return tasks.submit(
+                "Tree",
+                null,
+                ctx ->
+                        withProject(p ->
+                                new TreeChildrenResult(id == null ? p.roots() : p.children(id))));
+    }
+
+    @JsonRequest("class/code")
+    public CompletableFuture<ClassCodeResult> classCode(ClassCodeParams params) {
+        if (params == null || params.classId() == null) {
+            return invalidParams("class/code needs a classId.");
+        }
+        String id = params.classId();
+        return tasks.submit("Decompile " + id, null, ctx -> withProject(p -> p.classCode(id)));
+    }
+
+    private OpenProjectResult openNow(
+            Path path, Tasks.TaskContext ctx, AtomicReference<JadxProject> installed) {
+        long start = System.nanoTime();
+        JadxProject project;
+        FileFacts facts;
+        try {
+            ctx.report(OpenPhase.READING, null);
+            facts = FileFacts.read(path, ctx);
+            install(null);
+            project = JadxProject.open(List.of(path), options, listener(ctx));
+        } catch (InputException e) {
+            throw Lifecycle.error(ErrorCodes.INPUT_UNREADABLE, e.getMessage());
+        }
+        try {
+            installed.set(project);
+            install(project);
+            long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            var summary =
+                    new ProjectSummary(
+                            facts.name(),
+                            facts.sizeBytes(),
+                            facts.sha256(),
+                            project.classCount(),
+                            millis,
+                            JadxProject.jadxVersion());
+            var result = new OpenProjectResult(summary, project.roots());
+            ctx.checkCancelled(); // last chance before answering
+            log.info("Opened {}: {} classes in {} ms", facts.name(), project.classCount(), millis);
+            return result;
+        } catch (Throwable e) {
+            discard(project);
+            throw e;
+        }
+    }
+
+    /** Makes {@code project} the current one and closes the previous project. */
+    private void install(JadxProject project) {
+        JadxProject old;
+        lock.writeLock().lock(); // waits for the requests using the old project
+        try {
+            old = current;
+            current = project;
+        } finally {
+            lock.writeLock().unlock();
+        }
+        // Nobody can reach the old project any more: close it outside the lock.
+        if (old != null && old != project) old.close();
+    }
+
+    /** Closes a project that must not stay open, and forgets it if it is still the current one. */
+    private void discard(JadxProject project) {
+        if (project == null) return;
+        lock.writeLock().lock();
+        try {
+            if (current == project) current = null;
+        } finally {
+            lock.writeLock().unlock();
+        }
+        project.close();
+    }
+
+    private void cancelPendingOpen() {
+        CompletableFuture<?> pending = pendingOpen;
+        if (pending != null) pending.cancel(true);
+    }
+
+    /** Runs {@code use} with the current project, which stays open until it returns. */
+    private <T> T withProject(Function<JadxProject, T> use) {
+        lock.readLock().lock();
+        try {
+            JadxProject p = current;
+            if (p == null) throw Lifecycle.error(ErrorCodes.PROJECT_NOT_OPEN, "No APK is open.");
+            return use.apply(p);
+        } catch (UnknownNodeException e) {
+            throw Lifecycle.error(ErrorCodes.NODE_NOT_FOUND, e.getMessage());
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    private static OpenListener listener(Tasks.TaskContext ctx) {
+        return new OpenListener() {
+            @Override
+            public void phase(String phase) {
+                ctx.report(phase, null);
+            }
+
+            @Override
+            public void checkCancelled() {
+                ctx.checkCancelled();
+            }
+        };
+    }
+
+    private static <T> CompletableFuture<T> invalidParams(String message) {
+        return CompletableFuture.failedFuture(Lifecycle.error(ErrorCodes.INVALID_PARAMS, message));
+    }
+}

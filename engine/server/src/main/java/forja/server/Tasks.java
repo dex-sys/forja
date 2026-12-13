@@ -68,6 +68,12 @@ public final class Tasks {
      * @param progressToken the app's token for {@code $/progress}, or {@code null}
      */
     public <T> CompletableFuture<T> submit(String title, String progressToken, Task<T> task) {
+        return submit(title, progressToken, workers, task);
+    }
+
+    /** As {@link #submit(String, String, Task)}, on {@code executor} instead of the pool. */
+    public <T> CompletableFuture<T> submit(
+            String title, String progressToken, Executor executor, Task<T> task) {
         try {
             lifecycle.requireReady();
         } catch (ResponseErrorException e) {
@@ -75,7 +81,7 @@ public final class Tasks {
         }
         CompletableFuture<T> future =
                 CompletableFutures.computeAsync(
-                        workers, cancel -> execute(title, progressToken, task, cancel));
+                        executor, cancel -> execute(title, progressToken, task, cancel));
         running.add(future);
         future.whenComplete((r, e) -> running.remove(future));
         // Register first, then check again: a shutdown that ran cancelAll() between the first

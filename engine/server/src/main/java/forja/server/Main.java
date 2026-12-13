@@ -1,5 +1,8 @@
 package forja.server;
 
+import com.google.gson.GsonBuilder;
+import forja.adapter.JadxProject;
+import forja.protocol.CodeAnnotation;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -27,7 +30,9 @@ public final class Main {
         var lifecycle = new Lifecycle();
         var tasks = new Tasks(lifecycle, newWorkerPool());
         var server = new EngineServer(lifecycle, tasks, System::exit);
-        var launcher = launcher(List.of(server), new FileInputStream(FileDescriptor.in), rpcOut);
+        var projects = new ProjectService(tasks, JadxProject.Options.defaults());
+        var launcher =
+                launcher(List.of(server, projects), new FileInputStream(FileDescriptor.in), rpcOut);
         server.connect(launcher.getRemoteProxy());
 
         log.info("Engine {} listening on stdio", EngineServer.engineInfo().version());
@@ -36,12 +41,20 @@ public final class Main {
         System.exit(lifecycle.exitCode());
     }
 
+    /** Wire formats that differ from Gson's defaults; the test client uses them too. */
+    static void configureGson(GsonBuilder gson) {
+        gson.registerTypeAdapter(CodeAnnotation.class, new CodeAnnotationAdapter());
+        // Not embedded in HTML: "->" in every member id need not travel as "-\u003e".
+        gson.disableHtmlEscaping();
+    }
+
     /** Builds the JSON-RPC endpoint for the given services. Shared with the tests. */
     static Launcher<ForjaClient> launcher(List<Object> services, InputStream in, OutputStream out) {
         return new Launcher.Builder<ForjaClient>()
                 .setLocalServices(services)
                 .setRemoteInterface(ForjaClient.class)
                 .setClassLoader(Main.class.getClassLoader())
+                .configureGson(Main::configureGson)
                 .setInput(in)
                 .setOutput(out)
                 .create();

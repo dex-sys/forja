@@ -5,14 +5,16 @@ plugins {
 
 dependencies {
     implementation(project(":protocol"))
+    implementation(project(":jadx-adapter"))
     implementation(libs.lsp4j.jsonrpc)
     implementation(libs.slf4j.api)
     runtimeOnly(libs.slf4j.simple)
-    constraints {
-        // lsp4j declares Gson as a range [2.9.1,3.0): pin it so the build is reproducible.
-        implementation(libs.gson)
-    }
+    // Used directly for wire formats, and pinned: lsp4j declares it as a range [2.9.1,3.0).
+    implementation(libs.gson)
     testImplementation(libs.archunit)
+    // Only to prove that ArchitectureTest catches a class outside the adapter that uses jadx.
+    testImplementation(libs.jadx.core)
+    testRuntimeOnly(libs.jadx.smali.input)
 }
 
 application {

@@ -9,4 +9,4 @@ dependencyResolutionManagement {
     }
 }
 
-include("protocol", "server")
+include("protocol", "jadx-adapter", "server", "contract-tests")

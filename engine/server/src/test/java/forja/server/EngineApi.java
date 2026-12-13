@@ -1,7 +1,13 @@
 package forja.server;
 
+import forja.protocol.ClassCodeParams;
+import forja.protocol.ClassCodeResult;
 import forja.protocol.InitializeParams;
 import forja.protocol.InitializeResult;
+import forja.protocol.OpenProjectParams;
+import forja.protocol.OpenProjectResult;
+import forja.protocol.TreeChildrenParams;
+import forja.protocol.TreeChildrenResult;
 import java.util.concurrent.CompletableFuture;
 import org.eclipse.lsp4j.jsonrpc.services.JsonNotification;
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest;
@@ -16,6 +22,18 @@ public interface EngineApi {
 
     @JsonNotification
     void exit();
+
+    @JsonRequest("project/open")
+    CompletableFuture<OpenProjectResult> open(OpenProjectParams params);
+
+    @JsonRequest("project/close")
+    CompletableFuture<Object> closeProject();
+
+    @JsonRequest("tree/children")
+    CompletableFuture<TreeChildrenResult> children(TreeChildrenParams params);
+
+    @JsonRequest("class/code")
+    CompletableFuture<ClassCodeResult> classCode(ClassCodeParams params);
 
     @JsonRequest("test/count")
     CompletableFuture<Integer> count(TestService.CountParams params);
