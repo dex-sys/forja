@@ -1,7 +1,10 @@
 package forja.adapter;
 
+import forja.protocol.FilterNode;
 import forja.protocol.NodeIds;
 import forja.protocol.NodeKind;
+import forja.protocol.Range;
+import forja.protocol.TreeFilterResult;
 import forja.protocol.TreeNode;
 import jadx.core.dex.attributes.AFlag;
 import jadx.core.dex.info.AccessInfo;
@@ -11,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -43,6 +47,7 @@ final class PackageTree {
         final String segment;
         final TreeMap<String, Pkg> subs = new TreeMap<>(BY_NAME);
         final List<ClassNode> classes = new ArrayList<>();
+        int total; // top-level classes here and below
 
         Pkg(String fullName, String segment) {
             this.fullName = fullName;
@@ -65,6 +70,14 @@ final class PackageTree {
         packages.values().forEach(p -> p.classes.sort(CLASSES_BY_NAME));
         root.classes.sort(CLASSES_BY_NAME);
         topLevelCount = topLevel.size();
+        countClasses(root);
+    }
+
+    private static int countClasses(Pkg pkg) {
+        int total = pkg.classes.size();
+        for (Pkg sub : pkg.subs.values()) total += countClasses(sub);
+        pkg.total = total;
+        return total;
     }
 
     int classCount() {
@@ -75,7 +88,7 @@ final class PackageTree {
         var out = new ArrayList<TreeNode>(root.subs.size() + 1);
         root.subs.values().forEach(sub -> out.add(compacted(sub)));
         if (!root.classes.isEmpty()) {
-            out.add(new TreeNode(NodeIds.ofPackage(""), NodeKind.PACKAGE, "", true));
+            out.add(defaultPackageNode());
         }
         return out;
     }
@@ -135,7 +148,103 @@ final class PackageTree {
             name.append('.').append(cur.segment);
         }
         return new TreeNode(
-                NodeIds.ofPackage(cur.fullName), NodeKind.PACKAGE, name.toString(), true);
+                NodeIds.ofPackage(cur.fullName),
+                NodeKind.PACKAGE,
+                name.toString(),
+                true,
+                cur.total);
+    }
+
+    /** The default package: its classes only, the packages being the roots. */
+    private TreeNode defaultPackageNode() {
+        return new TreeNode(NodeIds.ofPackage(""), NodeKind.PACKAGE, "", true, root.classes.size());
+    }
+
+    /** The package a compacted node stands for: the last of its single-child chain. */
+    private static Pkg compactedEnd(Pkg pkg) {
+        Pkg cur = pkg;
+        while (cur.classes.isEmpty() && cur.subs.size() == 1)
+            cur = cur.subs.firstEntry().getValue();
+        return cur;
+    }
+
+    /**
+     * The tree pruned to the classes whose name contains {@code query} (case-insensitive), with the
+     * nodes that lead to them. The same nodes and order as {@code roots()} and {@code children()}:
+     * the filtered tree is the tree, minus what does not match. At most {@code limit} matches are
+     * kept; all of them are counted.
+     *
+     * @param checkCancelled called now and then; throws to stop
+     */
+    TreeFilterResult filter(String query, int limit, Runnable checkCancelled) {
+        var f = new Filter(query, limit, checkCancelled);
+        var out = new ArrayList<FilterNode>();
+        for (Pkg sub : root.subs.values()) f.pkg(sub, out);
+        var defaults = f.classes(root.classes);
+        if (!defaults.isEmpty()) {
+            out.add(new FilterNode(defaultPackageNode(), null, defaults));
+        }
+        return new TreeFilterResult(out, f.matches, f.matches > limit);
+    }
+
+    /** One walk of {@link #filter}. */
+    private final class Filter {
+        private final String needle;
+        private final boolean qualified;
+        private final int limit;
+        private final Runnable checkCancelled;
+        int matches;
+        private int visited;
+
+        Filter(String query, int limit, Runnable checkCancelled) {
+            this.needle = query.replace('$', '.').toLowerCase(Locale.ROOT);
+            this.qualified = needle.indexOf('.') >= 0;
+            this.limit = limit;
+            this.checkCancelled = checkCancelled;
+        }
+
+        void pkg(Pkg pkg, List<FilterNode> out) {
+            Pkg cur = compactedEnd(pkg);
+            var kids = new ArrayList<FilterNode>();
+            for (Pkg sub : cur.subs.values()) pkg(sub, kids);
+            kids.addAll(classes(cur.classes));
+            if (!kids.isEmpty()) out.add(new FilterNode(compacted(pkg), null, kids));
+        }
+
+        List<FilterNode> classes(List<ClassNode> list) {
+            var out = new ArrayList<FilterNode>();
+            for (ClassNode cls : list) {
+                FilterNode n = cls(cls);
+                if (n != null) out.add(n);
+            }
+            return out;
+        }
+
+        private FilterNode cls(ClassNode cls) {
+            if ((visited++ & 1023) == 0) checkCancelled.run(); // the first, then every 1024
+            Range match = match(cls);
+            if (match != null && ++matches > limit) match = null; // counted, not kept
+            List<FilterNode> kids = classes(visibleInner(cls));
+            return match == null && kids.isEmpty()
+                    ? null
+                    : new FilterNode(classNode(cls), match, kids);
+        }
+
+        private Range match(ClassNode cls) {
+            String name = displayName(cls);
+            if (!qualified) {
+                int at = name.toLowerCase(Locale.ROOT).indexOf(needle);
+                return at < 0 ? null : new Range(at, at + needle.length());
+            }
+            // Inner classes use dots too: com.a.Outer.Inner. The name is its last part.
+            String full = cls.getClassInfo().getAliasFullName().replace('$', '.');
+            int at = full.toLowerCase(Locale.ROOT).indexOf(needle);
+            if (at < 0) return null;
+            int nameStart = full.length() - name.length();
+            int start = Math.max(at, nameStart) - nameStart;
+            int end = Math.max(at + needle.length(), nameStart) - nameStart;
+            return new Range(start, Math.max(start, end));
+        }
     }
 
     private TreeNode classNode(ClassNode cls) {

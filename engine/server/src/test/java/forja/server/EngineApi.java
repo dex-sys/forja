@@ -8,6 +8,8 @@ import forja.protocol.OpenProjectParams;
 import forja.protocol.OpenProjectResult;
 import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeChildrenResult;
+import forja.protocol.TreeFilterParams;
+import forja.protocol.TreeFilterResult;
 import java.util.concurrent.CompletableFuture;
 import org.eclipse.lsp4j.jsonrpc.services.JsonNotification;
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest;
@@ -31,6 +33,9 @@ public interface EngineApi {
 
     @JsonRequest("tree/children")
     CompletableFuture<TreeChildrenResult> children(TreeChildrenParams params);
+
+    @JsonRequest("tree/filter")
+    CompletableFuture<TreeFilterResult> filter(TreeFilterParams params);
 
     @JsonRequest("class/code")
     CompletableFuture<ClassCodeResult> classCode(ClassCodeParams params);

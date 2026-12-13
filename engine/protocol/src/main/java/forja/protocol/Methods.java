@@ -23,6 +23,9 @@ public final class Methods {
     /** One level of the package and class tree. */
     public static final String TREE_CHILDREN = "tree/children";
 
+    /** The tree pruned to the classes whose name matches a query. */
+    public static final String TREE_FILTER = "tree/filter";
+
     /** Decompiled Java of a class, with its semantic annotations. */
     public static final String CLASS_CODE = "class/code";
 }

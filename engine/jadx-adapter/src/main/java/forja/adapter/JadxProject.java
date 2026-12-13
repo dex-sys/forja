@@ -2,6 +2,7 @@ package forja.adapter;
 
 import forja.protocol.ClassCodeResult;
 import forja.protocol.OpenPhase;
+import forja.protocol.TreeFilterResult;
 import forja.protocol.TreeNode;
 import jadx.api.ICodeInfo;
 import jadx.api.JadxArgs;
@@ -124,6 +125,16 @@ public final class JadxProject implements AutoCloseable {
      */
     public List<TreeNode> children(String nodeId) {
         return tree.children(nodeId);
+    }
+
+    /**
+     * The tree pruned to the classes whose name contains {@code query} (see {@link
+     * forja.protocol.TreeFilterParams}), with at most {@code limit} matches.
+     *
+     * @param checkCancelled called now and then during the walk; throws to stop it
+     */
+    public TreeFilterResult filter(String query, int limit, Runnable checkCancelled) {
+        return tree.filter(query, limit, checkCancelled);
     }
 
     /**

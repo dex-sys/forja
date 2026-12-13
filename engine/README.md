@@ -30,7 +30,8 @@ y cualquier `System.out` van a stderr (lo verifica `EngineProcessTest`).
 | `$/progress {token, value}` | motor → app | `begin`/`report`/`end` (forma de LSP) si la petición trae `progressToken` |
 | `project/open {path, progressToken}` | app → motor | Ruta absoluta de un APK, DEX, JAR o AAR. Primero comprueba y lee el fichero: si eso falla o se cancela, el proyecto abierto sigue igual. Al empezar la carga cierra el anterior, aunque la carga falle después (dos APKs grandes no caben a la vez). Un `project/open` nuevo cancela el que siga pendiente. Progreso con códigos de fase (`reading`, `loading`, `indexing`) que la app traduce con sus strings. Devuelve `{project: {name, sizeBytes, sha256, classCount, loadMillis, jadxVersion}, roots}` |
 | `project/close` | app → motor | Libera la memoria del proyecto |
-| `tree/children {nodeId}` | app → motor | Un nivel del árbol (`null` = raíces): subpaquetes y después clases, por nombre. Paquetes compactados (`com.example`); las clases del paquete por defecto, agrupadas en `pkg:` (nombre vacío); las internas cuelgan de su clase, sin las anónimas |
+| `tree/children {nodeId}` | app → motor | Un nivel del árbol (`null` = raíces): subpaquetes y después clases, por nombre. Paquetes compactados (`com.example`); las clases del paquete por defecto, agrupadas en `pkg:` (nombre vacío); las internas cuelgan de su clase, sin las anónimas. Cada nodo: `{id, kind, name, hasChildren, classes}`, donde `classes` es el número de clases de primer nivel de un paquete y sus subpaquetes (no viene en una clase) |
+| `tree/filter {query, limit}` | app → motor | El árbol podado a las clases cuyo nombre contiene `query` (sin distinguir mayúsculas), con los nodos que llevan a ellas: los mismos nodos y el mismo orden que `tree/children`. Con un punto en `query` se busca en el nombre cualificado (`$` cuenta como punto). Devuelve `{roots: [{node, match, children}], matches, truncated}`: `match` es el rango del nombre que coincide (`null` en un nodo de paso). Cuenta todas las coincidencias pero solo devuelve las `limit` primeras (2000 por defecto, como mucho 10 000). Cancelable: la app cancela el filtro anterior en cada tecla |
 | `class/code {classId}` | app → motor | `{classId, code, annotations}`. Decompila al pedirlo y guarda en una caché LRU acotada. Una clase interna se sirve con su clase de primer nivel |
 
 **Ids de nodo** (nombres originales, sobreviven a renombres): `pkg:com.a`, `Lcom/a/B;`,
@@ -49,7 +50,7 @@ se nota al acabar la fase. Para parar al instante, la app reinicia el motor (spi
 cancelación llega cuando el motor ya respondió, manda la respuesta: la app debe tomar el proyecto
 como abierto (o pedir `project/close`).
 
-**Concurrencia:** las lecturas (`tree/children`, `class/code`) usan el proyecto bajo un candado de
+**Concurrencia:** las lecturas (`tree/children`, `tree/filter`, `class/code`) usan el proyecto bajo un candado de
 lectura, y abrir o cerrar lo sustituye bajo el de escritura: nunca se cierra un proyecto mientras
 se decompila una de sus clases. Las aperturas van en un hilo propio, fuera del pool de trabajo,
 para que el árbol y el código no esperen detrás de una carga.
