@@ -90,6 +90,9 @@
 .row[data-selected] .package {
   color: inherit;
 }
+.unnamed {
+  font-style: italic;
+}
 .match {
   background: none;
   color: var(--color-fg-strong);

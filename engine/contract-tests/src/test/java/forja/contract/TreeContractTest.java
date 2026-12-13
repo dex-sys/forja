@@ -31,8 +31,8 @@ class TreeContractTest {
     void rootsCompactSinglePackageChainsAndGroupTheDefaultPackageLast() {
         assertThat(project.roots())
                 .containsExactly(
-                        new TreeNode("pkg:com.forja", NodeKind.PACKAGE, "com.forja", true),
-                        new TreeNode("pkg:", NodeKind.PACKAGE, "", true));
+                        new TreeNode("pkg:com.forja", NodeKind.PACKAGE, "com.forja", true, 8),
+                        new TreeNode("pkg:", NodeKind.PACKAGE, "", true, 1));
         assertThat(project.children("pkg:"))
                 .containsExactly(new TreeNode("LRoot;", NodeKind.CLASS, "Root", false));
     }
@@ -50,7 +50,7 @@ class TreeContractTest {
     @Test
     void aCompactedPackageCanStillBeAskedForByItsOwnId() {
         assertThat(project.children("pkg:com"))
-                .containsExactly(new TreeNode("pkg:com.forja", NodeKind.PACKAGE, "forja", true));
+                .containsExactly(new TreeNode("pkg:com.forja", NodeKind.PACKAGE, "forja", true, 8));
     }
 
     @Test
@@ -72,6 +72,14 @@ class TreeContractTest {
                 .containsExactly(
                         new TreeNode(
                                 "Lcom/forja/other/Shape;", NodeKind.INTERFACE, "Shape", false));
+    }
+
+    @Test
+    void packagesCountTheTopLevelClassesBelowThem() {
+        assertThat(project.children("pkg:com.forja"))
+                .extracting(TreeNode::classes)
+                .containsExactly(7, 1); // fixtures (Outer$Inner is not counted), other
+        assertThat(project.children("pkg:com.forja.fixtures")).allMatch(n -> n.classes() == null);
     }
 
     @Test

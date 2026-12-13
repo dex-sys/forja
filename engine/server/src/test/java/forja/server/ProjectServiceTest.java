@@ -15,7 +15,9 @@ import forja.protocol.OpenPhase;
 import forja.protocol.OpenProjectParams;
 import forja.protocol.ProgressParams;
 import forja.protocol.ProtocolVersion;
+import forja.protocol.Range;
 import forja.protocol.TreeChildrenParams;
+import forja.protocol.TreeFilterParams;
 import forja.protocol.TreeNode;
 import forja.protocol.WorkDoneProgress;
 import java.io.IOException;
@@ -81,7 +83,11 @@ class ProjectServiceTest {
         assertThat(result.roots())
                 .containsExactly(
                         new TreeNode(
-                                "pkg:com.forja.hello", NodeKind.PACKAGE, "com.forja.hello", true));
+                                "pkg:com.forja.hello",
+                                NodeKind.PACKAGE,
+                                "com.forja.hello",
+                                true,
+                                1));
 
         List<ProgressParams> events = drainUntilEnd();
         assertThat(events)
@@ -120,6 +126,32 @@ class ProjectServiceTest {
                                 NodeKind.METHOD,
                                 HELLO + "->greet(Ljava/lang/String;)Ljava/lang/String;",
                                 true));
+    }
+
+    @Test
+    void filtersTheTreeAndChecksItsParams() throws Exception {
+        assertThat(errorCode(h.engine.filter(new TreeFilterParams("hel", null))))
+                .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+
+        var result = h.engine.filter(new TreeFilterParams(" HEL ", null)).get(5, SECONDS);
+        assertThat(result.matches()).isEqualTo(1);
+        assertThat(result.truncated()).isFalse();
+        var hello = result.roots().get(0).children().get(0);
+        assertThat(hello.node()).isEqualTo(new TreeNode(HELLO, NodeKind.CLASS, "Hello", false));
+        assertThat(hello.match()).isEqualTo(new Range(0, 3));
+
+        for (var bad :
+                List.of(
+                        new TreeFilterParams(null, null),
+                        new TreeFilterParams("  ", null),
+                        new TreeFilterParams("x".repeat(201), null),
+                        new TreeFilterParams("hel", 0),
+                        new TreeFilterParams("hel", 10_001))) {
+            assertThat(errorCode(h.engine.filter(bad)))
+                    .as("%s", bad)
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
     }
 
     @Test

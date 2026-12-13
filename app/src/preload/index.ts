@@ -1,7 +1,13 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { type EngineStatus, IpcChannels } from '@shared/engine-status';
 import { ProjectChannels, type ProjectState, type RecentFile } from '@shared/project';
-import { formatProtocolVersion, PROTOCOL_VERSION } from '@shared/protocol';
+import {
+  formatProtocolVersion,
+  PROTOCOL_VERSION,
+  type TreeFilterResult,
+  type TreeNode,
+} from '@shared/protocol';
+import { TreeChannels } from '@shared/tree';
 
 /** IPC payloads arrive untyped: each caller states what its channel carries. */
 function subscribe(channel: string, listener: (value: unknown) => void): () => void {
@@ -47,6 +53,14 @@ const api = {
       ipcRenderer.invoke(ProjectChannels.openRecent, path) as Promise<void>,
     cancelOpen: (): Promise<void> =>
       ipcRenderer.invoke(ProjectChannels.cancelOpen) as Promise<void>,
+  },
+  tree: {
+    /** Children of a node; `null` if another project opened meanwhile. */
+    children: (nodeId: string): Promise<readonly TreeNode[] | null> =>
+      ipcRenderer.invoke(TreeChannels.children, nodeId) as Promise<readonly TreeNode[] | null>,
+    /** The tree pruned to the matching classes; `null` if a newer filter replaced this one. */
+    filter: (query: string): Promise<TreeFilterResult | null> =>
+      ipcRenderer.invoke(TreeChannels.filter, query) as Promise<TreeFilterResult | null>,
   },
   recents: {
     list: (): Promise<RecentFile[]> =>

@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 1 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 2 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -37,6 +37,7 @@ export const Methods = {
   projectOpen: 'project/open',
   projectClose: 'project/close',
   treeChildren: 'tree/children',
+  treeFilter: 'tree/filter',
   classCode: 'class/code',
 } as const;
 
@@ -144,6 +145,8 @@ export interface TreeNode {
   /** Empty for the default package, which the app names with its own strings. */
   readonly name: string;
   readonly hasChildren: boolean;
+  /** For a package, the top-level classes in it and in its subpackages. Absent for a class. */
+  readonly classes?: number | null;
 }
 
 export interface OpenProjectResult {
@@ -158,6 +161,37 @@ export interface TreeChildrenParams {
 
 export interface TreeChildrenResult {
   readonly children: readonly TreeNode[];
+}
+
+/** A range of a name or a line as UTF-16 offsets: `start` included, `end` excluded. */
+export interface TextRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+export interface TreeFilterParams {
+  /**
+   * Text to look for in class names, case-insensitive. With a dot it is matched against the
+   * qualified name; `$` counts as a dot.
+   */
+  readonly query: string;
+  /** Most matching classes to return; `null` for the engine's default (2000). */
+  readonly limit: number | null;
+}
+
+/** A node of a filtered tree: the tree's own node and the part of its children kept. */
+export interface FilterNode {
+  readonly node: TreeNode;
+  /** Where the name matches; absent on a node that only leads to a match. */
+  readonly match?: TextRange | null;
+  readonly children: readonly FilterNode[];
+}
+
+export interface TreeFilterResult {
+  readonly roots: readonly FilterNode[];
+  /** Matching classes in all, including those beyond the limit. */
+  readonly matches: number;
+  readonly truncated: boolean;
 }
 
 export interface ClassCodeParams {

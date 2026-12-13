@@ -1,5 +1,5 @@
 import { CircleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import {
   TextField as AriaTextField,
   FieldError,
@@ -26,6 +26,10 @@ export interface TextFieldProps
   readonly errorMessage?: string | undefined;
   /** Leading icon, such as a magnifier for a filter. */
   readonly icon?: ReactNode | undefined;
+  /** Content after the input, inside the box, such as the key that focuses the field. */
+  readonly trailing?: ReactNode | undefined;
+  /** The input element, for a shortcut that focuses it. */
+  readonly inputRef?: Ref<HTMLInputElement> | undefined;
 }
 
 export function TextField({
@@ -35,6 +39,8 @@ export function TextField({
   description,
   errorMessage,
   icon,
+  trailing,
+  inputRef,
   ...props
 }: TextFieldProps) {
   return (
@@ -44,9 +50,11 @@ export function TextField({
       <Group className={cx(styles.box)} isDisabled={props.isDisabled ?? false}>
         {icon}
         <Input
+          ref={inputRef}
           className={cx(styles.input)}
           {...(placeholder === undefined ? {} : { placeholder })}
         />
+        {trailing}
       </Group>
       {description && (
         <Text slot="description" className={cx(styles.hint)}>

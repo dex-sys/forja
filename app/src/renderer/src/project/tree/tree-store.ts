@@ -1,0 +1,165 @@
+import type { TreeNode } from '@shared/protocol';
+
+/** Loads the children of a node; `null` when the project changed meanwhile. */
+export type ChildLoader = (nodeId: string) => Promise<readonly TreeNode[] | null>;
+
+/** A load that is still running after this long shows a loading row. */
+export const SLOW_LOAD_MS = 150;
+
+/** Loads that finish within this window of the last notice share the next one. */
+export const LOAD_BATCH_MS = 50;
+
+const EMPTY: readonly TreeNode[] = Object.freeze([]);
+
+/**
+ * The browsing tree of one project: which nodes are expanded and the children loaded so far.
+ *
+ * Rows read their own children with `useSyncExternalStore`, so expanding a node re-renders that
+ * row only, not the 50 000 around it. Snapshots are stable arrays: the same array until that
+ * node's children change.
+ */
+export class TreeStore {
+  readonly roots: readonly TreeNode[];
+  readonly #load: ChildLoader;
+  readonly #schedule: (fn: () => void, ms: number) => unknown;
+  readonly #now: () => number;
+  readonly #children = new Map<string, readonly TreeNode[]>();
+  readonly #loading = new Map<string, Promise<boolean>>();
+  readonly #slow = new Set<string>();
+  readonly #listeners = new Set<() => void>();
+  #expanded: ReadonlySet<string> = new Set();
+  #failure: { readonly nodeId: string; readonly message: string } | null = null;
+  #emitScheduled = false;
+  #lastEmit = Number.NEGATIVE_INFINITY;
+
+  constructor(
+    roots: readonly TreeNode[],
+    load: ChildLoader,
+    // A plain call: the browser's setTimeout throws when called as a method of another object.
+    schedule: (fn: () => void, ms: number) => unknown = (fn, ms) => setTimeout(fn, ms),
+    now: () => number = () => performance.now(),
+  ) {
+    this.roots = roots;
+    this.#load = load;
+    this.#schedule = schedule;
+    this.#now = now;
+  }
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  /** Expanded nodes; a new set on every change, as React Aria's `expandedKeys` wants. */
+  get expanded(): ReadonlySet<string> {
+    return this.#expanded;
+  }
+
+  /** The children to show under a node: none while it is collapsed or still loading. */
+  visibleChildren(nodeId: string): readonly TreeNode[] {
+    return this.#expanded.has(nodeId) ? (this.#children.get(nodeId) ?? EMPTY) : EMPTY;
+  }
+
+  /** Whether an expanded node has been loading for longer than SLOW_LOAD_MS. */
+  isSlow(nodeId: string): boolean {
+    return this.#slow.has(nodeId) && this.#expanded.has(nodeId);
+  }
+
+  /** The last load that failed, if it has not been dismissed. */
+  get failure(): { readonly nodeId: string; readonly message: string } | null {
+    return this.#failure;
+  }
+
+  dismissFailure(): void {
+    if (this.#failure === null) return;
+    this.#failure = null;
+    this.#emit();
+  }
+
+  /** Applies React Aria's new set of expanded keys; loads what was just expanded. */
+  setExpanded(keys: Iterable<string>): void {
+    const next = new Set(keys);
+    this.#expanded = next;
+    this.#emit();
+    for (const id of next) if (!this.#children.has(id)) void this.#ensureLoaded(id);
+  }
+
+  toggle(nodeId: string): void {
+    const next = new Set(this.#expanded);
+    if (!next.delete(nodeId)) next.add(nodeId);
+    this.setExpanded(next);
+  }
+
+  /**
+   * Expands the nodes of `path` in order (ancestors of a class, root first), loading each one
+   * before the next. False if a step failed or the project changed.
+   */
+  async reveal(path: readonly string[]): Promise<boolean> {
+    for (const id of path) {
+      if (!(await this.#ensureLoaded(id))) return false;
+      if (!this.#expanded.has(id)) {
+        this.#expanded = new Set([...this.#expanded, id]);
+        this.#emit();
+      }
+    }
+    return true;
+  }
+
+  #ensureLoaded(nodeId: string): Promise<boolean> {
+    if (this.#children.has(nodeId)) return Promise.resolve(true);
+    const running = this.#loading.get(nodeId);
+    if (running) return running;
+    const task = this.#fetch(nodeId);
+    this.#loading.set(nodeId, task);
+    return task;
+  }
+
+  async #fetch(nodeId: string): Promise<boolean> {
+    this.#schedule(() => {
+      if (this.#loading.has(nodeId)) {
+        this.#slow.add(nodeId);
+        // Batched too: with the main thread busy, thousands of these fire at once.
+        this.#emitSoon();
+      }
+    }, SLOW_LOAD_MS);
+    try {
+      const children = await this.#load(nodeId);
+      if (children === null) return false;
+      this.#children.set(nodeId, children);
+      return true;
+    } catch (e) {
+      // Collapse it so that expanding again retries, and say what happened.
+      const next = new Set(this.#expanded);
+      next.delete(nodeId);
+      this.#expanded = next;
+      this.#failure = { nodeId, message: e instanceof Error ? e.message : String(e) };
+      return false;
+    } finally {
+      this.#loading.delete(nodeId);
+      this.#slow.delete(nodeId);
+      this.#emitSoon();
+    }
+  }
+
+  /**
+   * One notice for the loads that finish together: a thousand nodes expanded at once must not
+   * mean a thousand renders of a tree of 50 000 rows (each costs as much as the rows shown).
+   * At most one notice every LOAD_BATCH_MS; after a quiet spell it goes out at once, so a single
+   * expansion does not wait. What the user does (expanding, collapsing) is notified at once
+   * instead, because React Aria's `expandedKeys` must not lag a frame.
+   */
+  #emitSoon(): void {
+    if (this.#emitScheduled) return;
+    this.#emitScheduled = true;
+    const wait = Math.max(0, this.#lastEmit + LOAD_BATCH_MS - this.#now());
+    this.#schedule(() => {
+      this.#emitScheduled = false;
+      this.#emit();
+    }, wait);
+  }
+
+  #emit(): void {
+    this.#lastEmit = this.#now();
+    for (const listener of this.#listeners) listener();
+  }
+}

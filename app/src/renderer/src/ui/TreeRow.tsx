@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, MouseEvent, ReactNode } from 'react';
+import { formatCount } from '../format';
 import { cx, iconProps } from './cx';
 import { KindGlyph, type GlyphKind } from './KindGlyph';
 import styles from './TreeRow.module.css';
@@ -15,6 +16,10 @@ export interface TreeRowContentProps {
   /** `package`, or the kind of the symbol (glyph). */
   readonly kind: GlyphKind | 'package';
   readonly label: string;
+  /**
+   * The label is Forja's, not a name from the binary (the default package): UI font, in italics.
+   */
+  readonly unnamed?: boolean | undefined;
   /** Depth, starting at 1 as React Aria counts it. */
   readonly level: number;
   readonly hasChildren: boolean;
@@ -27,6 +32,11 @@ export interface TreeRowContentProps {
    * `<Twisty />`; elsewhere the static twisty is used.
    */
   readonly twisty?: ReactNode | undefined;
+  /**
+   * Toggles the row when its static twisty is clicked. The twisty takes no focus, so the arrow
+   * keys keep moving between rows (WAI-ARIA tree pattern) instead of entering the row.
+   */
+  readonly onToggle?: (() => void) | undefined;
 }
 
 /** The chevron; it turns when the row is expanded (data-expanded on the row). */
@@ -37,20 +47,39 @@ export function Twisty() {
 export function TreeRowContent({
   kind,
   label,
+  unnamed = false,
   level,
   hasChildren,
   match,
   count,
   twisty,
+  onToggle,
 }: TreeRowContentProps) {
   const indent = { '--level': level } as CSSProperties;
+  const toggle =
+    onToggle &&
+    ((e: MouseEvent) => {
+      // A click on the twisty opens or closes the row; it still selects it, like a click on the row.
+      e.preventDefault();
+      onToggle();
+    });
   return (
     <div className={styles.content} style={indent}>
-      <span className={cx(styles.twisty, !hasChildren && styles.leaf)}>
+      <span
+        className={cx(styles.twisty, !hasChildren && styles.leaf)}
+        {...(toggle && hasChildren ? { onClick: toggle } : {})}
+      >
         {hasChildren && (twisty ?? <Twisty />)}
       </span>
       {kind !== 'package' && <KindGlyph kind={kind} />}
-      <span className={cx(styles.label, 'ident', kind === 'package' && styles.package)}>
+      <span
+        className={cx(
+          styles.label,
+          !unnamed && 'ident',
+          kind === 'package' && styles.package,
+          unnamed && styles.unnamed,
+        )}
+      >
         {match ? (
           <>
             {label.slice(0, match[0])}
@@ -61,7 +90,7 @@ export function TreeRowContent({
           label
         )}
       </span>
-      {count !== undefined && <span className={styles.count}>{count}</span>}
+      {count !== undefined && <span className={styles.count}>{formatCount(count)}</span>}
     </div>
   );
 }

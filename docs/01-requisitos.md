@@ -16,7 +16,7 @@
 |---|---|---|---|
 | RF-01 | Abrir un **APK** o un **DEX** desde un diálogo, arrastrando el fichero a la ventana o pasándolo como argumento por línea de comandos. Los formatos que jadx soporta con sus plugins (JAR, AAR, AAB, APKS, XAPK) se aceptan si funcionan sin trabajo extra. | M | 1 |
 | RF-02 | Mostrar el **progreso de carga** (fase y porcentaje si existe) y permitir **cancelarla**. Un fallo se explica con un mensaje legible, sin trazas crudas. | M | 1 |
-| RF-03 | **Árbol de paquetes y clases**: jerárquico, con paquetes de un solo hijo compactados (`com.foo.bar`), iconos por tipo (clase, interfaz, enum, anotación), clases internas y miembros (métodos y campos) desplegables, y filtro por nombre. | M | 1 |
+| RF-03 | **Árbol de paquetes y clases**: jerárquico, con paquetes de un solo hijo compactados (`com.foo.bar`), iconos por tipo (clase, interfaz, enum, anotación), clases internas y miembros (métodos y campos) desplegables, y filtro por nombre. Los miembros van en el Sprint 2 (S2-20, decisión del PO del 2026-12-13). | M | 1 y 2 |
 | RF-04 | **Vista de código Java decompilado**: solo lectura, resaltado sintáctico y semántico (clases, métodos, campos, variables y constantes con estilos distintos), números de línea y guías de indentación. Se decompila **solo la clase que se abre**. | M | 1 |
 | RF-05 | **Pestañas** de clases abiertas: abrir, cerrar, reordenar y moverse entre ellas por teclado. Una pestaña "de previsualización" (cursiva) se reutiliza al navegar con un clic simple. | M | 2 |
 | RF-06 | **Pantalla de bienvenida** con ficheros y proyectos recientes. | S | 1 |

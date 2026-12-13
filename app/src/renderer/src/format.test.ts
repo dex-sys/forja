@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatCount, formatElapsed, formatWhen } from './format';
+import {
+  formatBytes,
+  formatCount,
+  formatElapsed,
+  formatWhen,
+  packageName,
+  qualifiedName,
+} from './format';
 
 describe('formatting', () => {
   it('formats sizes in decimal units', () => {
@@ -32,5 +39,18 @@ describe('formatting', () => {
     expect(formatElapsed(4_900)).toBe('4 s');
     expect(formatElapsed(65_000)).toBe('1 min 05 s');
     expect(formatElapsed(-5)).toBe('0 s');
+  });
+});
+
+describe('class names from ids', () => {
+  it('turns a class id into its qualified name', () => {
+    expect(qualifiedName('Lcom/a/Outer$Inner;')).toBe('com.a.Outer$Inner');
+    expect(qualifiedName('LRoot;')).toBe('Root');
+  });
+
+  it('takes the package of a class id', () => {
+    expect(packageName('Lcom/a/B;')).toBe('com.a');
+    expect(packageName('Lcom/a/Outer$Inner;')).toBe('com.a');
+    expect(packageName('LRoot;')).toBe('');
   });
 });

@@ -1,0 +1,91 @@
+/* The sidebar: filter on top (as in the workbench mockup), the tree fills the rest. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5) var(--space-3);
+}
+
+/*
+ * Always in the DOM, so screen readers announce its changes. While filtering it reserves its line,
+ * so the tree does not jump as the count comes and goes; otherwise it takes no room.
+ */
+.status {
+  margin: 0;
+  color: var(--color-fg-subtle);
+  font-size: var(--size-2xs);
+  line-height: 1.5;
+}
+.statusActive {
+  min-height: calc(var(--size-2xs) * 1.5);
+}
+.statusError {
+  color: var(--color-warning);
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: 0 var(--space-5) var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-raised);
+}
+.alertIcon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-warning);
+}
+.alertText {
+  flex: 1;
+  margin: 0;
+  color: var(--color-fg-default);
+  font-size: var(--size-xs);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The Virtualizer's scroll container. */
+.tree {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  height: var(--size-row);
+}
+.loadingText {
+  padding-left: calc(var(--space-4) + 16px + var(--space-3) + (var(--level, 1) - 1) * 14px);
+  color: var(--color-fg-subtle);
+  font-size: var(--size-xs);
+  font-style: italic;
+}
+
+.empty {
+  padding: var(--space-5);
+}
+.emptyTitle {
+  margin: 0 0 var(--space-2);
+  color: var(--color-fg-default);
+}
+.emptyHint {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}

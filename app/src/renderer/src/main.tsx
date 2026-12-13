@@ -1,5 +1,6 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
+import { I18nProvider } from 'react-aria-components';
 import 'virtual:forja/tokens.css';
 import './ui/fonts.css';
 import './styles/base.css';
@@ -14,14 +15,18 @@ const Specimen =
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing the #root container');
+// React Aria announces selections and formats numbers in the system language unless told
+// otherwise: the UI is in English (RNF-09b), so what a screen reader hears must be too.
 createRoot(root).render(
   <StrictMode>
-    {Specimen ? (
-      <Suspense>
-        <Specimen />
-      </Suspense>
-    ) : (
-      <App />
-    )}
+    <I18nProvider locale="en-US">
+      {Specimen ? (
+        <Suspense>
+          <Specimen />
+        </Suspense>
+      ) : (
+        <App />
+      )}
+    </I18nProvider>
   </StrictMode>,
 );

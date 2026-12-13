@@ -7,6 +7,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import forja.protocol.ErrorCodes;
+import forja.protocol.ProtocolVersion;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -49,7 +50,7 @@ class EngineProcessTest {
         List<JsonObject> frames = parseFrames(stdout.get(5, TimeUnit.SECONDS));
         assertThat(frames).extracting(f -> f.get("id").getAsInt()).containsExactly(1, 2, 3);
         assertThat(frames.get(0).getAsJsonObject("result").get("protocolVersion").getAsString())
-                .isEqualTo("0.1");
+                .isEqualTo(ProtocolVersion.CURRENT.toString());
         assertThat(frames.get(1).getAsJsonObject("error").get("code").getAsInt())
                 .isEqualTo(ErrorCodes.METHOD_NOT_FOUND);
         assertThat(frames.get(2).has("error")).isFalse();

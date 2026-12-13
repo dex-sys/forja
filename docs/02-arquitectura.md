@@ -38,7 +38,9 @@
 **Abrir APK.** El renderer llama a `project.open(path)` y el main reenvía la petición al
 motor. Este hace `JadxDecompiler.load()` en un hilo de trabajo y emite notificaciones
 `$/progress`; al terminar devuelve el resumen y la raíz del árbol. El árbol se pide **por
-niveles** (`tree/children`) para no serializar 50 000 nodos de golpe.
+niveles** (`tree/children`) para no serializar 50 000 nodos de golpe. El filtro del árbol
+(`tree/filter`) busca en el motor, que tiene todas las clases: devuelve solo las ramas que llevan
+a una coincidencia, con los mismos nodos que `tree/children` (S1-09).
 
 **Abrir clase.** `class/code(classId)` devuelve el código y un **mapa de anotaciones
 compacto**: `[inicio, fin, tipo, nodeId, esDeclaración]`, sacado de `ICodeInfo` y

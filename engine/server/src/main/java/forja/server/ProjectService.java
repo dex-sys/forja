@@ -13,6 +13,8 @@ import forja.protocol.OpenProjectResult;
 import forja.protocol.ProjectSummary;
 import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeChildrenResult;
+import forja.protocol.TreeFilterParams;
+import forja.protocol.TreeFilterResult;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
@@ -28,8 +30,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The open project: {@code project/open}, {@code project/close}, {@code tree/children} and {@code
- * class/code}. One project at a time.
+ * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
+ * tree/filter} and {@code class/code}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -44,6 +46,10 @@ import org.slf4j.LoggerFactory;
 public final class ProjectService {
 
     private static final Logger log = LoggerFactory.getLogger(ProjectService.class);
+
+    static final int MAX_FILTER_QUERY = 200;
+    static final int DEFAULT_FILTER_LIMIT = 2_000;
+    static final int MAX_FILTER_LIMIT = 10_000;
 
     private final Tasks tasks;
     private final JadxProject.Options options;
@@ -120,6 +126,27 @@ public final class ProjectService {
                 ctx ->
                         withProject(p ->
                                 new TreeChildrenResult(id == null ? p.roots() : p.children(id))));
+    }
+
+    /**
+     * The tree pruned to the classes whose name matches. Cancellable: the app sends a new one on
+     * every keystroke and cancels the previous.
+     */
+    @JsonRequest("tree/filter")
+    public CompletableFuture<TreeFilterResult> filter(TreeFilterParams params) {
+        String query = params == null || params.query() == null ? "" : params.query().strip();
+        if (query.isEmpty()) return invalidParams("tree/filter needs a query.");
+        if (query.length() > MAX_FILTER_QUERY) {
+            return invalidParams("tree/filter takes at most " + MAX_FILTER_QUERY + " characters.");
+        }
+        int limit = params.limit() == null ? DEFAULT_FILTER_LIMIT : params.limit();
+        if (limit < 1 || limit > MAX_FILTER_LIMIT) {
+            return invalidParams("tree/filter needs a limit from 1 to " + MAX_FILTER_LIMIT + ".");
+        }
+        return tasks.submit(
+                "Filter tree",
+                null,
+                ctx -> withProject(p -> p.filter(query, limit, ctx::checkCancelled)));
     }
 
     @JsonRequest("class/code")
