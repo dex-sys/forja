@@ -45,7 +45,9 @@ npm run lint && npm run typecheck && npm test && npm run build
   - Sigue a la vista el código anterior.
   - A los 150 ms lo sustituye "Decompiling X…", un texto fijo sin animación.
   - Si el motor devuelve un error, aparece el motivo con un botón para reintentar.
-  - Las respuestas que llegan tarde, de una clase anterior, se descartan.
+  - Las respuestas que llegan tarde, de una clase anterior, se descartan, y abrir otra clase
+    cancela la petición anterior en el motor: si aún no había empezado, no llega a decompilarse.
+  - El aviso es de cada petición: una clase que fue lenta y vuelve desde la caché no lo enseña.
 - **Solo lectura de verdad:** el contenido sigue siendo editable para que existan el cursor, la
   selección y Ctrl+F. Pero se cancela todo `beforeinput`: si no, al teclear sobre una selección
   el navegador editaría el DOM antes de que CodeMirror lo repusiera, dejando atributos `style`

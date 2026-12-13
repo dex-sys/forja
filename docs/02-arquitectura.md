@@ -87,6 +87,10 @@ en los hooks de Frida, que necesitan precisamente los nombres de runtime.
   precargas.
 - El código decompilado se cachea en `ICodeCache` (memoria con LRU, y disco opcional).
 - La cancelación se propaga por `$/cancelRequest` a tareas interrumpibles.
+- Las decompilaciones de `class/code` tienen hilos propios, fuera del pool que atiende el árbol y
+  el filtro: jadx no puede parar una clase a medias, y unas pocas lentas dejarían el árbol
+  esperando (revisión de S1-10). La app cancela la petición anterior al abrir otra clase; si aún
+  no había empezado, no llega a correr.
 - `System.out` se redirige a stderr al arrancar, para que **nada** contamine el canal stdio.
 
 ## 5. Estructura del monorepo

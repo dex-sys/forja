@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectState } from '@shared/project';
-import type { ClassCodeResult, ProjectSummary } from '@shared/protocol';
+import { ErrorCodes, type ClassCodeResult, type ProjectSummary } from '@shared/protocol';
 import { CodeService } from './code-service';
 
 const summary = (name: string): ProjectSummary => ({
@@ -25,11 +25,17 @@ const CODE: ClassCodeResult = {
 
 function setup(initial: ProjectState = openState(summary('a.apk'))) {
   let state = initial;
-  const calls: { method: string; params: unknown; resolve: (v: unknown) => void }[] = [];
+  const calls: {
+    method: string;
+    params: unknown;
+    signal: AbortSignal | undefined;
+    resolve: (v: unknown) => void;
+    reject: (e: unknown) => void;
+  }[] = [];
   const engine = {
-    request<R>(method: string, params?: object): Promise<R> {
-      return new Promise<R>((resolve) => {
-        calls.push({ method, params, resolve: resolve as (v: unknown) => void });
+    request<R>(method: string, params?: object, signal?: AbortSignal): Promise<R> {
+      return new Promise<R>((resolve, reject) => {
+        calls.push({ method, params, signal, resolve: resolve as (v: unknown) => void, reject });
       });
     },
   };
@@ -58,6 +64,32 @@ describe('CodeService', () => {
     setState(openState(summary('b.apk')));
     calls[0]?.resolve(CODE);
     await expect(answer).resolves.toBeNull();
+  });
+
+  it('cancels the previous request when a new one comes; the old one answers null', async () => {
+    const { service, calls } = setup();
+    const first = service.classCode('Lcom/a/A;');
+    const second = service.classCode('Lcom/a/B;');
+    expect(calls[0]?.signal?.aborted).toBe(true);
+    expect(calls[1]?.signal?.aborted).toBe(false);
+    calls[0]?.resolve(CODE);
+    calls[1]?.resolve({ ...CODE, classId: 'Lcom/a/B;' });
+    await expect(first).resolves.toBeNull();
+    await expect(second).resolves.toMatchObject({ classId: 'Lcom/a/B;' });
+  });
+
+  it('answers null when the engine cancelled the request', async () => {
+    const { service, calls } = setup();
+    const answer = service.classCode('Lcom/a/A;');
+    calls[0]?.reject(Object.assign(new Error('cancelled'), { code: ErrorCodes.RequestCancelled }));
+    await expect(answer).resolves.toBeNull();
+  });
+
+  it('passes on the other errors of the engine', async () => {
+    const { service, calls } = setup();
+    const answer = service.classCode('Lcom/a/A;');
+    calls[0]?.reject(Object.assign(new Error('Internal engine error'), { code: -32603 }));
+    await expect(answer).rejects.toThrow('Internal engine error');
   });
 
   it('refuses when no APK is open', async () => {
