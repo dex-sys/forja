@@ -33,6 +33,11 @@
   border-color: var(--color-line-default);
   cursor: default;
 }
+/* A shortcut inside a disabled button is not available either. */
+.button[data-disabled] kbd {
+  border-color: var(--color-line-default);
+  color: var(--color-fg-disabled);
+}
 
 /* The single primary action of a screen. Hover lifts the fill, pressing sinks it: the label
    keeps 4.5:1 in all three (tokens.json checks on-accent against each). */

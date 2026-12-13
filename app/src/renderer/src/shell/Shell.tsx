@@ -9,18 +9,20 @@ const SIDEBAR_ID = 'forja-sidebar';
 const SAVE_DELAY_MS = 250;
 
 export interface ShellProps {
-  /** Shown above everything, such as the engine alert. */
+  readonly header: ReactNode;
+  /** Shown under the header, such as the engine alert. */
   readonly banner?: ReactNode;
-  readonly sidebar: ReactNode;
+  /** Without a sidebar (nothing open) the main area takes the whole width. */
+  readonly sidebar?: ReactNode;
   readonly children: ReactNode;
   readonly statusBar: ReactNode;
 }
 
 /**
- * The window: sidebar, a splitter (mouse and keyboard), the main area and the status bar. The
- * sidebar width is remembered between sessions.
+ * The window: header, sidebar, a splitter (mouse and keyboard), the main area and the status
+ * bar. The sidebar width is remembered between sessions.
  */
-export function Shell({ banner, sidebar, children, statusBar }: ShellProps) {
+export function Shell({ header, banner, sidebar, children, statusBar }: ShellProps) {
   const [layout, setLayout] = useState<Layout>(() => loadLayout(window.localStorage));
   // The saved width is a preference: a narrow or zoomed window shows less of it without
   // forgetting it.
@@ -38,8 +40,11 @@ export function Shell({ banner, sidebar, children, statusBar }: ShellProps) {
 
   return (
     <div className={styles.shell}>
+      {header}
       <div>{banner}</div>
       <div className={styles.body}>
+        {sidebar !== undefined && (
+          <>
         <aside
           id={SIDEBAR_ID}
           className={styles.sidebar}
@@ -60,6 +65,8 @@ export function Shell({ banner, sidebar, children, statusBar }: ShellProps) {
           label={strings.shell.resizeSidebar}
           controls={SIDEBAR_ID}
         />
+          </>
+        )}
         <main className={styles.main}>{children}</main>
       </div>
       {statusBar}

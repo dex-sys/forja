@@ -1,8 +1,22 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { type EngineStatus, IpcChannels } from '@shared/engine-status';
+import { ProjectChannels, type ProjectState, type RecentFile } from '@shared/project';
 import { formatProtocolVersion, PROTOCOL_VERSION } from '@shared/protocol';
 
-// Minimal, explicit API for the renderer; it grows story by story.
+/** IPC payloads arrive untyped: each caller states what its channel carries. */
+function subscribe(channel: string, listener: (value: unknown) => void): () => void {
+  const handler = (_event: IpcRendererEvent, value: unknown) => {
+    listener(value);
+  };
+  ipcRenderer.on(channel, handler);
+  return () => {
+    ipcRenderer.removeListener(channel, handler);
+  };
+}
+
+// Minimal, explicit API for the renderer; it grows story by story. The page never hands the
+// main process a path of its choosing: dropped files go through webUtils here, and recent
+// files are checked against the list in the main process.
 const api = {
   protocolVersion: formatProtocolVersion(PROTOCOL_VERSION),
   engine: {
@@ -10,15 +24,37 @@ const api = {
       ipcRenderer.invoke(IpcChannels.engineStatus) as Promise<EngineStatus>,
     restart: (): Promise<void> => ipcRenderer.invoke(IpcChannels.engineRestart) as Promise<void>,
     /** Subscribes to status changes; returns the unsubscribe function. */
-    onStatus(listener: (status: EngineStatus) => void): () => void {
-      const handler = (_event: IpcRendererEvent, status: EngineStatus) => {
-        listener(status);
-      };
-      ipcRenderer.on(IpcChannels.engineStatusChanged, handler);
-      return () => {
-        ipcRenderer.removeListener(IpcChannels.engineStatusChanged, handler);
-      };
+    onStatus: (listener: (status: EngineStatus) => void): (() => void) =>
+      subscribe(IpcChannels.engineStatusChanged, (s) => {
+        listener(s as EngineStatus);
+      }),
+  },
+  project: {
+    state: (): Promise<ProjectState> =>
+      ipcRenderer.invoke(ProjectChannels.state) as Promise<ProjectState>,
+    onState: (listener: (state: ProjectState) => void): (() => void) =>
+      subscribe(ProjectChannels.stateChanged, (s) => {
+        listener(s as ProjectState);
+      }),
+    /** Shows the native open dialog and opens the chosen file. */
+    openDialog: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.openDialog) as Promise<void>,
+    /** Opens a file dropped on the window (or picked in a file input). */
+    openFile: async (file: File): Promise<void> => {
+      const path = webUtils.getPathForFile(file);
+      if (path) await ipcRenderer.invoke(ProjectChannels.open, path);
     },
+    openRecent: (path: string): Promise<void> =>
+      ipcRenderer.invoke(ProjectChannels.openRecent, path) as Promise<void>,
+    cancelOpen: (): Promise<void> =>
+      ipcRenderer.invoke(ProjectChannels.cancelOpen) as Promise<void>,
+  },
+  recents: {
+    list: (): Promise<RecentFile[]> =>
+      ipcRenderer.invoke(ProjectChannels.recents) as Promise<RecentFile[]>,
+    remove: (path: string): Promise<void> =>
+      ipcRenderer.invoke(ProjectChannels.removeRecent, path) as Promise<void>,
+    onChange: (listener: () => void): (() => void) =>
+      subscribe(ProjectChannels.recentsChanged, listener),
   },
 } as const;
 

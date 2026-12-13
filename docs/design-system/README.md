@@ -5,7 +5,7 @@
 > en *hover* y pulsado (§9, punto 7); se presenta al PO en la review del Sprint 1.
 > **Fuente de verdad:** [`tokens.json`](tokens.json). Desde el S1-06 la app genera las
 > variables CSS **al compilar** y el build **falla si algún contraste WCAG no llega al mínimo**
-> (83 de 83 pares cumplen AA). [`tokens.css`](tokens.css) es la copia que usan las maquetas: se
+> (87 de 87 pares cumplen AA). [`tokens.css`](tokens.css) es la copia que usan las maquetas: se
 > regenera con `npm run tokens:docs` desde `app/`, y un test avisa si se desincroniza.
 
 | Pantalla | Captura | Maqueta (HTML) |
@@ -183,11 +183,11 @@ aterrizaje se sustituye por un marcador estático de brasa en el borde de la lí
 
 ## 8. Accesibilidad (verificado)
 
-- **Contraste:** el build de la app (y `npm run tokens:docs`) comprueba 83 pares (texto ≥ 4,5:1,
+- **Contraste:** el build de la app (y `npm run tokens:docs`) comprueba 87 pares (texto ≥ 4,5:1,
   UI y foco ≥ 3:1). Entran todos los colores de sintaxis sobre fondo normal, línea activa,
   selección y coincidencia, y, desde el S1-06, los fondos que usan los componentes: botones
-  (`bg-raised`), *hover*, campos (`bg-sunken`), *tooltips* y filas seleccionadas. **83 de 83
-  cumplen**. En la primera pasada fallaron 5, que se ajustaron; en el S1-06, uno más (§9,
+  (`bg-raised`), *hover*, campos (`bg-sunken`), *tooltips* y filas seleccionadas; en el S1-08, el
+  texto de las filas de lista con *hover*. **87 de 87 cumplen**. En la primera pasada fallaron 5, que se ajustaron; en el S1-06, uno más (§9,
   punto 7).
 - Foco siempre visible; movimiento reducido respetado; el tamaño de la fuente de código es
   configurable y el diseño se basa en filas de altura fija que escalan con el zoom.

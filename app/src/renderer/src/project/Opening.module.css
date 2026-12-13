@@ -1,0 +1,78 @@
+.opening {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-9);
+  overflow: auto;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: min(440px, 100%);
+}
+.title {
+  margin: var(--space-7) 0 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xl);
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.name {
+  color: var(--color-fg-strong);
+}
+.steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-fg-subtle);
+}
+.marker {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+/* Pending: an empty ring. */
+.pending .marker::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 50%;
+}
+.done {
+  color: var(--color-fg-muted);
+}
+.done .marker {
+  color: var(--color-fg-muted);
+}
+/* The ember marks what is current (§3): here, the phase the engine is in. */
+.current {
+  color: var(--color-fg-strong);
+  font-weight: var(--weight-medium);
+}
+.current .marker::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+.note {
+  margin: var(--space-7) 0 var(--space-6);
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+  font-variant-numeric: tabular-nums;
+}
