@@ -42,6 +42,8 @@ skeleton no se recorta.
 | 2026-12-12 | S1-01 | Hecho | Tablero de Projects creado (público, enlazado al repo) con Status y Points; #1 cerrado. |
 | 2026-12-12 | S1-02 | Hecho | CI (`engine` 1 min 33 s en frío, `app` 16 s) y protección de `main` (#46). La revisión cazó la CSP rota en dev; corregido y verificado con capturas. |
 | 2026-12-12 | S1-04 | Review | Motor con ciclo de vida, cancelación y progreso (29 tests JUnit, 8 pasadas sin fallos intermitentes); la app detecta caídas y reinicia el motor. Demo e2e con el motor real: listo en ~0,5 s, `kill -9` → aviso → reinicio en ~0,6 s; al salir no quedan procesos. [Capturas](screens/sprint-1/). |
+| 2026-12-13 | S1-04 | Hecho | Fusionado (#47) tras atender 8 hallazgos de la revisión (logs de la JVM por stdout, apagado durante el arranque, Java antiguo…); verificado con un Java 21 real. |
+| 2026-12-13 | Backlog | Refinamiento | El PO añade la épica **E10 · Grafos** al Sprint 2 con sus cuatro modos (#48–#52, RF-54 a RF-56) y pasa S2-06, S2-11, S2-13 y S2-14 al Sprint 3. El Sprint 2 queda en 72 pts frente a ~55: orden de recorte S2-19 y después S2-18. |
 
 ## Review
 

@@ -1,6 +1,7 @@
 # Product backlog
 
-> **Estado:** v1.0 · **aprobado por el PO el 2026-12-12**
+> **Estado:** v1.1 · aprobado por el PO el 2026-12-12 · **refinamiento del 2026-12-13:** el PO
+> añade la épica E10 (grafos) al Sprint 2 y pasa S2-06, S2-11, S2-13 y S2-14 al Sprint 3
 > **Estimación:** puntos de historia (Fibonacci: 1, 2, 3, 5, 8). Las historias de más de 8
 > puntos se dividen.
 > **Refinamiento:** las historias del **Sprint 1** tienen criterios de aceptación completos
@@ -22,7 +23,8 @@
 | **E7 · Workbench RE** | Renombrar, proyecto, marcadores, notas y hook de Frida | 3 |
 | **E8 · Empaquetado y release** | AppImage, .deb, licencias, "Acerca de" y v1.0 | 1, 3 |
 | **E9 · Calidad transversal** | Rendimiento, accesibilidad y privacidad (habilitadores) | 1–3 |
-| *F1–F4 · Ambicioso* | *Futuro: no se implementa en estos 3 sprints* | — |
+| **E10 · Grafos** | Grafos al estilo IDA con el diseño de Forja: flujo de un método (bloques smali o Java), llamadas dentro de una clase y relaciones entre clases. Absorbe la antigua F3 | 2 |
+| *F1, F2, F4 · Ambicioso* | *Futuro: no se implementa en estos 3 sprints* | — |
 
 ---
 
@@ -153,17 +155,65 @@ Como investigador quiero descargar y ejecutar el incremento sin compilar nada.
 | S2-03 | Historial atrás y adelante (RF-11) | E4 | 3 | M | Alt+←/→ y botones 4/5 del ratón; recupera la posición de desplazamiento |
 | S2-04 | Panel de usos / xrefs (RF-12) | E4 | 5 | M | Agrupados por clase con línea de contexto; incremental y cancelable; navegable con teclado |
 | S2-05 | Ir a clase o símbolo, búsqueda difusa (RF-13) | E4 | 5 | M | Responde en menos de 50 ms con 50 000 clases; nombres actuales y originales |
-| S2-06 | Paleta de comandos (RF-14) | E4 | 3 | S | Todas las acciones con su atajo |
 | S2-07 | Búsqueda global (RF-20, RF-21) | E5 | 8 | M | Símbolos, código y recursos; regex y mayúsculas; resultados en streaming; cancelable |
 | S2-08 | Buscar en la clase abierta con estilo propio (RF-15) | E5 | 2 | M | Coincidencias resaltadas; F3 y Shift+F3 |
 | S2-09 | Vista smali y alternancia Java ↔ smali (RF-30) | E6 | 5 | M | Gramática smali propia; se mantiene el método en foco |
 | S2-10 | Árbol de recursos y visor XML/Manifest (RF-31) | E6 | 5 | M | XML decodificado y resaltado; imágenes; límites de tamaño (RNF-18) |
-| S2-11 | Tabla de strings (RF-32) | E6 | 3 | M | Virtualizada; filtro por nombre y valor; copiar |
 | S2-12 | Atajos completos y hoja de atajos (RF-50) | E4 | 3 | M | Ctrl+/; todas las acciones del S1 y S2 |
-| S2-13 | Info al pasar el ratón sobre un símbolo (RF-16) | E4 | 3 | C | Firma completa y nombre original |
-| S2-14 | 🟡 Resumen del APK (RF-33) | E6 | 5 | C | Permisos y componentes exportados enlazados a su clase |
+| S2-15 | Spike: grafo de flujo desde jadx | E10 | 2 | M | Bloques y regiones de un método; correspondencia con smali y Java; elkjs frente a dagre; ADR-0006 |
+| S2-16 | Motor: grafo de flujo de un método (RF-54) | E10 | 5 | M | `method/cfg` con bloques smali o Java y aristas tipadas; perezoso, cacheado y cancelable |
+| S2-17 | Vista de grafo de flujo de método (RF-54) | E10 | 8 | M | Estilo IDA con el diseño de Forja; modos smali y Java; zoom, minimapa y teclado; clic → código |
+| S2-18 | Modo clase: llamadas entre métodos (RF-55) | E10 | 5 | S | Métodos de la clase y vecinos plegados; clic → código, doble clic → flujo |
+| S2-19 | Modo entre clases: herencia y llamadas (RF-56) | E10 | 8 | C | Centrado en una clase, profundidad N, agrupado por paquete; incremental y cancelable |
 
-**Must + Should: 50 pts** · Could: 8 pts (entran si sobra capacidad)
+**Must: 59 pts** · Should: 5 · Could: 8 · **Total: 72 pts**, por encima de la
+velocidad de referencia (~55 pts comprometidos en el S1). Orden de recorte: S2-19, después S2-18.
+El compromiso se fija en la planning del Sprint 2 con la velocidad real del Sprint 1.
+
+### Épica E10 · Grafos (añadida por el PO el 2026-12-13)
+
+Petición del PO: *grafos de flujo de ejecución al estilo IDA Pro, adaptados a nuestro
+diseño, con varios modos*. Modos elegidos: **los cuatro** (método con bloques smali,
+método con Java por bloque, clase y entre clases). Todos comparten la misma vista y las
+mismas interacciones; el diseño se aprueba con una maqueta antes de implementarlo.
+
+**S2-15 · Spike: grafo de flujo desde jadx** (E10 · 2 pts · Must, *timebox* 1 día)
+- [ ] Prototipo dentro de `jadx-adapter`: bloques básicos (instrucciones, sucesores, tipo de
+  salto) y regiones (if, bucle, switch, try) de un método, por la API de jadx o con una pasada
+  propia registrada como plugin.
+- [ ] Correspondencia bloque ↔ smali (offsets) y bloque ↔ rango de Java: viable o no, y con
+  qué límites.
+- [ ] Layout: elkjs (layered) frente a dagre con el método más grande del corpus; tiempo y
+  legibilidad. Sin módulos nativos (R-11).
+- [ ] Informe y ADR-0006 (extracción y layout del grafo).
+
+**S2-16 · Motor: grafo de flujo de un método** (E10 · 5 pts · Must · RF-54)
+- [ ] `method/cfg(methodId, mode)`: bloques con instrucciones smali (`smali`) o con su Java
+  (`java`), y aristas tipadas: rama tomada y no tomada, incondicional, caso de switch,
+  excepción y retroceso (bucle). Entrada y salidas marcadas; offsets para saltar al código.
+- [ ] Perezoso, cacheado y cancelable; límite de tamaño con respuesta parcial explícita.
+- [ ] Tests de contrato con fixtures smali propias: if/else, bucle, switch y try/catch.
+
+**S2-17 · Vista de grafo de flujo de método** (E10 · 8 pts · Must · RF-54)
+- [ ] Se abre desde el código (atajo y menú contextual sobre un método); alterna entre smali
+  y Java sin perder el bloque seleccionado.
+- [ ] Layout jerárquico con aristas ortogonales. Rama sí y rama no se distinguen por color
+  **y** por etiqueta o forma (nunca solo por color); los bucles, resaltados.
+- [ ] Zoom, desplazamiento, "encajar" y minimapa; recorrer bloques con el teclado; clic o
+  Enter en un bloque salta a su línea en el código.
+- [ ] Extensión del design system aprobada con maqueta; texto del APK en Iosevka; contraste
+  verificado; `prefers-reduced-motion`.
+- [ ] Rendimiento con un método de ~500 bloques (cifra objetivo a fijar en el spike).
+
+**S2-18 · Modo clase: llamadas entre métodos** (E10 · 5 pts · Should · RF-55)
+- [ ] Nodos: los métodos de la clase y, plegados, los externos que llaman o son llamados;
+  filtro para ocultar externos y librerías.
+- [ ] Clic en un método → su código; doble clic → su grafo de flujo (S2-17).
+
+**S2-19 · Modo entre clases: herencia y llamadas** (E10 · 8 pts · Could · RF-56)
+- [ ] Centrado en una clase con profundidad N (1 por defecto): herencia, interfaces y
+  llamadas; agrupado por paquete y con las librerías conocidas plegadas; límite de nodos.
+- [ ] Incremental y cancelable: obtener las aristas obliga a decompilar clases vecinas.
 
 ---
 
@@ -184,8 +234,13 @@ Como investigador quiero descargar y ejecutar el incremento sin compilar nada.
 | S3-11 | Recuperación completa ante caída del motor (RF-53, RNF-23) | E1 | 2 | M | Matar el motor no pierde trabajo; e2e |
 | S3-12 | Release v1.0.0 | E8 | 1 | M | Notas, capturas y guía de instalación |
 | S3-13 | 🟡 Importar proyecto `.jadx` de jadx-gui (RF-45) | E7 | 5 | C | Renombres y comentarios importados |
+| S2-06 | Paleta de comandos (RF-14) | E4 | 3 | S | Todas las acciones con su atajo *(movida desde el S2 el 2026-12-13)* |
+| S2-11 | Tabla de strings (RF-32) | E6 | 3 | M | Virtualizada; filtro por nombre y valor; copiar *(movida desde el S2 el 2026-12-13)* |
+| S2-13 | Info al pasar el ratón sobre un símbolo (RF-16) | E4 | 3 | C | Firma completa y nombre original *(movida desde el S2 el 2026-12-13)* |
+| S2-14 | 🟡 Resumen del APK (RF-33) | E6 | 5 | C | Permisos y componentes exportados enlazados a su clase *(movida desde el S2 el 2026-12-13)* |
 
-**Must + Should: 45 pts** · Could: 5 pts
+**Must + Should: 51 pts** · Could: 13 pts (incluye las historias movidas desde el S2;
+se replanifica en su planning con la velocidad real)
 
 ---
 
@@ -195,6 +250,6 @@ Como investigador quiero descargar y ejecutar el incremento sin compilar nada.
 |---|---|---|---|
 | **F1 · Frida en vivo** | Conectar a un dispositivo o emulador (USB/ADB), listar clases cargadas, activar y desactivar hooks generados desde la vista de código y ver la salida en un panel | **Alta-media.** Existe el binding `frida` para Node, pero es un módulo nativo que hay que recompilar para la ABI de Electron. Alternativa más simple: lanzar `frida` por CLI como proceso hijo | Requiere dispositivo rooteado o emulador, o frida-gadget. Hay que revisar RNF-16: el tráfico a un dispositivo local por USB/ADB es aceptable, pero conviene escribirlo como excepción explícita. Ya en v1, los nodeId raw dejan los hooks preparados |
 | **F2 · Diff entre dos APKs** | Comparar dos versiones: clases y métodos añadidos, eliminados y cambiados, con diff de código | **Media.** Con nombres sin ofuscar es directo (dos `JadxDecompiler`). **Con ofuscación**, que cambia entre versiones, hace falta emparejar por firma o similitud: es un problema abierto | Memoria (dos APKs grandes, unas 2 veces la RAM); el emparejamiento difuso es investigación. Hace falta un spike |
-| **F3 · Grafo de llamadas** | Grafo de llamadas alrededor de un método (*ego graph* con profundidad N), navegable | **Alta.** jadx ya da las aristas (`JavaMethod.getUsed()` / `getUseIn()`); el layout con elkjs o Cytoscape | Escala: hay que limitar la profundidad y agrupar; obtener las aristas obliga a decompilar las clases vecinas (coste) |
+| ~~**F3 · Grafo de llamadas**~~ → **adelantada al Sprint 2 como E10** (S2-18, S2-19) | Grafo de llamadas alrededor de un método (*ego graph* con profundidad N), navegable | **Alta.** jadx ya da las aristas (`JavaMethod.getUsed()` / `getUseIn()`); el layout con elkjs o Cytoscape | Escala: hay que limitar la profundidad y agrupar; obtener las aristas obliga a decompilar las clases vecinas (coste) |
 | **F4 · Resúmenes de clase con IA** | Explicación en lenguaje natural de una clase o método | **Media-baja dentro de las restricciones.** **Choca con "100 % local, sin red"** si se usa una API en la nube. Opción coherente: un modelo **local** (llama.cpp u Ollama) con modelos de código de 7–14B, con calidad aceptable y dependiente del hardware | Decisión de producto: o solo local, o una excepción opcional y explícita. Tamaño de los modelos, latencia y riesgo de alucinaciones (hay que mostrar fuentes y líneas) |
 | *Otros candidatos* | Exportar o importar mappings (RF-46), exportar proyecto Gradle, tema claro, Windows, ARM64 | — | — |
