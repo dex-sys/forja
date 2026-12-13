@@ -30,6 +30,15 @@ public final class TestService {
                 });
     }
 
+    @JsonRequest("test/overflow")
+    public CompletableFuture<Object> overflow() {
+        return tasks.submit("Recursing", "tok-o", ctx -> recurse(0));
+    }
+
+    private static Object recurse(int depth) {
+        return depth < 0 ? null : recurse(depth + 1);
+    }
+
     @JsonRequest("test/fail")
     public CompletableFuture<Object> fail() {
         return tasks.submit(

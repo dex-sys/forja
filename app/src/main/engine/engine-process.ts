@@ -44,11 +44,16 @@ export interface EngineProcessOptions {
 /** Thrown by a command resolver when the engine cannot be located. */
 export class EngineUnavailableError extends Error {}
 
+/** Oldest Java that runs the engine (it is compiled for release 25). */
+export const MIN_JAVA = 25;
+
 interface Run {
   readonly child: ChildProcessWithoutNullStreams;
   readonly connection: MessageConnection;
   readonly stderrTail: string[];
   readonly exited: Promise<void>;
+  /** `initialize` succeeded: an exit from now on is a crash, before it a failed start. */
+  ready: boolean;
   /** Status to publish when the process exits; `undefined` means it crashed. */
   exitStatus: EngineStatus | null | undefined;
 }
@@ -63,6 +68,7 @@ export class EngineProcess {
   #status: EngineStatus = { state: 'stopped' };
   #run: Run | undefined;
   #starting: Promise<EngineStatus> | undefined;
+  #startAbort: AbortController | undefined;
   readonly #statusListeners = new Set<Listener<EngineStatus>>();
   readonly #progressListeners = new Set<Listener<ProgressParams>>();
   readonly #resolveCommand: () => EngineCommand;
@@ -96,14 +102,22 @@ export class EngineProcess {
   /** Starts the engine if needed; resolves with the resulting status. */
   start(): Promise<EngineStatus> {
     if (this.#run && !this.#starting) return Promise.resolve(this.#status);
-    this.#starting ??= this.#start().finally(() => {
-      this.#starting = undefined;
-    });
+    if (!this.#starting) {
+      const abort = new AbortController();
+      this.#startAbort = abort;
+      this.#starting = this.#start(abort.signal).finally(() => {
+        this.#starting = undefined;
+      });
+    }
     return this.#starting;
   }
 
-  /** Graceful `shutdown` + `exit`; kills the process if it does not leave in time. */
+  /**
+   * Graceful `shutdown` + `exit`; kills the process if it does not leave in time. A start in
+   * progress is cut short instead of waiting for `initialize` (quitting must stay fast).
+   */
   async stop(): Promise<void> {
+    this.#startAbort?.abort();
     await this.#starting?.catch(() => undefined);
     const run = this.#run;
     if (!run) return;
@@ -138,6 +152,12 @@ export class EngineProcess {
     if (!run || this.#status.state !== 'ready') {
       return Promise.reject(new Error(`The engine is not ready (${this.#status.state}).`));
     }
+    if (signal?.aborted) {
+      // An 'abort' listener would never fire for a signal aborted already: do not send at all.
+      return Promise.reject(
+        new ResponseError(ErrorCodes.RequestCancelled, 'Request cancelled before it was sent.'),
+      );
+    }
     if (!signal) return run.connection.sendRequest<R>(method, params);
     const cancel = new CancellationTokenSource();
     const onAbort = () => {
@@ -150,7 +170,7 @@ export class EngineProcess {
     });
   }
 
-  async #start(): Promise<EngineStatus> {
+  async #start(abort: AbortSignal): Promise<EngineStatus> {
     this.#publish({ state: 'starting' });
     let command: EngineCommand;
     try {
@@ -177,13 +197,17 @@ export class EngineProcess {
     }
 
     const run = this.#attach(child);
+    if (abort.aborted) return this.#abandon(run, { state: 'stopped' });
     const params: InitializeParams = {
       protocolVersion: formatProtocolVersion(PROTOCOL_VERSION),
       client: this.#options.client,
     };
     try {
       const result = await timeout(
-        run.connection.sendRequest<InitializeResult>(Methods.initialize, params),
+        Promise.race([
+          run.connection.sendRequest<InitializeResult>(Methods.initialize, params),
+          rejectOnAbort(abort),
+        ]),
         this.#options.initializeTimeoutMs,
         'initialize',
       );
@@ -193,18 +217,27 @@ export class EngineProcess {
           `Incompatible protocol: the app speaks ${params.protocolVersion} and the engine speaks ${result.protocolVersion}.`,
         );
       }
+      run.ready = true;
       return this.#publish({ state: 'ready', engine: result.engine });
     } catch (e) {
-      // If the process died while starting, its exit handler already published 'crashed'.
+      if (isAborted(abort)) return this.#abandon(run, { state: 'stopped' });
+      // If the process died while starting, its exit handler already published why.
       if (await settlesWithin(run.exited, 500)) return this.#status;
-      const status: EngineStatus =
+      return this.#abandon(
+        run,
         e instanceof ResponseError && e.code === ErrorCodes.ProtocolMismatch
           ? { state: 'incompatible', message: e.message }
-          : { state: 'unavailable', message: `The engine did not start: ${messageOf(e)}` };
-      run.exitStatus = null; // keep the status published below
-      run.child.kill('SIGKILL');
-      return this.#publish(status);
+          : { state: 'unavailable', message: `The engine did not start: ${messageOf(e)}` },
+      );
     }
+  }
+
+  /** Kills a run that will not be used and publishes `status` once it is gone. */
+  async #abandon(run: Run, status: EngineStatus): Promise<EngineStatus> {
+    run.exitStatus = null; // the exit handler must not publish anything
+    run.child.kill('SIGKILL');
+    await settlesWithin(run.exited, this.#options.shutdownTimeoutMs);
+    return this.#publish(status);
   }
 
   #attach(child: ChildProcessWithoutNullStreams): Run {
@@ -218,9 +251,14 @@ export class EngineProcess {
       connection,
       stderrTail: [],
       exited,
+      ready: false,
       exitStatus: undefined,
     };
     this.#run = run;
+
+    // After the spawn check, 'error' can still come (e.g. kill() failing). Without a
+    // listener Node would throw it and take the whole main process down.
+    child.on('error', (e) => this.#options.onLog?.(`engine process error: ${e.message}`));
 
     createInterface({ input: child.stderr }).on('line', (line) => {
       run.stderrTail.push(line);
@@ -234,11 +272,18 @@ export class EngineProcess {
     connection.onError(() => undefined); // surfaced through the exit handler
     connection.listen();
 
-    child.once('exit', (exitCode, signal) => {
+    // 'close', not 'exit': it comes after stderr is drained, so the tail has the last words
+    // (an OutOfMemoryError trace, for instance).
+    child.once('close', (exitCode, signal) => {
       connection.dispose();
       if (this.#run === run) this.#run = undefined;
       if (run.exitStatus === undefined) {
-        this.#publish({ state: 'crashed', exitCode, signal, stderrTail: [...run.stderrTail] });
+        const stderrTail = [...run.stderrTail];
+        this.#publish(
+          run.ready
+            ? { state: 'crashed', exitCode, signal, stderrTail }
+            : { state: 'unavailable', message: startupFailure(exitCode, signal, stderrTail) },
+        );
       } else if (run.exitStatus !== null) {
         this.#publish(run.exitStatus);
       }
@@ -252,6 +297,37 @@ export class EngineProcess {
     for (const l of this.#statusListeners) l(status);
     return status;
   }
+}
+
+/** Explains an engine that died before answering `initialize`; restarting will not help. */
+export function startupFailure(
+  exitCode: number | null,
+  signal: string | null,
+  stderrTail: readonly string[],
+): string {
+  if (stderrTail.some((l) => l.includes('UnsupportedClassVersionError'))) {
+    return `The Java found is too old: the engine needs Java ${MIN_JAVA} or newer. Point FORJA_JAVA or JAVA_HOME to a newer Java.`;
+  }
+  const how = signal !== null ? `terminated by ${signal}` : `exit code ${exitCode ?? '?'}`;
+  const last = stderrTail.findLast((l) => l.trim() !== '');
+  return `The engine exited while starting (${how}).${last ? ` Last message: ${last.trim()}` : ''}`;
+}
+
+/** Reads `aborted` through a call: TypeScript narrows the property across awaits otherwise. */
+function isAborted(signal: AbortSignal): boolean {
+  return signal.aborted;
+}
+
+function rejectOnAbort(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    signal.addEventListener(
+      'abort',
+      () => {
+        reject(new Error('start aborted'));
+      },
+      { once: true },
+    );
+  });
 }
 
 function messageOf(e: unknown): string {

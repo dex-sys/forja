@@ -31,6 +31,7 @@ describe('engineCommand', () => {
     const lib = join(root, 'engine/server/build/install/forja-engine/lib');
 
     expect(cmd.command).toBe('java');
+    expect(cmd.args.slice(0, 2)).toEqual(['-Xlog:disable', '-Xlog:all=warning:stderr']);
     expect(cmd.args.at(-1)).toBe('forja.server.Main');
     expect(cmd.args[cmd.args.indexOf('-cp') + 1]).toBe(
       [join(lib, 'lsp4j.jar'), join(lib, 'server.jar')].join(':'),

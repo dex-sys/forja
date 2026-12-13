@@ -20,6 +20,9 @@ public interface EngineApi {
     @JsonRequest("test/count")
     CompletableFuture<Integer> count(TestService.CountParams params);
 
+    @JsonRequest("test/overflow")
+    CompletableFuture<Object> overflow();
+
     @JsonRequest("test/fail")
     CompletableFuture<Object> fail();
 }

@@ -1,5 +1,5 @@
 // Fake engine for the EngineProcess tests: speaks the engine's JSON-RPC over stdio.
-// Flags: --protocol=X.Y, --mismatch, --hang-on-shutdown, --die-on-start, --silent
+// Flags: --protocol=X.Y, --mismatch, --hang-on-shutdown, --die-on-start, --old-java, --silent
 import rpc from 'vscode-jsonrpc/node';
 
 const flags = new Set(process.argv.slice(2));
@@ -8,6 +8,15 @@ const protocol =
 
 process.stderr.write('fake engine booting\n');
 if (flags.has('--die-on-start')) process.exit(7);
+if (flags.has('--old-java')) {
+  process.stderr.write(
+    'Error: LinkageError occurred while loading main class forja.server.Main\n' +
+      '\tjava.lang.UnsupportedClassVersionError: forja/server/Main has been compiled by a more ' +
+      'recent version of the Java Runtime (class file version 69.0), this version of the Java ' +
+      'Runtime only recognizes class file versions up to 65.0\n',
+  );
+  process.exit(1);
+}
 
 const connection = rpc.createMessageConnection(
   new rpc.StreamMessageReader(process.stdin),

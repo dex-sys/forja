@@ -147,6 +147,18 @@ class EngineServerTest {
     }
 
     @Test
+    void stackOverflowIsReportedAsFailedNotCancelled() throws Exception {
+        initialize();
+        var future = h.engine.overflow();
+
+        assertThat(errorCode(future)).isEqualTo(ErrorCodes.INTERNAL_ERROR);
+        assertThatThrownBy(future::get)
+                .cause()
+                .hasMessage("Internal engine error in 'Recursing': StackOverflowError");
+        assertThat(drainUntilEnd().getLast().value()).isEqualTo(WorkDoneProgress.end("failed"));
+    }
+
+    @Test
     void shutdownThenExitEndsWithCodeZero() throws Exception {
         initialize();
         h.engine.shutdown().get(5, SECONDS);

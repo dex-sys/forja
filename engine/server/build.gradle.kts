@@ -18,4 +18,7 @@ dependencies {
 application {
     mainClass = "forja.server.Main"
     applicationName = "forja-engine"
+    // The JVM's own unified logging writes warnings to stdout by default: send it to stderr
+    // so nothing but JSON-RPC frames ever reaches stdout. The app passes the same flags.
+    applicationDefaultJvmArgs = listOf("-Xlog:disable", "-Xlog:all=warning:stderr")
 }

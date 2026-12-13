@@ -50,6 +50,10 @@ export function engineCommand(o: LocateOptions): EngineCommand {
   return {
     command: java,
     args: [
+      // The JVM's own logging writes warnings to stdout by default, which would corrupt the
+      // JSON-RPC channel: send it to stderr (same flags as engine/server's start script).
+      '-Xlog:disable',
+      '-Xlog:all=warning:stderr',
       `-Xmx${heapMb}m`,
       '-Djava.awt.headless=true',
       '-Dfile.encoding=UTF-8',

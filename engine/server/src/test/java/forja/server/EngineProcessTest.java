@@ -59,6 +59,21 @@ class EngineProcessTest {
     }
 
     @Test
+    void jvmLogMessagesDoNotReachStdout() throws Exception {
+        // A missing CDS archive makes the JVM itself log "[error][cds] ..." at startup,
+        // which goes to stdout unless the engine's -Xlog flags redirect it.
+        Process p = start("-XX:SharedArchiveFile=" + tmp.resolve("missing.jsa"), "-Xshare:auto");
+        var stdout = CompletableFuture.supplyAsync(() -> readAll(p));
+        try (OutputStream in = p.getOutputStream()) {
+            send(in, INIT);
+        }
+
+        assertThat(p.waitFor(20, TimeUnit.SECONDS)).as("engine exited").isTrue();
+        assertThat(parseFrames(stdout.get(5, TimeUnit.SECONDS))).hasSize(1);
+        assertThat(Files.readString(tmp.resolve("stderr.log"))).contains("[cds]");
+    }
+
+    @Test
     void exitsWhenStdinIsClosed() throws Exception {
         Process p = start();
         var stdout = CompletableFuture.supplyAsync(() -> readAll(p));
@@ -71,15 +86,18 @@ class EngineProcessTest {
         assertThat(parseFrames(stdout.get(5, TimeUnit.SECONDS))).hasSize(1);
     }
 
-    private Process start() throws IOException {
-        String java = ProcessHandle.current().info().command().orElse("java");
-        return new ProcessBuilder(
-                        java,
+    /** Same JVM flags as the app (locate.ts) and bin/forja-engine, plus {@code extraJvmArgs}. */
+    private Process start(String... extraJvmArgs) throws IOException {
+        var cmd = new ArrayList<String>();
+        cmd.add(ProcessHandle.current().info().command().orElse("java"));
+        cmd.addAll(List.of("-Xlog:disable", "-Xlog:all=warning:stderr"));
+        cmd.addAll(List.of(extraJvmArgs));
+        cmd.addAll(
+                List.of(
                         "-cp",
                         System.getProperty("java.class.path"),
-                        StdoutNoiseMain.class.getName())
-                .redirectError(tmp.resolve("stderr.log").toFile())
-                .start();
+                        StdoutNoiseMain.class.getName()));
+        return new ProcessBuilder(cmd).redirectError(tmp.resolve("stderr.log").toFile()).start();
     }
 
     private static void send(OutputStream in, String json) throws IOException {

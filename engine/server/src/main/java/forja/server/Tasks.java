@@ -78,6 +78,9 @@ public final class Tasks {
                         workers, cancel -> execute(title, progressToken, task, cancel));
         running.add(future);
         future.whenComplete((r, e) -> running.remove(future));
+        // Register first, then check again: a shutdown that ran cancelAll() between the first
+        // check and add() would otherwise miss this task.
+        if (lifecycle.state() != Lifecycle.State.READY) future.cancel(true);
         return future;
     }
 
@@ -101,9 +104,13 @@ public final class Tasks {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new CancellationException(title + " interrupted");
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            // Errors too: StackOverflowError is common when decompiling deeply nested code.
             outcome = "failed";
             log.error("Unexpected failure in task '{}'", title, e);
+            if (e instanceof VirtualMachineError && !(e instanceof StackOverflowError)) {
+                throw (VirtualMachineError) e; // OutOfMemoryError and friends: not recoverable
+            }
             throw Lifecycle.error(
                     ErrorCodes.INTERNAL_ERROR,
                     "Internal engine error in '" + title + "': " + describe(e));

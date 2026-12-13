@@ -71,9 +71,33 @@ describe('EngineProcess', () => {
     });
   });
 
-  it('detects an engine that dies before answering initialize', async () => {
+  it('explains an engine that dies before answering initialize', async () => {
     const status = await fakeEngine('--die-on-start').start();
-    expect(status).toMatchObject({ state: 'crashed', exitCode: 7 });
+    expect(status).toEqual({
+      state: 'unavailable',
+      message: 'The engine exited while starting (exit code 7). Last message: fake engine booting',
+    });
+  });
+
+  it('recognises a Java that is too old for the engine', async () => {
+    const status = await fakeEngine('--old-java').start();
+    expect(status).toMatchObject({
+      state: 'unavailable',
+      message: expect.stringContaining('needs Java 25 or newer'),
+    });
+  });
+
+  it('cuts a pending start short when stopped (quitting stays fast)', async () => {
+    const e = fakeEngine('--silent'); // never answers initialize
+    const starting = e.start();
+    await new Promise((r) => setTimeout(r, 300));
+    const t0 = Date.now();
+
+    await e.stop();
+
+    expect(Date.now() - t0).toBeLessThan(1_500);
+    expect(await starting).toEqual({ state: 'stopped' });
+    expect(e.status).toEqual({ state: 'stopped' });
   });
 
   it('gives up on an engine that never answers initialize', async () => {
@@ -132,6 +156,17 @@ describe('EngineProcess', () => {
     abort.abort();
 
     await expect(pending).rejects.toMatchObject({ code: ErrorCodes.RequestCancelled });
+  });
+
+  it('does not send a request whose signal is already aborted', async () => {
+    const e = fakeEngine();
+    await e.start();
+    const abort = new AbortController();
+    abort.abort();
+
+    await expect(e.request('test/wait', {}, abort.signal)).rejects.toMatchObject({
+      code: ErrorCodes.RequestCancelled,
+    });
   });
 
   it('forwards $/progress notifications', async () => {
