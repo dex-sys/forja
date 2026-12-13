@@ -1,0 +1,48 @@
+/*
+ * A 1 px line between panels (they touch edge to edge, design system §4) with a 7 px hit area.
+ * Hover, dragging and focus thicken it to 3 px without moving the layout.
+ */
+.splitter {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  align-self: stretch;
+  background: var(--color-line-subtle);
+  outline: none;
+  touch-action: none;
+}
+.splitter[aria-orientation='vertical'] {
+  width: 1px;
+  cursor: col-resize;
+}
+.splitter[aria-orientation='horizontal'] {
+  height: 1px;
+  cursor: row-resize;
+}
+.splitter::after {
+  content: '';
+  position: absolute;
+  inset: 0 -3px;
+}
+.splitter[aria-orientation='horizontal']::after {
+  inset: -3px 0;
+}
+.splitter::before {
+  content: '';
+  position: absolute;
+  inset: 0 -1px;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.splitter[aria-orientation='horizontal']::before {
+  inset: -1px 0;
+}
+.splitter:hover::before,
+.splitter[data-hovered]::before {
+  background: var(--color-line-control);
+}
+/* Focus and dragging share the steel of the focus ring (≥ 3:1 on every surface). */
+.splitter:focus-visible::before,
+.splitter[data-focus-visible]::before,
+.splitter[data-dragging]::before {
+  background: var(--color-focus-ring);
+}

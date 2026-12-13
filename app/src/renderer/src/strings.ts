@@ -3,6 +3,16 @@
 export const strings = {
   appName: 'Forja',
   skeletonHint: 'Opening APKs arrives with the next stories of Sprint 1.',
+  /** Names of the kinds of symbol, read by screen readers on the kind glyphs. */
+  nodeKind: {
+    class: 'Class',
+    interface: 'Interface',
+    enum: 'Enum',
+    annotation: 'Annotation',
+    record: 'Record',
+    method: 'Method',
+    field: 'Field',
+  },
   engine: {
     stopped: 'Engine stopped',
     starting: 'Starting engine…',

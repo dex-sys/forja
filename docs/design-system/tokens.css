@@ -1,4 +1,4 @@
-/* GENERADO desde tokens.json por tools/build-tokens.mjs: no editar a mano. */
+/* GENERATED from tokens.json (app/src/shared/design-tokens.ts): do not edit. */
 :root {
   --color-bg-app: #16191D;
   --color-bg-sunken: #111417;
@@ -20,6 +20,8 @@
   --color-focus-ring: #B4C5D7;
   --color-accent: #CC5E4F;
   --color-accent-strong: #A8463B;
+  --color-accent-strong-hover: #B34C40;
+  --color-accent-strong-pressed: #933D33;
   --color-accent-text: #DB7563;
   --color-accent-tint: #4A211D;
   --color-on-accent: #EDF0F3;

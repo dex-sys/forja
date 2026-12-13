@@ -1,19 +1,28 @@
-.status {
+.bar {
   display: flex;
   align-items: stretch;
   height: var(--size-statusbar);
   border-top: 1px solid var(--color-line-subtle);
   font-size: var(--size-xs);
   color: var(--color-fg-muted);
+  /* Counts and offsets do not jump as they change. */
+  font-variant-numeric: tabular-nums;
 }
 .item {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   padding: 0 var(--space-5);
+  white-space: nowrap;
+}
+.item + .item {
+  border-left: 1px solid var(--color-line-subtle);
 }
 .spacer {
   flex: 1;
+}
+.spacer + .item {
+  border-left: 0;
 }
 .dot {
   width: 7px;

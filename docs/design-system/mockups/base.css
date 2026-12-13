@@ -1,12 +1,12 @@
 /* Forja: estilos base de las maquetas. Solo usa variables de tokens.css. */
 @import url("../tokens.css");
 
-@font-face { font-family: "Iosevka"; src: url("../assets/fonts/iosevka-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; }
-@font-face { font-family: "Iosevka"; src: url("../assets/fonts/iosevka-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
-@font-face { font-family: "Iosevka"; src: url("../assets/fonts/iosevka-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; }
-@font-face { font-family: "IBM Plex Sans"; src: url("../assets/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
-@font-face { font-family: "IBM Plex Sans"; src: url("../assets/fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500; }
-@font-face { font-family: "IBM Plex Sans"; src: url("../assets/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); font-weight: 600; }
+@font-face { font-family: "Iosevka"; src: url("../../../app/src/renderer/src/assets/fonts/iosevka-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; }
+@font-face { font-family: "Iosevka"; src: url("../../../app/src/renderer/src/assets/fonts/iosevka-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+@font-face { font-family: "Iosevka"; src: url("../../../app/src/renderer/src/assets/fonts/iosevka-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; }
+@font-face { font-family: "IBM Plex Sans"; src: url("../../../app/src/renderer/src/assets/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "IBM Plex Sans"; src: url("../../../app/src/renderer/src/assets/fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500; }
+@font-face { font-family: "IBM Plex Sans"; src: url("../../../app/src/renderer/src/assets/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); font-weight: 600; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -89,7 +89,8 @@ button, input { font: inherit; color: inherit; }
 .btn:hover, .btn.is-hover { background: var(--color-bg-overlay); }
 .btn:active, .btn.is-active { background: var(--color-bg-selected); }
 .btn--primary { background: var(--color-accent-strong); border-color: var(--color-accent-strong); color: var(--color-on-accent); font-weight: var(--weight-medium); }
-.btn--primary:hover, .btn--primary.is-hover { background: var(--color-accent); border-color: var(--color-accent); }
+.btn--primary:hover, .btn--primary.is-hover { background: var(--color-accent-strong-hover); border-color: var(--color-accent); }
+.btn--primary:active, .btn--primary.is-active { background: var(--color-accent-strong-pressed); border-color: var(--color-accent-strong-pressed); }
 .btn--ghost { background: transparent; border-color: transparent; }
 .btn--ghost:hover, .btn--ghost.is-hover { background: var(--color-bg-hover); }
 .btn[disabled], .btn.is-disabled { color: var(--color-fg-disabled); background: transparent; border-color: var(--color-line-default); cursor: default; }

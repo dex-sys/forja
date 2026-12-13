@@ -12,6 +12,8 @@ const BG_APP = '#16191D';
 
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
 const appUrl = devUrl ?? pathToFileURL(join(__dirname, '../renderer/index.html')).href;
+// `npm run specimen`: the design system specimen page instead of the app (development only).
+const startUrl = devUrl && process.env.FORJA_SPECIMEN === '1' ? `${devUrl}#specimen` : appUrl;
 
 const engine = new EngineProcess(
   () =>
@@ -59,7 +61,7 @@ function createWindow(): void {
     if (!isAppUrl(url, appUrl)) event.preventDefault();
   });
 
-  void win.loadURL(appUrl);
+  void win.loadURL(startUrl);
 }
 
 /** IPC is only answered for the app's own page. */

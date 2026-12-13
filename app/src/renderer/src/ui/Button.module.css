@@ -1,0 +1,80 @@
+/* States come from React Aria's data attributes (data-hovered, data-pressed…). */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: 28px;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-raised);
+  color: var(--color-fg-default);
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.button[data-hovered] {
+  background: var(--color-bg-overlay);
+}
+.button[data-pressed] {
+  background: var(--color-bg-selected);
+}
+.button[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.button[data-disabled] {
+  color: var(--color-fg-disabled);
+  background: transparent;
+  border-color: var(--color-line-default);
+  cursor: default;
+}
+
+/* The single primary action of a screen. Hover lifts the fill, pressing sinks it: the label
+   keeps 4.5:1 in all three (tokens.json checks on-accent against each). */
+.primary {
+  background: var(--color-accent-strong);
+  border-color: var(--color-accent-strong);
+  color: var(--color-on-accent);
+  font-weight: var(--weight-medium);
+}
+.primary[data-hovered] {
+  background: var(--color-accent-strong-hover);
+  border-color: var(--color-accent);
+}
+.primary[data-pressed] {
+  background: var(--color-accent-strong-pressed);
+  border-color: var(--color-accent-strong-pressed);
+}
+
+.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.ghost[data-hovered] {
+  background: var(--color-bg-hover);
+}
+.ghost[data-pressed] {
+  background: var(--color-bg-selected);
+}
+
+/* Variants never override the disabled look. */
+.primary[data-disabled],
+.ghost[data-disabled] {
+  color: var(--color-fg-disabled);
+  background: transparent;
+  border-color: var(--color-line-default);
+  font-weight: var(--weight-regular);
+}
+.ghost[data-disabled] {
+  border-color: transparent;
+}
+
+.icon {
+  width: 28px;
+  padding: 0;
+}
