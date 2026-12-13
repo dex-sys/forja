@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LAYOUT, LAYOUT_KEY, loadLayout, parseLayout, saveLayout, SIDEBAR } from './layout';
+import {
+  DEFAULT_LAYOUT,
+  LAYOUT_KEY,
+  loadLayout,
+  MAIN_MIN,
+  parseLayout,
+  saveLayout,
+  SIDEBAR,
+  sidebarMax,
+} from './layout';
 
 function memoryStore(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -49,6 +58,14 @@ describe('window layout', () => {
     expect(() => {
       saveLayout(broken, { sidebar: 300 });
     }).not.toThrow();
+  });
+
+  it('leaves the main area its room in a narrow or zoomed window', () => {
+    expect(sidebarMax(1440)).toBe(SIDEBAR.max);
+    expect(sidebarMax(900)).toBe(900 - MAIN_MIN);
+    // 900 px at 200 % zoom: 450 CSS px. The sidebar keeps its own minimum.
+    expect(sidebarMax(450)).toBe(SIDEBAR.min);
+    expect(sidebarMax(0)).toBe(SIDEBAR.min);
   });
 
   it('stores under a versioned key', () => {

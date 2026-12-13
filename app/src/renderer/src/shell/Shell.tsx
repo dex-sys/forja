@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { strings } from '../strings';
 import { PanelSplitter } from '../ui/PanelSplitter';
-import { loadLayout, saveLayout, SIDEBAR, type Layout } from './layout';
+import { loadLayout, saveLayout, SIDEBAR, sidebarMax, type Layout } from './layout';
 import styles from './Shell.module.css';
 
 const SIDEBAR_ID = 'forja-sidebar';
@@ -22,6 +22,10 @@ export interface ShellProps {
  */
 export function Shell({ banner, sidebar, children, statusBar }: ShellProps) {
   const [layout, setLayout] = useState<Layout>(() => loadLayout(window.localStorage));
+  // The saved width is a preference: a narrow or zoomed window shows less of it without
+  // forgetting it.
+  const maxSidebar = sidebarMax(useViewportWidth());
+  const sidebarWidth = Math.min(layout.sidebar, maxSidebar);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -39,16 +43,16 @@ export function Shell({ banner, sidebar, children, statusBar }: ShellProps) {
         <aside
           id={SIDEBAR_ID}
           className={styles.sidebar}
-          style={{ width: layout.sidebar }}
+          style={{ width: sidebarWidth }}
           aria-label={strings.shell.sidebar}
         >
           {sidebar}
         </aside>
         <PanelSplitter
           orientation="vertical"
-          size={layout.sidebar}
+          size={sidebarWidth}
           min={SIDEBAR.min}
-          max={SIDEBAR.max}
+          max={maxSidebar}
           defaultSize={SIDEBAR.initial}
           onSizeChange={(width) => {
             setLayout({ sidebar: width });
@@ -61,4 +65,19 @@ export function Shell({ banner, sidebar, children, statusBar }: ShellProps) {
       {statusBar}
     </div>
   );
+}
+
+/** Width of the viewport in CSS px; zooming changes it too. */
+function useViewportWidth(): number {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const update = () => {
+      setWidth(window.innerWidth);
+    };
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+  return width;
 }

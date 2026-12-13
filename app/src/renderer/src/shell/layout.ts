@@ -9,6 +9,16 @@ export interface Layout {
 }
 
 export const SIDEBAR = { min: 180, max: 560, initial: 280 } as const;
+/** The main area keeps at least this width (CSS px) while the window has room for it. */
+export const MAIN_MIN = 360;
+
+/**
+ * Widest the sidebar may be shown in a viewport `width` CSS px wide: a narrow or zoomed window
+ * never loses the main area to a sidebar width saved in a wider one.
+ */
+export function sidebarMax(width: number): number {
+  return Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, Math.floor(width - MAIN_MIN)));
+}
 export const DEFAULT_LAYOUT: Layout = { sidebar: SIDEBAR.initial };
 export const LAYOUT_KEY = 'forja.layout.v1';
 

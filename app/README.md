@@ -23,7 +23,9 @@ npm run lint && npm run typecheck && npm test && npm run build
 Un APK es contenido hostil: nada de lo que muestre la ventana puede salir de ella.
 
 - **Ventana:** `sandbox`, `contextIsolation`, sin `nodeIntegration`, sin `<webview>`, sin
-  navegar al soltar ficheros, sin DevTools en la app empaquetada y sin menú nativo.
+  navegar al soltar ficheros, sin DevTools en la app empaquetada y sin menú nativo. El zoom de
+  la interfaz (RNF-12), que iba en ese menú, lo atiende el proceso principal
+  (`src/main/zoom.ts`): Ctrl+= / Ctrl+- / Ctrl+0 y Ctrl+rueda, del 80 % al 200 %.
 - **Origen propio:** el build se sirve desde `forja://app/` y no desde `file://`. El manejador
   (`src/main/app-protocol.ts`) solo entrega ficheros de `out/renderer` con un tipo conocido, y
   envía la CSP como cabecera, así que admite directivas que una `<meta>` ignora, como

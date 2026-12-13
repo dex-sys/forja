@@ -8,6 +8,7 @@ import { EngineProcess } from './engine/engine-process';
 import { engineCommand } from './engine/locate';
 import { noArgs } from './ipc-guards';
 import { handleFromApp, hardenSession, lockDownWebContents } from './security';
+import { nextZoomFactor, zoomCommand } from './zoom';
 
 // --color-bg-app: avoids a white flash before the renderer paints.
 const BG_APP = '#16191D';
@@ -66,6 +67,22 @@ function createWindow(): void {
 
   // New windows, navigation and <webview> are refused for every web contents (security.ts).
 
+  // Interface zoom (RNF-12) with Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+wheel: without the native
+  // menu nobody else answers them.
+  const zoom = (command: 'in' | 'out' | 'reset') => {
+    win.webContents.setZoomFactor(nextZoomFactor(win.webContents.getZoomFactor(), command));
+  };
+  win.webContents.on('before-input-event', (event, input) => {
+    const command = zoomCommand(input);
+    if (command) {
+      event.preventDefault();
+      zoom(command);
+    }
+  });
+  win.webContents.on('zoom-changed', (_event, direction) => {
+    zoom(direction);
+  });
+
   void win.loadURL(startUrl);
 }
 
@@ -83,7 +100,7 @@ void app.whenReady().then(() => {
   hardenSession(session.defaultSession, devUrl);
   if (!devUrl) serveApp(session.defaultSession, join(__dirname, '../renderer'));
   // No native menu: the design has none, and its default accelerators (reload, developer
-  // tools) are not wanted in the app.
+  // tools) are not wanted in the app. Zoom, the one worth keeping, is answered in createWindow.
   Menu.setApplicationMenu(null);
   createWindow();
   void engine.start();

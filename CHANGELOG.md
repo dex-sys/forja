@@ -8,6 +8,7 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ### Añadido
 - Ventana de la app (S1-07): barra lateral, separador redimensionable con ratón y teclado,
   zona principal y barra de estado; el ancho de la barra lateral se recuerda entre sesiones.
+- Zoom de la interfaz del 80 % al 200 % con Ctrl+= / Ctrl+- / Ctrl+0 y Ctrl+rueda (RNF-12).
 - Design system v1.1 en código (S1-06): los tokens salen de `tokens.json` al compilar y el
   build falla si algún contraste no llega a AA (83 de 83 pares cumplen); IBM Plex Sans e
   Iosevka empaquetadas, con ligaduras de código que se pueden activar o desactivar; componentes
