@@ -1,0 +1,76 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.label {
+  color: var(--color-fg-default);
+  font-size: var(--size-xs);
+  font-weight: var(--weight-medium);
+}
+
+/* The box is the Group around the input, so a leading icon sits inside the border. */
+.box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 28px;
+  padding: 0 var(--space-4);
+  background: var(--color-bg-sunken);
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  color: var(--color-fg-subtle);
+  cursor: text;
+  transition: border-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.box[data-hovered] {
+  border-color: var(--color-fg-subtle);
+}
+.box[data-focus-within] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.box[data-invalid] {
+  border-color: var(--color-danger);
+}
+.box[data-disabled] {
+  background: transparent;
+  border-color: var(--color-line-default);
+  cursor: default;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg-default);
+  font: inherit;
+  outline: none;
+}
+.input::placeholder {
+  color: var(--color-fg-subtle);
+  opacity: 1;
+}
+.input[data-disabled] {
+  color: var(--color-fg-disabled);
+}
+.input[data-disabled]::placeholder {
+  color: var(--color-fg-disabled);
+}
+
+.hint {
+  font-size: var(--size-xs);
+  color: var(--color-fg-muted);
+}
+/* Errors always carry an icon and a text (design system §1, principle 3). */
+.error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--size-xs);
+  color: var(--color-danger);
+}

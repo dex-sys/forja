@@ -46,6 +46,8 @@ skeleton no se recorta.
 | 2026-12-13 | Backlog | Refinamiento | El PO añade la épica **E10 · Grafos** al Sprint 2 con sus cuatro modos (#48–#52, RF-54 a RF-56) y pasa S2-06, S2-11, S2-13 y S2-14 al Sprint 3. El Sprint 2 queda en 72 pts frente a ~55: orden de recorte S2-19 y después S2-18. |
 | 2026-12-13 | S1-05 | En curso | Adaptador de jadx, suite de contrato y servicio de proyecto. |
 | 2026-12-13 | S1-05 | Review | 81 tests en el motor (34 de contrato) tras atender 8 hallazgos de la revisión (concurrencia al reabrir, JAR/AAR, nombres cualificados, una carrera de jadx…). Medido con 3 APKs reales: abrir cuesta lo mismo que `load()` de jadx; `class/code` en caché p95 ≤ 2,3 ms (RNF-03). |
+| 2026-12-13 | S1-05 | Hecho | Fusionado (#54); la segunda revisión, centrada en la concurrencia, salió limpia. |
+| 2026-12-13 | S1-06 | Review | Design system v1.1 en código: tokens generados al compilar (el build falla si un contraste no llega a AA; 83 de 83 cumplen), fuentes empaquetadas, ligaduras activables, 9 componentes base sobre React Aria y espécimen de desarrollo con todos los estados. La autocrítica cazó un fallo de AA en el *hover* del primario (3,48:1) y una inyección de estilos de React Aria que la CSP bloqueaba. [Capturas](screens/sprint-1/). |
 
 ## Review
 

@@ -6,6 +6,13 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- Design system v1.1 en código (S1-06): los tokens salen de `tokens.json` al compilar y el
+  build falla si algún contraste no llega a AA (83 de 83 pares cumplen); IBM Plex Sans e
+  Iosevka empaquetadas, con ligaduras de código que se pueden activar o desactivar; componentes
+  base sobre React Aria (botón, botón de icono, campo, pestañas, separador de paneles con
+  teclado, fila de árbol con glifos de tipo, barra de estado, *tooltip* y *scrollbars*), y página
+  de especímenes solo para desarrollo (`npm run specimen`) con todos los estados.
+
 - El motor abre APKs y sirve árbol y código (S1-05): `project/open` con progreso por fases y
   errores legibles, `tree/children` (paquetes compactados, clases internas anidadas, paquete por
   defecto agrupado) y `class/code` con anotaciones semánticas, decompilación perezosa y caché
@@ -26,3 +33,7 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   con la versión del protocolo compartida y probada en los dos lados.
 - Spike S1-03: prototipo desechable del puente Electron↔JVM por stdio y su informe de
   mediciones (arranque, latencia, payloads, carga y decompilación con 3 APKs reales).
+
+### Corregido
+- El botón primario en *hover* no cumplía AA (3,48:1): ahora usa dos tonos de brasa nuevos
+  (4,56:1 en *hover* y 6,21:1 pulsado).

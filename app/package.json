@@ -13,13 +13,17 @@
     "electron:install": "node scripts/ensure-electron.mjs",
     "dev": "node scripts/ensure-electron.mjs && electron-vite dev",
     "start": "node scripts/ensure-electron.mjs && electron-vite preview",
+    "specimen": "node scripts/ensure-electron.mjs && FORJA_SPECIMEN=1 electron-vite dev",
     "build": "electron-vite build",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "tokens:docs": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tokens-docs.mjs"
   },
   "dependencies": {
+    "lucide-react": "1.91.0",
     "react": "19.3.1",
+    "react-aria-components": "1.23.0",
     "react-dom": "19.3.1",
     "vscode-jsonrpc": "10.0.2"
   },

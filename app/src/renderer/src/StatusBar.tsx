@@ -1,15 +1,14 @@
 import type { EngineView } from './engine/engine-view';
-import styles from './StatusBar.module.css';
+import { StatusBar as Bar, StatusDot, StatusItem, StatusSpacer } from './ui/StatusBar';
 
 export function StatusBar({ engine }: { readonly engine: EngineView }) {
   return (
-    <footer className={styles.status}>
-      <span className={styles.spacer} />
-      {/* The dot is decorative: the label always says the same in words. */}
-      <span className={styles.item} role="status">
-        <span className={`${styles.dot} ${styles[engine.tone]}`} aria-hidden="true" />
+    <Bar>
+      <StatusSpacer />
+      <StatusItem role="status">
+        <StatusDot tone={engine.tone} />
         {engine.label}
-      </span>
-    </footer>
+      </StatusItem>
+    </Bar>
   );
 }

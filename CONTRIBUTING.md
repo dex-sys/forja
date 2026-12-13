@@ -19,14 +19,16 @@ interfaz en **inglés**.
 
 ## Design system
 
-Los tokens viven en `docs/design-system/tokens.json`. Tras editarlos, regenera el CSS y
-comprueba los contrastes:
+Los tokens viven en `docs/design-system/tokens.json`, la única fuente. La app genera las
+variables CSS al compilar, y **el build falla si algún par de colores no cumple WCAG AA**.
+Tras editarlos, regenera la copia que usan las maquetas (un test avisa si se te olvida):
 
 ```sh
-node docs/design-system/tools/build-tokens.mjs
+cd app && npm run tokens:docs
 ```
 
-El script falla si algún par de colores no cumple WCAG AA.
+Los componentes base están en `app/src/renderer/src/ui/`. Antes de añadir uno, míralo en todos
+sus estados con `npm run specimen`.
 
 ## APKs y privacidad
 

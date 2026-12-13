@@ -1,0 +1,105 @@
+.tree {
+  outline: none;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--size-row);
+  color: var(--color-fg-default);
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+}
+.row[data-hovered] {
+  background: var(--color-bg-hover);
+}
+.row[data-selected] {
+  background: var(--color-bg-selected);
+  color: var(--color-fg-strong);
+}
+/* With focus in the tree, the selection takes the steel tint (design system §7). */
+.tree:focus-within .row[data-selected],
+.tree[data-focus-within] .row[data-selected] {
+  background: var(--color-bg-selected-focus);
+}
+.row[data-selected]::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--size-marker-width);
+  background: var(--color-accent);
+}
+.row[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.row[data-disabled] {
+  color: var(--color-fg-disabled);
+}
+
+.content {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-5) 0 calc(var(--space-4) + (var(--level, 1) - 1) * 14px);
+}
+
+.twisty {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-fg-subtle);
+}
+.leaf {
+  visibility: hidden;
+}
+.twistyButton {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  cursor: default;
+  outline: none;
+}
+.chevron {
+  flex: none;
+}
+.row[data-expanded] .chevron {
+  transform: rotate(90deg);
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.package {
+  color: var(--color-fg-muted);
+}
+.row[data-selected] .package {
+  color: inherit;
+}
+.match {
+  background: none;
+  color: var(--color-fg-strong);
+  text-decoration: underline var(--color-accent) 2px;
+  text-underline-offset: 3px;
+}
+
+.count {
+  margin-left: auto;
+  font-size: var(--size-2xs);
+  color: var(--color-fg-subtle);
+  font-variant-numeric: tabular-nums;
+}

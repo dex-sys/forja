@@ -1,0 +1,48 @@
+/*
+ * Fonts bundled with the app (SIL OFL 1.1, licences next to the files): the UI never depends
+ * on system fonts. IBM Plex Sans is Forja speaking; Iosevka is data from the APK (design
+ * system §1, principle 2). `block`: the files are local, so there is nothing to wait for and
+ * no flash of a fallback font.
+ */
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('../assets/fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('../assets/fonts/ibm-plex-sans-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('../assets/fonts/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Iosevka';
+  src: url('../assets/fonts/iosevka-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Iosevka';
+  src: url('../assets/fonts/iosevka-latin-400-italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Iosevka';
+  src: url('../assets/fonts/iosevka-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}

@@ -2,8 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- La Content-Security-Policy la inyecta electron.vite.config.ts (distinta en dev). -->
+    <!-- The Content-Security-Policy is injected by electron.vite.config.ts (laxer in dev). -->
     <title>Forja</title>
+    <!-- React Aria injects an inline <style> unless an element with this id exists, and the
+         strict CSP blocks inline styles: this marker skips it and base.css carries its rule. -->
+    <template id="react-aria-pressable-style"></template>
   </head>
   <body>
     <div id="root"></div>

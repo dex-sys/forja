@@ -1,0 +1,35 @@
+.glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-xs);
+  font: var(--weight-semibold) var(--size-2xs) / 1 var(--font-code);
+}
+.class,
+.record {
+  color: var(--syntax-type);
+  background: color-mix(in srgb, var(--syntax-type) 14%, transparent);
+}
+/* Interfaces are drawn as an outline only. */
+.interface {
+  color: var(--syntax-type);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--syntax-type) 55%, transparent);
+}
+.enum {
+  color: var(--syntax-number);
+  background: color-mix(in srgb, var(--syntax-number) 14%, transparent);
+}
+.annotation {
+  color: var(--syntax-annotation);
+  background: color-mix(in srgb, var(--syntax-annotation) 12%, transparent);
+}
+.method {
+  color: var(--syntax-method);
+  background: color-mix(in srgb, var(--syntax-method) 14%, transparent);
+}
+.field {
+  color: var(--syntax-field);
+  background: color-mix(in srgb, var(--syntax-field) 14%, transparent);
+}

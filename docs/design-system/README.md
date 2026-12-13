@@ -1,9 +1,12 @@
-# Design system de Forja: v1.0
+# Design system de Forja: v1.1
 
-> **Estado:** **aprobado por el PO el 2026-12-12**, con IBM Plex Sans como fuente de la UI.
-> **Fuente de verdad:** [`tokens.json`](tokens.json). [`tokens.css`](tokens.css) se **genera**
-> con `node tools/build-tokens.mjs`, que además **verifica los contrastes WCAG** (69 de 69
-> pares cumplen AA). En el S1-06 este flujo pasa al build de la app.
+> **Estado:** v1.0 **aprobada por el PO el 2026-12-12**, con IBM Plex Sans como fuente de la UI.
+> La v1.1 (S1-06) solo añade dos tonos de brasa para que el botón primario cumpla AA también
+> en *hover* y pulsado (§9, punto 7); se presenta al PO en la review del Sprint 1.
+> **Fuente de verdad:** [`tokens.json`](tokens.json). Desde el S1-06 la app genera las
+> variables CSS **al compilar** y el build **falla si algún contraste WCAG no llega al mínimo**
+> (83 de 83 pares cumplen AA). [`tokens.css`](tokens.css) es la copia que usan las maquetas: se
+> regenera con `npm run tokens:docs` desde `app/`, y un test avisa si se desincroniza.
 
 | Pantalla | Captura | Maqueta (HTML) |
 |---|---|---|
@@ -78,6 +81,7 @@ paneles, barras) se queda en carbón, callado y disciplinado.
 | `fg-strong` / `fg-default` / `fg-muted` / `fg-subtle` | `#EDF0F3` / `#C9D0D7` / `#A0A9B3` / `#848F9A` | Jerarquía de texto. Incluso `fg-subtle` (*placeholders*, números de línea) cumple 4,5:1 |
 | `accent` (brasa) | `#CC5E4F` | Marcadores de "actual" (barra de 2 px) y cursor |
 | `accent-strong` | `#A8463B` | Fondo de la **única** acción primaria de cada pantalla |
+| `accent-strong-hover` / `accent-strong-pressed` | `#B34C40` / `#933D33` | El primario en *hover* (sube un poco) y pulsado (se hunde); su texto mantiene ≥ 4,5:1 (v1.1) |
 | `accent-text` | `#DB7563` | Texto en acento (etiqueta "Project") |
 | `focus-ring` (acero) | `#B4C5D7` | Anillo de foco |
 | `danger` / `warning` / `success` / `info` | `#EA6C61` / `#D9B86E` / `#88B794` / `#86ACDB` | Siempre acompañados de icono o texto |
@@ -113,7 +117,8 @@ gramática. Así un campo es púrpura donde se declara y también en `this.f1127
 - Las ligaduras están **desactivadas** por defecto (`"calt" 0`) y se activan en Ajustes.
 - Las cifras de la barra de estado y del gutter son tabulares.
 - Las fuentes se incluyen en la app y no dependen de las del sistema. En las maquetas van
-  en `assets/fonts/`: subconjunto latino de Fontsource, con sus licencias OFL al lado.
+  en `app/src/renderer/src/assets/fonts/`: subconjunto latino de Fontsource, con sus licencias
+  OFL al lado (las maquetas las usan desde ahí).
 - **Alternativa descartada: Iosevka Aile para la UI** (misma familia que el código, aspecto
   muy "terminal"): ver [`screens/alt-aile-workbench.png`](screens/alt-aile-workbench.png) y
   [`screens/alt-aile-welcome.png`](screens/alt-aile-welcome.png). Era más uniforme, pero el
@@ -135,11 +140,14 @@ gramática. Así un campo es púrpura donde se declara y también en `this.f1127
 
 ## 5. Iconografía
 
-- **Acciones:** trazos de [Lucide](https://lucide.dev) (ISC), 16 px y trazo 1,6, en
-  `currentColor`.
+- **Acciones:** trazos de [Lucide](https://lucide.dev) (ISC, paquete `lucide-react`), 16 px y
+  trazo 1,6, en `currentColor`.
 - **Tipo de símbolo:** glifos propios en Iosevka 600, 16×16: `C` clase, `I` interfaz (solo
-  contorno), `E` enum, `@` anotación, `m` método y `f` campo, con el color de revenido de su
-  tipo. El mismo color en el árbol y en el código refuerza la asociación.
+  contorno), `E` enum, `@` anotación, `R` *record*, `m` método y `f` campo, con el color de
+  revenido de su tipo. El mismo color en el árbol y en el código refuerza la asociación. El
+  lector de pantalla oye el nombre del tipo ("Class", "Interface"…).
+  `R` se añadió en el S1-06, porque el motor distingue los *records*: van en paja, como las
+  clases.
 
 ## 6. Movimiento
 
@@ -175,10 +183,12 @@ aterrizaje se sustituye por un marcador estático de brasa en el borde de la lí
 
 ## 8. Accesibilidad (verificado)
 
-- **Contraste:** `node tools/build-tokens.mjs` comprueba 69 pares (texto ≥ 4,5:1, UI y foco
-  ≥ 3:1), incluidos todos los colores de sintaxis sobre fondo normal, línea activa,
-  selección y coincidencia. **69 de 69 cumplen**. En la primera pasada fallaron 5, que se
-  ajustaron.
+- **Contraste:** el build de la app (y `npm run tokens:docs`) comprueba 83 pares (texto ≥ 4,5:1,
+  UI y foco ≥ 3:1). Entran todos los colores de sintaxis sobre fondo normal, línea activa,
+  selección y coincidencia, y, desde el S1-06, los fondos que usan los componentes: botones
+  (`bg-raised`), *hover*, campos (`bg-sunken`), *tooltips* y filas seleccionadas. **83 de 83
+  cumplen**. En la primera pasada fallaron 5, que se ajustaron; en el S1-06, uno más (§9,
+  punto 7).
 - Foco siempre visible; movimiento reducido respetado; el tamaño de la fuente de código es
   configurable y el diseño se basa en filas de altura fija que escalan con el zoom.
 - Roles ARIA en las maquetas (`tree`, `tablist`, `listbox`). En la app los pone React Aria.
@@ -200,6 +210,11 @@ aterrizaje se sustituye por un marcador estático de brasa en el borde de la lí
    púrpura y azul).
 6. Con las **ligaduras**, `==` se convertía en una doble barra que cuesta distinguir de `=`
    a 1x. Ahora están desactivadas por defecto.
+7. **(S1-06)** En la maqueta, el **botón primario en *hover*** pasaba a `accent` y su texto
+   quedaba en **3,48:1**, por debajo de AA. Nadie lo veía porque ese par no estaba en las
+   comprobaciones. Ahora el *hover* sube a `accent-strong-hover` (4,56:1) con el borde en
+   brasa viva, y el pulsado baja a `accent-strong-pressed` (6,21:1). También se añadieron a
+   las comprobaciones los pares que usan los componentes.
 
 **Pendiente de vigilar** (no lo doy por resuelto):
 
@@ -220,7 +235,31 @@ aterrizaje se sustituye por un marcador estático de brasa en el borde de la lí
 Tema claro (los tokens son semánticos, así que añadirlo es posible), densidad compacta y
 temas de sintaxis alternativos. Van al backlog si los pides.
 
-## 11. Licencias de los recursos
+## 11. En la app (S1-06)
 
-- Iosevka e IBM Plex Sans: SIL OFL 1.1. Ver `assets/fonts/OFL-*.txt`.
-- Iconos: trazos de Lucide, licencia ISC. Se atribuye en "Acerca de".
+- **Tokens:** el plugin `forja:tokens` de `app/electron.vite.config.ts` lee `tokens.json` y
+  sirve `virtual:forja/tokens.css` (las variables y el bloque de movimiento reducido) y
+  `virtual:forja/tokens` (el JSON, para el espécimen). El generador está en
+  `app/src/shared/design-tokens.ts` y lo comparten el build, los tests y `npm run tokens:docs`.
+- **Componentes** (`app/src/renderer/src/ui/`): `Button` (normal, `primary`, `ghost`),
+  `IconButton` (siempre con nombre y *tooltip*), `TextField` (descripción y error con icono),
+  `Tabs` (con pestaña de previsualización), `PanelSplitter` (ratón y teclado según el patrón
+  WAI-ARIA *window splitter*: flechas, Inicio, Fin e Intro para plegar), `TreeRowContent` y
+  `KindGlyph`, `StatusBar`, `Tooltip`, `Kbd` y las *scrollbars* (en `base.css`). Están hechos
+  sobre React Aria: los estados salen de sus atributos (`data-hovered`, `data-pressed`,
+  `data-focus-visible`, `data-selected`, `data-disabled`, `data-invalid`), así que el foco solo
+  se dibuja al usar el teclado.
+- **Espécimen:** `npm run specimen` en `app/` abre la app de desarrollo con todos los tokens,
+  la matriz de estados de cada componente, los componentes en vivo y la tabla de contrastes.
+  Solo existe en desarrollo: el build no lo incluye.
+- **Ligaduras:** `setCodeLigatures(true)` (`ui/ligatures.ts`) las activa para todo el código.
+  La opción persistente llega con Ajustes (S3-07).
+- **CSP:** React Aria inyecta un `<style>` en línea que la CSP estricta bloquea. `index.html`
+  lleva un marcador que lo evita y `base.css` incluye su regla; un test avisa si una versión
+  nueva de React Aria cambia el identificador del que depende.
+
+## 12. Licencias de los recursos
+
+- Iosevka e IBM Plex Sans: SIL OFL 1.1. Ver `app/src/renderer/src/assets/fonts/OFL-*.txt`.
+- Iconos: trazos de Lucide (`lucide-react`), licencia ISC. Se atribuye en "Acerca de".
+- Componentes: React Aria (`react-aria-components`), Apache-2.0.

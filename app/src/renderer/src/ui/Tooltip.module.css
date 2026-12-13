@@ -1,0 +1,26 @@
+.tooltip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 320px;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-bg-overlay);
+  color: var(--color-fg-strong);
+  border: 1px solid var(--color-line-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elevation-overlay);
+  font-size: var(--size-xs);
+  line-height: var(--ui-line-height);
+}
+/* Overlays fade in and out (duration-base); reduced motion sets the duration to 0. */
+.tooltip[data-entering] {
+  animation: fade var(--motion-duration-base) var(--motion-ease-standard);
+}
+.tooltip[data-exiting] {
+  animation: fade var(--motion-duration-base) var(--motion-ease-exit) reverse;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}

@@ -1,0 +1,403 @@
+.page {
+  min-height: 100%;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  height: var(--size-header);
+  padding: 0 var(--space-5) 0 var(--space-6);
+  background: var(--color-bg-app);
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-fg-strong);
+  font-weight: var(--weight-semibold);
+}
+/* The brand: a bar of steel turning through the tempering colours. */
+.mark {
+  width: 18px;
+  height: 6px;
+  border-radius: 1px;
+  background: linear-gradient(
+    90deg,
+    var(--color-fg-muted) 0%,
+    var(--syntax-type) 30%,
+    var(--syntax-string) 52%,
+    var(--syntax-field) 76%,
+    var(--syntax-method) 100%
+  );
+}
+.meta {
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.spacer {
+  flex: 1;
+}
+
+.main {
+  display: grid;
+  gap: var(--space-12);
+  max-width: 1200px;
+  padding: var(--space-10) var(--space-9) var(--space-12);
+}
+.section {
+  display: grid;
+  gap: var(--space-7);
+}
+.h2 {
+  margin: 0;
+  color: var(--color-fg-strong);
+  font-size: var(--size-xl);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+}
+.lead {
+  max-width: 72ch;
+  margin: var(--space-3) 0 0;
+  color: var(--color-fg-muted);
+}
+.h3 {
+  margin: 0 0 var(--space-5);
+  color: var(--color-fg-default);
+  font-size: var(--size-sm);
+  font-weight: var(--weight-medium);
+}
+.note {
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- States -------------------------------------------------------------------------- */
+.matrix {
+  display: grid;
+  grid-template-columns: 112px repeat(6, minmax(0, 1fr));
+  border-top: 1px solid var(--color-line-subtle);
+}
+.colHead,
+.rowHead,
+.cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: var(--space-5) var(--space-4);
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+.colHead {
+  padding-block: var(--space-4);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.rowHead {
+  color: var(--color-fg-default);
+}
+.na {
+  color: var(--color-fg-subtle);
+  font-size: var(--size-xs);
+}
+.splitPreview {
+  display: flex;
+  justify-content: center;
+  width: 64px;
+  height: 40px;
+  background: var(--color-bg-app);
+}
+
+/* ---- Live ---------------------------------------------------------------------------- */
+.live {
+  display: grid;
+  gap: var(--space-7);
+}
+.divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--space-3);
+  background: var(--color-line-default);
+}
+.fieldDemo {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 240px);
+  align-items: start;
+  gap: var(--space-8);
+}
+.workbench {
+  display: flex;
+  height: 300px;
+  border: 1px solid var(--color-line-subtle);
+}
+.sidebar {
+  flex: none;
+  overflow: auto;
+  padding: var(--space-2) 0;
+}
+.editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  background: var(--color-bg-editor);
+}
+.editor > * {
+  flex: 1;
+}
+.panelText {
+  margin: 0;
+  padding: var(--space-6);
+  color: var(--color-fg-muted);
+}
+.scrollBox {
+  height: 100%;
+  max-height: 264px;
+  overflow: auto;
+  padding: var(--space-3) 0;
+}
+.scrollLine {
+  padding: 0 var(--space-6);
+  color: var(--syntax-text);
+  line-height: var(--code-line-height);
+  white-space: pre;
+}
+
+/* ---- Tokens -------------------------------------------------------------------------- */
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: var(--space-5) var(--space-7);
+}
+.swatch {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+.chip {
+  grid-row: span 2;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--color-line-default);
+}
+.tokenName {
+  color: var(--color-fg-default);
+  font-family: var(--font-code);
+  font-size: var(--size-xs);
+}
+.tokenValue {
+  color: var(--color-fg-subtle);
+  font-family: var(--font-code);
+  font-size: var(--size-xs);
+}
+
+.typeScale {
+  display: grid;
+  gap: var(--space-4);
+}
+.typeRow {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  align-items: baseline;
+  gap: var(--space-6);
+}
+.typeSample {
+  color: var(--color-fg-strong);
+  line-height: 1.2;
+}
+.weights {
+  display: flex;
+  gap: var(--space-8);
+  color: var(--color-fg-strong);
+}
+
+.code {
+  margin: 0;
+  padding: var(--space-3) 0;
+  background: var(--color-bg-editor);
+  border: 1px solid var(--color-line-subtle);
+  color: var(--syntax-text);
+  font: var(--weight-regular) var(--code-size) / var(--code-line-height) var(--font-code);
+  font-feature-settings: var(--code-ligatures);
+  overflow-x: auto;
+}
+.codeLine {
+  min-height: var(--code-line-height);
+  padding-right: var(--space-8);
+  white-space: pre;
+}
+.gutter {
+  display: inline-block;
+  width: 56px;
+  padding-right: var(--space-5);
+  color: var(--syntax-line-number);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.kw {
+  color: var(--syntax-keyword);
+}
+.ty {
+  color: var(--syntax-type);
+}
+.me {
+  color: var(--syntax-method);
+}
+.fi {
+  color: var(--syntax-field);
+}
+.st {
+  color: var(--syntax-string);
+}
+.nu {
+  color: var(--syntax-number);
+}
+.co {
+  color: var(--syntax-constant);
+}
+.an {
+  color: var(--syntax-annotation);
+}
+.pu {
+  color: var(--syntax-punctuation);
+}
+.cm {
+  color: var(--syntax-comment);
+  font-style: italic;
+}
+.wa {
+  color: var(--syntax-jadx-warning);
+  font-style: italic;
+}
+.decl {
+  font-weight: var(--weight-semibold);
+}
+
+/* The landing: ember glow that cools to the editor colour; a static marker stays. */
+.landingDemo {
+  display: grid;
+  gap: var(--space-5);
+}
+.landed {
+  box-shadow: inset var(--size-marker-width) 0 0 var(--color-accent);
+  animation: cooling var(--motion-duration-cooling) var(--motion-ease-cooling) both;
+}
+@keyframes cooling {
+  from {
+    background: var(--syntax-landing);
+  }
+  to {
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landed {
+    animation: none;
+  }
+}
+
+.spaceGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-10);
+}
+.spaceScale {
+  display: grid;
+  gap: var(--space-2);
+}
+.spaceRow {
+  display: grid;
+  grid-template-columns: 88px 1fr 48px;
+  align-items: center;
+  gap: var(--space-4);
+}
+.spaceBar {
+  height: 8px;
+  background: var(--color-line-control);
+}
+.radii {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: var(--space-7);
+}
+.radius {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+.radiusBox,
+.elevated {
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--space-2);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-line-strong);
+}
+.elevated {
+  background: var(--color-bg-overlay);
+  border-color: var(--color-line-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-overlay);
+}
+
+/* ---- Contrast ------------------------------------------------------------------------ */
+.summary {
+  margin: 0 0 var(--space-5);
+  color: var(--color-fg-strong);
+  font-weight: var(--weight-medium);
+}
+.fail {
+  color: var(--color-danger);
+}
+.contrast {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-3) var(--space-7);
+}
+.pair {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  align-items: center;
+  gap: var(--space-4);
+}
+.pairChip {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--color-line-subtle);
+  font-weight: var(--weight-medium);
+}
+.pairText {
+  display: grid;
+  min-width: 0;
+}
+.pairText > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ratio {
+  color: var(--color-fg-default);
+  font-size: var(--size-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

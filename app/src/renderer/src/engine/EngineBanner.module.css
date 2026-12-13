@@ -9,8 +9,6 @@
 }
 .icon {
   flex: none;
-  width: 18px;
-  height: 18px;
   color: var(--color-danger);
 }
 .text {
