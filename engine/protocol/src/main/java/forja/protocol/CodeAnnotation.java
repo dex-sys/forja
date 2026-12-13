@@ -6,7 +6,7 @@ package forja.protocol;
  *
  * @param start offset of its first char (UTF-16 index, the same in Java and JavaScript)
  * @param end offset after its last char
- * @param kind a {@link NodeKind}: package, class, method, field or local
+ * @param kind a {@link NodeKind}: package, class, method, field, constant or local
  * @param nodeId the symbol it names (see {@link NodeIds})
  * @param declaration whether this is where the symbol is declared, not a use of it
  */

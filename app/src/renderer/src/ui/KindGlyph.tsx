@@ -14,6 +14,7 @@ const LETTER: Record<GlyphKind, string> = {
   record: 'R',
   method: 'm',
   field: 'f',
+  constant: 'f',
 };
 
 /**

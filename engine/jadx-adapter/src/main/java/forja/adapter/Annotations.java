@@ -61,11 +61,17 @@ final class Annotations {
                     add(out, at(code, pos, NodeKind.METHOD, Ids.of(mth), decl));
                 }
             }
-            case FieldNode fld -> add(out, at(code, pos, NodeKind.FIELD, Ids.of(fld), decl));
+            case FieldNode fld -> add(out, at(code, pos, fieldKind(fld), Ids.of(fld), decl));
             case PackageNode pkg -> add(out, packageAt(code, pos, pkg, decl));
             case VarNode var -> add(out, local(code, pos, var.getDefPosition(), true));
             default -> {}
         }
+    }
+
+    /** {@code static final} fields are constants (enum values included), coloured as numbers. */
+    private static String fieldKind(FieldNode fld) {
+        var flags = fld.getAccessFlags();
+        return flags.isStatic() && flags.isFinal() ? NodeKind.CONSTANT : NodeKind.FIELD;
     }
 
     private static void add(List<CodeAnnotation> out, CodeAnnotation a) {

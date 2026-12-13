@@ -18,6 +18,9 @@ public final class NodeKind {
     public static final String METHOD = "method";
     public static final String FIELD = "field";
 
+    /** A {@code static final} field: its id is a field id; it is coloured as a constant. */
+    public static final String CONSTANT = "constant";
+
     /** A local variable or parameter; its node id is only valid inside the same code. */
     public static final String LOCAL = "local";
 }

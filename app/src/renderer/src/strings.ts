@@ -74,6 +74,7 @@ export const strings = {
     record: 'Record',
     method: 'Method',
     field: 'Field',
+    constant: 'Constant',
   },
   engine: {
     stopped: 'Engine stopped',

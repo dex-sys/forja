@@ -2,6 +2,7 @@ package forja.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import forja.adapter.JadxProject;
 import forja.adapter.UnknownNodeException;
@@ -120,6 +121,15 @@ class ClassCodeContractTest {
                 .filteredOn(a -> a.nodeId().equals(counter))
                 .extracting(CodeAnnotation::declaration)
                 .containsExactly(true, false, false);
+        // A static final field is a constant; a static one alone is a field.
+        assertThat(r.annotations())
+                .filteredOn(a -> a.nodeId().equals(counter))
+                .extracting(CodeAnnotation::kind)
+                .containsOnly(NodeKind.FIELD);
+        assertThat(r.annotations())
+                .filteredOn(a -> a.nodeId().equals(PKG + "Config;->NAME:Ljava/lang/String;"))
+                .extracting(CodeAnnotation::kind, CodeAnnotation::declaration)
+                .containsExactly(tuple(NodeKind.CONSTANT, true));
     }
 
     @Test
@@ -147,7 +157,8 @@ class ClassCodeContractTest {
             String text = text(r, a);
             switch (a.kind()) {
                 case NodeKind.METHOD -> assertThat(text).isIn(methodNames(a.nodeId()));
-                case NodeKind.FIELD -> assertThat(a.nodeId()).contains("->" + text + ":");
+                case NodeKind.FIELD, NodeKind.CONSTANT ->
+                        assertThat(a.nodeId()).contains("->" + text + ":");
                 case NodeKind.CLASS -> assertThat(text).isIn(simpleName(a.nodeId()), "new");
                 default -> assertThat(text).matches("[\\p{L}_$][\\p{L}\\p{N}_$.]*");
             }
