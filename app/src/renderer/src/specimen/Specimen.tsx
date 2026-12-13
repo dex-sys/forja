@@ -251,12 +251,11 @@ function FrozenButton({
 function FrozenField({ state }: { readonly state: State }) {
   const typed = state === 'Active' || state === 'Error';
   return (
-    <span className={cx(fieldClass.field, styles.grow)}>
+    <span className={cx(fieldClass.field, styles.grow)} data-invalid={flag(state === 'Error')}>
       <span
         className={fieldClass.box}
         data-hovered={flag(state === 'Hover')}
         data-focus-within={flag(state === 'Focus' || state === 'Active')}
-        data-invalid={flag(state === 'Error')}
         data-disabled={flag(state === 'Disabled')}
       >
         <Search {...iconProps} />
@@ -401,8 +400,9 @@ function LiveComponents() {
           value={goTo}
           onChange={setGoTo}
           validationBehavior="aria"
-          isInvalid={/\s/.test(goTo)}
-          errorMessage="Class names have no spaces: separate the packages with dots."
+          validate={(value) =>
+            /\s/.test(value) ? 'Class names have no spaces: separate the packages with dots.' : null
+          }
           icon={<Search {...iconProps} />}
         />
         <TextField label="Filter" hideLabel placeholder="Filter (disabled)" isDisabled />

@@ -31,7 +31,8 @@
   outline: var(--size-focus-width) solid var(--color-focus-ring);
   outline-offset: 2px;
 }
-.box[data-invalid] {
+/* React Aria marks the field, not the box, as invalid: by prop, validate or constraints. */
+.field[data-invalid] .box {
   border-color: var(--color-danger);
 }
 .box[data-disabled] {

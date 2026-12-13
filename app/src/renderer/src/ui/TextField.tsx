@@ -19,7 +19,10 @@ export interface TextFieldProps
   readonly hideLabel?: boolean;
   readonly placeholder?: string | undefined;
   readonly description?: string | undefined;
-  /** Says what is wrong and how to fix it; shown with an icon while `isInvalid`. */
+  /**
+   * Says what is wrong and how to fix it, shown with an icon while the field is invalid. Without
+   * it, the messages from `validate` or the native constraints are shown.
+   */
   readonly errorMessage?: string | undefined;
   /** Leading icon, such as a magnifier for a filter. */
   readonly icon?: ReactNode | undefined;
@@ -37,9 +40,8 @@ export function TextField({
   return (
     <AriaTextField {...props} className={cx(styles.field)}>
       <Label className={hideLabel ? 'visually-hidden' : cx(styles.label)}>{label}</Label>
-      <Group className={cx(styles.box)} isInvalid={props.isInvalid ?? false}
-        isDisabled={props.isDisabled ?? false}
-      >
+      {/* Invalid comes from the field itself (data-invalid on it), whatever made it invalid. */}
+      <Group className={cx(styles.box)} isDisabled={props.isDisabled ?? false}>
         {icon}
         <Input
           className={cx(styles.input)}
@@ -51,12 +53,14 @@ export function TextField({
           {description}
         </Text>
       )}
-      {errorMessage && (
-        <FieldError className={cx(styles.error)}>
-          <CircleAlert {...iconProps} />
-          {errorMessage}
-        </FieldError>
-      )}
+      <FieldError className={cx(styles.error)}>
+        {({ validationErrors }) => (
+          <>
+            <CircleAlert {...iconProps} />
+            {errorMessage ?? validationErrors.join(' ')}
+          </>
+        )}
+      </FieldError>
     </AriaTextField>
   );
 }
