@@ -15,6 +15,7 @@ import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.PackageNode;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,44 +37,62 @@ final class Annotations {
         for (Map.Entry<Integer, ICodeAnnotation> e : map.entrySet()) {
             convert(out, code, e.getKey(), e.getValue());
         }
-        enumValues(out, code, top);
+        enumValues(out, code, top, declarations(out));
         out.sort((x, y) -> Integer.compare(x.start(), y.start()));
         return out;
     }
 
+    /** Where jadx declared each symbol, by id. */
+    private static Map<String, Integer> declarations(List<CodeAnnotation> out) {
+        Map<String, Integer> decls = new HashMap<>();
+        for (CodeAnnotation a : out) {
+            if (a.declaration()) decls.put(a.nodeId(), a.start());
+        }
+        return decls;
+    }
+
     /**
      * jadx (1.5.6) prints enum values without marking them as declarations, so they are found in
-     * the code: each starts a line one level inside its enum, before any other member, so the first
-     * line there that starts with its name is it. The values are the fields flagged {@code enum}
-     * (jadx has dropped the attribute that lists them by now). A value already declared somewhere
-     * (an enum jadx printed as a class) is left as jadx marked it.
+     * the code: each starts a line one level inside its enum, before any other member. The values
+     * are the fields flagged {@code enum} (jadx has dropped the attribute that lists them by now).
+     * A value already declared (an enum jadx printed as a class) is left as jadx marked it.
+     *
+     * <p>One pass over the lines of the enum's body, which stops once every value is found or the
+     * body ends: generated classes hold hundreds of enums among tens of thousands of symbols, and
+     * this runs on every request, cached code included.
      */
-    private static void enumValues(List<CodeAnnotation> out, String code, ClassNode cls) {
-        for (ClassNode inner : cls.getInnerClasses()) enumValues(out, code, inner);
+    private static void enumValues(
+            List<CodeAnnotation> out, String code, ClassNode cls, Map<String, Integer> decls) {
+        for (ClassNode inner : cls.getInnerClasses()) enumValues(out, code, inner, decls);
         if (!cls.getAccessFlags().isEnum()) return;
-        String id = Ids.of(cls);
-        int decl = -1;
-        for (CodeAnnotation a : out) {
-            if (a.declaration() && a.nodeId().equals(id)) decl = a.start();
+        Map<String, FieldNode> wanted = new HashMap<>();
+        for (FieldNode fld : cls.getFields()) {
+            if (fld.getAccessFlags().isEnum() && !decls.containsKey(Ids.of(fld))) {
+                wanted.put(fld.getAlias(), fld);
+            }
         }
-        int body = decl < 0 ? -1 : code.indexOf('{', decl);
+        Integer decl = decls.get(Ids.of(cls));
+        int body = wanted.isEmpty() || decl == null ? -1 : code.indexOf('{', decl);
         if (body < 0) return;
         int lineStart = code.lastIndexOf('\n', decl) + 1;
         int indent = lineStart;
         while (indent < decl && code.charAt(indent) == ' ') indent++;
-        String lead = "\n" + code.substring(lineStart, indent) + INDENT;
-        for (FieldNode fld : cls.getFields()) {
-            if (!fld.getAccessFlags().isEnum()) continue;
-            String fid = Ids.of(fld);
-            if (out.stream().anyMatch(a -> a.declaration() && a.nodeId().equals(fid))) continue;
-            String name = fld.getAlias();
-            int at = code.indexOf(lead + name, body);
-            while (at >= 0 && isIdentPart(code, at + lead.length() + name.length())) {
-                at = code.indexOf(lead + name, at + 1);
+        int depth = indent - lineStart + INDENT.length(); // where the values start
+        for (int nl = code.indexOf('\n', body); nl >= 0 && !wanted.isEmpty(); ) {
+            int line = nl + 1;
+            nl = code.indexOf('\n', line);
+            int end = nl < 0 ? code.length() : nl;
+            int start = line;
+            while (start < end && code.charAt(start) == ' ') start++;
+            if (start == end) continue; // blank
+            if (start - line < depth) return; // the end of the enum
+            if (start - line > depth) continue; // inside a value's body
+            int stop = start;
+            while (isIdentPart(code, stop)) stop++;
+            FieldNode fld = wanted.remove(code.substring(start, stop));
+            if (fld != null) {
+                out.add(new CodeAnnotation(start, stop, fieldKind(fld), Ids.of(fld), true));
             }
-            if (at < 0) continue;
-            int start = at + lead.length();
-            out.add(new CodeAnnotation(start, start + name.length(), fieldKind(fld), fid, true));
         }
     }
 
