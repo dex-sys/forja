@@ -85,4 +85,29 @@ node_modules/electron/dist/electron --ozone-platform=x11 .       # XWayland
   `'--ozone-platform=wayland' is not compatible with Vulkan`; es un aviso y Chromium sigue con GL.
 - **XWayland:** según la documentación de Hyprland, con escalado fraccional las ventanas X11 se
   ven borrosas salvo que se use `xwayland { force_zero_scaling = true }` (riesgo R-4).
-- Pendiente: la prueba en el equipo del PO, de las dos plataformas, con capturas.
+
+### Probado en el equipo del PO (2026-12-13)
+
+El equipo: Hyprland 0.57 sobre Debian 13, con dos monitores a escala 1 (3440×1440 y 1920×1080).
+Forja corría con un perfil aislado. Resultado igual con `--ozone-platform=wayland` y con `x11`:
+
+| Comprobación | Wayland nativo | XWayland |
+|---|---|---|
+| Ventana en el escritorio, con la plataforma pedida (según `hyprctl clients`) | ✅ | ✅ |
+| Escala: `scaleFactor` 1, `devicePixelRatio` 1 | ✅ | ✅ |
+| Fuentes: IBM Plex Sans en la interfaz, Iosevka en los identificadores | ✅ | ✅ |
+| Ctrl+O abre el selector real (`xdg-desktop-portal-gtk`) | ✅ | ✅ |
+| Una segunda instancia le pasa el fichero a la primera, que lo abre | ✅ | ✅ |
+| Consola sin errores; al cerrar no queda ningún proceso | ✅ | ✅ |
+
+- **Nitidez:** a escala 1, las capturas del compositor (`grim`) son iguales en las dos
+  plataformas: [comparación](../docs/sprints/screens/sprint-1/s1-07-wayland-vs-xwayland.png).
+- **No probado:**
+  - el **escalado fraccional**, porque el equipo del PO no lo usa (riesgo R-4);
+  - **arrastrar desde un gestor de archivos real**, que necesita manos. La lógica de soltar está
+    probada con eventos sintéticos.
+- **Observación:** la configuración de Hyprland del PO pone las ventanas al 90 % de opacidad
+  (75 % sin foco) con desenfoque, y el fondo se transparenta detrás de Forja. La app pinta su
+  fondo opaco, pero el contraste AA del design system se verifica sobre fondos opacos. Quien
+  quiera los contrastes exactos puede excluir a Forja de esa opacidad con una regla de ventana
+  de Hyprland.
