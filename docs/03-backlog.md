@@ -229,7 +229,7 @@ mismas interacciones; el diseño se aprueba con una maqueta antes de implementar
 | S3-05 | Notas inline y panel de notas (RF-43) | E7 | 5 | M | Se ven como comentario de jadx en el código; se editan desde el panel |
 | S3-06 | Copiar como hook de Frida (RF-44) | E7 | 5 | M | Nombres raw, `.overload` exacto, `$init`, internas con `$`, estáticos; tests con fixtures |
 | S3-07 | Ajustes (RF-51) | E2 | 3 | S | Fuente, ligaduras, interlineado y opciones de jadx |
-| S3-08 | Endurecimiento del rendimiento | E9 | 5 | M | Benchmark con el corpus; caché en disco; RNF-02, RNF-03 y RNF-07 verificados y documentados |
+| S3-08 | Endurecimiento del rendimiento | E9 | 5 | M | Benchmark con el corpus; caché en disco; RNF-01, RNF-02, RNF-03 y RNF-07 verificados y documentados. RNF-01 incluye las *long tasks* de 55 a 90 ms medidas en S1-09 al pintar el filtro o desplegar un paquete de unas 1000 clases *(decisión del PO del 2026-12-13)* |
 | S3-09 | Paquete .deb e integración con el escritorio | E8 | 3 | M | `.desktop`, icono, asociación de `.apk` opcional; AppImage y .deb en la release |
 | S3-10 | "Acerca de" y licencias generadas (RF-52, RNF-19) | E8 | 2 | M | Atribución de jadx; inventario completo |
 | S3-11 | Recuperación completa ante caída del motor (RF-53, RNF-23) | E1 | 2 | M | Matar el motor no pierde trabajo; e2e |
