@@ -41,6 +41,7 @@ class ClassCodeContractTest {
                         "Dog",
                         "Calc",
                         "Config",
+                        "Config$Level",
                         "Holder",
                         "Lambdas",
                         "Outer",
@@ -130,6 +131,29 @@ class ClassCodeContractTest {
                 .filteredOn(a -> a.nodeId().equals(PKG + "Config;->NAME:Ljava/lang/String;"))
                 .extracting(CodeAnnotation::kind, CodeAnnotation::declaration)
                 .containsExactly(tuple(NodeKind.CONSTANT, true));
+    }
+
+    @Test
+    void enumValuesAreDeclaredConstants() {
+        var r = project.classCode(PKG + "Config$Level;");
+        assertThat(r.classId()).isEqualTo(PKG + "Config;");
+        assertThat(r.code())
+                .contains("    public enum Level {\n        LOW(1),\n        HIGH(9);\n");
+        String low = PKG + "Config$Level;->LOW:" + PKG + "Config$Level;";
+        String high = PKG + "Config$Level;->HIGH:" + PKG + "Config$Level;";
+        // jadx does not mark them as declarations; the adapter finds them, in order.
+        assertThat(r.annotations())
+                .filteredOn(a -> a.declaration() && a.kind().equals(NodeKind.CONSTANT))
+                .extracting(CodeAnnotation::nodeId, a -> text(r, a))
+                .containsExactly(
+                        tuple(PKG + "Config;->NAME:Ljava/lang/String;", "NAME"),
+                        tuple(low, "LOW"),
+                        tuple(high, "HIGH"));
+        // Where they are used they are constants too.
+        assertThat(r.annotations())
+                .filteredOn(a -> a.nodeId().equals(low) && !a.declaration())
+                .extracting(CodeAnnotation::kind)
+                .containsExactly(NodeKind.CONSTANT);
     }
 
     @Test

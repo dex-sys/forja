@@ -10,6 +10,6 @@ compiles them to dex inside the tests (`jadx-smali-input`), so no Android SDK is
 | `Calc` | Overloads, and local variables |
 | `Holder` | A qualified inner class name (`Outer.Inner`) used from another class |
 | `Lambdas` | A lambda (`invoke-custom` + `LambdaMetafactory`) |
-| `Config` | Static fields: a constant and a counter |
+| `Config`, `Config$Level` | Static fields (a constant and a counter) and an inner enum whose values take an argument |
 | `com/forja/other/Shape` | An interface in a sibling package (package compaction) |
 | `Root` | A class in the default package |

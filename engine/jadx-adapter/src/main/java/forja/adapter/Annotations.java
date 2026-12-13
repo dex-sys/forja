@@ -23,17 +23,58 @@ import java.util.Map;
  * the end is found by reading the identifier in the code.
  */
 final class Annotations {
+    /** jadx's indentation step. */
+    private static final String INDENT = "    ";
+
     private Annotations() {}
 
-    static List<CodeAnnotation> of(ICodeInfo info) {
+    /** The annotations of {@code top}'s code (its inner classes included). */
+    static List<CodeAnnotation> of(ClassNode top, ICodeInfo info) {
         String code = info.getCodeStr();
         Map<Integer, ICodeAnnotation> map = info.getCodeMetadata().getAsMap();
         List<CodeAnnotation> out = new ArrayList<>(map.size());
         for (Map.Entry<Integer, ICodeAnnotation> e : map.entrySet()) {
             convert(out, code, e.getKey(), e.getValue());
         }
+        enumValues(out, code, top);
         out.sort((x, y) -> Integer.compare(x.start(), y.start()));
         return out;
+    }
+
+    /**
+     * jadx (1.5.6) prints enum values without marking them as declarations, so they are found in
+     * the code: each starts a line one level inside its enum, before any other member, so the first
+     * line there that starts with its name is it. The values are the fields flagged {@code enum}
+     * (jadx has dropped the attribute that lists them by now). A value already declared somewhere
+     * (an enum jadx printed as a class) is left as jadx marked it.
+     */
+    private static void enumValues(List<CodeAnnotation> out, String code, ClassNode cls) {
+        for (ClassNode inner : cls.getInnerClasses()) enumValues(out, code, inner);
+        if (!cls.getAccessFlags().isEnum()) return;
+        String id = Ids.of(cls);
+        int decl = -1;
+        for (CodeAnnotation a : out) {
+            if (a.declaration() && a.nodeId().equals(id)) decl = a.start();
+        }
+        int body = decl < 0 ? -1 : code.indexOf('{', decl);
+        if (body < 0) return;
+        int lineStart = code.lastIndexOf('\n', decl) + 1;
+        int indent = lineStart;
+        while (indent < decl && code.charAt(indent) == ' ') indent++;
+        String lead = "\n" + code.substring(lineStart, indent) + INDENT;
+        for (FieldNode fld : cls.getFields()) {
+            if (!fld.getAccessFlags().isEnum()) continue;
+            String fid = Ids.of(fld);
+            if (out.stream().anyMatch(a -> a.declaration() && a.nodeId().equals(fid))) continue;
+            String name = fld.getAlias();
+            int at = code.indexOf(lead + name, body);
+            while (at >= 0 && isIdentPart(code, at + lead.length() + name.length())) {
+                at = code.indexOf(lead + name, at + 1);
+            }
+            if (at < 0) continue;
+            int start = at + lead.length();
+            out.add(new CodeAnnotation(start, start + name.length(), fieldKind(fld), fid, true));
+        }
     }
 
     private static void convert(
