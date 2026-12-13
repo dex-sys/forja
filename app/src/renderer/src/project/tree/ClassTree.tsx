@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -158,6 +159,37 @@ function renderFilterRow(item: FilterNode) {
   return <FilterRow id={item.node.id} item={item} />;
 }
 
+/**
+ * Focuses the tree once it shows the row expected to take the focus (or any row). A tree just
+ * mounted fills its rows a frame later: focused empty, it would keep the focus on its container.
+ * The expected row is focused itself; otherwise React Aria focuses the selected row, or the
+ * first one. With `onlyIfLost`, it gives up as soon as the focus is somewhere else (the user moved
+ * it). Returns the cancel.
+ */
+function focusWhenReady(
+  treeRef: RefObject<HTMLDivElement | null>,
+  id: string | null,
+  onlyIfLost = false,
+): () => void {
+  let frame = 0;
+  let tries = 0;
+  const attempt = () => {
+    const tree = treeRef.current;
+    if (!tree) return;
+    const now = document.activeElement;
+    if (onlyIfLost && now !== null && now !== document.body && !tree.contains(now)) return;
+    const row = id ? tree.querySelector<HTMLElement>(`[role=row][data-key="${CSS.escape(id)}"]`) : null;
+    if (row) row.focus();
+    // A selected row far down is not in the DOM even once the tree is ready: give up waiting.
+    else if ((!id && tree.querySelector('[role=row]')) || ++tries > 10) tree.focus();
+    else frame = requestAnimationFrame(attempt);
+  };
+  attempt();
+  return () => {
+    cancelAnimationFrame(frame);
+  };
+}
+
 // --- The panel ------------------------------------------------------------------------------
 
 export interface ClassTreeProps {
@@ -203,42 +235,52 @@ export function ClassTree({ roots, onOpen }: ClassTreeProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const treeRef = useRef<HTMLDivElement>(null);
 
-  // Focus moves to the tree after the render that shows it (and after a reveal finishes). A tree
-  // just mounted fills its rows a frame later: focusing it empty would leave the focus on the
-  // container. React Aria then focuses the selected row, or the first one.
-  // Each request names the row expected to take the focus (the selected one), if any.
+  // Focus moves to the tree after the render that shows it (and after a reveal finishes). Each
+  // request names the row expected to take the focus (the selected one), if any.
   const [focusRequest, setFocusRequest] = useState<{ readonly id: string | null } | null>(null);
   useEffect(() => {
-    if (!focusRequest) return;
-    let frame = 0;
-    let tries = 0;
-    const attempt = () => {
-      const tree = treeRef.current;
-      if (!tree) return;
-      const { id } = focusRequest;
-      const target = id ? `[role=row][data-key="${CSS.escape(id)}"]` : '[role=row]';
-      // A selected row far down is not in the DOM even once the tree is ready: give up waiting.
-      if (tree.querySelector(target) || ++tries > 10) tree.focus();
-      else frame = requestAnimationFrame(attempt);
-    };
-    attempt();
-    return () => {
-      cancelAnimationFrame(frame);
-    };
+    if (focusRequest) return focusWhenReady(treeRef, focusRequest.id);
   }, [focusRequest]);
   const focusTree = (id: string | null) => {
     setFocusRequest({ id });
   };
+
+  // A filter answer replaces the tree, and the browse tree and the filtered one take turns: the
+  // focus must follow the tree, not fall to <body> with the one removed under it.
+  const focusInTree = useRef(false);
+  const selectedRef = useRef(selected);
+  useEffect(() => {
+    selectedRef.current = selected;
+  });
+  const shownTree = filtered && answer ? `filtered ${String(answer.version)}` : 'browse';
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (!focusInTree.current || (active !== null && active !== document.body)) return;
+    return focusWhenReady(treeRef, selectedRef.current, true);
+  }, [shownTree]);
+
+  // Esc reveals the pick in the whole tree, one engine call per level, then focuses it. Typing
+  // in the filter meanwhile, or moving the focus elsewhere, cancels that focus.
+  const leaveCount = useRef(0);
 
   useFilterKey(inputRef);
 
   /** Back to the whole tree, opened down to the class picked in the filtered one. */
   const leaveFilter = (thenFocusTree: boolean) => {
     const path = selected && answer?.result ? pathTo(answer.result.roots, selected) : null;
+    const leave = ++leaveCount.current;
+    const focusBefore = document.activeElement;
     setQuery('');
     if (path && path.length > 0) {
       void store.reveal(path).then(() => {
-        if (thenFocusTree) focusTree(selected);
+        if (!thenFocusTree || leave !== leaveCount.current) return;
+        const now = document.activeElement;
+        const waiting =
+          now === focusBefore ||
+          now === null ||
+          now === document.body ||
+          treeRef.current?.contains(now) === true;
+        if (waiting) focusTree(selected);
       });
     } else if (thenFocusTree) {
       focusTree(selected);
@@ -277,6 +319,10 @@ export function ClassTree({ roots, onOpen }: ClassTreeProps) {
     if (row?.getAttribute('aria-expanded') !== 'true') return;
     e.preventDefault();
     e.stopPropagation();
+    // Children still loading: the next row is a sibling, not the first child. Stay put.
+    const id = row.getAttribute('data-key');
+    const loaded = filtered !== null || (id !== null && store.visibleChildren(id).length > 0);
+    if (!loaded) return;
     row.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }),
     );
@@ -292,6 +338,7 @@ export function ClassTree({ roots, onOpen }: ClassTreeProps) {
           placeholder={strings.tree.filterPlaceholder}
           value={query}
           onChange={(value) => {
+            leaveCount.current++;
             if (value.trim() === '' && query.trim() !== '') leaveFilter(false);
             else setQuery(value);
           }}
@@ -320,7 +367,17 @@ export function ClassTree({ roots, onOpen }: ClassTreeProps) {
         </div>
       )}
       {/* Capture: these keys must be seen before React Aria's own handling. */}
-      <div className={cx(styles.body)} onKeyDownCapture={onTreeKeyDown}>
+      <div
+        className={cx(styles.body)}
+        onKeyDownCapture={onTreeKeyDown}
+        onFocus={() => {
+          focusInTree.current = true;
+        }}
+        onBlur={(e) => {
+          // A focused row removed with its tree takes no part: the focus was still in the tree.
+          if (e.target.isConnected) focusInTree.current = e.currentTarget.contains(e.relatedTarget);
+        }}
+      >
         {filtered && answer ? (
           <FilteredTree
             key={answer.version}

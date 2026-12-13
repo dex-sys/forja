@@ -59,6 +59,10 @@ final class PackageTree {
     private final Map<String, Pkg> packages = new HashMap<>();
     private final Map<String, ClassNode> classes = new HashMap<>();
     private final Map<ClassNode, List<ClassNode>> visibleInner = new HashMap<>();
+
+    /** The class each inner class hangs from in the tree. */
+    private final Map<ClassNode, ClassNode> outer = new HashMap<>();
+
     private final int topLevelCount;
 
     PackageTree(List<ClassNode> topLevel) {
@@ -119,7 +123,11 @@ final class PackageTree {
                         .filter(c -> !c.contains(AFlag.DONT_GENERATE))
                         .sorted(CLASSES_BY_NAME)
                         .toList());
-        cls.getInnerClasses().forEach(this::register);
+        cls.getInnerClasses()
+                .forEach(inner -> {
+                    outer.put(inner, cls);
+                    register(inner);
+                });
     }
 
     private Pkg packageOf(String fullName) {
@@ -237,7 +245,7 @@ final class PackageTree {
                 return at < 0 ? null : new Range(at, at + needle.length());
             }
             // Inner classes use dots too: com.a.Outer.Inner. The name is its last part.
-            String full = cls.getClassInfo().getAliasFullName().replace('$', '.');
+            String full = shownFullName(cls);
             int at = full.toLowerCase(Locale.ROOT).indexOf(needle);
             if (at < 0) return null;
             int nameStart = full.length() - name.length();
@@ -254,6 +262,19 @@ final class PackageTree {
 
     private List<ClassNode> visibleInner(ClassNode cls) {
         return visibleInner.getOrDefault(cls, List.of());
+    }
+
+    /**
+     * The full name as the tree shows it: the raw package (as the package nodes show it, even when
+     * jadx renames it) and the display names of the class and the classes it hangs from.
+     */
+    private String shownFullName(ClassNode cls) {
+        var name = new StringBuilder(displayName(cls));
+        for (ClassNode o = outer.get(cls); o != null; o = outer.get(o)) {
+            name.insert(0, '.').insert(0, displayName(o));
+        }
+        String pkg = cls.getClassInfo().getPackage(); // inner classes share it
+        return pkg.isEmpty() ? name.toString() : pkg + "." + name;
     }
 
     private static String displayName(ClassNode cls) {

@@ -27,6 +27,8 @@ export interface TreeFilter {
 export function useTreeFilter(query: string): TreeFilter {
   const [answer, setAnswer] = useState<FilterAnswer | null>(null);
   const trimmed = query.trim();
+  // An emptied query ends the filter: its answer must not show up when the next one starts.
+  if (trimmed === '' && answer !== null) setAnswer(null);
 
   useEffect(() => {
     if (trimmed === '') return;

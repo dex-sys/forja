@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import forja.adapter.JadxProject;
+import forja.adapter.OpenListener;
 import forja.protocol.FilterNode;
 import forja.protocol.NodeKind;
 import forja.protocol.Range;
 import forja.protocol.TreeFilterResult;
 import forja.protocol.TreeNode;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -49,6 +51,22 @@ class FilterContractTest {
                 .isEqualTo(new TreeNode("Lcom/forja/fixtures/Dog;", NodeKind.CLASS, "Dog", false));
         assertThat(dog.match()).isEqualTo(new Range(0, 3));
         assertThat(dog.children()).isEmpty();
+    }
+
+    @Test
+    void aDottedQueryMatchesThePackageAsTheTreeShowsIt() throws Exception {
+        // jadx renames the package `a.do` (a keyword); the tree shows the raw name, so must the
+        // filter: what the user reads is what they type.
+        Path thing = Path.of(getClass().getResource("/renamed/a/do/Thing.smali").toURI());
+        try (JadxProject renamed =
+                JadxProject.open(
+                        List.of(thing), JadxProject.Options.defaults(), OpenListener.NONE)) {
+            assertThat(renamed.roots()).extracting(TreeNode::name).containsExactly("a.do");
+            FilterNode match = only(renamed.filter("do.thing", 100, NEVER));
+            assertThat(match.node().name()).isEqualTo("Thing");
+            assertThat(match.match()).isEqualTo(new Range(0, 5));
+            assertThat(renamed.filter("a.do.Th", 100, NEVER).matches()).isEqualTo(1);
+        }
     }
 
     @Test
