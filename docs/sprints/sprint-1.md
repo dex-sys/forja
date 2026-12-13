@@ -48,6 +48,8 @@ skeleton no se recorta.
 | 2026-12-13 | S1-05 | Review | 81 tests en el motor (34 de contrato) tras atender 8 hallazgos de la revisión (concurrencia al reabrir, JAR/AAR, nombres cualificados, una carrera de jadx…). Medido con 3 APKs reales: abrir cuesta lo mismo que `load()` de jadx; `class/code` en caché p95 ≤ 2,3 ms (RNF-03). |
 | 2026-12-13 | S1-05 | Hecho | Fusionado (#54); la segunda revisión, centrada en la concurrencia, salió limpia. |
 | 2026-12-13 | S1-06 | Review | Design system v1.1 en código: tokens generados al compilar (el build falla si un contraste no llega a AA; 83 de 83 cumplen), fuentes empaquetadas, ligaduras activables, 9 componentes base sobre React Aria y espécimen de desarrollo con todos los estados. La autocrítica cazó un fallo de AA en el *hover* del primario (3,48:1) y una inyección de estilos de React Aria que la CSP bloqueaba. [Capturas](screens/sprint-1/). |
+| 2026-12-13 | S1-06 | Hecho | Fusionado (#55). La revisión encontró un fallo real: el campo de texto no se marcaba en rojo cuando lo invalidaba su propia validación. Corregido. |
+| 2026-12-13 | S1-07 | Review | Ventana con barra lateral redimensionable que recuerda su ancho. Endurecimiento: protocolo `forja://app/` con la CSP en cabecera, todos los permisos denegados, sin red, sin ventanas ni navegación, e IPC validado. 21 comprobaciones en *headless* sobre el build real, todas en verde. Pendiente: probar Wayland y XWayland en el equipo del PO. |
 
 ## Review
 

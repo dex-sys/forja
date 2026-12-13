@@ -1,19 +1,25 @@
 import { totalmem } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, Menu, session } from 'electron';
 import { IpcChannels } from '@shared/engine-status';
+import { APP_ENTRY } from './app-files';
+import { registerAppScheme, serveApp } from './app-protocol';
 import { EngineProcess } from './engine/engine-process';
 import { engineCommand } from './engine/locate';
-import { isAppUrl } from './navigation';
+import { noArgs } from './ipc-guards';
+import { handleFromApp, hardenSession, lockDownWebContents } from './security';
 
 // --color-bg-app: avoids a white flash before the renderer paints.
 const BG_APP = '#16191D';
 
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
-const appUrl = devUrl ?? pathToFileURL(join(__dirname, '../renderer/index.html')).href;
+/** The app's document: the dev server while developing, else the build on forja://app/. */
+const appUrl = devUrl ?? APP_ENTRY;
 // `npm run specimen`: the design system specimen page instead of the app (development only).
 const startUrl = devUrl && process.env.FORJA_SPECIMEN === '1' ? `${devUrl}#specimen` : appUrl;
+
+registerAppScheme();
+lockDownWebContents(appUrl);
 
 const engine = new EngineProcess(
   () =>
@@ -46,7 +52,11 @@ function createWindow(): void {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      webviewTag: false,
+      navigateOnDragDrop: false,
+      safeDialogs: true,
       spellcheck: false,
+      devTools: !app.isPackaged,
     },
   });
 
@@ -54,30 +64,15 @@ function createWindow(): void {
     win.show();
   });
 
-  // The window holding the preload API only ever shows the app itself: no new windows and no
-  // navigation elsewhere. The rest of the hardening (permissions, CSP header) is S1-07.
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (event, url) => {
-    if (!isAppUrl(url, appUrl)) event.preventDefault();
-  });
+  // New windows, navigation and <webview> are refused for every web contents (security.ts).
 
   void win.loadURL(startUrl);
 }
 
-/** IPC is only answered for the app's own page. */
-function fromApp(event: IpcMainInvokeEvent): boolean {
-  const url = event.senderFrame?.url;
-  return url !== undefined && isAppUrl(url, appUrl);
-}
+// IPC: only the app's own top frame, and only with the arguments each channel takes.
+handleFromApp(IpcChannels.engineStatus, appUrl, noArgs, () => engine.status);
+handleFromApp(IpcChannels.engineRestart, appUrl, noArgs, () => engine.restart());
 
-ipcMain.handle(IpcChannels.engineStatus, (event) => {
-  if (!fromApp(event)) throw new Error('Unexpected sender');
-  return engine.status;
-});
-ipcMain.handle(IpcChannels.engineRestart, async (event) => {
-  if (!fromApp(event)) throw new Error('Unexpected sender');
-  await engine.restart();
-});
 engine.onStatus((status) => {
   for (const win of BrowserWindow.getAllWindows()) {
     win.webContents.send(IpcChannels.engineStatusChanged, status);
@@ -85,6 +80,11 @@ engine.onStatus((status) => {
 });
 
 void app.whenReady().then(() => {
+  hardenSession(session.defaultSession, devUrl);
+  if (!devUrl) serveApp(session.defaultSession, join(__dirname, '../renderer'));
+  // No native menu: the design has none, and its default accelerators (reload, developer
+  // tools) are not wanted in the app.
+  Menu.setApplicationMenu(null);
   createWindow();
   void engine.start();
 });
