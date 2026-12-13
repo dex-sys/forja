@@ -1,0 +1,28 @@
+import type { ReactNode } from 'react';
+import { strings } from '../strings';
+import { cx } from '../ui/cx';
+import { Mark } from '../ui/Mark';
+import styles from './AppHeader.module.css';
+
+export interface AppHeaderProps {
+  /** The open file: its name (data from the binary, in the code font) and a detail. */
+  readonly file?: { readonly name: string; readonly meta: ReactNode } | undefined;
+}
+
+/** Top bar: the brand and, with a project open, which file it is. */
+export function AppHeader({ file }: AppHeaderProps) {
+  return (
+    <header className={styles.header}>
+      <div className={styles.brand}>
+        <Mark />
+        {strings.appName}
+      </div>
+      {file && (
+        <div className={styles.file}>
+          <span className={cx('ident', styles.fileName)}>{file.name}</span>
+          <span className={styles.fileMeta}>{file.meta}</span>
+        </div>
+      )}
+    </header>
+  );
+}

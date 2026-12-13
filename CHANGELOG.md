@@ -9,6 +9,14 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - Ventana de la app (S1-07): barra lateral, separador redimensionable con ratón y teclado,
   zona principal y barra de estado; el ancho de la barra lateral se recuerda entre sesiones.
 - Zoom de la interfaz del 80 % al 200 % con Ctrl+= / Ctrl+- / Ctrl+0 y Ctrl+rueda (RNF-12).
+- Abrir ficheros (S1-08):
+  - **Cómo:** Ctrl+O, arrastrar a la ventana o `forja app.apk`, con una sola instancia.
+  - **Pantalla de carga:** fases y tiempo transcurrido; se cancela con el botón o con Esc.
+  - **Bienvenida:** los 10 ficheros recientes, guardados en local.
+  - **Proyecto abierto:** la cabecera con el fichero, los paquetes de primer nivel y la versión
+    de jadx en la barra de estado.
+  - **Ficheros que no se pueden abrir:** se rechazan antes de llegar al motor, sin cerrar el
+    proyecto abierto.
 - Design system v1.1 en código (S1-06): los tokens salen de `tokens.json` al compilar y el
   build falla si algún contraste no llega a AA (83 de 83 pares cumplen); IBM Plex Sans e
   Iosevka empaquetadas, con ligaduras de código que se pueden activar o desactivar; componentes

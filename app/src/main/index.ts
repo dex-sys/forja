@@ -1,12 +1,17 @@
-import { totalmem } from 'node:os';
+import { homedir, totalmem } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, Menu, session } from 'electron';
+import { app, BrowserWindow, dialog, Menu, session } from 'electron';
 import { IpcChannels } from '@shared/engine-status';
+import { ProjectChannels } from '@shared/project';
 import { APP_ENTRY } from './app-files';
 import { registerAppScheme, serveApp } from './app-protocol';
 import { EngineProcess } from './engine/engine-process';
 import { engineCommand } from './engine/locate';
 import { noArgs } from './ipc-guards';
+import { fileFromArgv } from './project/cli';
+import { checkOpenable, OPENABLE_EXTENSIONS, parseOpenArgs } from './project/open-file';
+import { ProjectController } from './project/project-controller';
+import { RecentFiles } from './project/recents';
 import { handleFromApp, hardenSession, lockDownWebContents } from './security';
 import { nextZoomFactor, zoomCommand } from './zoom';
 
@@ -18,6 +23,13 @@ const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
 const appUrl = devUrl ?? APP_ENTRY;
 // `npm run specimen`: the design system specimen page instead of the app (development only).
 const startUrl = devUrl && process.env.FORJA_SPECIMEN === '1' ? `${devUrl}#specimen` : appUrl;
+
+// One window and one engine: `forja app.apk` while Forja runs opens the file in that window.
+// The specimen page is exempt, so it can run beside the app while developing.
+const launchFile = fileFromArgv(process.argv, app.isPackaged, process.cwd());
+const primary =
+  process.env.FORJA_SPECIMEN === '1' || app.requestSingleInstanceLock({ file: launchFile });
+if (!primary) app.exit(0);
 
 registerAppScheme();
 lockDownWebContents(appUrl);
@@ -38,6 +50,45 @@ const engine = new EngineProcess(
     },
   },
 );
+
+const recents = new RecentFiles(app.getPath('userData'), homedir());
+const project = new ProjectController({
+  engine,
+  checkFile: checkOpenable,
+  remember: (entry) => {
+    void recents.add(entry).then(() => {
+      broadcast(ProjectChannels.recentsChanged);
+    });
+  },
+});
+
+let mainWindow: BrowserWindow | undefined;
+
+function broadcast(channel: string, ...payload: unknown[]): void {
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, ...payload);
+}
+
+// The portal's file chooser (Wayland) need not be modal: one dialog at a time.
+let dialogOpen = false;
+
+async function openWithDialog(): Promise<void> {
+  if (!mainWindow || dialogOpen) return;
+  dialogOpen = true;
+  try {
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: 'Open APK or DEX',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Android apps and Java archives', extensions: [...OPENABLE_EXTENSIONS] },
+        { name: 'All files', extensions: ['*'] },
+      ],
+    });
+    const [path] = filePaths;
+    if (!canceled && path) void project.open(path);
+  } finally {
+    dialogOpen = false;
+  }
+}
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -83,20 +134,58 @@ function createWindow(): void {
     zoom(direction);
   });
 
+  mainWindow = win;
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = undefined;
+  });
   void win.loadURL(startUrl);
 }
 
 // IPC: only the app's own top frame, and only with the arguments each channel takes.
 handleFromApp(IpcChannels.engineStatus, appUrl, noArgs, () => engine.status);
 handleFromApp(IpcChannels.engineRestart, appUrl, noArgs, () => engine.restart());
+handleFromApp(ProjectChannels.state, appUrl, noArgs, () => project.state);
+handleFromApp(ProjectChannels.openDialog, appUrl, noArgs, () => openWithDialog());
+handleFromApp(ProjectChannels.open, appUrl, parseOpenArgs, (path) => {
+  void project.open(path);
+});
+handleFromApp(ProjectChannels.openRecent, appUrl, parseOpenArgs, async (path) => {
+  if (await recents.has(path)) void project.open(path);
+});
+handleFromApp(ProjectChannels.cancelOpen, appUrl, noArgs, () => {
+  void project.cancel();
+});
+handleFromApp(ProjectChannels.recents, appUrl, noArgs, () => recents.list());
+handleFromApp(ProjectChannels.removeRecent, appUrl, parseOpenArgs, async (path) => {
+  await recents.remove(path);
+  broadcast(ProjectChannels.recentsChanged);
+});
 
 engine.onStatus((status) => {
-  for (const win of BrowserWindow.getAllWindows()) {
-    win.webContents.send(IpcChannels.engineStatusChanged, status);
+  broadcast(IpcChannels.engineStatusChanged, status);
+});
+project.onState((state) => {
+  broadcast(ProjectChannels.stateChanged, state);
+});
+
+app.on('second-instance', (_event, _argv, _cwd, data) => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+  // The second instance worked out the path itself: Chromium may reorder its argv.
+  const file = typeof data === 'object' && data !== null && 'file' in data ? data.file : null;
+  if (typeof file === 'string') {
+    try {
+      void project.open(parseOpenArgs([file])[0]);
+    } catch {
+      // Not an absolute path: ignored.
+    }
   }
 });
 
 void app.whenReady().then(() => {
+  if (!primary) return;
   hardenSession(session.defaultSession, devUrl);
   if (!devUrl) serveApp(session.defaultSession, join(__dirname, '../renderer'));
   // No native menu: the design has none, and its default accelerators (reload, developer
@@ -104,6 +193,7 @@ void app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();
   void engine.start();
+  if (launchFile) void project.open(launchFile);
 });
 
 app.on('window-all-closed', () => {

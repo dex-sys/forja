@@ -1,0 +1,21 @@
+/* Steel running through its tempering colours: grey, straw, bronze, purple and blue. */
+.mark {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 6px;
+  border-radius: 1px;
+  background: linear-gradient(
+    90deg,
+    var(--color-fg-muted) 0%,
+    var(--syntax-type) 30%,
+    var(--syntax-string) 52%,
+    var(--syntax-field) 76%,
+    var(--syntax-method) 100%
+  );
+}
+.large {
+  width: 56px;
+  height: 10px;
+  border-radius: 2px;
+}

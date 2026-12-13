@@ -2,12 +2,51 @@
 
 export const strings = {
   appName: 'Forja',
-  skeletonHint: 'Opening APKs arrives with the next stories of Sprint 1.',
   shell: {
     sidebar: 'Packages and classes',
     resizeSidebar: 'Resize sidebar',
     packages: 'Packages',
-    noApkOpen: 'No APK open.',
+    localOnly: 'Local only',
+  },
+  welcome: {
+    tagline: 'Read, navigate and annotate decompiled Android apps.',
+    open: 'Open APK or DEX…',
+    dropHint: 'You can also drop a file anywhere in this window.',
+    recent: 'Recent',
+    noRecent: 'Files you open appear here.',
+    remove: (name: string) => `Remove ${name} from recent files`,
+    missing: 'File not found',
+    classes: (n: string) => `${n} classes`,
+  },
+  opening: {
+    title: 'Opening',
+    phases: {
+      reading: 'Reading the file',
+      loading: 'Loading classes',
+      indexing: 'Indexing',
+    },
+    startingEngine: 'Waiting for the engine…',
+    elapsed: (t: string) => `${t} so far`,
+    cancel: 'Cancel',
+    cancelling: 'Stopping the engine…',
+    done: 'Done',
+    current: 'In progress',
+    pending: 'Pending',
+  },
+  failure: {
+    /** Followed by the file name, set in the code font (data, not the app speaking). */
+    couldNotOpen: 'Forja could not open',
+    engineStopped: 'The engine stopped',
+    dismiss: 'Dismiss',
+  },
+  drop: {
+    title: 'Drop to open',
+    hint: 'APK, DEX, JAR, AAR and the other formats jadx reads.',
+  },
+  workbench: {
+    classes: (n: string) => `${n} classes`,
+    placeholder: 'The package tree and the code arrive with the next stories of Sprint 1.',
+    defaultPackage: '(default package)',
   },
   /** Names of the kinds of symbol, read by screen readers on the kind glyphs. */
   nodeKind: {
