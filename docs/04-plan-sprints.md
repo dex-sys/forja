@@ -76,20 +76,26 @@ decompilada en un visor que ya se ve mejor que jadx-gui."*
 
 **Release:** `v0.1.0` (AppImage).
 
-### Sprint 2: Navegar (Lector Cómodo completo) (50 pts + 8 Could)
+### Sprint 2: Navegar y ver el flujo (59 Must + 5 Should + 8 Could)
 
 **Objetivo:** *"Sigo el rastro de cualquier símbolo (definición, usos, búsqueda, smali y
-recursos) sin tocar el ratón."*
+recursos) sin tocar el ratón, y veo el flujo de un método como en IDA."*
 
-Historias S2-01 a S2-12 (Must y Should). Si sobra capacidad: S2-13 (info al pasar el ratón)
-y S2-14 (resumen del APK, 🟡 pendiente del OK del PO). **Release:** `v0.2.0`.
+Historias S2-01 a S2-05, S2-07 a S2-10, S2-12 y la épica E10 (grafos): S2-15 a S2-17 (Must),
+S2-18 (Should) y S2-19 (Could). **Release:** `v0.2.0`.
 
-### Sprint 3: Workbench RE y release (45 pts + 5 Could)
+> **Cambio del PO (2026-12-13):** entran los grafos al estilo IDA con sus cuatro modos y pasan
+> al Sprint 3 S2-06 (paleta), S2-11 (tabla de strings), S2-13 (hover) y S2-14 (resumen del APK).
+> De esos 14 puntos solo 6 estaban comprometidos (los otros 8 eran Could), así que el sprint
+> queda en **72 pts** frente a ~55 de referencia. Orden de recorte: S2-19 y después S2-18.
+
+### Sprint 3: Workbench RE y release (51 pts + 13 Could)
 
 **Objetivo:** *"Hago una sesión de RE completa: renombro, anoto, marco, saco un hook de Frida,
 cierro y al día siguiente lo encuentro todo igual. Lo instalo desde un .deb."*
 
-Historias S3-01 a S3-12. Si sobra capacidad: S3-13 (importar `.jadx`). **Release:**
+Historias S3-01 a S3-12, más S2-06 y S2-11 movidas desde el S2. Si sobra capacidad: S3-13
+(importar `.jadx`), S2-13 y S2-14. **Release:**
 `v1.0.0` (AppImage y .deb).
 
 > **Aviso sobre la capacidad:** la velocidad del S1 es desconocida y 55 puntos es una carga
@@ -115,6 +121,9 @@ Historias S3-01 a S3-12. Si sobra capacidad: S3-13 (importar `.jadx`). **Release
 | R-9 | Velocidad desconocida en el S1 | Alta | Bajo | Orden de recorte acordado (ver aviso de capacidad) |
 | R-10 | Toolchain local desactualizada (Node 20 fuera de soporte) | Cierta | Bajo | Node 24 LTS fijado en `.nvmrc`; instrucciones en el README. Confirmado: Electron 45 exige Node ≥ 22.12 |
 | R-11 | **CPU del equipo de referencia sin AVX2** (Xeon E5-1650): los módulos nativos de npm pueden caer con SIGILL | Cierta | Medio | Detectado en el spike S1-03 (extractor de Electron). Evitar dependencias nativas; si alguna es imprescindible, probarla en el equipo del PO; Electron y la JVM funcionan |
+| R-12 | **Grafos:** los bloques básicos y las regiones son API interna de jadx (`jadx.core`), no pública | Media | Alto | Spike S2-15 antes de comprometer la vista; todo dentro de `jadx-adapter` con tests de contrato (ADR-0005) |
+| R-13 | **Grafos:** layout lento o ilegible en métodos enormes (miles de bloques) o en grafos entre clases | Media | Medio | Límite de tamaño con respuesta parcial y aviso; plegado; layout fuera del hilo de UI; cifra objetivo en el spike |
+| R-14 | **Sprint 2 sobrecargado** (72 pts frente a ~55) tras añadir la épica E10 | Alta | Medio | Orden de recorte acordado (S2-19, S2-18); compromiso fijado en la planning con la velocidad real del S1 |
 
 ## 6. Preguntas abiertas (no bloquean la aprobación)
 
