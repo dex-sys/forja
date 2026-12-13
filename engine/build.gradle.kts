@@ -1,1 +1,1 @@
-// Proyecto raíz: los módulos aplican el plugin de convenciones de buildSrc.
+// Root project: modules apply the conventions plugin from buildSrc.

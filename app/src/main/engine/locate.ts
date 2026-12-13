@@ -1,0 +1,68 @@
+import { readdirSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+import { type EngineCommand, EngineUnavailableError } from './engine-process';
+
+export interface LocateOptions {
+  readonly isPackaged: boolean;
+  /** `app.getAppPath()`: the app/ folder in development. */
+  readonly appPath: string;
+  readonly resourcesPath: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly totalMemoryBytes: number;
+}
+
+const MAIN_CLASS = 'forja.server.Main';
+const MAX_HEAP_MB = 4096;
+
+/**
+ * Builds the command that launches the engine.
+ *
+ * - Jars: `FORJA_ENGINE_LIB`, else the Gradle `installDist` output in development, else
+ *   `resources/engine/lib` in a packaged build (the bundled JRE arrives with S1-12).
+ * - Java: `FORJA_JAVA`, else `$JAVA_HOME/bin/java`, else `java` from the PATH.
+ * - Heap: min(50 % of RAM, 4 GB) (RNF-07).
+ */
+export function engineCommand(o: LocateOptions): EngineCommand {
+  const libDir =
+    o.env.FORJA_ENGINE_LIB ??
+    (o.isPackaged
+      ? join(o.resourcesPath, 'engine', 'lib')
+      : join(o.appPath, '..', 'engine', 'server', 'build', 'install', 'forja-engine', 'lib'));
+
+  let jars: string[];
+  try {
+    jars = readdirSync(libDir).filter((f) => f.endsWith('.jar'));
+  } catch {
+    jars = [];
+  }
+  if (jars.length === 0) {
+    throw new EngineUnavailableError(
+      o.isPackaged
+        ? `The engine files are missing from ${libDir}. Reinstall Forja.`
+        : `The engine is not built: no jars in ${libDir}. Run ./gradlew :server:installDist in engine/.`,
+    );
+  }
+
+  const java =
+    o.env.FORJA_JAVA ?? (o.env.JAVA_HOME ? join(o.env.JAVA_HOME, 'bin', 'java') : 'java');
+  const heapMb = Math.min(Math.floor(o.totalMemoryBytes / 2 / 2 ** 20), MAX_HEAP_MB);
+
+  return {
+    command: java,
+    args: [
+      // The JVM's own logging writes warnings to stdout by default, which would corrupt the
+      // JSON-RPC channel: send it to stderr (same flags as engine/server's start script).
+      '-Xlog:disable',
+      '-Xlog:all=warning:stderr',
+      `-Xmx${heapMb}m`,
+      '-Djava.awt.headless=true',
+      '-Dfile.encoding=UTF-8',
+      '-cp',
+      jars
+        .sort()
+        .map((j) => join(libDir, j))
+        .join(delimiter),
+      MAIN_CLASS,
+    ],
+  };
+}

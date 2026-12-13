@@ -38,6 +38,10 @@ skeleton no se recorta.
 |---|---|---|---|
 | 2026-12-12 | S1-01 | En curso | Repo creado; 43 issues, etiquetas y milestones. Plantillas y guía fusionadas (#44). Tablero pendiente del permiso `project` del token de `gh`. |
 | 2026-12-12 | S1-03 | Review | Spike hecho ([informe](../spikes/s1-03-puente-stdio.md)): ADR-0001 confirmado; arranque del motor 0,41 s; Element (31 k clases) tarda 20–25 s en `load()`, lo que **incumplía RNF-02** → el PO lo recalibró (opción A: no más lento que jadx-gui en la misma máquina, con la UI siempre respondiendo y cancelable); AOT aplazado al S3-08; riesgo nuevo R-11 (CPU sin AVX2). |
+| 2026-12-12 | S1-03 | Hecho | Fusionado (#45). El PO eligió la opción A para RNF-02; anotado en #5 (cancelar = reiniciar el motor) y #34 (AOT). |
+| 2026-12-12 | S1-01 | Hecho | Tablero de Projects creado (público, enlazado al repo) con Status y Points; #1 cerrado. |
+| 2026-12-12 | S1-02 | Hecho | CI (`engine` 1 min 33 s en frío, `app` 16 s) y protección de `main` (#46). La revisión cazó la CSP rota en dev; corregido y verificado con capturas. |
+| 2026-12-12 | S1-04 | Review | Motor con ciclo de vida, cancelación y progreso (29 tests JUnit, 8 pasadas sin fallos intermitentes); la app detecta caídas y reinicia el motor. Demo e2e con el motor real: listo en ~0,5 s, `kill -9` → aviso → reinicio en ~0,6 s; al salir no quedan procesos. [Capturas](screens/sprint-1/). |
 
 ## Review
 

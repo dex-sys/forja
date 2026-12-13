@@ -4,39 +4,39 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * Versión del protocolo entre la app y el motor ({@code MAJOR.MINOR}).
+ * Protocol version between the app and the engine ({@code MAJOR.MINOR}).
  *
- * <p>Dos extremos son compatibles si comparten la versión mayor; la menor solo añade métodos o
- * campos opcionales. Debe coincidir con {@code app/src/shared/protocol.ts}.
+ * <p>Two endpoints are compatible when they share the major version; a minor version only adds
+ * methods or optional fields. Must match {@code app/src/shared/protocol.ts}.
  */
 public record ProtocolVersion(int major, int minor) implements Comparable<ProtocolVersion> {
 
-    /** Versión que habla este motor. */
+    /** The version this engine speaks. */
     public static final ProtocolVersion CURRENT = new ProtocolVersion(0, 1);
 
     private static final Pattern FORMAT = Pattern.compile("(0|[1-9]\\d{0,4})\\.(0|[1-9]\\d{0,4})");
 
     public ProtocolVersion {
         if (major < 0 || minor < 0) {
-            throw new IllegalArgumentException("Versión negativa: " + major + "." + minor);
+            throw new IllegalArgumentException("Negative version: " + major + "." + minor);
         }
     }
 
     /**
-     * Interpreta una cadena {@code MAJOR.MINOR}.
+     * Parses a {@code MAJOR.MINOR} string.
      *
-     * @throws IllegalArgumentException si el formato no es válido
+     * @throws IllegalArgumentException if the format is invalid
      */
     public static ProtocolVersion parse(String text) {
         Objects.requireNonNull(text, "text");
         var m = FORMAT.matcher(text);
         if (!m.matches()) {
-            throw new IllegalArgumentException("Versión de protocolo no válida: '" + text + "'");
+            throw new IllegalArgumentException("Invalid protocol version: '" + text + "'");
         }
         return new ProtocolVersion(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)));
     }
 
-    /** {@code true} si este extremo puede hablar con {@code other}. */
+    /** {@code true} if this endpoint can talk to {@code other}. */
     public boolean isCompatibleWith(ProtocolVersion other) {
         return major == other.major;
     }

@@ -1,0 +1,69 @@
+/* Base styles of the app. Only uses variables from tokens.css (design system v1.0). */
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+body {
+  background: var(--color-bg-app);
+  color: var(--color-fg-default);
+  font: var(--weight-regular) var(--size-sm) / var(--ui-line-height) var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 28px;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-raised);
+  color: var(--color-fg-default);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.btn:hover {
+  background: var(--color-bg-overlay);
+}
+.btn:active {
+  background: var(--color-bg-selected);
+}
+.btn--primary {
+  background: var(--color-accent-strong);
+  border-color: var(--color-accent-strong);
+  color: var(--color-on-accent);
+  font-weight: var(--weight-medium);
+}
+.btn--primary:hover {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+.btn[disabled] {
+  color: var(--color-fg-disabled);
+  background: transparent;
+  border-color: var(--color-line-default);
+  cursor: default;
+}

@@ -1,0 +1,39 @@
+// The TypeScript protocol mirrors the Java one by hand. These tests read the Java sources
+// and fail as soon as both sides disagree on a constant.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ErrorCodes, formatProtocolVersion, Methods, PROTOCOL_VERSION } from './protocol';
+
+const JAVA = resolve(__dirname, '../../../engine/protocol/src/main/java/forja/protocol');
+const java = (file: string) => readFileSync(resolve(JAVA, file), 'utf8');
+
+function javaConstants(source: string, type: 'int' | 'String'): Map<string, string> {
+  const re = new RegExp(String.raw`public static final ${type} (\w+) = ("[^"]*"|-?\d+);`, 'g');
+  return new Map([...source.matchAll(re)].map((m) => [m[1] ?? '', (m[2] ?? '').replace(/"/g, '')]));
+}
+
+const camel = (snake: string) =>
+  snake.toLowerCase().replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
+
+describe('protocol mirror (TypeScript ↔ Java)', () => {
+  it('has the same current version', () => {
+    const m = /CURRENT = new ProtocolVersion\((\d+), (\d+)\)/.exec(java('ProtocolVersion.java'));
+    expect(m).not.toBeNull();
+    expect(formatProtocolVersion(PROTOCOL_VERSION)).toBe(`${m?.[1] ?? ''}.${m?.[2] ?? ''}`);
+  });
+
+  it('has the same error codes', () => {
+    const fromJava = javaConstants(java('ErrorCodes.java'), 'int');
+    expect(fromJava.size).toBeGreaterThan(0);
+    const pascal = (s: string) => camel(s).replace(/^./, (c) => c.toUpperCase());
+    expect(Object.fromEntries([...fromJava].map(([k, v]) => [pascal(k), Number(v)]))).toEqual(
+      ErrorCodes,
+    );
+  });
+
+  it('has the same method names', () => {
+    const fromJava = javaConstants(java('Methods.java'), 'String');
+    expect(Object.fromEntries([...fromJava].map(([k, v]) => [camel(k), v]))).toEqual(Methods);
+  });
+});

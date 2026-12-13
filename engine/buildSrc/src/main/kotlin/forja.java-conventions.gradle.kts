@@ -1,4 +1,4 @@
-// Convenciones comunes a todos los módulos Java del motor.
+// Conventions shared by every Java module of the engine.
 plugins {
     java
     id("com.diffplug.spotless")
@@ -21,6 +21,12 @@ dependencies {
     testImplementation(lib("junit-jupiter"))
     testImplementation(lib("assertj"))
     testRuntimeOnly(lib("junit-launcher"))
+}
+
+tasks.withType<Jar>().configureEach {
+    manifest {
+        attributes("Implementation-Title" to "forja-engine-${project.name}", "Implementation-Version" to project.version)
+    }
 }
 
 tasks.withType<Test>().configureEach {

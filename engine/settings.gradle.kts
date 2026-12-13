@@ -4,7 +4,7 @@ dependencyResolutionManagement {
     repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
     repositories {
         mavenCentral()
-        // jadx-dex-input depende de smali-baksmali, que solo publica Google (spike S1-03).
+        // jadx-dex-input depends on smali-baksmali, which only Google publishes (spike S1-03).
         google { content { includeGroupByRegex("com\\.android\\..*") } }
     }
 }

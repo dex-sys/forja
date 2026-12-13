@@ -1,0 +1,34 @@
+.status {
+  display: flex;
+  align-items: stretch;
+  height: var(--size-statusbar);
+  border-top: 1px solid var(--color-line-subtle);
+  font-size: var(--size-xs);
+  color: var(--color-fg-muted);
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-5);
+}
+.spacer {
+  flex: 1;
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.idle {
+  background: var(--color-fg-subtle);
+}
+.busy {
+  background: var(--color-warning);
+}
+.ok {
+  background: var(--color-success);
+}
+.danger {
+  background: var(--color-danger);
+}
