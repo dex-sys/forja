@@ -2,7 +2,7 @@
 
 > **Estado:** v1.0 **aprobada por el PO el 2026-12-12**, con IBM Plex Sans como fuente de la UI.
 > La v1.1 (S1-06) solo añade dos tonos de brasa para que el botón primario cumpla AA también
-> en *hover* y pulsado (§9, punto 7); se presenta al PO en la review del Sprint 1.
+> en *hover* y pulsado (§9, punto 7); **aprobada por el PO el 2026-12-14**.
 > La **v1.2** (S1-13, petición del PO del 2026-12-14) cambia Iosevka por **JetBrains Mono** en
 > todo lo que viene del APK (§3).
 > **Fuente de verdad:** [`tokens.json`](tokens.json). Desde el S1-06 la app genera las

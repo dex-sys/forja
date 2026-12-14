@@ -4,7 +4,9 @@
 > añade la épica E10 (grafos) al Sprint 2 y pasa S2-06, S2-11, S2-13 y S2-14 al Sprint 3 ·
 > **2026-12-14:** el PO confirma los recursos en el Sprint 2 (S2-10, con AndroidManifest.xml y
 > strings.xml explícitos en sus criterios); la tabla de strings (S2-11) sigue en el Sprint 3;
-> S1-13 (JetBrains Mono) entra en el Sprint 1, y S1-11 (e2e) pasa al final del Sprint 2
+> S1-13 (JetBrains Mono) entra en el Sprint 1, y S1-11 (e2e) pasa al final del Sprint 2;
+> cuestionario del PO: entran S1-14 (el foco pasa al código) en el Sprint 1 y S2-21
+> (homoglifos) en el Sprint 2, y S1-12 publica sumas y atestación
 > **Estimación:** puntos de historia (Fibonacci: 1, 2, 3, 5, 8). Las historias de más de 8
 > puntos se dividen.
 > **Refinamiento:** las historias del **Sprint 1** tienen criterios de aceptación completos
@@ -142,6 +144,9 @@ Como investigador quiero descargar y ejecutar el incremento sin compilar nada.
 - [ ] **Cero red mínimo (RNF-16):** en CI, el AppImage arranca, abre un APK y muestra código
   dentro de `unshare -rn`, y el job falla si algo intenta conectarse. Cubre RNF-16 hasta la
   e2e completa de S1-11 *(añadido por el PO el 2026-12-14, al pasar S1-11 al Sprint 2)*.
+- [ ] **Integridad:** la release publica `SHA256SUMS` y una atestación de procedencia de
+  GitHub, que se comprueba con `gh attestation verify`; sin claves que gestionar *(decisión
+  del PO del 2026-12-14)*.
 - [ ] Tag `v0.1.0` al cerrar el sprint.
 
 **S1-13 · Fuente monoespaciada: JetBrains Mono** (E2 · 2 pts · Must) *(añadida por el PO el
@@ -158,7 +163,19 @@ Como investigador quiero el código y todo lo que viene del APK en JetBrains Mon
 - [ ] Comprobaciones funcionales de S1-09 y S1-10 con la fuente nueva; capturas nuevas y
   CE-1 repetida.
 
-**Total Sprint 1: 54 pts** (12 historias: los 55 de la planning, más S1-13 y menos S1-11)
+**S1-14 · El foco pasa al código al abrir una clase** (E3 · 1 pt · Must) *(decisión del PO del
+2026-12-14, en el cuestionario de la review; hasta ahora el foco se quedaba en el árbol)*
+Como investigador quiero que, al abrir una clase, el teclado pase al código, y volver al árbol
+con Esc para abrir la siguiente.
+- [ ] Al abrir una clase (Intro o doble clic), el foco pasa al código en cuanto se muestra; si
+  tarda, cuando llega, salvo que la persona haya movido el foco mientras tanto.
+- [ ] Si la clase no se puede decompilar, el foco pasa a "Try again"; tras reintentar, al código.
+- [ ] Esc en el código vuelve a la clase en el árbol. Si la búsqueda está abierta, Esc la cierra
+  primero; si hay texto seleccionado, primero lo deselecciona.
+- [ ] Sin cambios, confirmados por el PO: `/` lleva al filtro desde el código, la declaración de
+  una clase interna sale centrada y el editor no lleva anillo de foco.
+
+**Total Sprint 1: 55 pts** (13 historias: los 55 de la planning, más S1-13 y S1-14, menos S1-11)
 
 ---
 
@@ -183,9 +200,10 @@ Como investigador quiero el código y todo lo que viene del APK en JetBrains Mon
 | S2-19 | Modo entre clases: herencia y llamadas (RF-56) | E10 | 8 | C | Centrado en una clase, profundidad N, agrupado por paquete; incremental y cancelable |
 | S2-20 | Miembros en el árbol (RF-03) | E3 | 3 | M | Métodos y campos bajo cada clase, sin decompilar; clic o Intro → su línea en el código. Decisión del PO del 2026-12-13: sale de S1-09 y va después de S1-10 |
 
+| S2-21 | Marcar identificadores con caracteres no ASCII (homoglifos) | E3 | 2 | M | Los nombres con letras que imitan a las latinas (`MainАctivity` con `А` cirílica) se marcan en el árbol, las migas y el código, con algo más que color; al pasar el ratón o con el foco se ve qué caracteres son (`А` U+0410). A decidir en la planning: que el filtro encuentre también las variantes. *Propuesta del equipo (#64), aprobada por el PO el 2026-12-14* |
 | S1-11 | Pruebas e2e sin red de los Sprints 1 y 2 (RNF-16) | E9 | 5 | M | **Al final del sprint.** Playwright para Electron en CI (`xvfb-run`) dentro de `unshare -rn`, y falla si algo intenta conectarse. Recorre los flujos principales de los dos sprints: abrir un APK, árbol y filtro, código, pestañas, navegación, búsqueda, smali, recursos y grafos. Incluye el estado de error de la vista de código, sin probar de punta a punta desde S1-10. Guarda capturas como artefacto del job. *Movida desde el S1 por el PO el 2026-12-14; re-estimada de 3 a 5 pts porque cubre los dos sprints* |
 
-**Must: 67 pts** · Should: 5 · Could: 8 · **Total: 80 pts**, por encima de la
+**Must: 69 pts** · Should: 5 · Could: 8 · **Total: 82 pts**, por encima de la
 velocidad de referencia (~55 pts comprometidos en el S1). Orden de recorte: S2-19, después S2-18.
 El compromiso se fija en la planning del Sprint 2 con la velocidad real del Sprint 1.
 

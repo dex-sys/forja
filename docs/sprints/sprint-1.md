@@ -6,7 +6,8 @@
 decompilada en un visor que ya se ve mejor que jadx-gui."*
 
 **Milestone:** [Sprint 1](https://github.com/dex-sys/forja/milestone/1) · **Compromiso:**
-55 puntos; 54 desde el 2026-12-14 (entra S1-13, 2 pts, y S1-11, 3 pts, pasa al Sprint 2) ·
+55 puntos; sigue en 55 desde el 2026-12-14 (entran S1-13, 2 pts, y S1-14, 1 pt; S1-11, 3 pts,
+pasa al Sprint 2) ·
 **Release prevista:** `v0.1.0` (AppImage).
 
 | Issue | Historia | Pts |
@@ -24,6 +25,7 @@ decompilada en un visor que ya se ve mejor que jadx-gui."*
 | #11 | ~~S1-11 · Smoke test e2e sin red~~ *(pasa al final del Sprint 2 el 2026-12-14)* | ~~3~~ |
 | #12 | S1-12 · Pipeline de release (esqueleto) | 5 |
 | #62 | S1-13 · Fuente monoespaciada: JetBrains Mono *(añadida por el PO el 2026-12-14)* | 2 |
+| #66 | S1-14 · El foco pasa al código al abrir una clase *(decisión del PO del 2026-12-14)* | 1 |
 
 **Decisiones del PO en la inception:** nombre Forja; repo público `dex-sys/forja` con
 Apache-2.0; React + React Aria + CodeMirror 6; UI en inglés; IBM Plex Sans para la UI e
@@ -72,6 +74,7 @@ skeleton no se recorta.
 | 2026-12-14 | S1-13 | Review | `/code-review` encontró un fallo y está corregido: el ancho de la barra se guardaba al arrancar aunque nadie la moviera, así que cualquier perfil que hubiera abierto la app ya tenía 280 guardado y nunca vería los 320. Ahora solo se guarda al mover la barra, con una clave nueva (`v2`). De la antigua se respeta cualquier ancho salvo 280, que se toma como el valor por defecto. Pruebas que fallaban sin el arreglo: 3 tests de `layout` y una comprobación funcional en tres arranques (perfil nuevo, perfil antiguo con 280 y relanzamiento). Además apuntó algo para el PO: JetBrains Mono trae cirílico y griego, así que un nombre con una letra cirílica que imita a una latina (`MainАctivity`) se ve igual que el latino. Con el subconjunto latino de Iosevka, esa letra salía en otra fuente y se notaba por casualidad. |
 | 2026-12-14 | S1-13 | Hecho | Fusionada (#63 cierra #62). Además, la propuesta #64 del equipo (marcar identificadores con caracteres no ASCII, por los homoglifos) queda pendiente del PO, sin sprint. |
 | 2026-12-14 | S1-11, S1-12 | Planificación | **Decisión del PO:** S1-11 pasa al final del Sprint 2, para probar de punta a punta los dos sprints; el equipo la re-estima de 3 a 5 pts. RNF-16 (cero red) se verificaba con ella, así que el PO añade a S1-12 una comprobación mínima: en CI, el AppImage arranca, abre un APK y muestra código dentro de `unshare -rn`. El Sprint 1 queda en 54 pts, con S1-12 como única historia pendiente; el Sprint 2 sube a 80. |
+| 2026-12-14 | Review (adelantada) | Decisiones del PO | **Cuestionario de decisiones pendientes:** (1) la propuesta #64 (homoglifos) entra en el Sprint 2 como **S2-21** (2 pts, Must), y el Sprint 2 sube a 82; (2) en cuanto salga v0.1.0, review y retro del Sprint 1; S2-01 no se adelanta; (3) la release publica `SHA256SUMS` y una atestación de procedencia de GitHub (criterio nuevo en S1-12); (4) se aprueba el design system v1.1 (los dos tonos de brasa del botón primario). Vista de código: (5) al abrir una clase **el foco pasa al código**, y Esc vuelve al árbol (historia nueva **S1-14**, #66, 1 pt; el Sprint 1 queda en 55); se confirman sin cambios (6) `/` lleva al filtro desde el código, (7) la declaración de una clase interna sale centrada y (8) el editor sin anillo de foco. |
 
 ## Review
 
