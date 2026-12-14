@@ -70,34 +70,6 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   const pane = useRef<HTMLElement>(null);
   // A class opened (or retried) whose code is not on screen yet.
   const awaiting = useRef(false);
-  // The focus left this pane because the element holding it was removed (the old code giving
-  // way to "Decompiling…", say): still the pane's to give. A click on plain text elsewhere also
-  // leaves it nowhere, but that is the user's doing, so only a removal counts. Native listeners:
-  // React does not dispatch the blur of an element it is removing.
-  const lostHere = useRef(false);
-  useEffect(() => {
-    let inPane = false;
-    const onFocusIn = (e: FocusEvent) => {
-      inPane = e.target instanceof Node && pane.current?.contains(e.target) === true;
-      lostHere.current = false;
-    };
-    const onFocusOut = (e: FocusEvent) => {
-      const { target } = e;
-      if (e.relatedTarget !== null || !inPane || !(target instanceof Node)) return;
-      // Chromium fires the blur before it detaches the element: look once it is done, and only
-      // if nothing took the focus since.
-      queueMicrotask(() => {
-        const now = document.activeElement;
-        if (!target.isConnected && (now === null || now === document.body)) lostHere.current = true;
-      });
-    };
-    window.addEventListener('focusin', onFocusIn, true);
-    window.addEventListener('focusout', onFocusOut, true);
-    return () => {
-      window.removeEventListener('focusin', onFocusIn, true);
-      window.removeEventListener('focusout', onFocusOut, true);
-    };
-  }, []);
   // Opening or retrying: the pane holds the focus (it stays on screen) until the code is there.
   const takeFocus = () => {
     awaiting.current = true;
@@ -112,11 +84,8 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
     }
     if (!awaiting.current || !arrived) return;
     awaiting.current = false;
-    const now = document.activeElement;
-    const ours =
-      pane.current?.contains(now) === true ||
-      ((now === null || now === document.body) && lostHere.current);
-    if (!ours) return;
+    // Still in the pane (nothing inside drops it: see CodeView), or the user took it elsewhere.
+    if (!pane.current?.contains(document.activeElement)) return;
     if ('error' in arrived) failureBox.current?.querySelector('button')?.focus();
     else view.current?.focus();
   }, [opening, arrived]);

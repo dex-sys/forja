@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view';
-import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react';
 import { cx } from '../ui/cx';
 import { codeState, type CodeDocument } from './code-editor';
 import styles from './CodeView.module.css';
@@ -36,15 +36,29 @@ export function CodeView({ doc, reveal, ref }: CodeViewProps) {
     };
   }, []);
 
+  // Going away with the focus, the editor hands it to the closest focusable container (the code
+  // pane) instead of dropping it to <body>. A layout cleanup runs before React removes the DOM.
+  useLayoutEffect(() => {
+    const element = host.current;
+    return () => {
+      if (element?.contains(document.activeElement)) {
+        element.parentElement?.closest<HTMLElement>('[tabindex]')?.focus();
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const current = view.current;
     if (!current) return;
+    // A panel the new state closes (the search, say) would take the focus with it.
+    const hadFocus = host.current?.contains(document.activeElement) === true;
     current.setState(codeState(doc));
     const at = reveal?.from ?? 0;
     current.dispatch({
       selection: { anchor: at },
       effects: EditorView.scrollIntoView(at, { y: reveal ? 'center' : 'start' }),
     });
+    if (hadFocus && !current.hasFocus) current.focus();
   }, [doc, reveal]);
 
   useImperativeHandle(

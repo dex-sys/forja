@@ -43,11 +43,12 @@ npm run lint && npm run typecheck && npm test && npm run build
   - **Solo decide dónde está el foco:** si mientras tanto la persona lo lleva a otro sitio (con
     el teclado, el ratón o un lector de pantalla), se queda allí. No se adivina nada a partir
     de teclas o clics: cuatro revisiones mostraron que ese camino siempre deja casos fuera.
-  - **Si se pierde** porque desaparece lo que lo tenía (el código anterior al pasar a
-    "Decompiling…"), sigue siendo del área. Se detecta con `focusin` y `focusout` nativos,
-    porque React no entrega el `blur` de un elemento que está quitando. Solo cuenta si el
-    elemento ya no está en la página: un clic en un texto de fuera (la cabecera, por ejemplo)
-    también deja el foco en ninguna parte, pero eso lo ha hecho la persona, y se respeta.
+  - **El área nunca deja caer el foco por sí sola.** Cuando el editor desaparece (el código
+    anterior al pasar a "Decompiling…"), pasa el foco al área desde su limpieza de
+    `useLayoutEffect`, que React ejecuta antes de quitar el DOM. Si el código nuevo cierra el
+    panel de búsqueda que tenía el foco, el editor lo recupera. Así no hace falta detectar
+    después un foco perdido: un foco en ninguna parte (`<body>`) siempre lo ha dejado ahí la
+    persona, por ejemplo con un clic en un texto de la cabecera, y se respeta.
   - Si la clase falla, el foco va a "Try again", y al reintentar con éxito, al código.
   - **Esc vuelve al árbol**, a la clase seleccionada, para abrir la siguiente. Antes Esc cierra
     la búsqueda si está abierta y quita la selección de texto si la hay. Abrir otra vez la clase
