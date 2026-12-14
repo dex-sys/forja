@@ -5,6 +5,7 @@ import { packageName } from '../format';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
+import { isRestoringFocus } from '../ui/focus-restore';
 import type { CodeDocument } from './code-editor';
 import { classPath, declarationOf } from './code-model';
 import styles from './CodePane.module.css';
@@ -61,9 +62,10 @@ interface CodePaneProps {
  * class until the next one arrives; only a slow one replaces it with "Decompiling…".
  *
  * Opening a class moves the focus here once its code, or the reason there is none, is on screen
- * (S1-14). If the user does something meanwhile (a key, a click), the focus stays wherever they
- * put it. What the tree does by itself, like rebuilding the focused row when a filter answer
- * arrives, is not the user, so it does not count: the focus still follows the class.
+ * (S1-14), unless the user moved it meanwhile: a key, a click, or a focus move that is not the
+ * app's own (a screen reader moves it without keys). Then it stays where they put it, except
+ * nowhere (<body>) or already in this pane. The tree putting back a focus it lost by itself, when
+ * it rebuilds the focused row, is not the user: the focus still follows the class.
  */
 export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   const code = useClassCode(node);
@@ -71,18 +73,23 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   const view = useRef<CodeViewHandle>(null);
   const failureBox = useRef<HTMLDivElement>(null);
 
-  // A class opened (or retried) and not on screen yet, with the user idle since.
-  const awaiting = useRef(false);
+  const pane = useRef<HTMLElement>(null);
+  // A class opened (or retried) and not on screen yet; `moved` once the user moves the focus.
+  const awaiting = useRef<{ moved: boolean } | null>(null);
   useEffect(() => {
     const userActs = (e: Event) => {
+      if (!awaiting.current) return;
       if (e instanceof KeyboardEvent && (e.repeat || MODIFIERS.has(e.key))) return;
-      awaiting.current = false;
+      if (e.type === 'focusin') {
+        const into = e.target instanceof Node && pane.current?.contains(e.target) === true;
+        if (into || isRestoringFocus()) return;
+      }
+      awaiting.current.moved = true;
     };
-    window.addEventListener('keydown', userActs, true);
-    window.addEventListener('pointerdown', userActs, true);
+    const events = ['keydown', 'pointerdown', 'focusin'];
+    for (const type of events) window.addEventListener(type, userActs, true);
     return () => {
-      window.removeEventListener('keydown', userActs, true);
-      window.removeEventListener('pointerdown', userActs, true);
+      for (const type of events) window.removeEventListener(type, userActs, true);
     };
   }, []);
   const seenOpening = useRef(opening);
@@ -90,10 +97,14 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   useEffect(() => {
     if (opening !== seenOpening.current) {
       seenOpening.current = opening;
-      awaiting.current = true;
+      awaiting.current = { moved: false };
     }
-    if (!awaiting.current || !arrived) return;
-    awaiting.current = false;
+    const wait = awaiting.current;
+    if (!wait || !arrived) return;
+    awaiting.current = null;
+    const now = document.activeElement;
+    const nowhere = now === null || now === document.body;
+    if (wait.moved && !nowhere && !pane.current?.contains(now)) return;
     if ('error' in arrived) failureBox.current?.querySelector('button')?.focus();
     else view.current?.focus();
   }, [opening, arrived]);
@@ -138,7 +149,7 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
         <p className={cx(styles.hint)}>{failure.error}</p>
         <Button
           onPress={() => {
-            awaiting.current = true;
+            awaiting.current = { moved: false };
             code.retry();
           }}
         >
@@ -151,7 +162,12 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   }
 
   return (
-    <section className={cx(styles.pane)} aria-label={strings.code.region} onKeyDown={onKeyDown}>
+    <section
+      ref={pane}
+      className={cx(styles.pane)}
+      aria-label={strings.code.region}
+      onKeyDown={onKeyDown}
+    >
       <Crumbs node={onScreen} names={names} />
       <div className={cx(styles.body)}>{body}</div>
     </section>

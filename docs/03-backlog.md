@@ -168,7 +168,8 @@ Como investigador quiero el código y todo lo que viene del APK en JetBrains Mon
 Como investigador quiero que, al abrir una clase, el teclado pase al código, y volver al árbol
 con Esc para abrir la siguiente.
 - [ ] Al abrir una clase (Intro o doble clic), el foco pasa al código en cuanto se muestra; si
-  tarda, cuando llega, salvo que la persona haya pulsado una tecla o hecho clic mientras tanto.
+  tarda, cuando llega, salvo que la persona haya movido el foco mientras tanto (con una tecla,
+  un clic o un lector de pantalla).
 - [ ] Si la clase no se puede decompilar, el foco pasa a "Try again"; tras reintentar, al código.
 - [ ] Esc en el código vuelve a la clase en el árbol. Si la búsqueda está abierta, Esc la cierra
   primero; si hay texto seleccionado, primero lo deselecciona.

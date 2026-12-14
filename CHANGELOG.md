@@ -7,8 +7,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ### Añadido
 - Al abrir una clase, **el foco pasa al código**, y **Esc vuelve al árbol** (S1-14, decisión del
-  PO). Si la clase tarda y mientras tanto la persona pulsa una tecla o hace clic, el foco se
-  queda donde esté; si falla, el foco va a "Try again".
+  PO). Si la clase tarda y mientras tanto la persona mueve el foco (con una tecla, un clic o un
+  lector de pantalla), se queda donde lo puso; si falla, el foco va a "Try again".
 - Design system v1.2 (S1-13), por petición del PO: **JetBrains Mono** en todo lo que viene del
   APK (código, árbol, migas y glifos de tipo), en lugar de Iosevka. El código sigue en 14/22 y
   la barra lateral empieza en 320 px, para que los nombres del árbol quepan como antes.
