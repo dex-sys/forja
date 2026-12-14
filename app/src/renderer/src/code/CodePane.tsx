@@ -70,9 +70,10 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   const pane = useRef<HTMLElement>(null);
   // A class opened (or retried) whose code is not on screen yet.
   const awaiting = useRef(false);
-  // The focus left this pane for nowhere: an element removed under it (the old code giving way
-  // to "Decompiling…", say). Still the pane's to give; not so once it went anywhere else.
-  // Native listeners: React does not dispatch the blur of an element it is removing.
+  // The focus left this pane because the element holding it was removed (the old code giving
+  // way to "Decompiling…", say): still the pane's to give. A click on plain text elsewhere also
+  // leaves it nowhere, but that is the user's doing, so only a removal counts. Native listeners:
+  // React does not dispatch the blur of an element it is removing.
   const lostHere = useRef(false);
   useEffect(() => {
     let inPane = false;
@@ -81,7 +82,14 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
       lostHere.current = false;
     };
     const onFocusOut = (e: FocusEvent) => {
-      if (e.relatedTarget === null) lostHere.current = inPane;
+      const { target } = e;
+      if (e.relatedTarget !== null || !inPane || !(target instanceof Node)) return;
+      // Chromium fires the blur before it detaches the element: look once it is done, and only
+      // if nothing took the focus since.
+      queueMicrotask(() => {
+        const now = document.activeElement;
+        if (!target.isConnected && (now === null || now === document.body)) lostHere.current = true;
+      });
     };
     window.addEventListener('focusin', onFocusIn, true);
     window.addEventListener('focusout', onFocusOut, true);

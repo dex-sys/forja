@@ -45,7 +45,9 @@ npm run lint && npm run typecheck && npm test && npm run build
     de teclas o clics: cuatro revisiones mostraron que ese camino siempre deja casos fuera.
   - **Si se pierde** porque desaparece lo que lo tenía (el código anterior al pasar a
     "Decompiling…"), sigue siendo del área. Se detecta con `focusin` y `focusout` nativos,
-    porque React no entrega el `blur` de un elemento que está quitando.
+    porque React no entrega el `blur` de un elemento que está quitando. Solo cuenta si el
+    elemento ya no está en la página: un clic en un texto de fuera (la cabecera, por ejemplo)
+    también deja el foco en ninguna parte, pero eso lo ha hecho la persona, y se respeta.
   - Si la clase falla, el foco va a "Try again", y al reintentar con éxito, al código.
   - **Esc vuelve al árbol**, a la clase seleccionada, para abrir la siguiente. Antes Esc cierra
     la búsqueda si está abierta y quita la selección de texto si la hay. Abrir otra vez la clase
