@@ -144,7 +144,21 @@ Como investigador quiero descargar y ejecutar el incremento sin compilar nada.
 - [ ] El AppImage arranca en Debian 13 sin Java instalado.
 - [ ] Tag `v0.1.0` al cerrar el sprint.
 
-**Total Sprint 1: 55 pts** (12 historias)
+**S1-13 · Fuente monoespaciada: JetBrains Mono** (E2 · 2 pts · Must) *(añadida por el PO el
+2026-12-14; va antes de S1-11, para que la e2e y la release salgan con la fuente final)*
+Como investigador quiero el código y todo lo que viene del APK en JetBrains Mono.
+- [ ] JetBrains Mono (OFL-1.1, release oficial v2.304, con su procedencia verificada)
+  sustituye a Iosevka en el código, el árbol, las migas y los glifos de tipo: 400, 400
+  itálica y 600.
+- [ ] Ligaduras desactivadas por defecto y activables, como hasta ahora.
+- [ ] El PO elige el tamaño del código viendo capturas a 13 y a 14 px; el resto de tamaños
+  se revisa con la anchura de la fuente nueva.
+- [ ] Iosevka sale del paquete; design system v1.2, NOTICE y licencia de la fuente al día
+  (RNF-19).
+- [ ] Comprobaciones funcionales de S1-09 y S1-10 con la fuente nueva; capturas nuevas y
+  CE-1 repetida.
+
+**Total Sprint 1: 57 pts** (13 historias; 55 en la planning más S1-13)
 
 ---
 
@@ -204,7 +218,7 @@ mismas interacciones; el diseño se aprueba con una maqueta antes de implementar
   **y** por etiqueta o forma (nunca solo por color); los bucles, resaltados.
 - [ ] Zoom, desplazamiento, "encajar" y minimapa; recorrer bloques con el teclado; clic o
   Enter en un bloque salta a su línea en el código.
-- [ ] Extensión del design system aprobada con maqueta; texto del APK en Iosevka; contraste
+- [ ] Extensión del design system aprobada con maqueta; texto del APK en JetBrains Mono; contraste
   verificado; `prefers-reduced-motion`.
 - [ ] Rendimiento con un método de ~500 bloques (cifra objetivo a fijar en el spike).
 

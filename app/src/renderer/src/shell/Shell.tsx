@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { strings } from '../strings';
 import { PanelSplitter } from '../ui/PanelSplitter';
 import { loadLayout, saveLayout, SIDEBAR, sidebarMax, type Layout } from './layout';
@@ -29,7 +29,11 @@ export function Shell({ header, banner, sidebar, children, statusBar }: ShellPro
   const maxSidebar = sidebarMax(useViewportWidth());
   const sidebarWidth = Math.min(layout.sidebar, maxSidebar);
 
+  // Saved only once the user moves the splitter: a default that was never chosen is not a
+  // preference, and saving it would pin it if the default changes (S1-13).
+  const chosen = useRef(false);
   useEffect(() => {
+    if (!chosen.current) return;
     const timer = window.setTimeout(() => {
       saveLayout(window.localStorage, layout);
     }, SAVE_DELAY_MS);
@@ -60,6 +64,7 @@ export function Shell({ header, banner, sidebar, children, statusBar }: ShellPro
           max={maxSidebar}
           defaultSize={SIDEBAR.initial}
           onSizeChange={(width) => {
+            chosen.current = true;
             setLayout({ sidebar: width });
           }}
           label={strings.shell.resizeSidebar}

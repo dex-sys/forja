@@ -6,7 +6,7 @@
 decompilada en un visor que ya se ve mejor que jadx-gui."*
 
 **Milestone:** [Sprint 1](https://github.com/dex-sys/forja/milestone/1) · **Compromiso:**
-55 puntos · **Release prevista:** `v0.1.0` (AppImage).
+55 puntos, 57 desde el 2026-12-14 con S1-13 · **Release prevista:** `v0.1.0` (AppImage).
 
 | Issue | Historia | Pts |
 |---|---|---|
@@ -22,6 +22,7 @@ decompilada en un visor que ya se ve mejor que jadx-gui."*
 | #10 | S1-10 · Vista de código Java | 8 |
 | #11 | S1-11 · Smoke test e2e sin red | 3 |
 | #12 | S1-12 · Pipeline de release (esqueleto) | 5 |
+| #62 | S1-13 · Fuente monoespaciada: JetBrains Mono *(añadida por el PO el 2026-12-14)* | 2 |
 
 **Decisiones del PO en la inception:** nombre Forja; repo público `dex-sys/forja` con
 Apache-2.0; React + React Aria + CodeMirror 6; UI en inglés; IBM Plex Sans para la UI e
@@ -63,6 +64,11 @@ skeleton no se recorta.
 | 2026-12-13 | S1-10 | Review | `/code-review` encontró 3 fallos y están corregidos, cada uno con una prueba que fallaba antes. **Primero:** volver a una clase que fue lenta enseñaba "Decompiling…" al instante aunque llegara de la caché, porque el aviso se guardaba por clase y no por petición (comprobación nueva: aviso a los 21 ms antes, ninguno después). **Segundo:** buscar los valores de un `enum` costaba valores × anotaciones, y se paga en cada petición, también desde la caché: una clase generada con 300 `enum` entre 60 000 campos tardaba 23,2 s desde la caché; ahora, 57 ms (test de contrato nuevo, límite 1 s). **Tercero:** las decompilaciones compartían el pool del árbol y del filtro, y jadx no puede pararlas, así que unas pocas lentas dejaban el árbol esperando. Ahora tienen hilos propios, y abrir otra clase cancela la petición anterior (test del servidor nuevo). Una segunda pasada sobre los arreglos encontró uno más: con 2 núcleos el pool nuevo tenía un solo hilo, y la clase siguiente esperaba a la que el usuario dejó; ahora tiene tantos hilos como el compartido (test con 2 núcleos). Tras los arreglos: 98 tests del motor, 152 de la app; 29 funcionales de la vista, 26 del árbol y 28 de endurecimiento; caché p95 58 ms. |
 | 2026-12-13 | S1-10 | Hecho | Fusionada (#60 cierra #10). |
 | 2026-12-14 | S2-10 | Backlog | **Decisión del PO:** pide ver los recursos (AndroidManifest.xml, strings.xml…) en el Sprint 2. Ya estaban en S2-10 (#22, RF-31); sus criterios nombran ahora el manifest, los `res/values/*.xml` que jadx genera desde `resources.arsc` y Ctrl+F dentro del fichero. La tabla de strings filtrable (S2-11, #23) sigue en el Sprint 3. El Sprint 2 se queda en 75 pts. |
+| 2026-12-14 | S1-12, S2-01 | Planificación | **Decisión del PO:** S1-12 (release con AppImage) se queda en el Sprint 1, porque su objetivo dice "desde el AppImage descargado". Orden: S1-13, S1-11 y S1-12; S2-01 (pestañas) se adelanta si el sprint sigue abierto. |
+| 2026-12-14 | S1-13 | En curso | **Decisión del PO:** JetBrains Mono sustituye a Iosevka en todo lo que viene del APK (código, árbol, migas y glifos). Historia nueva S1-13 (#62, 2 pts): el compromiso del sprint pasa a 57 pts. |
+| 2026-12-14 | S1-13 | En curso | **Decisiones del PO**, viendo el código a 13/20 y a 14/22: el código sigue en 14/22. JetBrains Mono es un 20 % más ancha que Iosevka, así que la barra lateral empieza en 320 px en vez de 280, para que en el árbol quepan los mismos caracteres. |
+| 2026-12-14 | S1-13 | Review | JetBrains Mono v2.304 sustituye a Iosevka: release oficial, bajada por dos vías (zip y git) que coinciden byte a byte, con los SHA-256 en el design system (§12). Son 3 ficheros de unos 93 KB, frente a cerca de 1 MB cada uno de Iosevka. Con la fuente nueva: 31 comprobaciones de la vista de código (la fuente se carga de verdad en 400, 600 y cursiva, con las ligaduras desactivadas), 26 del árbol y 28 de endurecimiento, más 152 tests de la app. Se corrigió una comprobación que dependía de la suerte: buscaba una cadena entre las líneas pintadas. CE-1 repetida (`s1-13-ce1-vs-jadx-gui.png`). |
+| 2026-12-14 | S1-13 | Review | `/code-review` encontró un fallo y está corregido: el ancho de la barra se guardaba al arrancar aunque nadie la moviera, así que cualquier perfil que hubiera abierto la app ya tenía 280 guardado y nunca vería los 320. Ahora solo se guarda al mover la barra, con una clave nueva (`v2`). De la antigua se respeta cualquier ancho salvo 280, que se toma como el valor por defecto. Pruebas que fallaban sin el arreglo: 3 tests de `layout` y una comprobación funcional en tres arranques (perfil nuevo, perfil antiguo con 280 y relanzamiento). Además apuntó algo para el PO: JetBrains Mono trae cirílico y griego, así que un nombre con una letra cirílica que imita a una latina (`MainАctivity`) se ve igual que el latino. Con el subconjunto latino de Iosevka, esa letra salía en otra fuente y se notaba por casualidad. |
 
 ## Review
 

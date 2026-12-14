@@ -1,9 +1,9 @@
 /* Forja: estilos base de las maquetas. Solo usa variables de tokens.css. */
 @import url("../tokens.css");
 
-@font-face { font-family: "Iosevka"; src: url("../../../app/src/renderer/src/assets/fonts/iosevka-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; }
-@font-face { font-family: "Iosevka"; src: url("../../../app/src/renderer/src/assets/fonts/iosevka-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
-@font-face { font-family: "Iosevka"; src: url("../../../app/src/renderer/src/assets/fonts/iosevka-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; }
+@font-face { font-family: "JetBrains Mono"; src: url("../../../app/src/renderer/src/assets/fonts/jetbrains-mono-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; }
+@font-face { font-family: "JetBrains Mono"; src: url("../../../app/src/renderer/src/assets/fonts/jetbrains-mono-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+@font-face { font-family: "JetBrains Mono"; src: url("../../../app/src/renderer/src/assets/fonts/jetbrains-mono-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; }
 @font-face { font-family: "IBM Plex Sans"; src: url("../../../app/src/renderer/src/assets/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
 @font-face { font-family: "IBM Plex Sans"; src: url("../../../app/src/renderer/src/assets/fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500; }
 @font-face { font-family: "IBM Plex Sans"; src: url("../../../app/src/renderer/src/assets/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); font-weight: 600; }
@@ -23,7 +23,7 @@ button, input { font: inherit; color: inherit; }
   outline-offset: 2px;
 }
 
-/* ---------- Identificadores: todo lo que es código va en Iosevka ---------- */
+/* ---------- Identificadores: todo lo que es código va en JetBrains Mono ---------- */
 .ident { font-family: var(--font-code); font-feature-settings: var(--code-ligatures); }
 
 /* ---------- Marca: barra de acero templado ---------- */

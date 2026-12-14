@@ -52,7 +52,7 @@
   --syntax-caret: #DB7563;
   --syntax-landing: #3B2A2C;
   --font-ui: "IBM Plex Sans", system-ui, sans-serif;
-  --font-code: "Iosevka", "Iosevka Nerd Font Mono", ui-monospace, monospace;
+  --font-code: "JetBrains Mono", ui-monospace, monospace;
   --size-2xs: 11px;
   --size-xs: 12px;
   --size-sm: 13px;
