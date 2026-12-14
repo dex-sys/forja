@@ -3,7 +3,8 @@
 > **Estado:** v1.1 · aprobado por el PO el 2026-12-12 · **refinamiento del 2026-12-13:** el PO
 > añade la épica E10 (grafos) al Sprint 2 y pasa S2-06, S2-11, S2-13 y S2-14 al Sprint 3 ·
 > **2026-12-14:** el PO confirma los recursos en el Sprint 2 (S2-10, con AndroidManifest.xml y
-> strings.xml explícitos en sus criterios); la tabla de strings (S2-11) sigue en el Sprint 3
+> strings.xml explícitos en sus criterios); la tabla de strings (S2-11) sigue en el Sprint 3;
+> S1-13 (JetBrains Mono) entra en el Sprint 1, y S1-11 (e2e) pasa al final del Sprint 2
 > **Estimación:** puntos de historia (Fibonacci: 1, 2, 3, 5, 8). Las historias de más de 8
 > puntos se dividen.
 > **Refinamiento:** las historias del **Sprint 1** tienen criterios de aceptación completos
@@ -130,18 +131,17 @@ impecables.
 - [ ] Selección y copia; Ctrl+F básico de CodeMirror con estilo propio.
 - [ ] Comparativa de capturas con jadx-gui (CE-1).
 
-**S1-11 · Smoke test e2e sin red** (E9 · 3 pts · Must)
-Como equipo queremos detectar regresiones de extremo a extremo y garantizar cero red.
-- [ ] Playwright para Electron en CI (`xvfb-run`): arranca, abre un fixture, abre una clase
-  y comprueba que se ve el código.
-- [ ] Se ejecuta dentro de `unshare -rn` (sin red) y falla si algo intenta conectarse.
-- [ ] Guarda capturas de cada pantalla como artefacto del job (material para la review).
+*S1-11 (e2e sin red) pasó al final del Sprint 2 por decisión del PO del 2026-12-14: ver
+allí.*
 
 **S1-12 · Pipeline de release (esqueleto)** (E8 · 5 pts · Must)
 Como investigador quiero descargar y ejecutar el incremento sin compilar nada.
 - [ ] Al hacer push de un tag `v*`: JRE con jlink, motor y Electron empaquetados en un
   **AppImage x86_64**, publicado en GitHub Releases con notas generadas.
 - [ ] El AppImage arranca en Debian 13 sin Java instalado.
+- [ ] **Cero red mínimo (RNF-16):** en CI, el AppImage arranca, abre un APK y muestra código
+  dentro de `unshare -rn`, y el job falla si algo intenta conectarse. Cubre RNF-16 hasta la
+  e2e completa de S1-11 *(añadido por el PO el 2026-12-14, al pasar S1-11 al Sprint 2)*.
 - [ ] Tag `v0.1.0` al cerrar el sprint.
 
 **S1-13 · Fuente monoespaciada: JetBrains Mono** (E2 · 2 pts · Must) *(añadida por el PO el
@@ -158,7 +158,7 @@ Como investigador quiero el código y todo lo que viene del APK en JetBrains Mon
 - [ ] Comprobaciones funcionales de S1-09 y S1-10 con la fuente nueva; capturas nuevas y
   CE-1 repetida.
 
-**Total Sprint 1: 57 pts** (13 historias; 55 en la planning más S1-13)
+**Total Sprint 1: 54 pts** (12 historias: los 55 de la planning, más S1-13 y menos S1-11)
 
 ---
 
@@ -183,7 +183,9 @@ Como investigador quiero el código y todo lo que viene del APK en JetBrains Mon
 | S2-19 | Modo entre clases: herencia y llamadas (RF-56) | E10 | 8 | C | Centrado en una clase, profundidad N, agrupado por paquete; incremental y cancelable |
 | S2-20 | Miembros en el árbol (RF-03) | E3 | 3 | M | Métodos y campos bajo cada clase, sin decompilar; clic o Intro → su línea en el código. Decisión del PO del 2026-12-13: sale de S1-09 y va después de S1-10 |
 
-**Must: 62 pts** · Should: 5 · Could: 8 · **Total: 75 pts**, por encima de la
+| S1-11 | Pruebas e2e sin red de los Sprints 1 y 2 (RNF-16) | E9 | 5 | M | **Al final del sprint.** Playwright para Electron en CI (`xvfb-run`) dentro de `unshare -rn`, y falla si algo intenta conectarse. Recorre los flujos principales de los dos sprints: abrir un APK, árbol y filtro, código, pestañas, navegación, búsqueda, smali, recursos y grafos. Incluye el estado de error de la vista de código, sin probar de punta a punta desde S1-10. Guarda capturas como artefacto del job. *Movida desde el S1 por el PO el 2026-12-14; re-estimada de 3 a 5 pts porque cubre los dos sprints* |
+
+**Must: 67 pts** · Should: 5 · Could: 8 · **Total: 80 pts**, por encima de la
 velocidad de referencia (~55 pts comprometidos en el S1). Orden de recorte: S2-19, después S2-18.
 El compromiso se fija en la planning del Sprint 2 con la velocidad real del Sprint 1.
 

@@ -137,7 +137,7 @@
 
 | ID | Requisito | Verificación |
 |---|---|---|
-| RNF-16 | **Cero red:** ninguna conexión saliente ni puerto abierto. Sin telemetría, informes de fallos remotos ni auto-actualización. El motor se comunica **solo por stdio**. | Smoke test bajo `unshare -rn` (sin red) más revisión de las dependencias nuevas en cada PR |
+| RNF-16 | **Cero red:** ninguna conexión saliente ni puerto abierto. Sin telemetría, informes de fallos remotos ni auto-actualización. El motor se comunica **solo por stdio**. | El AppImage arranca y abre un APK bajo `unshare -rn` (sin red) en la CI de la release (S1-12); la e2e completa corre también bajo `unshare -rn` (S1-11, al final del Sprint 2); y se revisan las dependencias nuevas en cada PR |
 | RNF-17 | **Electron endurecido:** `contextIsolation`, `sandbox`, sin `nodeIntegration`, CSP estricta, navegación y ventanas nuevas bloqueadas, y todos los permisos (cámara, notificaciones, etc.) denegados. Los enlaces externos, como mucho, se copian, nunca se abren solos. | Test e2e más checklist de seguridad de Electron |
 | RNF-18 | **El APK es una entrada no confiable:** su contenido (strings, XML, nombres) se pinta siempre como texto, nunca como HTML. Se usan las protecciones de jadx (`jadx.api.security`) contra *path traversal* y *zip bombs*, con límites de tamaño en la vista previa de recursos. | Tests con fixtures maliciosos |
 
