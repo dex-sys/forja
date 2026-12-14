@@ -28,6 +28,31 @@ function Crumbs({ node, names }: { readonly node: TreeNode; readonly names: read
   );
 }
 
+/** The tree row an element is in (its key), if any. */
+const rowOf = (element: Element | null) =>
+  element?.closest('[role=row]')?.getAttribute('data-key') ?? null;
+
+/** Where the focus was when a class was opened: an element, and the tree row it was in. */
+interface FocusFrom {
+  readonly element: Element | null;
+  readonly row: string | null;
+}
+
+const focusFromNow = (): FocusFrom => {
+  const element = document.activeElement;
+  return { element, row: rowOf(element) };
+};
+
+/**
+ * Whether the user left the focus where it was. The tree may rebuild the focused row by itself
+ * (a filter answer arriving, say): a new element for the same row is the focus left in place.
+ */
+function focusUntouched(from: FocusFrom): boolean {
+  const now = document.activeElement;
+  if (now === from.element || now === null || now === document.body) return true;
+  return from.row !== null && !from.element?.isConnected && rowOf(now) === from.row;
+}
+
 /** The code of a class that arrived, ready for the editor. */
 function useDocument(shown: ShownCode | null) {
   return useMemo(() => {
@@ -67,19 +92,18 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   const failureBox = useRef<HTMLDivElement>(null);
 
   // Where the focus was when the class was opened (or retried), until it is on screen.
-  const focusFrom = useRef<{ readonly element: Element | null } | null>(null);
+  const focusFrom = useRef<FocusFrom | null>(null);
   const seenOpening = useRef(opening);
   const arrived = node && !code.pending && code.shown?.node === node ? code.shown : null;
   useEffect(() => {
     if (opening !== seenOpening.current) {
       seenOpening.current = opening;
-      focusFrom.current = { element: document.activeElement };
+      focusFrom.current = focusFromNow();
     }
     const from = focusFrom.current;
     if (!from || !arrived) return;
     focusFrom.current = null;
-    const now = document.activeElement;
-    if (now !== from.element && now !== null && now !== document.body) return;
+    if (!focusUntouched(from)) return;
     if ('error' in arrived) failureBox.current?.querySelector('button')?.focus();
     else view.current?.focus();
   }, [opening, arrived]);
@@ -124,7 +148,7 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
         <p className={cx(styles.hint)}>{failure.error}</p>
         <Button
           onPress={() => {
-            focusFrom.current = { element: document.activeElement };
+            focusFrom.current = focusFromNow();
             code.retry();
           }}
         >
