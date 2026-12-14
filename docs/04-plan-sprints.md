@@ -51,7 +51,7 @@
 
 ## 4. Plan de los 3 sprints
 
-### Sprint 1: Esqueleto andante y lectura (54 pts)
+### Sprint 1: Esqueleto andante y lectura (55 pts)
 
 **Objetivo:** *"Abro un APK real desde el AppImage descargado y leo cualquier clase
 decompilada en un visor que ya se ve mejor que jadx-gui."*
@@ -65,6 +65,7 @@ decompilada en un visor que ya se ve mejor que jadx-gui."*
 | S1-08 Abrir APK · S1-09 Árbol · S1-10 Vista de código | 3 + 8 + 8 |
 | S1-12 Pipeline de release (con cero red mínimo en CI) | 5 |
 | S1-13 Fuente JetBrains Mono (añadida por el PO el 2026-12-14) | 2 |
+| S1-14 El foco pasa al código al abrir una clase (decisión del PO del 2026-12-14) | 1 |
 
 > **Cambio del PO (2026-12-14):** S1-11 (e2e sin red, 3 pts) pasa al final del Sprint 2, para
 > probar de punta a punta los dos sprints. Hasta entonces, S1-12 comprueba en CI que el AppImage
@@ -79,14 +80,16 @@ decompilada en un visor que ya se ve mejor que jadx-gui."*
 3. Se crea el repo público `dex-sys/forja` (Apache-2.0), con milestones, tablero y los issues
    del backlog.
 
-**Release:** `v0.1.0` (AppImage).
+**Release:** `v0.1.0` (AppImage), con `SHA256SUMS` y atestación de procedencia. En cuanto se
+publique: review y retro del Sprint 1 (decisión del PO del 2026-12-14; S2-01 no se adelanta).
 
-### Sprint 2: Navegar y ver el flujo (67 Must + 5 Should + 8 Could)
+### Sprint 2: Navegar y ver el flujo (69 Must + 5 Should + 8 Could)
 
 **Objetivo:** *"Sigo el rastro de cualquier símbolo (definición, usos, búsqueda, smali y
 recursos) sin tocar el ratón, y veo el flujo de un método como en IDA."*
 
-Historias S2-01 a S2-05, S2-07 a S2-10, S2-12 y S2-20 (miembros en el árbol), y la épica E10
+Historias S2-01 a S2-05, S2-07 a S2-10, S2-12, S2-20 (miembros en el árbol) y S2-21
+(homoglifos, aprobada por el PO el 2026-12-14), y la épica E10
 (grafos): S2-15 a S2-17 (Must), S2-18 (Should) y S2-19 (Could). Al final, S1-11: las pruebas
 e2e sin red de los dos sprints (5 pts, movida desde el S1 el 2026-12-14). **Release:** `v0.2.0`.
 
