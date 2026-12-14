@@ -6,8 +6,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- Design system v1.2 (S1-13), por petición del PO: **JetBrains Mono** en todo lo que viene del
+  APK (código, árbol, migas y glifos de tipo), en lugar de Iosevka. El código sigue en 14/22 y
+  la barra lateral empieza en 320 px, para que los nombres del árbol quepan como antes.
 - Vista de código Java (S1-10):
-  - **Editor de solo lectura** con el tema de Forja: Iosevka, números de línea, guías de
+  - **Editor de solo lectura** con el tema de Forja: JetBrains Mono, números de línea, guías de
     sangría y línea activa.
   - **Colores semánticos:** clases, métodos, campos, constantes (también los valores de un
     `enum`) y variables salen de las anotaciones de jadx, con las declaraciones en negrita, y la
@@ -43,8 +46,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   - **Ficheros que no se pueden abrir:** se rechazan antes de llegar al motor, sin cerrar el
     proyecto abierto.
 - Design system v1.1 en código (S1-06): los tokens salen de `tokens.json` al compilar y el
-  build falla si algún contraste no llega a AA (83 de 83 pares cumplen); IBM Plex Sans e
-  Iosevka empaquetadas, con ligaduras de código que se pueden activar o desactivar; componentes
+  build falla si algún contraste no llega a AA (83 de 83 pares cumplen); IBM Plex Sans y
+  una monoespaciada empaquetadas (JetBrains Mono desde S1-13), con ligaduras de código que se pueden activar o desactivar; componentes
   base sobre React Aria (botón, botón de icono, campo, pestañas, separador de paneles con
   teclado, fila de árbol con glifos de tipo, barra de estado, *tooltip* y *scrollbars*), y página
   de especímenes solo para desarrollo (`npm run specimen`) con todos los estados.

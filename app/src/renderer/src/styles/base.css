@@ -49,7 +49,7 @@ input {
   --code-ligatures: 'calt' 1;
 }
 
-/* Data from the APK (classes, packages, strings) is always set in Iosevka (§1, principle 2). */
+/* Data from the APK (classes, packages, strings) is always set in JetBrains Mono (§1, principle 2). */
 .ident {
   font-family: var(--font-code);
   font-feature-settings: var(--code-ligatures);

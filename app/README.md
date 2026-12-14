@@ -22,7 +22,7 @@ npm run lint && npm run typecheck && npm test && npm run build
 ## Vista de código (S1-10)
 
 - **Editor:** CodeMirror 6 de solo lectura (`code/`), con el tema sacado de los tokens:
-  - Iosevka a 14/22 px, números de línea, una guía de sangría por cada nivel de 4 espacios
+  - JetBrains Mono a 14/22 px, números de línea, una guía de sangría por cada nivel de 4 espacios
     (también a través de las líneas en blanco) y la línea activa apenas marcada.
   - El cursor es de 2 px en brasa. El editor no lleva anillo de foco: el cursor y la línea
     activa ya dicen dónde está el foco.

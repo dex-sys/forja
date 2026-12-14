@@ -51,7 +51,7 @@
 
 ## 4. Plan de los 3 sprints
 
-### Sprint 1: Esqueleto andante y lectura (55 pts)
+### Sprint 1: Esqueleto andante y lectura (57 pts)
 
 **Objetivo:** *"Abro un APK real desde el AppImage descargado y leo cualquier clase
 decompilada en un visor que ya se ve mejor que jadx-gui."*
@@ -64,6 +64,7 @@ decompilada en un visor que ya se ve mejor que jadx-gui."*
 | S1-06 Design system v1 · S1-07 Shell endurecida | 5 + 5 |
 | S1-08 Abrir APK · S1-09 Árbol · S1-10 Vista de código | 3 + 8 + 8 |
 | S1-11 Smoke e2e sin red · S1-12 Pipeline de release | 3 + 5 |
+| S1-13 Fuente JetBrains Mono (añadida por el PO el 2026-12-14) | 2 |
 
 **Antes de picar código (inception, dentro del S1):**
 

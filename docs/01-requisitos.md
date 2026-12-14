@@ -145,7 +145,7 @@
 
 | ID | Requisito | Verificación |
 |---|---|---|
-| RNF-19 | Cumplir Apache-2.0 de jadx (LICENSE y NOTICE redistribuidos) y las licencias del JRE (GPLv2 + Classpath Exception), de Electron/Chromium y de Iosevka (OFL-1.1). El inventario de licencias de terceros se **genera** en el build y se muestra en "Acerca de". Ninguna dependencia nueva puede tener una licencia incompatible. | Paso de CI de licencias |
+| RNF-19 | Cumplir Apache-2.0 de jadx (LICENSE y NOTICE redistribuidos) y las licencias del JRE (GPLv2 + Classpath Exception), de Electron/Chromium y de las fuentes JetBrains Mono e IBM Plex Sans (OFL-1.1). El inventario de licencias de terceros se **genera** en el build y se muestra en "Acerca de". Ninguna dependencia nueva puede tener una licencia incompatible. | Paso de CI de licencias |
 
 ### Mantenibilidad frente a cambios de la API de jadx
 

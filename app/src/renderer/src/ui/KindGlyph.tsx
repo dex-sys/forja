@@ -18,7 +18,7 @@ const LETTER: Record<GlyphKind, string> = {
 };
 
 /**
- * The kind of a symbol as a 16×16 Iosevka letter in the tempering colour of its kind, the same
+ * The kind of a symbol as a 16×16 JetBrains Mono letter in the tempering colour of its kind, the same
  * colour it has in the code (design system §5). Screen readers hear the kind's name.
  */
 export function KindGlyph({ kind }: { readonly kind: GlyphKind }) {

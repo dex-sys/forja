@@ -8,7 +8,8 @@ export interface Layout {
   readonly sidebar: number;
 }
 
-export const SIDEBAR = { min: 180, max: 560, initial: 280 } as const;
+// 320: long class names in JetBrains Mono fit as they did in Iosevka at 280 (S1-13).
+export const SIDEBAR = { min: 180, max: 560, initial: 320 } as const;
 /** The main area keeps at least this width (CSS px) while the window has room for it. */
 export const MAIN_MIN = 360;
 

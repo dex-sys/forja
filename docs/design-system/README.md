@@ -1,8 +1,10 @@
-# Design system de Forja: v1.1
+# Design system de Forja: v1.2
 
 > **Estado:** v1.0 **aprobada por el PO el 2026-12-12**, con IBM Plex Sans como fuente de la UI.
 > La v1.1 (S1-06) solo añade dos tonos de brasa para que el botón primario cumpla AA también
 > en *hover* y pulsado (§9, punto 7); se presenta al PO en la review del Sprint 1.
+> La **v1.2** (S1-13, petición del PO del 2026-12-14) cambia Iosevka por **JetBrains Mono** en
+> todo lo que viene del APK (§3).
 > **Fuente de verdad:** [`tokens.json`](tokens.json). Desde el S1-06 la app genera las
 > variables CSS **al compilar** y el build **falla si algún contraste WCAG no llega al mínimo**
 > (87 de 87 pares cumplen AA). [`tokens.css`](tokens.css) es la copia que usan las maquetas: se
@@ -22,7 +24,8 @@ Las capturas son a 1440×900 y 1x, renderizadas con Chromium headless.
 ## 1. Dirección
 
 **Forja**: carbón, acero y brasa. Se mantiene tu identidad (paleta carbón/acero con acento
-rojo apagado e Iosevka para el código) y se le añade una idea propia del oficio: **los
+rojo apagado y una monoespaciada para el código: Iosevka hasta la v1.1, JetBrains Mono desde la
+v1.2) y se le añade una idea propia del oficio: **los
 colores de revenido del acero**.
 
 El acero templado, al calentarse, toma una secuencia de colores de óxido: paja, bronce,
@@ -35,7 +38,7 @@ paneles, barras) se queda en carbón, callado y disciplinado.
 1. **El código es lo principal.** El editor tiene una superficie un paso más clara que lo
    que lo rodea. El color está en la sintaxis, no en la interfaz.
 2. **Lo que viene del APK se ve distinto.** Clases, métodos, paquetes y strings van
-   **siempre** en Iosevka; el texto de la propia Forja va en IBM Plex Sans. Así se distingue
+   **siempre** en JetBrains Mono; el texto de la propia Forja va en IBM Plex Sans. Así se distingue
    de un vistazo qué es dato del binario y qué es la herramienta hablando, y un APK no puede
    hacer pasar un nombre de clase por un mensaje de la app.
 3. **El rojo significa "actual", no "error".** La brasa marca solo lo activo: pestaña,
@@ -49,7 +52,7 @@ paneles, barras) se queda en carbón, callado y disciplinado.
 
 | Por defecto habría salido… | Decidido | Por qué |
 |---|---|---|
-| Inter para la UI y monoespaciada en todo lo pequeño | **IBM Plex Sans** para la UI e **Iosevka** solo para datos del APK | Separar el texto de la app del texto del binario es información y defensa (principio 2). Plex tiene un aire de ingeniería que encaja con el acero |
+| Inter para la UI y monoespaciada en todo lo pequeño | **IBM Plex Sans** para la UI y una monoespaciada (**JetBrains Mono** desde la v1.2) solo para datos del APK | Separar el texto de la app del texto del binario es información y defensa (principio 2). Plex tiene un aire de ingeniería que encaja con el acero |
 | Cabeceras de panel en MAYÚSCULAS espaciadas ("EXPLORER") | Mayúscula solo inicial, peso medio | Menos ruido, más legible |
 | Anillo de foco del color de acento (rojo) | Anillo de **acero claro** | Un anillo rojo parece un error y desaparece sobre el botón primario |
 | Línea de destino resaltada en rojo saturado | **Tinte de brasa suave con marcador lateral** que se enfría | El rojo a línea completa es la convención de *breakpoint* o error en los IDEs. Corregido en la autocrítica |
@@ -112,13 +115,19 @@ gramática. Así un campo es púrpura donde se declara y también en `this.f1127
 | Rol | Fuente | Tamaños |
 |---|---|---|
 | Interfaz | **IBM Plex Sans** 400/500/600 (OFL) | 11 · 12 · **13 (base)** · 14 · 16 · 21 · 36 |
-| Datos del APK y código | **Iosevka** 400/400 itálica/600 (OFL) | Código 14/22 (configurable); identificadores en la UI, 12–13 |
+| Datos del APK y código | **JetBrains Mono** 400/400 itálica/600 (OFL) | Código 14/22 (configurable); identificadores en la UI, 12–13 |
 
 - Las ligaduras están **desactivadas** por defecto (`"calt" 0`) y se activan en Ajustes.
 - Las cifras de la barra de estado y del gutter son tabulares.
-- Las fuentes se incluyen en la app y no dependen de las del sistema. En las maquetas van
-  en `app/src/renderer/src/assets/fonts/`: subconjunto latino de Fontsource, con sus licencias
-  OFL al lado (las maquetas las usan desde ahí).
+- Las fuentes se incluyen en la app y no dependen de las del sistema. Van en
+  `app/src/renderer/src/assets/fonts/`, con sus licencias OFL al lado (las maquetas las usan
+  desde ahí). IBM Plex Sans es el subconjunto latino de Fontsource; JetBrains Mono, los
+  *webfonts* completos de la release oficial v2.304 (latino, cirílico y griego), §12.
+- **v1.2: JetBrains Mono en lugar de Iosevka** (petición del PO del 2026-12-14). Es un 20 %
+  más ancha. El PO eligió seguir en 14/22 viendo el código a 13/20 y a 14/22, y la barra
+  lateral empieza en 320 px en vez de 280, para que en el árbol quepan los mismos caracteres
+  que antes. Las ligaduras de JetBrains Mono también van en `calt`, así que siguen
+  desactivadas por defecto.
 - **Alternativa descartada: Iosevka Aile para la UI** (misma familia que el código, aspecto
   muy "terminal"): ver [`screens/alt-aile-workbench.png`](screens/alt-aile-workbench.png) y
   [`screens/alt-aile-welcome.png`](screens/alt-aile-welcome.png). Era más uniforme, pero el
@@ -142,7 +151,7 @@ gramática. Así un campo es púrpura donde se declara y también en `this.f1127
 
 - **Acciones:** trazos de [Lucide](https://lucide.dev) (ISC, paquete `lucide-react`), 16 px y
   trazo 1,6, en `currentColor`.
-- **Tipo de símbolo:** glifos propios en Iosevka 600, 16×16: `C` clase, `I` interfaz (solo
+- **Tipo de símbolo:** glifos propios en JetBrains Mono 600, 16×16: `C` clase, `I` interfaz (solo
   contorno), `E` enum, `@` anotación, `R` *record*, `m` método y `f` campo, con el color de
   revenido de su tipo. El mismo color en el árbol y en el código refuerza la asociación. El
   lector de pantalla oye el nombre del tipo ("Class", "Interface"…).
@@ -224,7 +233,7 @@ aterrizaje se sustituye por un marcador estático de brasa en el borde de la lí
   cosas y bien ordenadas), pero se revisa con contenido real.
 - En el panel de usos, las líneas largas se truncan con "…". En el S2 hará falta un
   *tooltip* o ensanchar el panel.
-- Los glifos de tipo (16 px con letra de 11 px) e Iosevka a 14 px en pantallas 1x son
+- Los glifos de tipo (16 px con letra de 11 px) y el código a 14 px en pantallas 1x son
   justos. **Hay que verlos en tu pantalla bajo XWayland** (riesgo R-4), donde el
   renderizado de fuentes puede cambiar.
 - Las maquetas imitan el DOM de CodeMirror 6, pero no son CodeMirror. Si el editor real
@@ -260,6 +269,16 @@ temas de sintaxis alternativos. Van al backlog si los pides.
 
 ## 12. Licencias de los recursos
 
-- Iosevka e IBM Plex Sans: SIL OFL 1.1. Ver `app/src/renderer/src/assets/fonts/OFL-*.txt`.
+- JetBrains Mono e IBM Plex Sans: SIL OFL 1.1. Ver `app/src/renderer/src/assets/fonts/OFL-*.txt`.
+- **Procedencia de JetBrains Mono:** release oficial
+  [v2.304](https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304). GitHub no publica
+  *digest* para ese zip (es de 2023), así que los ficheros se bajaron por dos vías, el zip de
+  la release y el repositorio git en el tag v2.304 (commit `cd5227b`), y coinciden byte a byte:
+
+  | Fichero en la app | Original | SHA-256 |
+  |---|---|---|
+  | `jetbrains-mono-400-normal.woff2` | `JetBrainsMono-Regular.woff2` | `a9cb1cd82332b23a47e3a1239d25d13c86d16c4220695e34b243effa999f45f2` |
+  | `jetbrains-mono-400-italic.woff2` | `JetBrainsMono-Italic.woff2` | `cb6a1b246318ed3885d7dffa14a2609297fe80e9b8e500bea33b52fa312a36a4` |
+  | `jetbrains-mono-600-normal.woff2` | `JetBrainsMono-SemiBold.woff2` | `918edad542a1da608fd2ba8daebaff9ac802309103fe760eed465b8b4e47faf1` |
 - Iconos: trazos de Lucide (`lucide-react`), licencia ISC. Se atribuye en "Acerca de".
 - Componentes: React Aria (`react-aria-components`), Apache-2.0.

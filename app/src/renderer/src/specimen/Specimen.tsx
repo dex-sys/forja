@@ -97,7 +97,7 @@ export default function Specimen() {
 
         <Section
           title="Type"
-          lead="IBM Plex Sans is Forja speaking; Iosevka is data from the APK. Code ligatures are off by default."
+          lead="IBM Plex Sans is Forja speaking; JetBrains Mono is data from the APK. Code ligatures are off by default."
         >
           <TypeScale />
           <CodeSample />
