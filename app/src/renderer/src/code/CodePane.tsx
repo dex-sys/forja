@@ -1,5 +1,5 @@
 import { ChevronRight, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { TreeNode } from '@shared/protocol';
 import { packageName } from '../format';
 import { strings } from '../strings';
@@ -28,30 +28,8 @@ function Crumbs({ node, names }: { readonly node: TreeNode; readonly names: read
   );
 }
 
-/** The tree row an element is in (its key), if any. */
-const rowOf = (element: Element | null) =>
-  element?.closest('[role=row]')?.getAttribute('data-key') ?? null;
-
-/** Where the focus was when a class was opened: an element, and the tree row it was in. */
-interface FocusFrom {
-  readonly element: Element | null;
-  readonly row: string | null;
-}
-
-const focusFromNow = (): FocusFrom => {
-  const element = document.activeElement;
-  return { element, row: rowOf(element) };
-};
-
-/**
- * Whether the user left the focus where it was. The tree may rebuild the focused row by itself
- * (a filter answer arriving, say): a new element for the same row is the focus left in place.
- */
-function focusUntouched(from: FocusFrom): boolean {
-  const now = document.activeElement;
-  if (now === from.element || now === null || now === document.body) return true;
-  return from.row !== null && !from.element?.isConnected && rowOf(now) === from.row;
-}
+/** Keys that do nothing by themselves: holding one is not the user doing something. */
+const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock']);
 
 /** The code of a class that arrived, ready for the editor. */
 function useDocument(shown: ShownCode | null) {
@@ -83,7 +61,9 @@ interface CodePaneProps {
  * class until the next one arrives; only a slow one replaces it with "Decompiling…".
  *
  * Opening a class moves the focus here once its code, or the reason there is none, is on screen
- * (S1-14). If the user moved the focus while it decompiled, it stays where they put it.
+ * (S1-14). If the user does something meanwhile (a key, a click), the focus stays wherever they
+ * put it. What the tree does by itself, like rebuilding the focused row when a filter answer
+ * arrives, is not the user, so it does not count: the focus still follows the class.
  */
 export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   const code = useClassCode(node);
@@ -91,26 +71,36 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   const view = useRef<CodeViewHandle>(null);
   const failureBox = useRef<HTMLDivElement>(null);
 
-  // Where the focus was when the class was opened (or retried), until it is on screen.
-  const focusFrom = useRef<FocusFrom | null>(null);
+  // A class opened (or retried) and not on screen yet, with the user idle since.
+  const awaiting = useRef(false);
+  useEffect(() => {
+    const userActs = (e: Event) => {
+      if (e instanceof KeyboardEvent && (e.repeat || MODIFIERS.has(e.key))) return;
+      awaiting.current = false;
+    };
+    window.addEventListener('keydown', userActs, true);
+    window.addEventListener('pointerdown', userActs, true);
+    return () => {
+      window.removeEventListener('keydown', userActs, true);
+      window.removeEventListener('pointerdown', userActs, true);
+    };
+  }, []);
   const seenOpening = useRef(opening);
   const arrived = node && !code.pending && code.shown?.node === node ? code.shown : null;
   useEffect(() => {
     if (opening !== seenOpening.current) {
       seenOpening.current = opening;
-      focusFrom.current = focusFromNow();
+      awaiting.current = true;
     }
-    const from = focusFrom.current;
-    if (!from || !arrived) return;
-    focusFrom.current = null;
-    if (!focusUntouched(from)) return;
+    if (!awaiting.current || !arrived) return;
+    awaiting.current = false;
     if ('error' in arrived) failureBox.current?.querySelector('button')?.focus();
     else view.current?.focus();
   }, [opening, arrived]);
 
   // Esc goes back to the tree, unless something inside used it first: the search panel closing,
   // or the code dropping its selection.
-  const onKeyDown = (e: KeyboardEvent) => {
+  const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.key !== 'Escape' || e.nativeEvent.defaultPrevented) return;
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
@@ -148,7 +138,7 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
         <p className={cx(styles.hint)}>{failure.error}</p>
         <Button
           onPress={() => {
-            focusFrom.current = focusFromNow();
+            awaiting.current = true;
             code.retry();
           }}
         >
