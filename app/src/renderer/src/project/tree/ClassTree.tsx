@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -196,13 +197,19 @@ export interface ClassTreeProps {
   readonly roots: readonly TreeNode[];
   /** A class was opened (Enter or double click). */
   readonly onOpen: (node: TreeNode) => void;
+  readonly ref?: Ref<ClassTreeHandle>;
+}
+
+export interface ClassTreeHandle {
+  /** Focuses the selected row: the class opened last, unless the user picked another since. */
+  focus(): void;
 }
 
 /**
  * The package and class tree with its filter (S1-09). Virtualized; browsing loads a level at a
  * time and filtering asks the engine, which searches the whole APK.
  */
-export function ClassTree({ roots, onOpen }: ClassTreeProps) {
+export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
   const [store] = useState(() => new TreeStore(roots, (id) => window.forja.tree.children(id)));
 
   // Row actions are a context value: a new object on every render would re-render every row,
@@ -252,6 +259,15 @@ export function ClassTree({ roots, onOpen }: ClassTreeProps) {
   useEffect(() => {
     selectedRef.current = selected;
   });
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => {
+        setFocusRequest({ id: selectedRef.current });
+      },
+    }),
+    [],
+  );
   const shownTree = filtered && answer ? `filtered ${String(answer.version)}` : 'browse';
   useLayoutEffect(() => {
     const active = document.activeElement;

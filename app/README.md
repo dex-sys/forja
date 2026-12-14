@@ -37,7 +37,13 @@ npm run lint && npm run typecheck && npm test && npm run build
     `package` e `import`, las clases del *framework* (`android.content.Context`), que jadx no
     anota, también salen como tipos.
 - **Abrir una clase:** con Intro o doble clic en el árbol.
-  - El foco se queda en el árbol, para seguir recorriéndolo; Tab lleva al código.
+  - **El foco pasa al código** en cuanto se muestra (S1-14, decisión del PO), para moverse o
+    buscar con Ctrl+F sin pulsar Tab. Si la clase tarda, pasa cuando llega, salvo que la
+    persona haya movido el foco mientras tanto (a otra fila, al filtro…): entonces no se lo
+    quita. Si la clase falla, el foco va a "Try again", y al reintentar con éxito, al código.
+  - **Esc vuelve al árbol**, a la clase seleccionada, para abrir la siguiente. Antes Esc cierra
+    la búsqueda si está abierta y quita la selección de texto si la hay. Abrir otra vez la clase
+    que ya está a la vista también devuelve el foco al código.
   - Una clase interna abre su clase de primer nivel, con la declaración centrada y el cursor
     en ella.
   - Las migas muestran el paquete y la cadena de clases, de fuera adentro.
