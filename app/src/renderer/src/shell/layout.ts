@@ -21,7 +21,15 @@ export function sidebarMax(width: number): number {
   return Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, Math.floor(width - MAIN_MIN)));
 }
 export const DEFAULT_LAYOUT: Layout = { sidebar: SIDEBAR.initial };
-export const LAYOUT_KEY = 'forja.layout.v1';
+export const LAYOUT_KEY = 'forja.layout.v2';
+
+/**
+ * Until S1-13 the layout lived under v1, and the default width (280) was saved on the first run
+ * whether or not the user moved the splitter. A 280 there is taken as that default, so old
+ * profiles get the new one; any other width was chosen by the user and is kept.
+ */
+const OLD_LAYOUT_KEY = 'forja.layout.v1';
+const OLD_DEFAULT_SIDEBAR = 280;
 
 export function parseLayout(raw: string | null): Layout {
   if (raw === null) return DEFAULT_LAYOUT;
@@ -42,7 +50,10 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export function loadLayout(store: Store): Layout {
   try {
-    return parseLayout(store.getItem(LAYOUT_KEY));
+    const saved = store.getItem(LAYOUT_KEY);
+    if (saved !== null) return parseLayout(saved);
+    const old = parseLayout(store.getItem(OLD_LAYOUT_KEY));
+    return old.sidebar === OLD_DEFAULT_SIDEBAR ? DEFAULT_LAYOUT : old;
   } catch {
     return DEFAULT_LAYOUT;
   }

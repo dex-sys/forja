@@ -68,6 +68,24 @@ describe('window layout', () => {
     expect(sidebarMax(0)).toBe(SIDEBAR.min);
   });
 
+  // S1-13: until then the default width (280) was saved on the first run, untouched or not.
+  it('an old profile that saved the old default gets the new one', () => {
+    const store = memoryStore({ 'forja.layout.v1': '{"sidebar":280}' });
+    expect(loadLayout(store)).toEqual({ sidebar: SIDEBAR.initial });
+    expect(SIDEBAR.initial).toBe(320);
+  });
+
+  it('a width the user chose in an old profile is kept', () => {
+    const store = memoryStore({ 'forja.layout.v1': '{"sidebar":410}' });
+    expect(loadLayout(store)).toEqual({ sidebar: 410 });
+  });
+
+  it('what is saved now wins over an old profile', () => {
+    const store = memoryStore({ 'forja.layout.v1': '{"sidebar":410}' });
+    saveLayout(store, { sidebar: 280 });
+    expect(loadLayout(store)).toEqual({ sidebar: 280 });
+  });
+
   it('stores under a versioned key', () => {
     const store = memoryStore();
     saveLayout(store, { sidebar: 300 });

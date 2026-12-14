@@ -126,7 +126,9 @@ gramática. Así un campo es púrpura donde se declara y también en `this.f1127
 - **v1.2: JetBrains Mono en lugar de Iosevka** (petición del PO del 2026-12-14). Es un 20 %
   más ancha. El PO eligió seguir en 14/22 viendo el código a 13/20 y a 14/22, y la barra
   lateral empieza en 320 px en vez de 280, para que en el árbol quepan los mismos caracteres
-  que antes. Las ligaduras de JetBrains Mono también van en `calt`, así que siguen
+  que antes. El ancho solo se guarda cuando la persona mueve la barra. Hasta la v1.1 se guardaba
+  también al arrancar, así que un perfil antiguo con 280 se toma como el valor por defecto y pasa
+  a 320; cualquier otro ancho guardado se respeta. Las ligaduras de JetBrains Mono también van en `calt`, así que siguen
   desactivadas por defecto.
 - **Alternativa descartada: Iosevka Aile para la UI** (misma familia que el código, aspecto
   muy "terminal"): ver [`screens/alt-aile-workbench.png`](screens/alt-aile-workbench.png) y
