@@ -1,7 +1,9 @@
 # Product backlog
 
 > **Estado:** v1.1 · aprobado por el PO el 2026-12-12 · **refinamiento del 2026-12-13:** el PO
-> añade la épica E10 (grafos) al Sprint 2 y pasa S2-06, S2-11, S2-13 y S2-14 al Sprint 3
+> añade la épica E10 (grafos) al Sprint 2 y pasa S2-06, S2-11, S2-13 y S2-14 al Sprint 3 ·
+> **2026-12-14:** el PO confirma los recursos en el Sprint 2 (S2-10, con AndroidManifest.xml y
+> strings.xml explícitos en sus criterios); la tabla de strings (S2-11) sigue en el Sprint 3
 > **Estimación:** puntos de historia (Fibonacci: 1, 2, 3, 5, 8). Las historias de más de 8
 > puntos se dividen.
 > **Refinamiento:** las historias del **Sprint 1** tienen criterios de aceptación completos
@@ -158,7 +160,7 @@ Como investigador quiero descargar y ejecutar el incremento sin compilar nada.
 | S2-07 | Búsqueda global (RF-20, RF-21) | E5 | 8 | M | Símbolos, código y recursos; regex y mayúsculas; resultados en streaming; cancelable |
 | S2-08 | Buscar en la clase abierta con estilo propio (RF-15) | E5 | 2 | M | Coincidencias resaltadas; F3 y Shift+F3 |
 | S2-09 | Vista smali y alternancia Java ↔ smali (RF-30) | E6 | 5 | M | Gramática smali propia; se mantiene el método en foco |
-| S2-10 | Árbol de recursos y visor XML/Manifest (RF-31) | E6 | 5 | M | XML decodificado y resaltado; imágenes; límites de tamaño (RNF-18) |
+| S2-10 | Árbol de recursos y visor XML/Manifest (RF-31) | E6 | 5 | M | XML decodificado y resaltado: **AndroidManifest.xml**, **`res/values/*.xml`** (strings.xml, colors, dimens…, que jadx genera desde `resources.arsc`, con sus variantes como `values-es`), layouts y demás XML; vista previa de imágenes; Ctrl+F dentro del fichero; límites de tamaño (RNF-18). *Criterios explícitos por petición del PO del 2026-12-14; la tabla de strings filtrable es S2-11, en el S3* |
 | S2-12 | Atajos completos y hoja de atajos (RF-50) | E4 | 3 | M | Ctrl+/; todas las acciones del S1 y S2 |
 | S2-15 | Spike: grafo de flujo desde jadx | E10 | 2 | M | Bloques y regiones de un método; correspondencia con smali y Java; elkjs frente a dagre; ADR-0006 |
 | S2-16 | Motor: grafo de flujo de un método (RF-54) | E10 | 5 | M | `method/cfg` con bloques smali o Java y aristas tipadas; perezoso, cacheado y cancelable |

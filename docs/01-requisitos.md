@@ -45,7 +45,7 @@
 | ID | Requisito | Prio | Sprint |
 |---|---|---|---|
 | RF-30 | **Vista smali** de la clase con resaltado, con alternancia Java ↔ smali (atajo) que mantiene el método en foco cuando es posible. | M | 2 |
-| RF-31 | **Árbol de recursos** del APK con visor de XML decodificado (incluido **AndroidManifest.xml**) y vista previa de imágenes. | M | 2 |
+| RF-31 | **Árbol de recursos** del APK con visor de XML decodificado (incluidos **AndroidManifest.xml** y los `res/values/*.xml`, como **strings.xml**, que jadx genera desde `resources.arsc`) y vista previa de imágenes. | M | 2 |
 | RF-32 | **Tabla de strings** (`resources.arsc` / `strings.xml`) filtrable por nombre y valor. | M | 3 *(movido desde el 2 el 2026-12-13)* |
 | RF-33 | 🟡 **Resumen del APK**: paquete, versión, min/target SDK, permisos y **componentes exportados** (activities, services, receivers, providers), cada uno enlazado a su clase. | C | 3 *(movido desde el 2 el 2026-12-13)* |
 
