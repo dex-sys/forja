@@ -6,6 +6,10 @@
   min-height: 0;
   background: var(--color-bg-editor);
 }
+/* It holds the focus while a class decompiles: no ring, as for the editor (S1-14). */
+.pane:focus-visible {
+  outline: none;
+}
 
 /* Where the class lives (design system: the editor's location bar). */
 .crumbs {

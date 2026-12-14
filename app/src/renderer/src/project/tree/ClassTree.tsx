@@ -29,7 +29,6 @@ import type { FilterNode, TreeNode } from '@shared/protocol';
 import { formatCount } from '../../format';
 import { strings } from '../../strings';
 import { IconButton } from '../../ui/Button';
-import { restoreFocus } from '../../ui/focus-restore';
 import { cx, iconProps } from '../../ui/cx';
 import { Kbd } from '../../ui/Kbd';
 import { TextField } from '../../ui/TextField';
@@ -166,8 +165,7 @@ function renderFilterRow(item: FilterNode) {
  * mounted fills its rows a frame later: focused empty, it would keep the focus on its container.
  * The expected row is focused itself; otherwise React Aria focuses the selected row, or the
  * first one. With `onlyIfLost`, it gives up as soon as the focus is somewhere else (the user moved
- * it), and what it does is a restore, not a move of the user's (ui/focus-restore). Returns the
- * cancel.
+ * it). Returns the cancel.
  */
 function focusWhenReady(
   treeRef: RefObject<HTMLDivElement | null>,
@@ -182,14 +180,9 @@ function focusWhenReady(
     const now = document.activeElement;
     if (onlyIfLost && now !== null && now !== document.body && !tree.contains(now)) return;
     const row = id ? tree.querySelector<HTMLElement>(`[role=row][data-key="${CSS.escape(id)}"]`) : null;
-    const focus = onlyIfLost
-      ? restoreFocus
-      : (element: HTMLElement) => {
-          element.focus();
-        };
-    if (row) focus(row);
+    if (row) row.focus();
     // A selected row far down is not in the DOM even once the tree is ready: give up waiting.
-    else if ((!id && tree.querySelector('[role=row]')) || ++tries > 10) focus(tree);
+    else if ((!id && tree.querySelector('[role=row]')) || ++tries > 10) tree.focus();
     else frame = requestAnimationFrame(attempt);
   };
   attempt();

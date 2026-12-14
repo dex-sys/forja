@@ -37,13 +37,16 @@ npm run lint && npm run typecheck && npm test && npm run build
     `package` e `import`, las clases del *framework* (`android.content.Context`), que jadx no
     anota, también salen como tipos.
 - **Abrir una clase:** con Intro o doble clic en el árbol.
-  - **El foco pasa al código** en cuanto se muestra (S1-14, decisión del PO), para moverse o
-    buscar con Ctrl+F sin pulsar Tab. Si la clase tarda, pasa cuando llega, salvo que la
-    persona haya movido el foco mientras tanto (con una tecla, un clic o un lector de pantalla):
-    entonces se queda donde lo puso, salvo que no esté en ninguna parte. Lo que el árbol hace
-    solo, como rehacer la fila al llegar una respuesta del filtro, no cuenta: marca esas
-    recolocaciones con `ui/focus-restore.ts`. Si la clase falla, el foco va a "Try again", y al
-    reintentar con éxito, al código.
+  - **El foco pasa al código** (S1-14, decisión del PO), para moverse o buscar con Ctrl+F sin
+    pulsar Tab. Al abrir la clase va al área del código en ese momento, y entra en el código en
+    cuanto se muestra. Mientras se decompila, el área no lleva anillo, como el editor.
+  - **Solo decide dónde está el foco:** si mientras tanto la persona lo lleva a otro sitio (con
+    el teclado, el ratón o un lector de pantalla), se queda allí. No se adivina nada a partir
+    de teclas o clics: cuatro revisiones mostraron que ese camino siempre deja casos fuera.
+  - **Si se pierde** porque desaparece lo que lo tenía (el código anterior al pasar a
+    "Decompiling…"), sigue siendo del área. Se detecta con `focusin` y `focusout` nativos,
+    porque React no entrega el `blur` de un elemento que está quitando.
+  - Si la clase falla, el foco va a "Try again", y al reintentar con éxito, al código.
   - **Esc vuelve al árbol**, a la clase seleccionada, para abrir la siguiente. Antes Esc cierra
     la búsqueda si está abierta y quita la selección de texto si la hay. Abrir otra vez la clase
     que ya está a la vista también devuelve el foco al código.

@@ -5,7 +5,6 @@ import { packageName } from '../format';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
-import { isRestoringFocus } from '../ui/focus-restore';
 import type { CodeDocument } from './code-editor';
 import { classPath, declarationOf } from './code-model';
 import styles from './CodePane.module.css';
@@ -28,9 +27,6 @@ function Crumbs({ node, names }: { readonly node: TreeNode; readonly names: read
     </nav>
   );
 }
-
-/** Keys that do nothing by themselves: holding one is not the user doing something. */
-const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock']);
 
 /** The code of a class that arrived, ready for the editor. */
 function useDocument(shown: ShownCode | null) {
@@ -61,11 +57,9 @@ interface CodePaneProps {
  * The main area: the code of the class opened from the tree (S1-10). It keeps showing the last
  * class until the next one arrives; only a slow one replaces it with "Decompiling…".
  *
- * Opening a class moves the focus here once its code, or the reason there is none, is on screen
- * (S1-14), unless the user moved it meanwhile: a key, a click, or a focus move that is not the
- * app's own (a screen reader moves it without keys). Then it stays where they put it, except
- * nowhere (<body>) or already in this pane. The tree putting back a focus it lost by itself, when
- * it rebuilds the focused row, is not the user: the focus still follows the class.
+ * Opening a class moves the focus to this pane at once (S1-14), and into the code, or to "Try
+ * again", once that is on screen. Only where the focus is decides: if the user took it somewhere
+ * else meanwhile, by whatever means, it stays there. Nothing guesses what the user meant.
  */
 export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   const code = useClassCode(node);
@@ -74,37 +68,47 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   const failureBox = useRef<HTMLDivElement>(null);
 
   const pane = useRef<HTMLElement>(null);
-  // A class opened (or retried) and not on screen yet; `moved` once the user moves the focus.
-  const awaiting = useRef<{ moved: boolean } | null>(null);
+  // A class opened (or retried) whose code is not on screen yet.
+  const awaiting = useRef(false);
+  // The focus left this pane for nowhere: an element removed under it (the old code giving way
+  // to "Decompiling…", say). Still the pane's to give; not so once it went anywhere else.
+  // Native listeners: React does not dispatch the blur of an element it is removing.
+  const lostHere = useRef(false);
   useEffect(() => {
-    const userActs = (e: Event) => {
-      if (!awaiting.current) return;
-      if (e instanceof KeyboardEvent && (e.repeat || MODIFIERS.has(e.key))) return;
-      if (e.type === 'focusin') {
-        const into = e.target instanceof Node && pane.current?.contains(e.target) === true;
-        if (into || isRestoringFocus()) return;
-      }
-      awaiting.current.moved = true;
+    let inPane = false;
+    const onFocusIn = (e: FocusEvent) => {
+      inPane = e.target instanceof Node && pane.current?.contains(e.target) === true;
+      lostHere.current = false;
     };
-    const events = ['keydown', 'pointerdown', 'focusin'];
-    for (const type of events) window.addEventListener(type, userActs, true);
+    const onFocusOut = (e: FocusEvent) => {
+      if (e.relatedTarget === null) lostHere.current = inPane;
+    };
+    window.addEventListener('focusin', onFocusIn, true);
+    window.addEventListener('focusout', onFocusOut, true);
     return () => {
-      for (const type of events) window.removeEventListener(type, userActs, true);
+      window.removeEventListener('focusin', onFocusIn, true);
+      window.removeEventListener('focusout', onFocusOut, true);
     };
   }, []);
+  // Opening or retrying: the pane holds the focus (it stays on screen) until the code is there.
+  const takeFocus = () => {
+    awaiting.current = true;
+    pane.current?.focus();
+  };
   const seenOpening = useRef(opening);
   const arrived = node && !code.pending && code.shown?.node === node ? code.shown : null;
   useEffect(() => {
     if (opening !== seenOpening.current) {
       seenOpening.current = opening;
-      awaiting.current = { moved: false };
+      takeFocus();
     }
-    const wait = awaiting.current;
-    if (!wait || !arrived) return;
-    awaiting.current = null;
+    if (!awaiting.current || !arrived) return;
+    awaiting.current = false;
     const now = document.activeElement;
-    const nowhere = now === null || now === document.body;
-    if (wait.moved && !nowhere && !pane.current?.contains(now)) return;
+    const ours =
+      pane.current?.contains(now) === true ||
+      ((now === null || now === document.body) && lostHere.current);
+    if (!ours) return;
     if ('error' in arrived) failureBox.current?.querySelector('button')?.focus();
     else view.current?.focus();
   }, [opening, arrived]);
@@ -149,8 +153,8 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
         <p className={cx(styles.hint)}>{failure.error}</p>
         <Button
           onPress={() => {
-            awaiting.current = { moved: false };
             code.retry();
+            takeFocus();
           }}
         >
           {strings.code.retry}
@@ -164,6 +168,9 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   return (
     <section
       ref={pane}
+      // Focusable from code only: it holds the focus while a class decompiles (no ring, like
+      // the editor: the design system's exception for the code, confirmed by the PO).
+      tabIndex={-1}
       className={cx(styles.pane)}
       aria-label={strings.code.region}
       onKeyDown={onKeyDown}
