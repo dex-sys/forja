@@ -6,7 +6,8 @@
 decompilada en un visor que ya se ve mejor que jadx-gui."*
 
 **Milestone:** [Sprint 1](https://github.com/dex-sys/forja/milestone/1) · **Compromiso:**
-55 puntos, 57 desde el 2026-12-14 con S1-13 · **Release prevista:** `v0.1.0` (AppImage).
+55 puntos; 54 desde el 2026-12-14 (entra S1-13, 2 pts, y S1-11, 3 pts, pasa al Sprint 2) ·
+**Release prevista:** `v0.1.0` (AppImage).
 
 | Issue | Historia | Pts |
 |---|---|---|
@@ -20,7 +21,7 @@ decompilada en un visor que ya se ve mejor que jadx-gui."*
 | #8 | S1-08 · Abrir APK desde la UI | 3 |
 | #9 | S1-09 · Árbol de paquetes y clases | 8 |
 | #10 | S1-10 · Vista de código Java | 8 |
-| #11 | S1-11 · Smoke test e2e sin red | 3 |
+| #11 | ~~S1-11 · Smoke test e2e sin red~~ *(pasa al final del Sprint 2 el 2026-12-14)* | ~~3~~ |
 | #12 | S1-12 · Pipeline de release (esqueleto) | 5 |
 | #62 | S1-13 · Fuente monoespaciada: JetBrains Mono *(añadida por el PO el 2026-12-14)* | 2 |
 
@@ -69,6 +70,8 @@ skeleton no se recorta.
 | 2026-12-14 | S1-13 | En curso | **Decisiones del PO**, viendo el código a 13/20 y a 14/22: el código sigue en 14/22. JetBrains Mono es un 20 % más ancha que Iosevka, así que la barra lateral empieza en 320 px en vez de 280, para que en el árbol quepan los mismos caracteres. |
 | 2026-12-14 | S1-13 | Review | JetBrains Mono v2.304 sustituye a Iosevka: release oficial, bajada por dos vías (zip y git) que coinciden byte a byte, con los SHA-256 en el design system (§12). Son 3 ficheros de unos 93 KB, frente a cerca de 1 MB cada uno de Iosevka. Con la fuente nueva: 31 comprobaciones de la vista de código (la fuente se carga de verdad en 400, 600 y cursiva, con las ligaduras desactivadas), 26 del árbol y 28 de endurecimiento, más 152 tests de la app. Se corrigió una comprobación que dependía de la suerte: buscaba una cadena entre las líneas pintadas. CE-1 repetida (`s1-13-ce1-vs-jadx-gui.png`). |
 | 2026-12-14 | S1-13 | Review | `/code-review` encontró un fallo y está corregido: el ancho de la barra se guardaba al arrancar aunque nadie la moviera, así que cualquier perfil que hubiera abierto la app ya tenía 280 guardado y nunca vería los 320. Ahora solo se guarda al mover la barra, con una clave nueva (`v2`). De la antigua se respeta cualquier ancho salvo 280, que se toma como el valor por defecto. Pruebas que fallaban sin el arreglo: 3 tests de `layout` y una comprobación funcional en tres arranques (perfil nuevo, perfil antiguo con 280 y relanzamiento). Además apuntó algo para el PO: JetBrains Mono trae cirílico y griego, así que un nombre con una letra cirílica que imita a una latina (`MainАctivity`) se ve igual que el latino. Con el subconjunto latino de Iosevka, esa letra salía en otra fuente y se notaba por casualidad. |
+| 2026-12-14 | S1-13 | Hecho | Fusionada (#63 cierra #62). Además, la propuesta #64 del equipo (marcar identificadores con caracteres no ASCII, por los homoglifos) queda pendiente del PO, sin sprint. |
+| 2026-12-14 | S1-11, S1-12 | Planificación | **Decisión del PO:** S1-11 pasa al final del Sprint 2, para probar de punta a punta los dos sprints; el equipo la re-estima de 3 a 5 pts. RNF-16 (cero red) se verificaba con ella, así que el PO añade a S1-12 una comprobación mínima: en CI, el AppImage arranca, abre un APK y muestra código dentro de `unshare -rn`. El Sprint 1 queda en 54 pts, con S1-12 como única historia pendiente; el Sprint 2 sube a 80. |
 
 ## Review
 

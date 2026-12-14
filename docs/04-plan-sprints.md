@@ -51,7 +51,7 @@
 
 ## 4. Plan de los 3 sprints
 
-### Sprint 1: Esqueleto andante y lectura (57 pts)
+### Sprint 1: Esqueleto andante y lectura (54 pts)
 
 **Objetivo:** *"Abro un APK real desde el AppImage descargado y leo cualquier clase
 decompilada en un visor que ya se ve mejor que jadx-gui."*
@@ -63,8 +63,12 @@ decompilada en un visor que ya se ve mejor que jadx-gui."*
 | S1-04 Motor: JSON-RPC y ciclo de vida · S1-05 Motor: abrir APK, árbol y código | 5 + 5 |
 | S1-06 Design system v1 · S1-07 Shell endurecida | 5 + 5 |
 | S1-08 Abrir APK · S1-09 Árbol · S1-10 Vista de código | 3 + 8 + 8 |
-| S1-11 Smoke e2e sin red · S1-12 Pipeline de release | 3 + 5 |
+| S1-12 Pipeline de release (con cero red mínimo en CI) | 5 |
 | S1-13 Fuente JetBrains Mono (añadida por el PO el 2026-12-14) | 2 |
+
+> **Cambio del PO (2026-12-14):** S1-11 (e2e sin red, 3 pts) pasa al final del Sprint 2, para
+> probar de punta a punta los dos sprints. Hasta entonces, S1-12 comprueba en CI que el AppImage
+> funciona sin red (RNF-16).
 
 **Antes de picar código (inception, dentro del S1):**
 
@@ -77,13 +81,14 @@ decompilada en un visor que ya se ve mejor que jadx-gui."*
 
 **Release:** `v0.1.0` (AppImage).
 
-### Sprint 2: Navegar y ver el flujo (62 Must + 5 Should + 8 Could)
+### Sprint 2: Navegar y ver el flujo (67 Must + 5 Should + 8 Could)
 
 **Objetivo:** *"Sigo el rastro de cualquier símbolo (definición, usos, búsqueda, smali y
 recursos) sin tocar el ratón, y veo el flujo de un método como en IDA."*
 
 Historias S2-01 a S2-05, S2-07 a S2-10, S2-12 y S2-20 (miembros en el árbol), y la épica E10
-(grafos): S2-15 a S2-17 (Must), S2-18 (Should) y S2-19 (Could). **Release:** `v0.2.0`.
+(grafos): S2-15 a S2-17 (Must), S2-18 (Should) y S2-19 (Could). Al final, S1-11: las pruebas
+e2e sin red de los dos sprints (5 pts, movida desde el S1 el 2026-12-14). **Release:** `v0.2.0`.
 
 > **Cambio del PO (2026-12-13):** entran los grafos al estilo IDA con sus cuatro modos y pasan
 > al Sprint 3 S2-06 (paleta), S2-11 (tabla de strings), S2-13 (hover) y S2-14 (resumen del APK).
