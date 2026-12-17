@@ -166,7 +166,7 @@ function renderFilterRow(item: FilterNode) {
  * The expected row is focused itself; otherwise React Aria focuses the selected row, or the
  * first one. With `onlyIfLost`, it gives up as soon as the focus is somewhere else (the user moved
  * it). With `from`, it gives up once the focus has left `from` for anywhere but the tree or
- * <body>. Returns the cancel.
+ * <body>: anything inside `from` (the code pane) is still on its way out. Returns the cancel.
  */
 function focusWhenReady(
   treeRef: RefObject<HTMLDivElement | null>,
@@ -181,7 +181,7 @@ function focusWhenReady(
     if (!tree) return;
     const now = document.activeElement;
     const elsewhere = now !== null && now !== document.body && !tree.contains(now);
-    if (elsewhere && (onlyIfLost || (from !== undefined && now !== from))) return;
+    if (elsewhere && (onlyIfLost || (from != null && !from.contains(now)))) return;
     const row = id ? tree.querySelector<HTMLElement>(`[role=row][data-key="${CSS.escape(id)}"]`) : null;
     if (row) row.focus();
     // A selected row far down is not in the DOM even once the tree is ready: give up waiting.
@@ -207,8 +207,10 @@ export interface ClassTreeHandle {
   /**
    * Focuses the selected row: the class opened last, unless the user picked another since. A
    * tree with no selection (remounted, the project opened again) focuses `classId`, if given.
+   * `from`: the region the focus leaves (the code pane), by default the focused element. If the
+   * user takes the focus out of it while the row is not there yet, the tree gives up.
    */
-  focus(classId?: string | null): void;
+  focus(classId?: string | null, from?: Element | null): void;
 }
 
 /**
@@ -250,8 +252,9 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
 
   // Focus moves to the tree after the render that shows it (and after a reveal finishes). Each
   // request names the row expected to take the focus (the selected one), if any.
-  // `from`: where the focus was when it was asked for; if the user takes it elsewhere while the
-  // row is not there yet, the tree gives up rather than pull it back.
+  // `from`: the region the focus leaves; if the user takes it out of there while the row is not
+  // there yet, the tree gives up rather than pull it back. Moves inside it (the code arriving,
+  // "Decompiling…" replacing the code) are the pane's, not the user's.
   const [focusRequest, setFocusRequest] = useState<{
     readonly id: string | null;
     readonly from?: Element | null;
@@ -273,10 +276,10 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
   useImperativeHandle(
     ref,
     () => ({
-      focus: (classId) => {
+      focus: (classId, from) => {
         setFocusRequest({
           id: selectedRef.current ?? classId ?? null,
-          from: document.activeElement,
+          from: from ?? document.activeElement,
         });
       },
     }),

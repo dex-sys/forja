@@ -103,8 +103,8 @@ export function App() {
             key={projectKey}
             node={openedHere?.node ?? null}
             opening={openedHere?.times ?? 0}
-            onLeave={() => {
-              tree.current?.focus(openedHere?.node.id);
+            onLeave={(from) => {
+              tree.current?.focus(openedHere?.node.id, from);
             }}
           />
         </Shell>

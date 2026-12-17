@@ -53,7 +53,8 @@ npm run lint && npm run typecheck && npm test && npm run build
     persona, por ejemplo con un clic en un texto de la cabecera, y se respeta.
   - **Un clic alrededor del código** (los números de línea, las migas) lleva el foco al editor, no
     al área ni al contenedor de desplazamiento de CodeMirror: ahí no corren sus teclas, y Esc no
-    cerraría antes la búsqueda.
+    cerraría antes la búsqueda. En las migas, solo un clic simple: arrastrar o hacer doble clic
+    selecciona su texto para copiarlo, y el foco no se mueve.
   - **Mientras llega otra clase,** el "Try again" de un error anterior está desactivado: reintentaría
     la clase nueva, no la que nombra.
   - Si la clase falla, el foco va a "Try again", y al reintentar con éxito, al código.
@@ -62,7 +63,10 @@ npm run lint && npm run typecheck && npm test && npm run build
     sigue de largo: las repeticiones no salen del código ni vacían el filtro. Abrir otra vez la
     clase que ya está a la vista también devuelve el foco al código. Tras reabrir el proyecto, el
     árbol no tiene selección y Esc busca la clase abierta; si su paquete está plegado, no sabe
-    llegar (agrupa paquetes como `markusfisch.android`) y se queda en la primera fila.
+    llegar (agrupa paquetes como `markusfisch.android`) y se queda en la primera fila. Si la fila
+    no está dibujada, el árbol la espera unos fotogramas; mientras tanto, lo que haga el propio
+    panel (llegar el código, mostrarse "Decompiling…") no cancela la vuelta, y solo la cancela
+    que la persona saque el foco del panel.
   - Una clase interna abre su clase de primer nivel, con la declaración centrada y el cursor
     en ella.
   - Las migas muestran el paquete y la cadena de clases, de fuera adentro.

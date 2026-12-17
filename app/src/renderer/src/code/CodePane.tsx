@@ -83,8 +83,8 @@ interface CodePaneProps {
   readonly node: TreeNode | null;
   /** How many times a class has been opened from the tree: each time, the focus comes here. */
   readonly opening: number;
-  /** Esc in the pane: the focus goes back to the tree. */
-  readonly onLeave: () => void;
+  /** Esc in the pane: the focus goes back to the tree. `from` is the pane. */
+  readonly onLeave: (from: HTMLElement | null) => void;
 }
 
 /**
@@ -132,7 +132,9 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
     if (e.key !== 'Escape' || e.repeat || e.nativeEvent.defaultPrevented) return;
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
-    onLeave();
+    // The user leaves: a class still on its way no longer pulls the focus into the code.
+    awaiting.current = false;
+    onLeave(pane.current);
   };
 
   if (!node) {
@@ -187,10 +189,14 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
       className={cx(styles.pane)}
       aria-label={strings.code.region}
       onKeyDown={onKeyDown}
-      onFocus={(e) => {
-        // A click around the code (the line numbers, the crumbs) would leave the focus on the
-        // pane, where Esc skips the search and the selection: it goes to the editor instead.
-        if (e.target === e.currentTarget && showingCode && !awaiting.current) view.current?.focus();
+      onClick={() => {
+        // A click around the code (the crumbs, say) leaves the focus on the pane, where Esc
+        // skips the search and the selection: it goes on to the editor. After the click, and
+        // only if it selected nothing, so the crumbs can still be selected and copied.
+        const plain = document.getSelection()?.isCollapsed ?? true;
+        if (document.activeElement === pane.current && plain && showingCode && !awaiting.current) {
+          view.current?.focus();
+        }
       }}
     >
       <Crumbs node={onScreen} names={names} />
