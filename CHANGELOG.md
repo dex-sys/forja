@@ -6,6 +6,16 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- Pipeline de release (S1-12): al etiquetar `v*`, un **AppImage x86_64** con el motor y su propio
+  JRE (`jlink`, 58 MB), publicado en GitHub Releases con notas generadas, `SHA256SUMS` y una
+  atestación de procedencia (`gh attestation verify`).
+  - **Comprobado antes de publicar:** el AppImage abre un APK en un Debian 13 limpio, sin Java
+    y sin red (`unshare -rn`), y la publicación se cancela si algo intenta conectarse (RNF-16).
+  - **Licencias en el paquete:** las de Forja y jadx (su NOTICE incluido) y las de cada
+    biblioteca que se distribuye, generadas a partir de lo que de verdad se empaqueta.
+  - **Endurecimiento:** *fuses* de Electron (sin `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` ni
+    `--inspect`; la app solo se carga desde su asar). La app empaquetada usa siempre su JRE,
+    nunca el Java del sistema.
 - Al abrir una clase, **el foco pasa al código**, y **Esc vuelve al árbol** (S1-14, decisión del
   PO). Si la clase tarda, el foco espera en el área del código, con su anillo; si mientras tanto
   la persona lo lleva a otro sitio, se queda allí. Si falla, el foco va a "Try again".
@@ -81,6 +91,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   (4,56:1 en *hover* y 6,21:1 pulsado).
 
 ### Seguridad
+- **Ninguna conexión al arrancar con un perfil nuevo** (S1-12, RNF-16). Al crear la sesión,
+  el corrector ortográfico de Electron descargaba de los servidores de Google
+  (`redirector.gvt1.com`) el diccionario del idioma del sistema, antes de que la app lo
+  desactivara. Lo detectó la comprobación sin red de la release. Ahora la sesión no tiene
+  idiomas de corrector, y la dirección de descarga usa un esquema que no sale de la app.
 - Proceso de renderizado endurecido (S1-07):
   - **Servido desde `forja://app/`**, no desde `file://`, con la CSP como cabecera y sin
     acceso a nada fuera del build.

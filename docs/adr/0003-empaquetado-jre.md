@@ -43,3 +43,25 @@ desarrollo está OpenJDK 25.
 - **Riesgo conocido de AppImage:** el *sandbox* de Chromium necesita *user namespaces* sin
   privilegios. Debian 13 los tiene activados por defecto, pero se documenta en la guía de
   resolución de problemas.
+
+## Implementación (S1-12, 2026-12-17)
+
+- **Módulos:** `./gradlew :server:jre` ejecuta `jdeps --print-module-deps` sobre los jars que
+  se distribuyen y enlaza con `jlink` el JDK del *toolchain* (Temurin 25 en CI). Hoy salen
+  `java.base`, `java.desktop`, `java.sql` y `jdk.unsupported`, más sus dependencias: **58 MB**.
+  Una dependencia nueva cambia la lista sola, sin mantenerla a mano.
+- **Java de la app empaquetada:** siempre el JRE incluido (`resources/engine/jre`), nunca el del
+  sistema ni `JAVA_HOME`. Solo `FORJA_JAVA` lo sustituye, para diagnosticar. En desarrollo no
+  cambia nada.
+- **Empaquetado:** electron-builder con el Electron que ya instala y comprueba
+  `scripts/ensure-electron.mjs`. Los *bundles* son autocontenidos y no se distribuye
+  `node_modules`. *Fuses* de Electron: sin `ELECTRON_RUN_AS_NODE`, sin `NODE_OPTIONS`, sin
+  `--inspect` y la app solo se carga desde su asar.
+- **Licencias:** el paquete lleva `resources/licenses/` con la licencia y el NOTICE de Forja, los
+  avisos de los paquetes npm que van en los *bundles* (se generan a partir de lo que de verdad
+  se empaqueta), el NOTICE de jadx y los avisos de las bibliotecas del motor. La compilación del
+  motor falla si distribuye una biblioteca que no figura en ellos. El JRE lleva su carpeta
+  `legal/` (GPLv2 con la Classpath Exception).
+- **Comprobación en CI:** el AppImage abre un APK en un contenedor Debian 13 sin Java y dentro
+  de `unshare -rn`, con nftables contando cualquier intento de conexión
+  (`app/scripts/release/`).

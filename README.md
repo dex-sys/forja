@@ -21,6 +21,32 @@ Electron cuidada:
 
 No reimplementa ningún descompilador: todo el análisis lo hace jadx.
 
+## Descargar y ejecutar
+
+Para Linux x86_64 (se prueba en Debian 13). Cada [release](https://github.com/dex-sys/forja/releases)
+publica el AppImage, `SHA256SUMS` y una atestación de procedencia de GitHub. No hace falta
+tener Java: el AppImage lleva el suyo.
+
+```sh
+# Integridad: el fichero es el publicado…
+sha256sum -c SHA256SUMS
+# …y lo compiló el workflow de release de este repositorio, a partir de su código.
+gh attestation verify Forja-0.1.0-x86_64.AppImage --repo dex-sys/forja
+
+chmod +x Forja-0.1.0-x86_64.AppImage
+./Forja-0.1.0-x86_64.AppImage              # o, con un fichero: ./Forja-…AppImage app.apk
+```
+
+Forja no se conecta a nada. Antes de publicarse, cada release abre un APK en un Debian 13 sin
+Java y sin red, y la publicación se cancela si algo intenta conectarse
+([`app/scripts/release`](app/scripts/release)).
+
+**Si no arranca:**
+- *"AppImages require FUSE to run"*: instala `libfuse2t64`, o ejecútalo con
+  `--appimage-extract-and-run`.
+- *Error del sandbox de Chromium*: el sistema debe permitir *user namespaces* sin privilegios.
+  Debian 13 los permite por defecto; Ubuntu 24.04 los restringe con AppArmor.
+
 ## Documentación
 
 Toda la documentación del proyecto está en español, en [`docs/`](docs/README.md):
