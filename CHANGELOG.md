@@ -5,6 +5,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [0.1.0] - 2026-12-17
+
+Primera versión (Sprint 1): abre un APK, muestra su árbol de clases y el código Java, sin red.
+
 ### Añadido
 - Pipeline de release (S1-12): al etiquetar `v*`, un **AppImage x86_64** con el motor y su propio
   JRE (`jlink`, 58 MB), publicado en GitHub Releases con notas generadas, `SHA256SUMS` y una

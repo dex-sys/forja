@@ -6,7 +6,8 @@
 pensado para leer y navegar cómodamente y para usarse con el teclado.** 100 % local, sin red y
 sin telemetría.
 
-> **Estado:** Sprint 1 en curso. Todavía no hay una versión que se pueda ejecutar. La imagen de
+> **Estado:** primera versión, [v0.1.0](https://github.com/dex-sys/forja/releases/tag/v0.1.0)
+> (Sprint 1): abre un APK, muestra su árbol de clases y el código Java, sin red. La imagen de
 > arriba es la **maqueta aprobada** del design system, no una captura de la app.
 
 ## Qué es
