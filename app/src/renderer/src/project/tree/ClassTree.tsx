@@ -163,11 +163,12 @@ function renderFilterRow(item: FilterNode) {
 /**
  * Focuses the tree once it shows the row expected to take the focus (or any row). A tree just
  * mounted fills its rows a frame later: focused empty, it would keep the focus on its container.
- * The expected row is focused itself; otherwise React Aria focuses the tree's focused row, or the
- * selected one, or the first. With `waitForRow` (after a reveal), it waits a few frames for the
- * expected row to be drawn; without, a tree that shows rows is focused at once, so there is no
- * wait during which the user could move on. With `onlyIfLost`, it gives up as soon as the focus
- * is somewhere else (the user moved it). Returns the cancel.
+ * The expected row is focused itself. If it is not drawn, another row is, never the container:
+ * focused from the code, which comes after it, React Aria would take the focus for a Shift+Tab,
+ * go to the last row and select it. With `waitForRow` (after a reveal), it waits a few frames for
+ * the expected row; without, a tree that shows rows is focused at once, so there is no wait
+ * during which the user could move on. With `onlyIfLost`, it gives up as soon as the focus is
+ * somewhere else (the user moved it). Returns the cancel.
  */
 function focusWhenReady(
   treeRef: RefObject<HTMLDivElement | null>,
@@ -183,14 +184,27 @@ function focusWhenReady(
     if (onlyIfLost && now !== null && now !== document.body && !tree.contains(now)) return;
     const row = id ? tree.querySelector<HTMLElement>(`[role=row][data-key="${CSS.escape(id)}"]`) : null;
     if (row) row.focus();
+    else if (!id && tree.querySelector('[role=row]')) tree.focus();
     // A selected row far down is not in the DOM even once the tree is ready: give up waiting.
-    else if (((!id || !waitForRow) && tree.querySelector('[role=row]')) || ++tries > 10) tree.focus();
+    else if ((!waitForRow && tree.querySelector('[role=row]')) || ++tries > 10) focusSomeRow(tree);
     else frame = requestAnimationFrame(attempt);
   };
   attempt();
   return () => {
     cancelAnimationFrame(frame);
   };
+}
+
+/**
+ * Focuses the row where Tab would land, the tree's focused row (React Aria's roving tabindex, and
+ * its Virtualizer keeps that row drawn), else the first row drawn: never the tree itself, and
+ * without touching the selection.
+ */
+function focusSomeRow(tree: HTMLElement) {
+  const row =
+    tree.querySelector<HTMLElement>('[role=row][tabindex="0"]') ??
+    tree.querySelector<HTMLElement>('[role=row]');
+  (row ?? tree).focus();
 }
 
 // --- The panel ------------------------------------------------------------------------------
@@ -206,8 +220,8 @@ export interface ClassTreeHandle {
   /**
    * Focuses the selected row: the class opened last, unless the user picked another since. A
    * tree with no selection (remounted, the project opened again) focuses `classId`, if given.
-   * At once: if that row is not drawn, React Aria brings the focus to it (or to the tree's
-   * focused row); nothing waits, so nothing can pull the focus back later.
+   * At once: if that row is not drawn, the tree's focused row or the first row drawn takes the
+   * focus, and the selection does not change; nothing waits, so nothing pulls the focus back later.
    */
   focus(classId?: string | null): void;
 }
