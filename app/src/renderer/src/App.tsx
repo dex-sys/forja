@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { OpenFailure } from '@shared/project';
 import type { TreeNode } from '@shared/protocol';
 import styles from './App.module.css';
@@ -10,7 +10,7 @@ import { formatCount } from './format';
 import { DropZone } from './project/DropZone';
 import { FailureNotice } from './project/FailureNotice';
 import { Opening } from './project/Opening';
-import { ClassTree } from './project/tree/ClassTree';
+import { ClassTree, type ClassTreeHandle } from './project/tree/ClassTree';
 import { useOpenShortcut } from './project/useAppShortcuts';
 import { useProjectState, useRecentFiles } from './project/useProjectState';
 import { AppHeader } from './shell/AppHeader';
@@ -24,7 +24,13 @@ export function App() {
   const project = useProjectState();
   const recents = useRecentFiles();
   const [dismissed, setDismissed] = useState<OpenFailure | undefined>();
-  const [opened, setOpened] = useState<{ readonly project: string; readonly node: TreeNode }>();
+  // `times` counts the openings: opening the class already on screen still moves the focus.
+  const [opened, setOpened] = useState<{
+    readonly project: string;
+    readonly node: TreeNode;
+    readonly times: number;
+  }>();
+  const tree = useRef<ClassTreeHandle>(null);
   useOpenShortcut();
 
   const engineAlert = engine.alert && <EngineBanner alert={engine.alert} />;
@@ -55,7 +61,7 @@ export function App() {
       const { failure } = project;
       // The same file keeps its tree; another file (or the same path, changed) gets a new one.
       const projectKey = `${project.path}\n${project.project.sha256}`;
-      const openedHere = opened?.project === projectKey ? opened.node : undefined;
+      const openedHere = opened?.project === projectKey ? opened : undefined;
       screen = (
         <Shell
           header={
@@ -84,15 +90,23 @@ export function App() {
           sidebar={
             <ClassTree
               key={projectKey}
+              ref={tree}
               roots={project.roots}
               onOpen={(node) => {
-                setOpened({ project: projectKey, node });
+                setOpened((o) => ({ project: projectKey, node, times: (o?.times ?? 0) + 1 }));
               }}
             />
           }
           statusBar={statusBar}
         >
-          <CodePane key={projectKey} node={openedHere ?? null} />
+          <CodePane
+            key={projectKey}
+            node={openedHere?.node ?? null}
+            opening={openedHere?.times ?? 0}
+            onLeave={() => {
+              tree.current?.focus(openedHere?.node.id);
+            }}
+          />
         </Shell>
       );
       break;

@@ -6,6 +6,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- Al abrir una clase, **el foco pasa al código**, y **Esc vuelve al árbol** (S1-14, decisión del
+  PO). Si la clase tarda, el foco espera en el área del código, con su anillo; si mientras tanto
+  la persona lo lleva a otro sitio, se queda allí. Si falla, el foco va a "Try again".
 - Design system v1.2 (S1-13), por petición del PO: **JetBrains Mono** en todo lo que viene del
   APK (código, árbol, migas y glifos de tipo), en lugar de Iosevka. El código sigue en 14/22 y
   la barra lateral empieza en 320 px, para que los nombres del árbol quepan como antes.
@@ -15,7 +18,7 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   - **Colores semánticos:** clases, métodos, campos, constantes (también los valores de un
     `enum`) y variables salen de las anotaciones de jadx, con las declaraciones en negrita, y la
     gramática de Java colorea el resto. Los avisos de jadx van en paja y cursiva.
-  - **Abrir desde el árbol:** el foco se queda en el árbol, y una clase interna abre su clase
+  - **Abrir desde el árbol:** una clase interna abre su clase
     de primer nivel en su declaración. Las migas muestran dónde se está.
   - **Carga:** si tarda más de 150 ms, "Decompiling…" sustituye al código anterior. Desde la
     caché, con Element, el p95 es de 53 ms.

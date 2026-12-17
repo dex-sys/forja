@@ -37,7 +37,42 @@ npm run lint && npm run typecheck && npm test && npm run build
     `package` e `import`, las clases del *framework* (`android.content.Context`), que jadx no
     anota, también salen como tipos.
 - **Abrir una clase:** con Intro o doble clic en el árbol.
-  - El foco se queda en el árbol, para seguir recorriéndolo; Tab lleva al código.
+  - **El foco pasa al código** (S1-14, decisión del PO), para moverse o buscar con Ctrl+F sin
+    pulsar Tab. Al abrir la clase va al área del código en ese momento, y entra en el código en
+    cuanto se muestra. Si el área conserva el foco más de 150 ms (mientras se decompila), muestra
+    el anillo de foco (RNF-08). Con una transición retrasada, una clase rápida no lo hace
+    parpadear; es un retardo, no un movimiento, así que `prefers-reduced-motion` no lo quita.
+  - **Solo decide dónde está el foco:** al llegar una clase, el foco entra en su código si está
+    en el propio área, y solo entonces. Si mientras tanto la persona lo lleva a otro sitio (con
+    el teclado, el ratón o un lector de pantalla), se queda allí; si vuelve al área, por ejemplo
+    con un clic en "Decompiling…", el código lo toma al llegar. No se adivina nada a partir de
+    teclas o clics ni se guarda una espera: varias revisiones mostraron que ese camino siempre
+    deja casos fuera.
+  - **El área nunca deja caer el foco por sí sola.** El editor y el aviso de error, al
+    desaparecer, pasan el foco al área (`ui/useHandOffFocus.ts`, una limpieza de
+    `useLayoutEffect`, que React ejecuta antes de quitar el DOM). Si el código nuevo cierra el
+    panel de búsqueda que tenía el foco, el editor lo recupera. Así no hace falta detectar
+    después un foco perdido: un foco en ninguna parte (`<body>`) siempre lo ha dejado ahí la
+    persona, por ejemplo con un clic en un texto de la cabecera, y se respeta.
+  - **Un clic alrededor del código** (los números de línea, las migas) lleva el foco al editor, no
+    al área ni al contenedor de desplazamiento de CodeMirror: ahí no corren sus teclas, y Esc no
+    cerraría antes la búsqueda. En las migas, solo un clic simple: arrastrar o hacer doble clic
+    selecciona su texto para copiarlo, y el foco no se mueve.
+  - **Mientras llega otra clase,** el "Try again" de un error anterior está desactivado: reintentaría
+    la clase nueva, no la que nombra.
+  - Si la clase falla, el foco va a "Try again", y al reintentar con éxito, al código.
+  - **Esc vuelve al árbol**, a la clase seleccionada, para abrir la siguiente. Antes Esc cierra
+    la búsqueda si está abierta y quita la selección de texto si la hay. Mantenerlo pulsado no
+    sigue de largo: las repeticiones no salen del código ni vacían el filtro. Abrir otra vez la
+    clase que ya está a la vista también devuelve el foco al código. Tras reabrir el proyecto, el
+    árbol no tiene selección y Esc busca la clase abierta; si su paquete está plegado, no sabe
+    llegar (agrupa paquetes como `markusfisch.android`) y va a la primera fila a la vista
+    (defecto no crítico, en mantenimiento: #69). Esc no
+    espera: si la fila de la clase no está dibujada, el foco va a la fila que tiene el foco del
+    árbol; si no hay, a la selección (desplazando el árbol hasta ella) si está en el árbol; si
+    no, a la primera fila a la vista. La selección no cambia: el contenedor solo se enfoca cuando
+    React Aria va a ir a la selección, porque si no lo tomaría por un Shift+Tab y seleccionaría
+    la última fila. Con un filtro sin resultados, el foco va al árbol vacío.
   - Una clase interna abre su clase de primer nivel, con la declaración centrada y el cursor
     en ella.
   - Las migas muestran el paquete y la cadena de clases, de fuera adentro.

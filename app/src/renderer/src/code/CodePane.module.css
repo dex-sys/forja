@@ -6,6 +6,20 @@
   min-height: 0;
   background: var(--color-bg-editor);
 }
+/*
+ * It holds the focus while a class decompiles (S1-14). The ring (RNF-08: the focus is always
+ * visible) shows only once it has held it for 150 ms, SLOW_CODE_MS, when "Decompiling…" shows: a
+ * class that arrives at once hands the focus to the editor before the ring would flash. A delay,
+ * not motion, so prefers-reduced-motion has nothing to remove.
+ */
+.pane {
+  outline: var(--size-focus-width) solid transparent;
+  outline-offset: calc(-1 * var(--size-focus-width));
+}
+.pane:focus-visible {
+  outline-color: var(--color-focus-ring);
+  transition: outline-color 0s linear 150ms;
+}
 
 /* Where the class lives (design system: the editor's location bar). */
 .crumbs {

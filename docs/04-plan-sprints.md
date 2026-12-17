@@ -34,7 +34,9 @@
 
 - [ ] Los criterios de aceptación se cumplen y se pueden **demostrar en el build de `main`**.
 - [ ] El código está **revisado**: PR con descripción, checklist de la DoD y revisión
-  automática (`/code-review`) con los hallazgos resueltos o justificados.
+  automática (`/code-review`, **una pasada** por PR). Sus hallazgos **críticos** (ver 3.1) se
+  corrigen en el PR, cada uno con su prueba y sin otra pasada sobre los arreglos; los **no
+  críticos** se documentan en una issue de mantenimiento.
 - [ ] Hay **tests donde aportan**: unitarios en el motor, el protocolo y la lógica; de
   contrato si se toca el adaptador de jadx; e2e si cambia un flujo principal.
 - [ ] La **CI está en verde**: build, lint, tipos, tests, e2e sin red y licencias.
@@ -48,6 +50,32 @@
   revisada (licencia y que no use red).
 - [ ] Commits con **Conventional Commits**; la rama de la historia se fusiona por PR a
   `main`.
+
+### 3.1 Defectos críticos y cola de mantenimiento
+
+Decisión del PO (2026-12-17). Un defecto, lo encuentre la revisión, una prueba o el uso, es
+**crítico** si cumple al menos una de estas condiciones:
+
+- incumple un criterio de aceptación de la historia o un requisito no funcional: privacidad y
+  cero red, seguridad, licencias o accesibilidad básica (foco visible, uso con teclado);
+- pierde o corrompe datos del usuario, o cuelga la app o el motor;
+- deja inservible una función principal sin un camino alternativo;
+- rompe algo que ya funcionaba: una regresión, también la que mete el propio PR.
+
+Un defecto crítico se corrige en el PR, o en una historia del sprint si es anterior al PR.
+Cualquier otro es **no crítico**: un caso límite con alternativa sencilla, un detalle de
+pulido o un comportamiento mejorable que no incumple ningún criterio. Ese no se arregla en el
+PR. Se abre una **issue de mantenimiento**:
+
+- con el formulario "Defecto no crítico (mantenimiento)": dónde se encontró, qué pasa, pasos,
+  qué debería pasar, causa, arreglo propuesto con la prueba que lo cubriría, y por qué no es
+  crítico;
+- con las etiquetas `type:bug` y `mantenimiento`, y su épica;
+- **sin milestone**: no entra en ningún sprint. Va al tablero en *To do* y el PO la asigna
+  fuera de los sprints, como tarea de mantenimiento;
+- enlazada desde el PR donde se encontró, en su apartado de deuda conocida.
+
+Si dudas de que un defecto sea crítico, lo decide el PO.
 
 ## 4. Plan de los 3 sprints
 

@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -159,17 +160,24 @@ function renderFilterRow(item: FilterNode) {
   return <FilterRow id={item.node.id} item={item} />;
 }
 
+/** A row of the tree's items (its empty state is a `row` too, one that cannot take the focus). */
+const ITEM_ROW = '[role=row][data-key]';
+
 /**
- * Focuses the tree once it shows the row expected to take the focus (or any row). A tree just
- * mounted fills its rows a frame later: focused empty, it would keep the focus on its container.
- * The expected row is focused itself; otherwise React Aria focuses the selected row, or the
- * first one. With `onlyIfLost`, it gives up as soon as the focus is somewhere else (the user moved
- * it). Returns the cancel.
+ * Focuses the tree once it shows the row expected to take the focus (or any row, or its empty
+ * state). A tree just mounted fills its rows a frame later: focused empty, it would keep the
+ * focus on its container. The expected row is focused itself; if it is not drawn, see
+ * focusInstead. With `waitForRow` (after a reveal), it waits a few frames for the expected row;
+ * without, a tree that shows rows is focused at once, so there is no wait during which the user
+ * could move on. With `onlyIfLost`, it gives up as soon as the focus is somewhere else (the user
+ * moved it). `isSelectedShown` says whether an id is the tree's selection and has a row in it,
+ * drawn or not. Returns the cancel.
  */
 function focusWhenReady(
   treeRef: RefObject<HTMLDivElement | null>,
   id: string | null,
-  onlyIfLost = false,
+  isSelectedShown: (id: string) => boolean,
+  { onlyIfLost = false, waitForRow = true } = {},
 ): () => void {
   let frame = 0;
   let tries = 0;
@@ -178,10 +186,12 @@ function focusWhenReady(
     if (!tree) return;
     const now = document.activeElement;
     if (onlyIfLost && now !== null && now !== document.body && !tree.contains(now)) return;
-    const row = id ? tree.querySelector<HTMLElement>(`[role=row][data-key="${CSS.escape(id)}"]`) : null;
+    const row = id ? tree.querySelector<HTMLElement>(`${ITEM_ROW}[data-key="${CSS.escape(id)}"]`) : null;
+    const ready = tree.querySelector('[role=row]') !== null;
     if (row) row.focus();
+    else if (!id && ready) tree.focus();
     // A selected row far down is not in the DOM even once the tree is ready: give up waiting.
-    else if ((!id && tree.querySelector('[role=row]')) || ++tries > 10) tree.focus();
+    else if ((!waitForRow && ready) || ++tries > 10) focusInstead(tree, id !== null && isSelectedShown(id));
     else frame = requestAnimationFrame(attempt);
   };
   attempt();
@@ -190,19 +200,64 @@ function focusWhenReady(
   };
 }
 
+/**
+ * The expected row is not drawn. The tree's focused row takes the focus, the one Tab lands on
+ * (its Virtualizer keeps it drawn). A tree without one, focused itself, lets React Aria pick a
+ * row and select it: the selection, drawn and scrolled to, if it is in the tree (`toSelection`);
+ * else the first or the last row, since coming from the code, after the tree, reads as Shift+Tab.
+ * So without the selection to go to, the first row drawn takes the focus, and the selection does
+ * not change. An empty tree takes it itself.
+ */
+function focusInstead(tree: HTMLElement, toSelection: boolean) {
+  const focused = tree.querySelector<HTMLElement>(`${ITEM_ROW}[tabindex="0"]`);
+  const first = tree.querySelector<HTMLElement>(ITEM_ROW);
+  if (focused) focused.focus();
+  else if (toSelection || !first) tree.focus();
+  else first.focus();
+}
+
+/** Whether `id` has a row in a tree: each of its ancestors expanded, so drawn or scrolled to. */
+function hasRow<N>(
+  roots: readonly N[],
+  idOf: (node: N) => string,
+  childrenOf: (node: N) => readonly N[],
+  expanded: ReadonlySet<string>,
+  id: string,
+): boolean {
+  const stack = [...roots];
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    const nodeId = idOf(node);
+    if (nodeId === id) return true;
+    if (expanded.has(nodeId)) stack.push(...childrenOf(node));
+  }
+  return false;
+}
+
 // --- The panel ------------------------------------------------------------------------------
 
 export interface ClassTreeProps {
   readonly roots: readonly TreeNode[];
   /** A class was opened (Enter or double click). */
   readonly onOpen: (node: TreeNode) => void;
+  readonly ref?: Ref<ClassTreeHandle>;
+}
+
+export interface ClassTreeHandle {
+  /**
+   * Focuses the selected row: the class opened last, unless the user picked another since. A
+   * tree with no selection (remounted, the project opened again) focuses `classId`, if given.
+   * At once: if that row is not drawn, the tree's focused row takes the focus, else the selection
+   * (scrolled to) if it is in the tree, else the first row drawn; the selection does not change.
+   * Nothing waits, so nothing pulls the focus back later.
+   */
+  focus(classId?: string | null): void;
 }
 
 /**
  * The package and class tree with its filter (S1-09). Virtualized; browsing loads a level at a
  * time and filtering asks the engine, which searches the whole APK.
  */
-export function ClassTree({ roots, onOpen }: ClassTreeProps) {
+export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
   const [store] = useState(() => new TreeStore(roots, (id) => window.forja.tree.children(id)));
 
   // Row actions are a context value: a new object on every render would re-render every row,
@@ -232,15 +287,42 @@ export function ClassTree({ roots, onOpen }: ClassTreeProps) {
   const filtered = filter.active && answer?.result ? answer.result : null;
 
   const [selected, setSelected] = useState<string | null>(null);
+  const selectedRef = useRef(selected);
+  useEffect(() => {
+    selectedRef.current = selected;
+  });
   const inputRef = useRef<HTMLInputElement>(null);
   const treeRef = useRef<HTMLDivElement>(null);
 
+  // Whether an id is the selection and has a row in the tree shown, drawn or not (see
+  // focusInstead). The filtered tree answers for itself: it keeps which of its branches are open.
+  const filteredHasRow = useRef<((id: string) => boolean) | null>(null);
+  const isSelectedShown = useCallback(
+    (id: string) =>
+      id === selectedRef.current &&
+      (filteredHasRow.current?.(id) ??
+        hasRow(
+          store.roots,
+          (node) => node.id,
+          (node) => store.visibleChildren(node.id),
+          store.expanded,
+          id,
+        )),
+    [store],
+  );
+
   // Focus moves to the tree after the render that shows it (and after a reveal finishes). Each
-  // request names the row expected to take the focus (the selected one), if any.
-  const [focusRequest, setFocusRequest] = useState<{ readonly id: string | null } | null>(null);
+  // request names the row expected to take the focus (the selected one), if any, and whether to
+  // wait for it to be drawn (see focusWhenReady).
+  const [focusRequest, setFocusRequest] = useState<{
+    readonly id: string | null;
+    readonly waitForRow?: boolean;
+  } | null>(null);
   useEffect(() => {
-    if (focusRequest) return focusWhenReady(treeRef, focusRequest.id);
-  }, [focusRequest]);
+    if (!focusRequest) return;
+    const { id, waitForRow } = focusRequest;
+    return focusWhenReady(treeRef, id, isSelectedShown, { waitForRow });
+  }, [focusRequest, isSelectedShown]);
   const focusTree = (id: string | null) => {
     setFocusRequest({ id });
   };
@@ -248,16 +330,21 @@ export function ClassTree({ roots, onOpen }: ClassTreeProps) {
   // A filter answer replaces the tree, and the browse tree and the filtered one take turns: the
   // focus must follow the tree, not fall to <body> with the one removed under it.
   const focusInTree = useRef(false);
-  const selectedRef = useRef(selected);
-  useEffect(() => {
-    selectedRef.current = selected;
-  });
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: (classId) => {
+        setFocusRequest({ id: selectedRef.current ?? classId ?? null, waitForRow: false });
+      },
+    }),
+    [],
+  );
   const shownTree = filtered && answer ? `filtered ${String(answer.version)}` : 'browse';
   useLayoutEffect(() => {
     const active = document.activeElement;
     if (!focusInTree.current || (active !== null && active !== document.body)) return;
-    return focusWhenReady(treeRef, selectedRef.current, true);
-  }, [shownTree]);
+    return focusWhenReady(treeRef, selectedRef.current, isSelectedShown, { onlyIfLost: true });
+  }, [shownTree, isSelectedShown]);
 
   // Esc reveals the pick in the whole tree, one engine call per level, then focuses it. Typing
   // in the filter meanwhile, or moving the focus elsewhere, cancels that focus.
@@ -307,7 +394,8 @@ export function ClassTree({ roots, onOpen }: ClassTreeProps) {
   };
 
   const onTreeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape' && filter.active) {
+    // A held Esc: only the first one leaves the filter (the repeats may come from the code).
+    if (e.key === 'Escape' && filter.active && !e.repeat) {
       e.preventDefault();
       e.stopPropagation();
       leaveFilter(true);
@@ -382,6 +470,7 @@ export function ClassTree({ roots, onOpen }: ClassTreeProps) {
           <FilteredTree
             key={answer.version}
             treeRef={treeRef}
+            hasRowRef={filteredHasRow}
             roots={filtered.roots}
             query={answer.query}
             selected={selected}
@@ -422,6 +511,7 @@ export function ClassTree({ roots, onOpen }: ClassTreeProps) {
 
 function FilteredTree({
   treeRef,
+  hasRowRef,
   roots,
   query,
   selected,
@@ -429,6 +519,8 @@ function FilteredTree({
   onOpen,
 }: {
   readonly treeRef: Ref<HTMLDivElement>;
+  /** Set while this tree is shown: whether a class has a row in it, its branches open. */
+  readonly hasRowRef: RefObject<((id: string) => boolean) | null>;
   readonly roots: readonly FilterNode[];
   readonly query: string;
   readonly selected: string | null;
@@ -437,6 +529,19 @@ function FilteredTree({
 }) {
   // Opened whole; the user may still close branches.
   const [expanded, setExpanded] = useState(() => filterExpandedKeys(roots));
+  useLayoutEffect(() => {
+    hasRowRef.current = (id) =>
+      hasRow(
+        roots,
+        (node) => node.node.id,
+        (node) => node.children,
+        expanded,
+        id,
+      );
+    return () => {
+      hasRowRef.current = null;
+    };
+  }, [hasRowRef, roots, expanded]);
   const actions = useMemo<RowActions>(
     () => ({
       open: onOpen,
