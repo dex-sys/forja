@@ -16,6 +16,9 @@ jadx-core = { module = "io.github.skylot:jadx-core", version.ref = "jadx" }
 jadx-dex-input = { module = "io.github.skylot:jadx-dex-input", version.ref = "jadx" }
 jadx-java-input = { module = "io.github.skylot:jadx-java-input", version.ref = "jadx" }
 jadx-smali-input = { module = "io.github.skylot:jadx-smali-input", version.ref = "jadx" }
+# The smali assembler that jadx-smali-input brings at run time (same version); the fixture APK
+# (contract-tests) calls it directly.
+smali = { module = "com.android.tools.smali:smali", version = "3.0.9" }
 lsp4j-jsonrpc = { module = "org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc", version.ref = "lsp4j" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 jetbrains-annotations = { module = "org.jetbrains:annotations", version.ref = "jetbrains-annotations" }

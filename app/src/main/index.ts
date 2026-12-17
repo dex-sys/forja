@@ -16,6 +16,7 @@ import { ProjectController } from './project/project-controller';
 import { RecentFiles } from './project/recents';
 import { CodeService } from './project/code-service';
 import { parseFilterArgs, parseNodeIdArgs, TreeService } from './project/tree-service';
+import { NO_SANDBOX_MESSAGE, NO_SANDBOX_TITLE, refusesToRun } from './sandbox';
 import { handleFromApp, hardenSession, lockDownWebContents } from './security';
 import { nextZoomFactor, zoomCommand } from './zoom';
 
@@ -28,12 +29,26 @@ const appUrl = devUrl ?? APP_ENTRY;
 // `npm run specimen`: the design system specimen page instead of the app (development only).
 const startUrl = devUrl && process.env.FORJA_SPECIMEN === '1' ? `${devUrl}#specimen` : appUrl;
 
+// Without Chromium's sandbox, no window and no engine (RNF-17, see sandbox.ts). The message goes
+// to stderr and, with a screen to show it on, to a dialog.
+const refused = refusesToRun((name) => app.commandLine.hasSwitch(name));
+if (refused) {
+  console.error(`${NO_SANDBOX_TITLE}\n\n${NO_SANDBOX_MESSAGE}`);
+  if (app.commandLine.getSwitchValue('ozone-platform') === 'headless') app.exit(1);
+  else
+    void app.whenReady().then(() => {
+      dialog.showErrorBox(NO_SANDBOX_TITLE, NO_SANDBOX_MESSAGE);
+      app.exit(1);
+    });
+}
+
 // One window and one engine: `forja app.apk` while Forja runs opens the file in that window.
 // The specimen page is exempt, so it can run beside the app while developing.
 const launchFile = fileFromArgv(process.argv, app.isPackaged, process.cwd());
 const primary =
-  process.env.FORJA_SPECIMEN === '1' || app.requestSingleInstanceLock({ file: launchFile });
-if (!primary) app.exit(0);
+  !refused &&
+  (process.env.FORJA_SPECIMEN === '1' || app.requestSingleInstanceLock({ file: launchFile }));
+if (!primary && !refused) app.exit(0);
 
 registerAppScheme();
 lockDownWebContents(appUrl);

@@ -53,6 +53,18 @@ describe('engineCommand', () => {
     );
   });
 
+  it('packaged, runs the bundled JRE and its jars, whatever JAVA_HOME says', () => {
+    const resources = mkdtempSync(join(tmpdir(), 'forja-resources-'));
+    mkdirSync(join(resources, 'engine/lib'), { recursive: true });
+    writeFileSync(join(resources, 'engine/lib/server.jar'), '');
+    const packaged = { ...base('/unused'), isPackaged: true, resourcesPath: resources };
+    const cmd = engineCommand({ ...packaged, env: { JAVA_HOME: '/opt/old-jdk' } });
+
+    expect(cmd.command).toBe(join(resources, 'engine/jre/bin/java'));
+    expect(cmd.args[cmd.args.indexOf('-cp') + 1]).toBe(join(resources, 'engine/lib/server.jar'));
+    expect(engineCommand({ ...packaged, env: { FORJA_JAVA: '/x/java' } }).command).toBe('/x/java');
+  });
+
   it('explains how to build the engine when it is missing', () => {
     const root = mkdtempSync(join(tmpdir(), 'forja-empty-'));
     expect(() => engineCommand(base(root))).toThrow(EngineUnavailableError);

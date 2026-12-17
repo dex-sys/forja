@@ -8,3 +8,23 @@ dependencies {
     testRuntimeOnly(libs.jadx.smali.input)
     testRuntimeOnly(libs.slf4j.simple)
 }
+
+// An APK built from the fixtures (S1-12): the release pipeline opens it from the packaged app,
+// without the network, to prove that the AppImage decompiles. Its own source set: it is a tool,
+// not a contract test, and it calls the smali assembler directly.
+val fixture by sourceSets.creating
+
+dependencies {
+    "fixtureImplementation"(libs.smali)
+}
+
+tasks.register<JavaExec>("fixtureApk") {
+    description = "Builds build/fixture/forja-fixtures.apk from the smali fixtures."
+    val sources = layout.projectDirectory.dir("src/test/resources/fixtures")
+    val out = layout.buildDirectory.file("fixture/forja-fixtures.apk")
+    inputs.dir(sources)
+    outputs.file(out)
+    classpath = fixture.runtimeClasspath
+    mainClass = "forja.fixture.FixtureApk"
+    args(sources.asFile.path, out.get().asFile.path)
+}

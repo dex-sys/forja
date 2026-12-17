@@ -8,6 +8,12 @@ import { isAppUrl } from './navigation';
  * forbids connections; this is the second line, below the renderer.
  */
 export function hardenSession(session: Session, devUrl: string | undefined): void {
+  // First of all (S1-12, RNF-16). Creating the session starts the spellchecker, which fetches
+  // the dictionary for the system language from Google's servers when the profile has none: a
+  // fresh install would reach the network before any window opens. No languages: nothing to
+  // load. And should it ever try, the download address has a scheme that never leaves the app.
+  session.setSpellCheckerLanguages([]);
+  session.setSpellCheckerDictionaryDownloadURL('forja://no-dictionaries/');
   session.setPermissionRequestHandler((_contents, _permission, callback) => {
     callback(false);
   });

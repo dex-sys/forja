@@ -6,7 +6,8 @@
 pensado para leer y navegar cómodamente y para usarse con el teclado.** 100 % local, sin red y
 sin telemetría.
 
-> **Estado:** Sprint 1 en curso. Todavía no hay una versión que se pueda ejecutar. La imagen de
+> **Estado:** primera versión, [v0.1.0](https://github.com/dex-sys/forja/releases/tag/v0.1.0)
+> (Sprint 1): abre un APK, muestra su árbol de clases y el código Java, sin red. La imagen de
 > arriba es la **maqueta aprobada** del design system, no una captura de la app.
 
 ## Qué es
@@ -20,6 +21,38 @@ Electron cuidada:
   notas y "copiar como hook de Frida".
 
 No reimplementa ningún descompilador: todo el análisis lo hace jadx.
+
+## Descargar y ejecutar
+
+Para Linux x86_64 (se prueba en Debian 13). Cada [release](https://github.com/dex-sys/forja/releases)
+publica el AppImage, `SHA256SUMS` y una atestación de procedencia de GitHub. No hace falta
+tener Java: el AppImage lleva el suyo.
+
+```sh
+# Integridad: el fichero es el publicado…
+sha256sum -c SHA256SUMS
+# …y lo compiló el workflow de release de este repositorio, a partir de su código.
+gh attestation verify Forja-0.1.0-x86_64.AppImage --repo dex-sys/forja
+
+chmod +x Forja-0.1.0-x86_64.AppImage
+./Forja-0.1.0-x86_64.AppImage              # o, con un fichero: ./Forja-…AppImage app.apk
+```
+
+Forja no se conecta a nada. Antes de publicarse, cada release abre un APK en un Debian 13 sin
+Java y sin red, y la publicación se cancela si algo intenta conectarse
+([`app/scripts/release`](app/scripts/release)).
+
+**Si no arranca:**
+- *"AppImages require FUSE to run"*: instala `libfuse2t64`, o ejecútalo con
+  `--appimage-extract-and-run`.
+- *"Forja needs the Chromium sandbox"*: Forja enseña código de APKs que no son de fiar, así
+  que solo funciona dentro del *sandbox* de Chromium, y este necesita *user namespaces* sin
+  privilegios. Debian 13 los permite por defecto. Ubuntu 24.04 y posteriores los restringen
+  con AppArmor: el AppImage añade entonces `--no-sandbox` por su cuenta, y Forja se niega a
+  arrancar así. La solución es un perfil de AppArmor para Forja que permita `userns`, como el
+  que Ubuntu trae para otras apps Electron en `/etc/apparmor.d/`. Desactivar la restricción
+  para todo el sistema (`kernel.apparmor_restrict_unprivileged_userns=0`) también funciona,
+  pero debilita todo el sistema.
 
 ## Documentación
 
