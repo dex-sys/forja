@@ -42,9 +42,12 @@ npm run lint && npm run typecheck && npm test && npm run build
     cuanto se muestra. Si el área conserva el foco más de 150 ms (mientras se decompila), muestra
     el anillo de foco (RNF-08). Con una transición retrasada, una clase rápida no lo hace
     parpadear; es un retardo, no un movimiento, así que `prefers-reduced-motion` no lo quita.
-  - **Solo decide dónde está el foco:** si mientras tanto la persona lo lleva a otro sitio (con
-    el teclado, el ratón o un lector de pantalla), se queda allí. No se adivina nada a partir
-    de teclas o clics: cuatro revisiones mostraron que ese camino siempre deja casos fuera.
+  - **Solo decide dónde está el foco:** al llegar una clase, el foco entra en su código si está
+    en el propio área, y solo entonces. Si mientras tanto la persona lo lleva a otro sitio (con
+    el teclado, el ratón o un lector de pantalla), se queda allí; si vuelve al área, por ejemplo
+    con un clic en "Decompiling…", el código lo toma al llegar. No se adivina nada a partir de
+    teclas o clics ni se guarda una espera: varias revisiones mostraron que ese camino siempre
+    deja casos fuera.
   - **El área nunca deja caer el foco por sí sola.** El editor y el aviso de error, al
     desaparecer, pasan el foco al área (`ui/useHandOffFocus.ts`, una limpieza de
     `useLayoutEffect`, que React ejecuta antes de quitar el DOM). Si el código nuevo cierra el
@@ -63,10 +66,10 @@ npm run lint && npm run typecheck && npm test && npm run build
     sigue de largo: las repeticiones no salen del código ni vacían el filtro. Abrir otra vez la
     clase que ya está a la vista también devuelve el foco al código. Tras reabrir el proyecto, el
     árbol no tiene selección y Esc busca la clase abierta; si su paquete está plegado, no sabe
-    llegar (agrupa paquetes como `markusfisch.android`) y se queda en la primera fila. Si la fila
-    no está dibujada, el árbol la espera unos fotogramas; mientras tanto, lo que haga el propio
-    panel (llegar el código, mostrarse "Decompiling…") no cancela la vuelta, y solo la cancela
-    que la persona saque el foco del panel.
+    llegar (agrupa paquetes como `markusfisch.android`) y se queda en la primera fila. Esc no
+    espera: si la fila no está dibujada (desplazada fuera de la vista), el árbol toma el foco al
+    momento y React Aria lo lleva a su fila, así que no hay un intervalo en el que el árbol
+    pueda quitárselo después a la persona.
   - Una clase interna abre su clase de primer nivel, con la declaración centrada y el cursor
     en ella.
   - Las migas muestran el paquete y la cadena de clases, de fuera adentro.

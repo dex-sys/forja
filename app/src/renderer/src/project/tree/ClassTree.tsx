@@ -163,16 +163,16 @@ function renderFilterRow(item: FilterNode) {
 /**
  * Focuses the tree once it shows the row expected to take the focus (or any row). A tree just
  * mounted fills its rows a frame later: focused empty, it would keep the focus on its container.
- * The expected row is focused itself; otherwise React Aria focuses the selected row, or the
- * first one. With `onlyIfLost`, it gives up as soon as the focus is somewhere else (the user moved
- * it). With `from`, it gives up once the focus has left `from` for anywhere but the tree or
- * <body>: anything inside `from` (the code pane) is still on its way out. Returns the cancel.
+ * The expected row is focused itself; otherwise React Aria focuses the tree's focused row, or the
+ * selected one, or the first. With `waitForRow` (after a reveal), it waits a few frames for the
+ * expected row to be drawn; without, a tree that shows rows is focused at once, so there is no
+ * wait during which the user could move on. With `onlyIfLost`, it gives up as soon as the focus
+ * is somewhere else (the user moved it). Returns the cancel.
  */
 function focusWhenReady(
   treeRef: RefObject<HTMLDivElement | null>,
   id: string | null,
-  onlyIfLost = false,
-  from?: Element | null,
+  { onlyIfLost = false, waitForRow = true } = {},
 ): () => void {
   let frame = 0;
   let tries = 0;
@@ -180,12 +180,11 @@ function focusWhenReady(
     const tree = treeRef.current;
     if (!tree) return;
     const now = document.activeElement;
-    const elsewhere = now !== null && now !== document.body && !tree.contains(now);
-    if (elsewhere && (onlyIfLost || (from != null && !from.contains(now)))) return;
+    if (onlyIfLost && now !== null && now !== document.body && !tree.contains(now)) return;
     const row = id ? tree.querySelector<HTMLElement>(`[role=row][data-key="${CSS.escape(id)}"]`) : null;
     if (row) row.focus();
     // A selected row far down is not in the DOM even once the tree is ready: give up waiting.
-    else if ((!id && tree.querySelector('[role=row]')) || ++tries > 10) tree.focus();
+    else if (((!id || !waitForRow) && tree.querySelector('[role=row]')) || ++tries > 10) tree.focus();
     else frame = requestAnimationFrame(attempt);
   };
   attempt();
@@ -207,10 +206,10 @@ export interface ClassTreeHandle {
   /**
    * Focuses the selected row: the class opened last, unless the user picked another since. A
    * tree with no selection (remounted, the project opened again) focuses `classId`, if given.
-   * `from`: the region the focus leaves (the code pane), by default the focused element. If the
-   * user takes the focus out of it while the row is not there yet, the tree gives up.
+   * At once: if that row is not drawn, React Aria brings the focus to it (or to the tree's
+   * focused row); nothing waits, so nothing can pull the focus back later.
    */
-  focus(classId?: string | null, from?: Element | null): void;
+  focus(classId?: string | null): void;
 }
 
 /**
@@ -251,16 +250,16 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
   const treeRef = useRef<HTMLDivElement>(null);
 
   // Focus moves to the tree after the render that shows it (and after a reveal finishes). Each
-  // request names the row expected to take the focus (the selected one), if any.
-  // `from`: the region the focus leaves; if the user takes it out of there while the row is not
-  // there yet, the tree gives up rather than pull it back. Moves inside it (the code arriving,
-  // "Decompiling…" replacing the code) are the pane's, not the user's.
+  // request names the row expected to take the focus (the selected one), if any, and whether to
+  // wait for it to be drawn (see focusWhenReady).
   const [focusRequest, setFocusRequest] = useState<{
     readonly id: string | null;
-    readonly from?: Element | null;
+    readonly waitForRow?: boolean;
   } | null>(null);
   useEffect(() => {
-    if (focusRequest) return focusWhenReady(treeRef, focusRequest.id, false, focusRequest.from);
+    if (!focusRequest) return;
+    const { id, waitForRow } = focusRequest;
+    return focusWhenReady(treeRef, id, { waitForRow });
   }, [focusRequest]);
   const focusTree = (id: string | null) => {
     setFocusRequest({ id });
@@ -276,11 +275,8 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
   useImperativeHandle(
     ref,
     () => ({
-      focus: (classId, from) => {
-        setFocusRequest({
-          id: selectedRef.current ?? classId ?? null,
-          from: from ?? document.activeElement,
-        });
+      focus: (classId) => {
+        setFocusRequest({ id: selectedRef.current ?? classId ?? null, waitForRow: false });
       },
     }),
     [],
@@ -289,7 +285,7 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
   useLayoutEffect(() => {
     const active = document.activeElement;
     if (!focusInTree.current || (active !== null && active !== document.body)) return;
-    return focusWhenReady(treeRef, selectedRef.current, true);
+    return focusWhenReady(treeRef, selectedRef.current, { onlyIfLost: true });
   }, [shownTree]);
 
   // Esc reveals the pick in the whole tree, one engine call per level, then focuses it. Typing

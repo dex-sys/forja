@@ -83,17 +83,17 @@ interface CodePaneProps {
   readonly node: TreeNode | null;
   /** How many times a class has been opened from the tree: each time, the focus comes here. */
   readonly opening: number;
-  /** Esc in the pane: the focus goes back to the tree. `from` is the pane. */
-  readonly onLeave: (from: HTMLElement | null) => void;
+  /** Esc in the pane: the focus goes back to the tree. */
+  readonly onLeave: () => void;
 }
 
 /**
  * The main area: the code of the class opened from the tree (S1-10). It keeps showing the last
  * class until the next one arrives; only a slow one replaces it with "Decompiling…".
  *
- * Opening a class moves the focus to this pane at once (S1-14), and into the code, or to "Try
- * again", once that is on screen. Only where the focus is decides: if the user took it somewhere
- * else meanwhile, by whatever means, it stays there. Nothing guesses what the user meant.
+ * Opening a class moves the focus to this pane at once (S1-14). When a class arrives, the focus
+ * goes into its code, or to "Try again", if the pane itself holds it, and only then: wherever
+ * else the user put it meanwhile, by whatever means, it stays. Nothing guesses what they meant.
  */
 export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   const code = useClassCode(node);
@@ -102,11 +102,8 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   const failureBox = useRef<HTMLDivElement>(null);
 
   const pane = useRef<HTMLElement>(null);
-  // A class opened (or retried) whose code is not on screen yet.
-  const awaiting = useRef(false);
   // Opening or retrying: the pane holds the focus (it stays on screen) until the code is there.
   const takeFocus = () => {
-    awaiting.current = true;
     pane.current?.focus();
   };
   const seenOpening = useRef(opening);
@@ -116,10 +113,10 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
       seenOpening.current = opening;
       takeFocus();
     }
-    if (!awaiting.current || !arrived) return;
-    awaiting.current = false;
-    // Still in the pane (nothing inside drops it: see CodeView), or the user took it elsewhere.
-    if (!pane.current?.contains(document.activeElement)) return;
+    // On the pane itself: it took it when the class opened, got it back from the code or the
+    // failure that went away (useHandOffFocus), or the user clicked "Decompiling…". Anywhere
+    // else (in the old code, which keeps it through the new state; the tree; <body>), it stays.
+    if (!arrived || document.activeElement !== pane.current) return;
     if ('error' in arrived) failureBox.current?.querySelector('button')?.focus();
     else view.current?.focus();
   }, [opening, arrived]);
@@ -132,9 +129,7 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
     if (e.key !== 'Escape' || e.repeat || e.nativeEvent.defaultPrevented) return;
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
-    // The user leaves: a class still on its way no longer pulls the focus into the code.
-    awaiting.current = false;
-    onLeave(pane.current);
+    onLeave();
   };
 
   if (!node) {
@@ -194,7 +189,7 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
         // skips the search and the selection: it goes on to the editor. After the click, and
         // only if it selected nothing, so the crumbs can still be selected and copied.
         const plain = document.getSelection()?.isCollapsed ?? true;
-        if (document.activeElement === pane.current && plain && showingCode && !awaiting.current) {
+        if (document.activeElement === pane.current && plain && showingCode) {
           view.current?.focus();
         }
       }}
