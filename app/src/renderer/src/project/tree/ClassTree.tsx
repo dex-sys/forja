@@ -165,12 +165,14 @@ function renderFilterRow(item: FilterNode) {
  * mounted fills its rows a frame later: focused empty, it would keep the focus on its container.
  * The expected row is focused itself; otherwise React Aria focuses the selected row, or the
  * first one. With `onlyIfLost`, it gives up as soon as the focus is somewhere else (the user moved
- * it). Returns the cancel.
+ * it). With `from`, it gives up once the focus has left `from` for anywhere but the tree or
+ * <body>. Returns the cancel.
  */
 function focusWhenReady(
   treeRef: RefObject<HTMLDivElement | null>,
   id: string | null,
   onlyIfLost = false,
+  from?: Element | null,
 ): () => void {
   let frame = 0;
   let tries = 0;
@@ -178,7 +180,8 @@ function focusWhenReady(
     const tree = treeRef.current;
     if (!tree) return;
     const now = document.activeElement;
-    if (onlyIfLost && now !== null && now !== document.body && !tree.contains(now)) return;
+    const elsewhere = now !== null && now !== document.body && !tree.contains(now);
+    if (elsewhere && (onlyIfLost || (from !== undefined && now !== from))) return;
     const row = id ? tree.querySelector<HTMLElement>(`[role=row][data-key="${CSS.escape(id)}"]`) : null;
     if (row) row.focus();
     // A selected row far down is not in the DOM even once the tree is ready: give up waiting.
@@ -201,8 +204,11 @@ export interface ClassTreeProps {
 }
 
 export interface ClassTreeHandle {
-  /** Focuses the selected row: the class opened last, unless the user picked another since. */
-  focus(): void;
+  /**
+   * Focuses the selected row: the class opened last, unless the user picked another since. A
+   * tree with no selection (remounted, the project opened again) focuses `classId`, if given.
+   */
+  focus(classId?: string | null): void;
 }
 
 /**
@@ -244,9 +250,14 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
 
   // Focus moves to the tree after the render that shows it (and after a reveal finishes). Each
   // request names the row expected to take the focus (the selected one), if any.
-  const [focusRequest, setFocusRequest] = useState<{ readonly id: string | null } | null>(null);
+  // `from`: where the focus was when it was asked for; if the user takes it elsewhere while the
+  // row is not there yet, the tree gives up rather than pull it back.
+  const [focusRequest, setFocusRequest] = useState<{
+    readonly id: string | null;
+    readonly from?: Element | null;
+  } | null>(null);
   useEffect(() => {
-    if (focusRequest) return focusWhenReady(treeRef, focusRequest.id);
+    if (focusRequest) return focusWhenReady(treeRef, focusRequest.id, false, focusRequest.from);
   }, [focusRequest]);
   const focusTree = (id: string | null) => {
     setFocusRequest({ id });
@@ -262,8 +273,11 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
   useImperativeHandle(
     ref,
     () => ({
-      focus: () => {
-        setFocusRequest({ id: selectedRef.current });
+      focus: (classId) => {
+        setFocusRequest({
+          id: selectedRef.current ?? classId ?? null,
+          from: document.activeElement,
+        });
       },
     }),
     [],
@@ -323,7 +337,8 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
   };
 
   const onTreeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape' && filter.active) {
+    // A held Esc: only the first one leaves the filter (the repeats may come from the code).
+    if (e.key === 'Escape' && filter.active && !e.repeat) {
       e.preventDefault();
       e.stopPropagation();
       leaveFilter(true);

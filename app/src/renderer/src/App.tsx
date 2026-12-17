@@ -104,7 +104,7 @@ export function App() {
             node={openedHere?.node ?? null}
             opening={openedHere?.times ?? 0}
             onLeave={() => {
-              tree.current?.focus();
+              tree.current?.focus(openedHere?.node.id);
             }}
           />
         </Shell>

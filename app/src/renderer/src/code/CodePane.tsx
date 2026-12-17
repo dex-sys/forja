@@ -1,10 +1,17 @@
 import { ChevronRight, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
+} from 'react';
 import type { TreeNode } from '@shared/protocol';
 import { packageName } from '../format';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
+import { useHandOffFocus } from '../ui/useHandOffFocus';
 import type { CodeDocument } from './code-editor';
 import { classPath, declarationOf } from './code-model';
 import styles from './CodePane.module.css';
@@ -25,6 +32,33 @@ function Crumbs({ node, names }: { readonly node: TreeNode; readonly names: read
         ))}
       </ol>
     </nav>
+  );
+}
+
+/** Why a class has no code, with "Try again". Going away, it hands its focus to the pane. */
+function FailureBox({
+  name,
+  error,
+  canRetry,
+  onRetry,
+  boxRef,
+}: {
+  readonly name: string;
+  readonly error: string;
+  readonly canRetry: boolean;
+  readonly onRetry: () => void;
+  readonly boxRef: RefObject<HTMLDivElement | null>;
+}) {
+  useHandOffFocus(boxRef);
+  return (
+    <div ref={boxRef} className={cx(styles.status)} role="alert">
+      <TriangleAlert {...iconProps} className={cx(styles.alertIcon)} />
+      <p className={cx(styles.statusTitle)}>{strings.code.failed(name)}</p>
+      <p className={cx(styles.hint)}>{error}</p>
+      <Button isDisabled={!canRetry} onPress={onRetry}>
+        {strings.code.retry}
+      </Button>
+    </div>
   );
 }
 
@@ -93,7 +127,9 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
   // Esc goes back to the tree, unless something inside used it first: the search panel closing,
   // or the code dropping its selection.
   const onKeyDown = (e: ReactKeyboardEvent) => {
-    if (e.key !== 'Escape' || e.nativeEvent.defaultPrevented) return;
+    // A held Esc: the first one did its job (it may have dropped the selection); the repeats
+    // must not carry on into the tree.
+    if (e.key !== 'Escape' || e.repeat || e.nativeEvent.defaultPrevented) return;
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
     onLeave();
@@ -124,33 +160,38 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
     );
   } else if (failure) {
     body = (
-      <div ref={failureBox} className={cx(styles.status)} role="alert">
-        <TriangleAlert {...iconProps} className={cx(styles.alertIcon)} />
-        <p className={cx(styles.statusTitle)}>{strings.code.failed(failure.node.name)}</p>
-        <p className={cx(styles.hint)}>{failure.error}</p>
-        <Button
-          onPress={() => {
-            code.retry();
-            takeFocus();
-          }}
-        >
-          {strings.code.retry}
-        </Button>
-      </div>
+      <FailureBox
+        name={failure.node.name}
+        error={failure.error}
+        // While another request is on its way (a new class, or a retry), this failure is not
+        // the one to retry: retry would ask again for that request's class.
+        canRetry={code.pending === null}
+        onRetry={() => {
+          code.retry();
+          takeFocus();
+        }}
+        boxRef={failureBox}
+      />
     );
   } else if (ready) {
     body = <CodeView ref={view} doc={ready.doc} reveal={ready.reveal} />;
   }
 
+  const showingCode = !decompiling && !failure && ready !== null;
   return (
     <section
       ref={pane}
-      // Focusable from code only: it holds the focus while a class decompiles (no ring, like
-      // the editor: the design system's exception for the code, confirmed by the PO).
+      // Focusable from code only: it holds the focus while a class decompiles (the ring shows
+      // past SLOW_CODE_MS, see the CSS).
       tabIndex={-1}
       className={cx(styles.pane)}
       aria-label={strings.code.region}
       onKeyDown={onKeyDown}
+      onFocus={(e) => {
+        // A click around the code (the line numbers, the crumbs) would leave the focus on the
+        // pane, where Esc skips the search and the selection: it goes to the editor instead.
+        if (e.target === e.currentTarget && showingCode && !awaiting.current) view.current?.focus();
+      }}
     >
       <Crumbs node={onScreen} names={names} />
       <div className={cx(styles.body)}>{body}</div>
