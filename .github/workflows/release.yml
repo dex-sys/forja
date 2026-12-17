@@ -1,0 +1,153 @@
+# Release (S1-12). On a v* tag: the AppImage x86_64 with the engine and the JRE it runs on, checked
+# on a clean Debian 13 without Java and without any network (RNF-16), then published on GitHub
+# Releases with generated notes, SHA256SUMS and a provenance attestation (gh attestation verify).
+# On a pull request that touches the packaging, the same build and checks run; nothing is published.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - app/electron-builder.yml
+      - app/electron.vite.config.ts
+      - app/package.json
+      - app/package-lock.json
+      - app/packaging/**
+      - app/scripts/**
+      - app/src/main/**
+      - engine/**/build.gradle.kts
+      - engine/gradle/**
+      - engine/licenses/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The fixture class that the offline check opens from the packaged app.
+  FIXTURE_CLASS: "Lcom/forja/fixtures/Calc;"
+
+jobs:
+  package:
+    name: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+      - name: Engine, bundled JRE (jlink) and fixture APK
+        working-directory: engine
+        run: ./gradlew :server:installDist :server:jre :server:checkThirdParty :contract-tests:fixtureApk
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install dependencies (no third-party scripts, see app/.npmrc)
+        working-directory: app
+        run: npm ci
+      - name: Electron (checksums verified by its installer)
+        working-directory: app
+        run: npm run electron:install
+      - name: The tag names the app's version
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: app
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "app/package.json says $version, the tag $GITHUB_REF_NAME"; exit 1; }
+      - name: AppImage
+        working-directory: app
+        run: npm run dist
+      - name: SHA256SUMS
+        working-directory: app/release
+        run: sha256sum Forja-*.AppImage | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appimage
+          path: |
+            app/release/Forja-*.AppImage
+            app/release/SHA256SUMS
+            engine/contract-tests/build/fixture/forja-fixtures.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  verify:
+    name: verify (Debian 13, no Java, no network)
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Node.js for the DevTools driver; the container borrows it, read-only.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appimage
+          path: dist
+      # Ubuntu 24.04 forbids unprivileged user namespaces to unconfined programs (AppArmor); the
+      # check needs them for unshare and for Chromium's sandbox, as on Debian.
+      - name: Allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Open an APK from the AppImage, on Debian 13, without Java, without network
+        run: |
+          appimage=$(cd dist/app/release && ls Forja-*.AppImage)
+          chmod +x "dist/app/release/$appimage"
+          mkdir -p out
+          docker run --rm --shm-size=1g --security-opt seccomp=unconfined \
+            -v "$PWD:/repo:ro" -v "$PWD/dist:/in:ro" -v "$PWD/out:/out" \
+            -v "$(dirname "$(dirname "$(command -v node)")"):/node:ro" \
+            debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 \
+            /repo/app/scripts/release/verify-in-debian.sh "/in/app/release/$appimage" \
+            /in/engine/contract-tests/build/fixture/forja-fixtures.apk "$FIXTURE_CLASS" /out
+      - name: Screenshot, code shown and counters
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: offline-check
+          path: out/
+          retention-days: 14
+
+  publish:
+    name: publish
+    needs: [package, verify]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appimage
+          path: dist
+      - name: Provenance attestation
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/app/release/Forja-*.AppImage
+      - name: GitHub release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --generate-notes --title "Forja ${GITHUB_REF_NAME#v}" \
+            dist/app/release/Forja-*.AppImage dist/app/release/SHA256SUMS
