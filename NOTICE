@@ -16,7 +16,7 @@ jadx (https://github.com/skylot/jadx)
   Various portions of jadx are taken from the Android Open Source Project,
   Copyright (C) 2007 The Android Open Source Project, Apache License 2.0.
   Binary distributions of Forja include jadx-core and its plugins; the full
-  jadx NOTICE file is shipped with them and shown in the app's About dialog.
+  jadx NOTICE file is shipped with them, in licenses/engine/jadx-NOTICE.txt.
 
 JetBrains Mono (https://github.com/JetBrains/JetBrainsMono)
   Copyright 2020 The JetBrains Mono Project Authors
@@ -28,3 +28,21 @@ IBM Plex Sans (https://github.com/IBM/plex)
 
 Lucide icons (https://lucide.dev)
   Licensed under the ISC License.
+
+CodeMirror and Lezer (https://codemirror.net)
+  Copyright (C) Marijn Haverbeke <marijn@haverbeke.berlin> and others
+  Licensed under the MIT License.
+
+React (https://react.dev)
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+  Licensed under the MIT License.
+
+React Aria and React Stately (https://react-spectrum.adobe.com)
+  By Adobe.
+  Licensed under the Apache License, Version 2.0.
+
+Binary distributions also include Electron (MIT) and Chromium, a Java runtime
+(Eclipse Temurin, GPLv2 with the Classpath Exception) and further libraries.
+Their notices and licence texts ship with them: the licenses folder of the
+app's resources (THIRD-PARTY-NOTICES.txt and engine/), the JRE's legal folder,
+and LICENSE.electron.txt and LICENSES.chromium.html beside the executable.

@@ -1,0 +1,56 @@
+# Packaging (S1-12, ADR-0003): an AppImage x86_64 with the engine and the JRE it runs on.
+# `npm run dist`, after `npm run build` and, in engine/, `./gradlew :server:installDist :server:jre`
+# (the release workflow does all of it: .github/workflows/release.yml).
+appId: io.github.dex-sys.forja
+productName: Forja
+copyright: Copyright 2026 The Forja Authors
+
+directories:
+  output: release
+  buildResources: packaging
+
+# The Electron that scripts/ensure-electron.mjs installed and checked: nothing else is fetched.
+electronDist: node_modules/electron/dist
+
+# The bundles are self-contained (electron.vite.config.ts): no node_modules ship.
+files:
+  - package.json
+  - out/**/*
+  - "!out/**/*.map"
+  - "!node_modules/**/*"
+asar: true
+npmRebuild: false
+afterPack: packaging/after-pack.cjs
+
+extraResources:
+  - from: ../engine/server/build/install/forja-engine/lib
+    to: engine/lib
+    filter: ["*.jar"]
+  - from: ../engine/server/build/jre
+    to: engine/jre
+  # LICENSE, NOTICE and the third-party notices (scripts/third-party-notices.mjs).
+  - from: build/licenses
+    to: licenses
+
+# Hardening: the binary cannot be turned into a Node.js runtime, nor debugged through Node's
+# inspector, and only loads the app from its asar.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+  executableName: forja
+  # The window's app_id (Wayland) matches its .desktop entry: desktopName in package.json.
+  syncDesktopName: true
+  icon: packaging/icon.png
+  category: Development
+  synopsis: Desktop frontend for the jadx decompiler
+  artifactName: Forja-${version}-x86_64.${ext}
+
+publish: null

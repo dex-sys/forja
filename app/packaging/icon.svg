@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Forja's mark (ui/Mark.tsx): a bar of steel through its tempering colours, on carbon. -->
+  <defs>
+    <linearGradient id="temper" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#A0A9B3"/>
+      <stop offset="0.30" stop-color="#D9B86E"/>
+      <stop offset="0.52" stop-color="#D69C6B"/>
+      <stop offset="0.76" stop-color="#B89CDB"/>
+      <stop offset="1" stop-color="#86ACDB"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="96" fill="#16191D"/>
+  <rect x="16.5" y="16.5" width="479" height="479" rx="95.5" fill="none" stroke="#2C333B"/>
+  <rect x="96" y="226" width="320" height="60" rx="10" fill="url(#temper)"/>
+</svg>

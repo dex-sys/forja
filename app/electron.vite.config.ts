@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { relative, resolve, sep } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
@@ -60,11 +60,42 @@ function designTokens(): Plugin {
   };
 }
 
+/**
+ * Lists the npm packages that end up in this bundle in `build/bundled/<target>.json`, as paths
+ * relative to app/ (S1-12): scripts/third-party-notices.mjs gathers their licences, so the
+ * notices cover what ships, nothing more and nothing less. Outside out/: not shipped itself.
+ */
+function bundledPackages(target: 'main' | 'preload' | 'renderer'): Plugin {
+  return {
+    name: 'forja:bundled-packages',
+    generateBundle() {
+      const packages = new Set<string>();
+      for (const id of this.getModuleIds()) {
+        const file = id.replace(/^\0/, '').split('?')[0] ?? '';
+        const at = file.lastIndexOf(`${sep}node_modules${sep}`);
+        if (at < 0) continue;
+        const [scope, name] = file.slice(at + 14).split(sep);
+        if (!scope) continue;
+        const dir = scope.startsWith('@') && name ? `${scope}${sep}${name}` : scope;
+        packages.add(relative(__dirname, file.slice(0, at + 14) + dir).split(sep).join('/'));
+      }
+      const out = resolve(__dirname, 'build', 'bundled');
+      mkdirSync(out, { recursive: true });
+      writeFileSync(resolve(out, `${target}.json`), `${JSON.stringify([...packages].sort(), null, 2)}\n`);
+    },
+  };
+}
+
 export default defineConfig({
-  main: { resolve: { alias: shared } },
-  preload: { resolve: { alias: shared } },
+  main: {
+    resolve: { alias: shared },
+    // Everything the main needs is bundled (vscode-jsonrpc): the package ships no node_modules.
+    build: { externalizeDeps: false },
+    plugins: [bundledPackages('main')],
+  },
+  preload: { resolve: { alias: shared }, plugins: [bundledPackages('preload')] },
   renderer: {
     resolve: { alias: shared },
-    plugins: [contentSecurityPolicy(), designTokens(), react()],
+    plugins: [contentSecurityPolicy(), designTokens(), react(), bundledPackages('renderer')],
   },
 });

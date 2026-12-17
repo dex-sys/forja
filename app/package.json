@@ -5,6 +5,9 @@
   "private": true,
   "description": "Frontend de escritorio para el descompilador jadx",
   "license": "Apache-2.0",
+  "author": "The Forja Authors",
+  "homepage": "https://github.com/dex-sys/forja",
+  "desktopName": "forja.desktop",
   "main": "./out/main/index.js",
   "engines": {
     "node": ">=24.0.0 <25"
@@ -15,6 +18,8 @@
     "start": "node scripts/ensure-electron.mjs && electron-vite preview",
     "specimen": "node scripts/ensure-electron.mjs && FORJA_SPECIMEN=1 electron-vite dev",
     "build": "electron-vite build",
+    "notices": "node scripts/third-party-notices.mjs",
+    "dist": "npm run build && npm run notices && electron-builder --linux --publish never",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
@@ -42,6 +47,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "electron": "45.7.0",
+    "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",

@@ -18,8 +18,10 @@ const MAX_HEAP_MB = 4096;
  * Builds the command that launches the engine.
  *
  * - Jars: `FORJA_ENGINE_LIB`, else the Gradle `installDist` output in development, else
- *   `resources/engine/lib` in a packaged build (the bundled JRE arrives with S1-12).
- * - Java: `FORJA_JAVA`, else `$JAVA_HOME/bin/java`, else `java` from the PATH.
+ *   `resources/engine/lib` in a packaged build.
+ * - Java: `FORJA_JAVA`; else, packaged, the bundled JRE (`resources/engine/jre`, ADR-0003), never
+ *   the system's: the person's Java (or its absence) must not matter; in development,
+ *   `$JAVA_HOME/bin/java`, else `java` from the PATH.
  * - Heap: min(50 % of RAM, 4 GB) (RNF-07).
  */
 export function engineCommand(o: LocateOptions): EngineCommand {
@@ -44,7 +46,12 @@ export function engineCommand(o: LocateOptions): EngineCommand {
   }
 
   const java =
-    o.env.FORJA_JAVA ?? (o.env.JAVA_HOME ? join(o.env.JAVA_HOME, 'bin', 'java') : 'java');
+    o.env.FORJA_JAVA ??
+    (o.isPackaged
+      ? join(o.resourcesPath, 'engine', 'jre', 'bin', 'java')
+      : o.env.JAVA_HOME
+        ? join(o.env.JAVA_HOME, 'bin', 'java')
+        : 'java');
   const heapMb = Math.min(Math.floor(o.totalMemoryBytes / 2 / 2 ** 20), MAX_HEAP_MB);
 
   return {
