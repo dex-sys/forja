@@ -66,10 +66,13 @@ npm run lint && npm run typecheck && npm test && npm run build
     sigue de largo: las repeticiones no salen del código ni vacían el filtro. Abrir otra vez la
     clase que ya está a la vista también devuelve el foco al código. Tras reabrir el proyecto, el
     árbol no tiene selección y Esc busca la clase abierta; si su paquete está plegado, no sabe
-    llegar (agrupa paquetes como `markusfisch.android`) y va a la primera fila a la vista. Esc no
-    espera: si la fila de la clase no está dibujada (o el filtro la deja fuera), el foco va a la
-    fila que tiene el foco del árbol, o a la primera a la vista, sin cambiar la selección. Nunca
-    al contenedor: React Aria lo tomaría por un Shift+Tab y seleccionaría la última fila.
+    llegar (agrupa paquetes como `markusfisch.android`) y va a la primera fila a la vista
+    (defecto no crítico, en mantenimiento: #69). Esc no
+    espera: si la fila de la clase no está dibujada, el foco va a la fila que tiene el foco del
+    árbol; si no hay, a la selección (desplazando el árbol hasta ella) si está en el árbol; si
+    no, a la primera fila a la vista. La selección no cambia: el contenedor solo se enfoca cuando
+    React Aria va a ir a la selección, porque si no lo tomaría por un Shift+Tab y seleccionaría
+    la última fila. Con un filtro sin resultados, el foco va al árbol vacío.
   - Una clase interna abre su clase de primer nivel, con la declaración centrada y el cursor
     en ella.
   - Las migas muestran el paquete y la cadena de clases, de fuera adentro.

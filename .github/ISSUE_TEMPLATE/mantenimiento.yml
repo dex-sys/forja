@@ -1,0 +1,59 @@
+name: Defecto no crítico (mantenimiento)
+description: Un fallo que no bloquea ninguna historia. Va a la cola de mantenimiento, fuera de los sprints.
+title: "fix: "
+labels: ["type:bug", "mantenimiento"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Para defectos **no críticos** (criterio en `docs/04-plan-sprints.md`, apartado 3.1). Uno crítico se corrige en el PR o en una historia del sprint. Sin milestone: el PO lo asigna fuera de los sprints.
+        ⚠️ **No adjuntes APKs de terceros ni datos sensibles.**
+  - type: input
+    id: origen
+    attributes:
+      label: Dónde se encontró
+      description: PR, pasada de `/code-review`, prueba o uso.
+      placeholder: "/code-review del PR #68"
+    validations:
+      required: true
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: Qué pasa
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      value: |
+        1. 
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué debería pasar
+    validations:
+      required: true
+  - type: textarea
+    id: causa
+    attributes:
+      label: Causa
+      description: Ficheros y líneas, si se conocen.
+  - type: textarea
+    id: arreglo
+    attributes:
+      label: Arreglo propuesto y prueba que lo cubriría
+  - type: textarea
+    id: no-critico
+    attributes:
+      label: Por qué no es crítico
+      description: Qué criterio de 3.1 no cumple, y qué alternativa tiene quien lo sufre.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión o commit
+      placeholder: "main @ 078ba5d"
