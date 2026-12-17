@@ -46,6 +46,9 @@ linux:
     - target: AppImage
       arch: [x64]
   executableName: forja
+  # No `--no-sandbox` in the .desktop entry (electron-builder's default with its classic
+  # AppImage runtime): the renderers run in Chromium's sandbox (RNF-17, src/main/sandbox.ts).
+  executableArgs: []
   # The window's app_id (Wayland) matches its .desktop entry: desktopName in package.json.
   syncDesktopName: true
   icon: packaging/icon.png

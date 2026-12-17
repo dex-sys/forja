@@ -44,8 +44,14 @@ Java y sin red, y la publicación se cancela si algo intenta conectarse
 **Si no arranca:**
 - *"AppImages require FUSE to run"*: instala `libfuse2t64`, o ejecútalo con
   `--appimage-extract-and-run`.
-- *Error del sandbox de Chromium*: el sistema debe permitir *user namespaces* sin privilegios.
-  Debian 13 los permite por defecto; Ubuntu 24.04 los restringe con AppArmor.
+- *"Forja needs the Chromium sandbox"*: Forja enseña código de APKs que no son de fiar, así
+  que solo funciona dentro del *sandbox* de Chromium, y este necesita *user namespaces* sin
+  privilegios. Debian 13 los permite por defecto. Ubuntu 24.04 y posteriores los restringen
+  con AppArmor: el AppImage añade entonces `--no-sandbox` por su cuenta, y Forja se niega a
+  arrancar así. La solución es un perfil de AppArmor para Forja que permita `userns`, como el
+  que Ubuntu trae para otras apps Electron en `/etc/apparmor.d/`. Desactivar la restricción
+  para todo el sistema (`kernel.apparmor_restrict_unprivileged_userns=0`) también funciona,
+  pero debilita todo el sistema.
 
 ## Documentación
 

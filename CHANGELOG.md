@@ -91,10 +91,16 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   (4,56:1 en *hover* y 6,21:1 pulsado).
 
 ### Seguridad
+- **Solo con el *sandbox* de Chromium** (S1-12, RNF-17). Donde el sistema restringe los *user
+  namespaces* (Ubuntu 24.04), el AppImage añadía `--no-sandbox` por su cuenta, y su entrada
+  `.desktop` lo llevaba siempre. Ahora la entrada no lo lleva, y Forja se niega a arrancar
+  con `--no-sandbox` y explica cómo arreglarlo. La comprobación de release verifica que cada
+  *renderer* corre en su propio *user namespace*.
 - **Ninguna conexión al arrancar con un perfil nuevo** (S1-12, RNF-16). Al crear la sesión,
   el corrector ortográfico de Electron descargaba de los servidores de Google
   (`redirector.gvt1.com`) el diccionario del idioma del sistema, antes de que la app lo
-  desactivara. Lo detectó la comprobación sin red de la release. Ahora la sesión no tiene
+  desactivara. Lo detectó la comprobación sin red de la release, que vigila la red desde el
+  arranque hasta 30 s después de abrir una clase. Ahora la sesión no tiene
   idiomas de corrector, y la dirección de descarga usa un esquema que no sale de la app.
 - Proceso de renderizado endurecido (S1-07):
   - **Servido desde `forja://app/`**, no desde `file://`, con la CSP como cabecera y sin
