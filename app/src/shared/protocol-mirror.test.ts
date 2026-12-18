@@ -12,6 +12,7 @@ import {
   OpenPhase,
   PROTOCOL_VERSION,
 } from './protocol';
+import { MAX_SYMBOL_QUERY } from './code';
 import { MAX_FILTER_QUERY } from './tree';
 
 const JAVA = resolve(__dirname, '../../../engine/protocol/src/main/java/forja/protocol');
@@ -50,6 +51,12 @@ describe('protocol mirror (TypeScript ↔ Java)', () => {
     const fromJava = javaConstants(java(file), 'String');
     expect(fromJava.size).toBeGreaterThan(0);
     expect(Object.fromEntries([...fromJava].map(([k, v]) => [camel(k), v]))).toEqual(mirror);
+  });
+
+  it('caps the symbol search like the engine', () => {
+    const server = resolve(__dirname, '../../../engine/server/src/main/java/forja/server');
+    const source = readFileSync(resolve(server, 'ProjectService.java'), 'utf8');
+    expect(/MAX_SYMBOL_QUERY = (\d+);/.exec(source)?.[1]).toBe(String(MAX_SYMBOL_QUERY));
   });
 
   it('caps the tree filter like the engine', () => {

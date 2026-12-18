@@ -97,3 +97,8 @@
     :done
     return v0
 .end method
+
+.method public static do()V
+    .registers 0
+    return-void
+.end method

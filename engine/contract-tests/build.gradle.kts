@@ -9,6 +9,14 @@ dependencies {
     testRuntimeOnly(libs.slf4j.simple)
 }
 
+// SymbolsOnLargeApkTest times symbols/search on a real APK, only when given one (S2-05): jadx needs
+// a few gigabytes for an APK of 50 000 classes. The variable is an input, so a new APK runs it again.
+tasks.test {
+    val largeApk = providers.environmentVariable("FORJA_LARGE_APK")
+    inputs.property("largeApk", largeApk.orElse(""))
+    if (largeApk.isPresent) maxHeapSize = "4g"
+}
+
 // An APK built from the fixtures (S1-12): the release pipeline opens it from the packaged app,
 // without the network, to prove that the AppImage decompiles. Its own source set: it is a tool,
 // not a contract test, and it calls the smali assembler directly.

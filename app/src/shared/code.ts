@@ -7,7 +7,12 @@ export const CodeChannels = {
   usages: 'code:usages',
   usagesIn: 'code:usages-in',
   stopUsages: 'code:usages-stop',
+  /** Go to class or symbol (S2-05). */
+  symbols: 'code:symbols',
 } as const;
+
+/** Longest query symbols/search takes (ProjectService.MAX_SYMBOL_QUERY). */
+export const MAX_SYMBOL_QUERY = 64;
 
 /** A search for usages that started: its number, and the classes to search one by one. */
 export interface UsagesSearch {

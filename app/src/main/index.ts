@@ -15,6 +15,7 @@ import { checkOpenable, OPENABLE_EXTENSIONS, parseOpenArgs } from './project/ope
 import { ProjectController } from './project/project-controller';
 import { RecentFiles } from './project/recents';
 import { CodeService } from './project/code-service';
+import { parseSymbolArgs, SymbolsService } from './project/symbols-service';
 import { parseUsagesArgs, parseUsagesInArgs, UsagesService } from './project/usages-service';
 import { parseFilterArgs, parseNodeIdArgs, TreeService } from './project/tree-service';
 import { NO_SANDBOX_MESSAGE, NO_SANDBOX_TITLE, refusesToRun } from './sandbox';
@@ -84,6 +85,7 @@ const project = new ProjectController({
 const tree = new TreeService({ engine, state: () => project.state });
 const code = new CodeService({ engine, state: () => project.state });
 const usages = new UsagesService({ engine, state: () => project.state });
+const symbols = new SymbolsService({ engine, state: () => project.state });
 
 let mainWindow: BrowserWindow | undefined;
 
@@ -191,6 +193,7 @@ handleFromApp(CodeChannels.usagesIn, appUrl, parseUsagesInArgs, (search, id, cla
 handleFromApp(CodeChannels.stopUsages, appUrl, noArgs, () => {
   usages.stop();
 });
+handleFromApp(CodeChannels.symbols, appUrl, parseSymbolArgs, (query) => symbols.search(query));
 handleFromApp(ProjectChannels.removeRecent, appUrl, parseOpenArgs, async (path) => {
   await recents.remove(path);
   broadcast(ProjectChannels.recentsChanged);

@@ -106,6 +106,26 @@ export const strings = {
     searchEverywhere: 'Search all classes',
     line: (n: number) => `Line ${String(n)}`,
   },
+  /** Go to class or symbol (S2-05): Ctrl+N or Ctrl+P. */
+  goTo: {
+    title: 'Go to class or symbol',
+    inputLabel: 'Name of a class, method or field',
+    placeholder: 'Class, method or field',
+    listLabel: 'Classes and members',
+    /** Before any letter: what to type. Followed by the example query and what it finds. */
+    hint: 'Type part of a name. Capitals stand for the start of words:',
+    hintQuery: 'BAct',
+    hintFinds: 'BarcodeActivity',
+    none: (query: string) => `No class, method or field matches “${query}”.`,
+    more: (shown: number) => `The best ${String(shown)} are shown. Type more to narrow them down.`,
+    failed: (message: string) => `Could not search: ${message}`,
+    /** Before the name a symbol has in the APK, when jadx renamed it. */
+    inApk: 'in the APK',
+    defaultPackage: '(default package)',
+    choose: 'Choose',
+    open: 'Open',
+    close: 'Close',
+  },
   tree: {
     label: 'Classes',
     filteredLabel: (query: string) => `Classes matching ${query}`,

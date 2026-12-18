@@ -34,4 +34,7 @@ public final class Methods {
 
     /** Where a symbol is used in one of those classes, with its line. */
     public static final String NODE_USAGES_IN = "node/usagesIn";
+
+    /** Classes, methods and fields whose name matches a query, fuzzily (S2-05). */
+    public static final String SYMBOLS_SEARCH = "symbols/search";
 }

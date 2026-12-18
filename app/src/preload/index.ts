@@ -5,6 +5,7 @@ import {
   formatProtocolVersion,
   PROTOCOL_VERSION,
   type ClassCodeResult,
+  type SymbolSearchResult,
   type UsagesInResult,
   type TreeFilterResult,
   type TreeNode,
@@ -77,6 +78,9 @@ const api = {
       ipcRenderer.invoke(CodeChannels.usagesIn, search, nodeId, classId) as Promise<UsagesInResult | null>,
     /** Stops the search in progress. */
     stopUsages: (): Promise<void> => ipcRenderer.invoke(CodeChannels.stopUsages) as Promise<void>,
+    /** Go to class or symbol (S2-05); `null` if a newer search replaced this one. */
+    symbols: (query: string): Promise<SymbolSearchResult | null> =>
+      ipcRenderer.invoke(CodeChannels.symbols, query) as Promise<SymbolSearchResult | null>,
   },
   recents: {
     list: (): Promise<RecentFile[]> =>

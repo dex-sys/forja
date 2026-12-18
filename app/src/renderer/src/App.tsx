@@ -17,6 +17,8 @@ import {
   type History,
   type Visit,
 } from './code/history';
+import { GoToSymbol, type GoToSymbolHandle } from './code/GoToSymbol';
+import { definitionOfHit } from './code/symbol-search';
 import type { UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
@@ -24,7 +26,7 @@ import { DropZone } from './project/DropZone';
 import { FailureNotice } from './project/FailureNotice';
 import { Opening } from './project/Opening';
 import { ClassTree, type ClassTreeHandle } from './project/tree/ClassTree';
-import { useOpenShortcut } from './project/useAppShortcuts';
+import { useGoToShortcut, useOpenShortcut } from './project/useAppShortcuts';
 import { useProjectState, useRecentFiles } from './project/useProjectState';
 import { AppHeader } from './shell/AppHeader';
 import { Shell } from './shell/Shell';
@@ -98,8 +100,13 @@ export function App() {
   }>();
   const travelRef = useRef<((by: -1 | 1) => void) | null>(null);
   let travel: ((by: -1 | 1) => void) | null = null;
+  // Go to class or symbol (S2-05), mounted with the open project.
+  const goTo = useRef<GoToSymbolHandle>(null);
+  const openGoToRef = useRef<(() => void) | null>(null);
+  let openGoTo: (() => void) | null = null;
   useOpenShortcut();
   useHistoryKeys(travelRef);
+  useGoToShortcut(openGoToRef);
 
   const engineAlert = engine.alert && <EngineBanner alert={engine.alert} />;
   const statusBar = (
@@ -153,6 +160,9 @@ export function App() {
       };
       const openAt = (classId: string, target: CodeTarget) => {
         go({ node: classNodeOf(classId), target });
+      };
+      openGoTo = () => {
+        goTo.current?.open();
       };
       travel = (by) => {
         const moved = step(historyHere, codePane.current?.here() ?? null, by);
@@ -261,6 +271,15 @@ export function App() {
               </>
             )}
           </div>
+          <GoToSymbol
+            key={projectKey}
+            ref={goTo}
+            onPick={(hit) => {
+              // A class opens as from the tree (an inner one at its declaration); a member at its own.
+              if (hit.id === hit.classId) go({ node: classNodeOf(hit.id), target: null });
+              else openAt(hit.classId, definitionOfHit(hit));
+            }}
+          />
         </Shell>
       );
       break;
@@ -269,8 +288,10 @@ export function App() {
 
   // The keys and the mouse buttons go through the latest history (none without a project).
   const latestTravel = travel;
+  const latestOpenGoTo = openGoTo;
   useLayoutEffect(() => {
     travelRef.current = latestTravel;
+    openGoToRef.current = latestOpenGoTo;
   });
 
   return (

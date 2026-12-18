@@ -180,7 +180,9 @@ class ClassCodeContractTest {
             prev = a.start();
             String text = text(r, a);
             switch (a.kind()) {
-                case NodeKind.METHOD -> assertThat(text).isIn(methodNames(a.nodeId()));
+                case NodeKind.METHOD ->
+                        assertThat(methodNames(a.nodeId()))
+                                .anySatisfy(name -> assertThat(text).matches(renamedOrNot(name)));
                 case NodeKind.FIELD, NodeKind.CONSTANT ->
                         assertThat(a.nodeId()).contains("->" + text + ":");
                 case NodeKind.CLASS -> assertThat(text).isIn(simpleName(a.nodeId()), "new");
@@ -193,6 +195,14 @@ class ClassCodeContractTest {
     void unknownClassesAreRejected() {
         assertThatThrownBy(() -> project.classCode("Lcom/Nope;"))
                 .isInstanceOf(UnknownNodeException.class);
+    }
+
+    /**
+     * A name as the APK has it, or as jadx renames it when it cannot be Java: {@code do}, a
+     * keyword, is written {@code m0do} (S2-05's fixture).
+     */
+    private static String renamedOrNot(String name) {
+        return "(m\\d+)?" + java.util.regex.Pattern.quote(name);
     }
 
     /** A method is named as itself; a constructor as its class, {@code super} or {@code this}. */
