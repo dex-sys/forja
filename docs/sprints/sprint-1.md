@@ -93,11 +93,60 @@ skeleton no se recorta.
 | 2026-12-17 | S1-12 | Review | **Defecto crítico encontrado por la comprobación sin red, ya corregido** (RNF-16). Con un perfil nuevo, el corrector ortográfico de Electron pedía a `redirector.gvt1.com` (Google) el diccionario del idioma del sistema al crear la sesión, antes de que la app lo desactivara. La guarda bloqueó entre 8 y 20 consultas DNS; el registro de red de Chromium dio la URL. **Arreglo:** la sesión no tiene idiomas de corrector, y la dirección de descarga usa un esquema que no sale de la app. Con un perfil nuevo: 3 arranques sin red con el *build* de desarrollo, y 5 de 5 con el AppImage. |
 | 2026-12-17 | S1-12 | Incidencia | **La descarga llegó a ocurrir una vez, en desarrollo.** El 2026-12-12 hacia las 23:22, antes del endurecimiento de S1-07, la app de desarrollo y una comprobación *headless* descargaron el diccionario en los perfiles del equipo de desarrollo. Lo que salió fue una petición HTTP de ese fichero: la IP, el idioma y la versión del navegador; nada de APKs ni de datos del proyecto. Desde entonces no se repitió porque esos perfiles ya tenían el diccionario, y eso ocultó el fallo. **Causa del encubrimiento:** las comprobaciones *headless* aislaban `HOME`, pero el entorno exporta `XDG_CONFIG_HOME`, que Electron usa antes; el "HOME aislado" de filas anteriores no aislaba el perfil. Las comprobaciones pasan ahora las dos variables, y la de la release crea un perfil nuevo en cada ejecución. |
 | 2026-12-17 | S1-12 | Review | `/code-review` (una pasada): 2 hallazgos, los dos **críticos** según §3.1, corregidos en el PR. (1) La guarda de red solo vigilaba unos 3 s tras el arranque: ahora cuenta desde el arranque hasta 30 s después de abrir la clase. (2) **El AppImage podía arrancar sin el *sandbox* de Chromium** (RNF-17): su entrada `.desktop` llevaba siempre `--no-sandbox`, y su lanzador lo añade si el sistema restringe los *user namespaces* (Ubuntu 24.04). Ahora la entrada no lo lleva (`executableArgs: []`) y la app se niega a arrancar con `--no-sandbox`: lo explica en un diálogo y en stderr. La comprobación de release verifica, además, que cada *renderer* corre en su propio *user namespace* y que la app rechaza `--no-sandbox`. Ningún hallazgo va a mantenimiento. |
+| 2026-12-17 | S1-14 | Hecho | Fusionada (#68 cierra #66). |
+| 2026-12-17 | S1-12 | Hecho | Fusionada (#70) y publicada como [v0.1.0](https://github.com/dex-sys/forja/releases/tag/v0.1.0) (tag sobre af5bda5). El workflow del tag volvió a verificar el AppImage en Debian 13, generó la atestación y publicó. Descargada en una carpeta nueva: `sha256sum -c` coincide, `gh attestation verify` verifica la firma de `release.yml@refs/tags/v0.1.0`, y la comprobación sin red da 6 de 6. #12 se cierra con sus cinco criterios comprobados. Defecto no crítico encontrado al verificar: #71 (el `gh` de Debian 13 no tiene `gh attestation`). |
 
-## Review
+## Review (2026-12-18)
 
-*Pendiente.*
+**El PO probó v0.1.0 y acepta las 13 historias del sprint.** Objetivo cumplido: un APK real
+se abre desde el AppImage descargado, y cualquier clase decompilada se lee en un visor que el
+PO da por mejor que jadx-gui (CE-1; [comparativa](screens/sprint-1/s1-10-ce1-vs-jadx-gui.png)).
+
+- **Incremento:** [Forja 0.1.0](https://github.com/dex-sys/forja/releases/tag/v0.1.0), un
+  AppImage x86_64 de 172 MB con su propio JRE. Publica `SHA256SUMS` y una atestación de
+  procedencia, las dos comprobadas tras publicar.
+- **Velocidad:** 55 de 55 puntos comprometidos, 13 historias. S1-11 (3 pts) pasó al Sprint 2
+  por decisión del PO antes de que empezara.
+- **Calidad al cierre:**
+  - la app tiene 159 tests y el motor 98 (48 de contrato), todos en verde;
+  - las comprobaciones *headless* de cada historia corren sobre el build real;
+  - la comprobación de release da 7 de 7 en un Debian 13 limpio, sin Java y sin red.
+- **Deuda conocida**, en la cola de mantenimiento, sin sprint: #69 y #71.
 
 ## Retrospectiva
 
-*Pendiente.*
+Propuesta del equipo. El PO puede añadir puntos.
+
+**Qué fue bien**
+- **Las comprobaciones de punta a punta encontraron lo que los tests unitarios no veían.** Los
+  dos defectos críticos de S1-12 se cazaron antes de publicar: la descarga del diccionario
+  desde Google y el arranque sin *sandbox*. Las corren sobre el build real, con controles
+  negativos.
+- **La release se puede verificar.** Lleva suma y atestación, y antes de publicarse pasa una
+  comprobación sin red en un Debian 13 limpio.
+- **Los cuestionarios al PO cerraron de una vez las decisiones pendientes.**
+
+**Qué fue mal**
+- **S1-14 (1 punto) necesitó once pasadas de `/code-review`**; el resto de historias, una o
+  dos. Cada revisión de un arreglo destapaba casos nuevos del foco con React Aria, y el coste
+  en tokens fue desproporcionado.
+- **Las comprobaciones locales no aislaban el perfil de Electron** (`XDG_CONFIG_HOME`). Eso
+  ocultó cinco días la descarga del diccionario, que en desarrollo llegó a ocurrir una vez.
+- **La comprobación sin red llegó al final del sprint**, con S1-12. El defecto ya estaba desde
+  el principio.
+- **El entorno costó repeticiones:** el *scratchpad* se vació dos veces, y el proceso GPU de
+  Chromium *headless* cayó alguna vez.
+- **Una instrucción del README no se probó en la plataforma objetivo:** `gh attestation verify`
+  no existe en el `gh` de Debian 13 (#71).
+
+**Acciones para el Sprint 2**
+1. **Una pasada de `/code-review` por PR.** Los defectos no críticos van a la cola de
+   mantenimiento. Ya está en la DoD (§3.1).
+2. **La comprobación sin red en cada PR que toque la app**, no solo el empaquetado: ampliar el
+   disparador de `release.yml` a `app/src/**` y a las dependencias. Se hace al empezar el
+   sprint.
+3. **Perfiles aislados siempre:** las comprobaciones locales fijan `HOME` y `XDG_CONFIG_HOME`,
+   y comprueban `userData` antes de empezar.
+4. **Antes de publicar una release,** seguir el README en un Debian 13 limpio.
+5. **Estimar con margen las historias de foco y teclado con React Aria,** o empezar con un
+   *spike* corto.
