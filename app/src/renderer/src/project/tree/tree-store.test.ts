@@ -268,6 +268,33 @@ describe('TreeStore.pathTo', () => {
     });
   });
 
+  it('takes the class itself over a sibling whose name starts it (obfuscated a and a$b)', async () => {
+    const tree = new TreeStore([pkg('x')], (id) =>
+      Promise.resolve(
+        id === 'pkg:x'
+          ? [
+              { ...cls('x/a'), hasChildren: true },
+              { ...cls('x/a$b'), hasChildren: true },
+              cls('x/a$b$c'),
+            ]
+          : [],
+      ),
+    );
+    expect(await tree.pathTo('Lx/a$b;')).toEqual({ expand: ['pkg:x'], row: 'Lx/a$b;' });
+    expect(await tree.pathTo('Lx/a$b$c;')).toEqual({ expand: ['pkg:x'], row: 'Lx/a$b$c;' });
+    // An inner class the tree does not show: the class that holds it most closely.
+    expect(await tree.pathTo('Lx/a$b$1;')).toEqual({ expand: ['pkg:x'], row: 'Lx/a$b;' });
+  });
+
+  it('keeps the packages open when the holding class fails to load its children', async () => {
+    const tree = new TreeStore([pkg('de.m')], (id) =>
+      id === 'Lde/m/Main;'
+        ? Promise.reject(new Error('engine'))
+        : Promise.resolve(id === 'pkg:de.m' ? [{ ...cls('de/m/Main'), hasChildren: true }] : []),
+    );
+    expect(await tree.pathTo('Lde/m/Main$1;')).toEqual({ expand: ['pkg:de.m'], row: 'Lde/m/Main;' });
+  });
+
   it('is null for a class the tree does not have', async () => {
     expect(await store().pathTo('Lorg/x/Y;')).toBeNull();
   });

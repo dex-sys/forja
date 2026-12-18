@@ -118,7 +118,7 @@ export class TreeStore {
     let row: string | null = null;
     let level = this.roots;
     for (;;) {
-      const next = level.find((n) => holds(n, classId, pkg));
+      const next = holderIn(level, classId, pkg);
       if (!next) break;
       if (next.id === classId) return { expand, row: classId };
       if (next.kind !== 'package') row = next.id;
@@ -126,9 +126,11 @@ export class TreeStore {
       expand.push(next.id);
       level = this.#children.get(next.id) ?? EMPTY;
     }
-    // Not down to the class itself: up to the deepest class that holds it, which is not expanded.
+    // Not down to the class itself: up to the deepest class that holds it, which is not expanded
+    // (it is not in `expand` if its own children failed to load).
     if (row === null) return null;
-    return { expand: expand.slice(0, expand.indexOf(row)), row };
+    const at = expand.indexOf(row);
+    return { expand: at < 0 ? expand : expand.slice(0, at), row };
   }
 
   #ensureLoaded(nodeId: string): Promise<boolean> {
@@ -194,6 +196,20 @@ export class TreeStore {
 function classPackage(classId: string): string {
   const slash = classId.lastIndexOf('/');
   return slash < 0 ? '' : classId.slice(1, slash).replaceAll('/', '.');
+}
+
+/**
+ * The node of a level on the way to a class: the class itself, else the one that holds it most
+ * closely. Obfuscated APKs have top-level classes `a` and `a$b` side by side: `a` would seem to
+ * hold `a$b`, and `a$b$c` is held by `a$b` before `a`.
+ */
+function holderIn(level: readonly TreeNode[], classId: string, pkg: string): TreeNode | undefined {
+  let best: TreeNode | undefined;
+  for (const node of level) {
+    if (node.id === classId) return node;
+    if (holds(node, classId, pkg) && (!best || node.id.length > best.id.length)) best = node;
+  }
+  return best;
 }
 
 /** Whether a tree node is, or holds, a class: its package or a package above, or a class above. */
