@@ -1,0 +1,70 @@
+# Sprint 2: Navegar
+
+## Planning (2026-12-18)
+
+**Objetivo:** *"Sigo el rastro de cualquier símbolo (definición, usos, búsqueda, smali y
+recursos) sin tocar el ratón."*
+
+**Milestone:** [Sprint 2](https://github.com/dex-sys/forja/milestone/2) · **Compromiso:**
+55 puntos, la velocidad del Sprint 1 · **Release prevista:** `v0.2.0`.
+
+**Decisiones del PO en la planning:**
+- **El grafo pasa al Sprint 3.** Salen la épica E10 entera (S2-15 a S2-19, 28 pts) y del
+  objetivo "veo el flujo de un método como en IDA". Con ellos el sprint pasaba de 82 pts, y
+  de 69 solo en Must.
+- **Ir a definición (S2-02) y buscar usos (S2-04) son lo más importante:** van primero y no se
+  recortan.
+- **S1-11, las pruebas e2e sin red de los dos sprints, va al final**, como se decidió el
+  2026-12-14.
+
+Las historias, en el orden en que se harán:
+
+| Orden | Issue | Historia | Pts |
+|---|---|---|---|
+| 1 | #73 | Comprobación sin red en cada PR de la app (acción de la retro del S1) | 1 |
+| 2 | #14 | S2-02 · Ir a definición con Ctrl+clic o F12 | 5 |
+| 3 | #16 | S2-04 · Panel de usos / xrefs | 5 |
+| 4 | #15 | S2-03 · Historial atrás y adelante | 3 |
+| 5 | #17 | S2-05 · Ir a clase o símbolo, búsqueda difusa | 5 |
+| 6 | #13 | S2-01 · Pestañas de clases | 3 |
+| 7 | #58 | S2-20 · Miembros en el árbol | 3 |
+| 8 | #21 | S2-09 · Vista smali y alternancia Java ↔ smali | 5 |
+| 9 | #22 | S2-10 · Árbol de recursos y visor XML/Manifest | 5 |
+| 10 | #19 | S2-07 · Búsqueda global | 8 |
+| 11 | #20 | S2-08 · Buscar en la clase abierta con estilo propio | 2 |
+| 12 | #64 | S2-21 · Marcar identificadores con caracteres no ASCII (homoglifos) | 2 |
+| 13 | #24 | S2-12 · Atajos completos y hoja de atajos | 3 |
+| 14 | #11 | S1-11 · Pruebas e2e sin red de los Sprints 1 y 2 | 5 |
+
+**Orden de recorte (propuesta del equipo, pendiente del OK del PO):** si vamos por detrás,
+primero S2-12 (la hoja de atajos; los atajos de cada historia van con ella) y después S2-08.
+S2-02 y S2-04 no se recortan.
+
+**Por qué este orden:**
+- La comprobación sin red va primero, para que vigile todo el sprint.
+- Ir a definición y usos abren la navegación; el historial y las pestañas viven de ella.
+- La búsqueda global, la historia más grande, va cuando ya están las piezas que reutiliza
+  (resultados navegables y smali).
+
+**Cómo trabajamos** (acciones de la retro del S1):
+- una pasada de `/code-review` por PR; los defectos no críticos, a mantenimiento (§3.1);
+- perfiles aislados en todas las comprobaciones locales;
+- antes de la release, seguir el README en un Debian 13 limpio;
+- más margen al estimar las historias de foco y teclado.
+
+**Consecuencia para el Sprint 3:** recibe el grafo (15 pts Must, 5 Should y 8 Could), así que
+supera de largo los 55 pts. Su planning tendrá que recortar alcance.
+
+## Seguimiento
+
+| Fecha | Historia | Estado | Nota |
+|---|---|---|---|
+| 2026-12-18 | Planning | Hecho | Compromiso de 55 pts (tablero ajustado: S1-11 a 5 pts, S2-20 y S2-21 con sus puntos). El grafo (#48–#52) pasa al milestone del Sprint 3. |
+
+## Review
+
+*Pendiente.*
+
+## Retrospectiva
+
+*Pendiente.*

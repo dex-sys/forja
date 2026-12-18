@@ -209,6 +209,9 @@ El compromiso se fija en la planning del Sprint 2 con la velocidad real del Spri
 
 ### Épica E10 · Grafos (añadida por el PO el 2026-12-13)
 
+> **Pasa al Sprint 3** por decisión del PO en la planning del Sprint 2 (2026-12-18), para
+> ajustar el compromiso a la velocidad real (55 pts).
+
 Petición del PO: *grafos de flujo de ejecución al estilo IDA Pro, adaptados a nuestro
 diseño, con varios modos*. Modos elegidos: **los cuatro** (método con bloques smali,
 método con Java por bloque, clase y entre clases). Todos comparten la misma vista y las

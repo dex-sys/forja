@@ -129,12 +129,21 @@ e2e sin red de los dos sprints (5 pts, movida desde el S1 el 2026-12-14). **Rele
 > **Cambio del PO (2026-12-13, S1-09):** los miembros del árbol (parte de RF-03) salen de S1-09
 > y pasan a S2-20 (3 pts, Must), después de S1-10. El sprint queda en **75 pts**.
 
+> **Planning del Sprint 2 (2026-12-18), decisión del PO:**
+> - **Compromiso:** 55 pts, la velocidad real del Sprint 1.
+> - **El grafo pasa al Sprint 3:** S2-15 a S2-19, y el objetivo pierde "veo el flujo de un
+>   método como en IDA".
+> - **Ir a definición y buscar usos van primero** y no se recortan.
+>
+> Detalle en [`sprints/sprint-2.md`](sprints/sprint-2.md).
+
 ### Sprint 3: Workbench RE y release (51 pts + 13 Could)
 
 **Objetivo:** *"Hago una sesión de RE completa: renombro, anoto, marco, saco un hook de Frida,
 cierro y al día siguiente lo encuentro todo igual. Lo instalo desde un .deb."*
 
-Historias S3-01 a S3-12, más S2-06 y S2-11 movidas desde el S2. Si sobra capacidad: S3-13
+Historias S3-01 a S3-12, más S2-06 y S2-11 movidas desde el S2, y la épica E10 (grafos, S2-15 a
+S2-19) desde el 2026-12-18. Con E10 pasa de 55 pts: su planning tendrá que recortar. Si sobra capacidad: S3-13
 (importar `.jadx`), S2-13 y S2-14. **Release:**
 `v1.0.0` (AppImage y .deb).
 
