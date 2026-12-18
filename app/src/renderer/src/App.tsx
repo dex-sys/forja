@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { UsagePlace } from '@shared/protocol';
 import type { OpenFailure } from '@shared/project';
 import type { TreeNode } from '@shared/protocol';
@@ -8,6 +8,15 @@ import { describeEngine } from './engine/engine-view';
 import { useEngineStatus } from './engine/useEngineStatus';
 import { classIdName, type CodeTarget } from './code/code-model';
 import { CodePane, type CodePaneHandle } from './code/CodePane';
+import {
+  canGoBack,
+  canGoForward,
+  emptyHistory,
+  step,
+  visit,
+  type History,
+  type Visit,
+} from './code/history';
 import type { UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
@@ -27,6 +36,37 @@ import { Welcome } from './welcome/Welcome';
 const USAGES_PANEL_ID = 'forja-usages';
 /** Height of the usages panel (S2-04), for this session. */
 const USAGES_HEIGHT = { initial: 240, min: 96, max: 640 };
+
+/**
+ * Alt+← and Alt+→, and the mouse's back and forward buttons (S2-03). Caught on the way down, before
+ * the editor, whose own Alt+arrows move by syntax: here they go through the history.
+ */
+function useHistoryKeys(travel: { readonly current: ((by: -1 | 1) => void) | null }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      if (by === 0 || !travel.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      travel.current(by);
+    };
+    // Buttons 4 and 5 are 3 and 4 in the DOM. Their press does nothing else here.
+    const onMouse = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      if (e.type === 'mouseup') travel.current?.(e.button === 3 ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('mousedown', onMouse, true);
+    window.addEventListener('mouseup', onMouse, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('mousedown', onMouse, true);
+      window.removeEventListener('mouseup', onMouse, true);
+    };
+  }, [travel]);
+}
 
 /** The class that holds a definition or a usage, as the tree would hand it. */
 function classNodeOf(classId: string): TreeNode {
@@ -51,7 +91,15 @@ export function App() {
   // The usages panel (S2-04): the search on show, for the project it was asked in.
   const [usages, setUsages] = useState<{ readonly project: string; readonly request: UsagesRequest }>();
   const [usagesHeight, setUsagesHeight] = useState(USAGES_HEIGHT.initial);
+  // Back and forward (S2-03), for the project they were made in.
+  const [history, setHistory] = useState<{
+    readonly project: string;
+    readonly history: History<CodeTarget>;
+  }>();
+  const travelRef = useRef<((by: -1 | 1) => void) | null>(null);
+  let travel: ((by: -1 | 1) => void) | null = null;
   useOpenShortcut();
+  useHistoryKeys(travelRef);
 
   const engineAlert = engine.alert && <EngineBanner alert={engine.alert} />;
   const statusBar = (
@@ -83,14 +131,36 @@ export function App() {
       const projectKey = `${project.path}\n${project.project.sha256}`;
       const openedHere = opened?.project === projectKey ? opened : undefined;
       const usagesHere = usages?.project === projectKey ? usages.request : undefined;
-      // Opens a class at a definition or a usage; the focus goes to its code.
-      const openAt = (classId: string, target: CodeTarget) => {
+      const historyHere = history?.project === projectKey ? history.history : emptyHistory;
+      const record = (next: History<CodeTarget>) => {
+        setHistory({ project: projectKey, history: next });
+      };
+      // Shows a class, at a place if given; the focus goes to its code.
+      const show = (node: TreeNode, target: CodeTarget | null) => {
         setOpened((o) => ({
           project: projectKey,
-          node: classNodeOf(classId),
+          node,
           times: (o?.times ?? 0) + 1,
-          target,
+          ...(target ? { target } : {}),
         }));
+      };
+      // A jump (S2-03): the history keeps where the user leaves, and the tree follows, unless
+      // the jump came from it.
+      const go = (to: Visit<CodeTarget>, fromTree = false) => {
+        record(visit(historyHere, codePane.current?.here() ?? null, to));
+        show(to.node, to.target);
+        if (!fromTree) tree.current?.show(to.node.id);
+      };
+      const openAt = (classId: string, target: CodeTarget) => {
+        go({ node: classNodeOf(classId), target });
+      };
+      travel = (by) => {
+        const moved = step(historyHere, codePane.current?.here() ?? null, by);
+        if (!moved) return;
+        record(moved.history);
+        // A new node object: asked for again, the cache answers, and the place comes with it.
+        show({ ...moved.to.node }, moved.to.target);
+        tree.current?.show(moved.to.node.id);
       };
       screen = (
         <Shell
@@ -123,7 +193,7 @@ export function App() {
               ref={tree}
               roots={project.roots}
               onOpen={(node) => {
-                setOpened((o) => ({ project: projectKey, node, times: (o?.times ?? 0) + 1 }));
+                go({ node, target: null }, true);
               }}
             />
           }
@@ -145,6 +215,15 @@ export function App() {
               opening={openedHere?.times ?? 0}
               onLeave={() => {
                 tree.current?.focus(openedHere?.node.id);
+              }}
+              onJump={(to) => {
+                record(visit(historyHere, codePane.current?.here() ?? null, to));
+              }}
+              history={{
+                canGoBack: canGoBack(historyHere),
+                canGoForward: canGoForward(historyHere),
+                onBack: () => travel?.(-1),
+                onForward: () => travel?.(1),
               }}
             />
             {usagesHere && (
@@ -187,6 +266,12 @@ export function App() {
       break;
     }
   }
+
+  // The keys and the mouse buttons go through the latest history (none without a project).
+  const latestTravel = travel;
+  useLayoutEffect(() => {
+    travelRef.current = latestTravel;
+  });
 
   return (
     <>

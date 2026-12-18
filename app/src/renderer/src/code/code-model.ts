@@ -203,7 +203,23 @@ export function classIdName(classId: string): string {
 }
 
 /** Where the code jumps to when it opens: a definition's declaration, or a usage (S2-04). */
-export type CodeTarget = Definition | { readonly at: number };
+/**
+ * How the code was scrolled (S2-03): the first position of the line at the top of the view, and
+ * where the caret's top was on that line, in pixels from the view's top (as scrollIntoView takes
+ * it; a line cut off at the top gives less than the caret's place in its line).
+ */
+export interface ScrollSpot {
+  readonly line: number;
+  readonly offset: number;
+}
+
+/** A place in the code: the caret, and the scroll to give back if the user had been there. */
+export interface CodeSpot {
+  readonly at: number;
+  readonly scroll?: ScrollSpot;
+}
+
+export type CodeTarget = Definition | CodeSpot;
 
 /** A symbol to find the usages of (S2-04). */
 export interface UsageTarget {

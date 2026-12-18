@@ -228,3 +228,74 @@ describe('filtered tree helpers', () => {
     expect(ipcErrorMessage(new Error('plain'))).toBe('plain');
   });
 });
+
+describe('TreeStore.pathTo', () => {
+  // de.m is compacted (de holds nothing else); Main holds an inner class; Top is in no package.
+  const children: Record<string, readonly TreeNode[]> = {
+    'pkg:de.m': [pkg('de.m.app'), cls('de/m/Util')],
+    'pkg:de.m.app': [{ ...cls('de/m/app/Main'), hasChildren: true }],
+    'Lde/m/app/Main;': [cls('de/m/app/Main$Inner')],
+    'pkg:': [cls('Top')],
+    'pkg:dex': [cls('dex/Z')],
+  };
+  const store = () =>
+    new TreeStore([pkg('de.m'), pkg('dex'), pkg('')], (id) => Promise.resolve(children[id] ?? []));
+
+  it('expands the packages and the classes down to a class', async () => {
+    expect(await store().pathTo('Lde/m/app/Main;')).toEqual({
+      expand: ['pkg:de.m', 'pkg:de.m.app'],
+      row: 'Lde/m/app/Main;',
+    });
+    expect(await store().pathTo('Lde/m/app/Main$Inner;')).toEqual({
+      expand: ['pkg:de.m', 'pkg:de.m.app', 'Lde/m/app/Main;'],
+      row: 'Lde/m/app/Main$Inner;',
+    });
+  });
+
+  it('does not take a package for another that starts the same (de.m, dex)', async () => {
+    expect(await store().pathTo('Lde/m/Util;')).toEqual({ expand: ['pkg:de.m'], row: 'Lde/m/Util;' });
+    expect(await store().pathTo('Ldex/Z;')).toEqual({ expand: ['pkg:dex'], row: 'Ldex/Z;' });
+  });
+
+  it('finds a class in the default package', async () => {
+    expect(await store().pathTo('LTop;')).toEqual({ expand: ['pkg:'], row: 'LTop;' });
+  });
+
+  it('stops at the class that holds one the tree does not show', async () => {
+    expect(await store().pathTo('Lde/m/app/Main$1;')).toEqual({
+      expand: ['pkg:de.m', 'pkg:de.m.app'],
+      row: 'Lde/m/app/Main;',
+    });
+  });
+
+  it('takes the class itself over a sibling whose name starts it (obfuscated a and a$b)', async () => {
+    const tree = new TreeStore([pkg('x')], (id) =>
+      Promise.resolve(
+        id === 'pkg:x'
+          ? [
+              { ...cls('x/a'), hasChildren: true },
+              { ...cls('x/a$b'), hasChildren: true },
+              cls('x/a$b$c'),
+            ]
+          : [],
+      ),
+    );
+    expect(await tree.pathTo('Lx/a$b;')).toEqual({ expand: ['pkg:x'], row: 'Lx/a$b;' });
+    expect(await tree.pathTo('Lx/a$b$c;')).toEqual({ expand: ['pkg:x'], row: 'Lx/a$b$c;' });
+    // An inner class the tree does not show: the class that holds it most closely.
+    expect(await tree.pathTo('Lx/a$b$1;')).toEqual({ expand: ['pkg:x'], row: 'Lx/a$b;' });
+  });
+
+  it('keeps the packages open when the holding class fails to load its children', async () => {
+    const tree = new TreeStore([pkg('de.m')], (id) =>
+      id === 'Lde/m/Main;'
+        ? Promise.reject(new Error('engine'))
+        : Promise.resolve(id === 'pkg:de.m' ? [{ ...cls('de/m/Main'), hasChildren: true }] : []),
+    );
+    expect(await tree.pathTo('Lde/m/Main$1;')).toEqual({ expand: ['pkg:de.m'], row: 'Lde/m/Main;' });
+  });
+
+  it('is null for a class the tree does not have', async () => {
+    expect(await store().pathTo('Lorg/x/Y;')).toBeNull();
+  });
+});

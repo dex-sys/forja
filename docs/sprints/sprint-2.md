@@ -65,6 +65,8 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-18 | #73 | Hecho | Fusionada (#75). La comprobación sin red y del *sandbox* corre en todos los PR; `package` y `verify` son checks obligatorios de `main`. Control negativo: un `fetch` deliberado hace fallar `verify`. |
 | 2026-12-18 | S2-02 | Hecho | Fusionada (#76 cierra #14). La pasada de revisión encontró tres fallos en el código nuevo; se corrigieron en el mismo PR, con control negativo. El PO lo probó en su equipo. |
 | 2026-12-18 | S2-04 | Hallazgo | Los usos de constantes (`R.id.share`) no están en las listas de jadx: javac copia el valor y jadx escribe el nombre al decompilar. El panel lo avisa y ofrece buscar en todas las clases. |
+| 2026-12-18 | S2-04 | Hecho | Fusionada (#77 cierra #16). La pasada de revisión encontró cuatro fallos en el código nuevo (sobrecargas de constructor, `new Outer.Inner()`, dos formas de que el panel se quedara buscando); se corrigieron en el mismo PR, con control negativo. |
+| 2026-12-18 | S2-03 | Decisión del PO | Solo los saltos entran en el historial; el árbol sigue la navegación sin quitar el foco; botones atrás y adelante junto a la ruta de la clase. Criterios refinados en #15. |
 
 ## Review
 

@@ -105,6 +105,34 @@ export class TreeStore {
     return true;
   }
 
+  /**
+   * Where a class is in the tree (S2-03): the nodes to expand down to it, and its row. Each level
+   * is loaded on the way (as the rows load it). The row is the class itself, or the deepest class
+   * holding it if it has none (an anonymous class); null if the tree does not have it.
+   */
+  async pathTo(
+    classId: string,
+  ): Promise<{ readonly expand: readonly string[]; readonly row: string } | null> {
+    const pkg = classPackage(classId);
+    const expand: string[] = [];
+    let row: string | null = null;
+    let level = this.roots;
+    for (;;) {
+      const next = holderIn(level, classId, pkg);
+      if (!next) break;
+      if (next.id === classId) return { expand, row: classId };
+      if (next.kind !== 'package') row = next.id;
+      if (!(await this.#ensureLoaded(next.id))) break;
+      expand.push(next.id);
+      level = this.#children.get(next.id) ?? EMPTY;
+    }
+    // Not down to the class itself: up to the deepest class that holds it, which is not expanded
+    // (it is not in `expand` if its own children failed to load).
+    if (row === null) return null;
+    const at = expand.indexOf(row);
+    return { expand: at < 0 ? expand : expand.slice(0, at), row };
+  }
+
   #ensureLoaded(nodeId: string): Promise<boolean> {
     if (this.#children.has(nodeId)) return Promise.resolve(true);
     const running = this.#loading.get(nodeId);
@@ -162,4 +190,33 @@ export class TreeStore {
     this.#lastEmit = this.#now();
     for (const listener of this.#listeners) listener();
   }
+}
+
+/** `Lcom/a/B$C;` → `com.a` (the default package is ''). */
+function classPackage(classId: string): string {
+  const slash = classId.lastIndexOf('/');
+  return slash < 0 ? '' : classId.slice(1, slash).replaceAll('/', '.');
+}
+
+/**
+ * The node of a level on the way to a class: the class itself, else the one that holds it most
+ * closely. Obfuscated APKs have top-level classes `a` and `a$b` side by side: `a` would seem to
+ * hold `a$b`, and `a$b$c` is held by `a$b` before `a`.
+ */
+function holderIn(level: readonly TreeNode[], classId: string, pkg: string): TreeNode | undefined {
+  let best: TreeNode | undefined;
+  for (const node of level) {
+    if (node.id === classId) return node;
+    if (holds(node, classId, pkg) && (!best || node.id.length > best.id.length)) best = node;
+  }
+  return best;
+}
+
+/** Whether a tree node is, or holds, a class: its package or a package above, or a class above. */
+function holds(node: TreeNode, classId: string, pkg: string): boolean {
+  if (node.kind === 'package') {
+    const name = node.id.slice('pkg:'.length);
+    return name === pkg || (name !== '' && pkg.startsWith(`${name}.`));
+  }
+  return node.id === classId || classId.startsWith(`${node.id.slice(0, -1)}$`);
 }

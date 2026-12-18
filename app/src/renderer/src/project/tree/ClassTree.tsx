@@ -216,6 +216,20 @@ function focusInstead(tree: HTMLElement, toSelection: boolean) {
   else first.focus();
 }
 
+/** The row of `id` in the browse tree, counting from 0; -1 if it has none. */
+function rowIndex(store: TreeStore, id: string): number {
+  let index = 0;
+  const walk = (nodes: readonly TreeNode[]): boolean => {
+    for (const node of nodes) {
+      if (node.id === id) return true;
+      index++;
+      if (walk(store.visibleChildren(node.id))) return true;
+    }
+    return false;
+  };
+  return walk(store.roots) ? index : -1;
+}
+
 /** Whether `id` has a row in a tree: each of its ancestors expanded, so drawn or scrolled to. */
 function hasRow<N>(
   roots: readonly N[],
@@ -251,6 +265,11 @@ export interface ClassTreeHandle {
    * Nothing waits, so nothing pulls the focus back later.
    */
   focus(classId?: string | null): void;
+  /**
+   * Selects the class the code shows and opens the tree down to it, scrolled into view, without
+   * taking the focus (S2-03, decision of the PO: the tree follows the navigation).
+   */
+  show(classId: string): void;
 }
 
 /**
@@ -330,15 +349,44 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
   // A filter answer replaces the tree, and the browse tree and the filtered one take turns: the
   // focus must follow the tree, not fall to <body> with the one removed under it.
   const focusInTree = useRef(false);
+  // The latest show() wins: one still loading the levels of an earlier class gives up.
+  const showCount = useRef(0);
+  const [scrollTo, setScrollTo] = useState<{ readonly id: string } | null>(null);
   useImperativeHandle(
     ref,
     () => ({
       focus: (classId) => {
         setFocusRequest({ id: selectedRef.current ?? classId ?? null, waitForRow: false });
       },
+      show: (classId) => {
+        const count = ++showCount.current;
+        void store.pathTo(classId).then(async (found) => {
+          if (!found || count !== showCount.current) return;
+          if (!(await store.reveal(found.expand)) || count !== showCount.current) return;
+          setSelected(found.row);
+          setScrollTo({ id: found.row });
+        });
+      },
     }),
-    [],
+    [store],
   );
+  // The row shown, scrolled to the middle if it is out of sight. Its place is known without
+  // drawing it: rows are ROW_HEIGHT tall, after the layout's padding.
+  useEffect(() => {
+    if (!scrollTo || filtered) return;
+    const frame = requestAnimationFrame(() => {
+      const tree = treeRef.current;
+      const index = rowIndex(store, scrollTo.id);
+      if (!tree || index < 0) return;
+      const top = LAYOUT.padding + index * ROW_HEIGHT;
+      if (top < tree.scrollTop || top + ROW_HEIGHT > tree.scrollTop + tree.clientHeight) {
+        tree.scrollTop = Math.max(0, top - (tree.clientHeight - ROW_HEIGHT) / 2);
+      }
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [scrollTo, filtered, store]);
   const shownTree = filtered && answer ? `filtered ${String(answer.version)}` : 'browse';
   useLayoutEffect(() => {
     const active = document.activeElement;

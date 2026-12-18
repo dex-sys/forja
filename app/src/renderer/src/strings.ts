@@ -51,6 +51,9 @@ export const strings = {
     /** The code view as a landmark. */
     region: 'Code',
     location: 'Location',
+    history: 'History',
+    back: 'Back',
+    forward: 'Forward',
     /** What a screen reader calls the code of a class. */
     label: (className: string) => `${className}.java`,
     decompiling: (className: string) => `Decompiling ${className}…`,

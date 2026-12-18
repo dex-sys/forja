@@ -17,6 +17,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   busca, se puede parar y se recorre con el teclado. Para las constantes, que jadx escribe por
   nombre sin apuntar dónde, avisa y ofrece buscar en todas las clases.
 - Motor: `node/usages` y `node/usagesIn`; el protocolo pasa a la versión 0.4.
+- **Atrás y adelante** (S2-03): Alt+←/→, los botones 4 y 5 del ratón o las flechas junto a la
+  ruta de la clase recorren los saltos: abrir una clase, ir a definición, abrir un uso. Al volver,
+  el cursor y el desplazamiento quedan como estaban. El árbol sigue la navegación: marca y
+  despliega la clase en la que se está, sin quitar el foco al código (decisiones del PO).
 
 ### Arreglado
 - El README pedía `./gradlew build` para desarrollar, pero la app en desarrollo busca los jars de
