@@ -28,4 +28,10 @@ public final class Methods {
 
     /** Decompiled Java of a class, with its semantic annotations. */
     public static final String CLASS_CODE = "class/code";
+
+    /** The classes that use a class, a method or a field (S2-04). */
+    public static final String NODE_USAGES = "node/usages";
+
+    /** Where a symbol is used in one of those classes, with its line. */
+    public static final String NODE_USAGES_IN = "node/usagesIn";
 }

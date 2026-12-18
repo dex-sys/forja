@@ -1,4 +1,4 @@
-import type { AnnotationKind, CodeAnnotation } from '@shared/protocol';
+import type { AnnotationKind, CodeAnnotation, UsagePlace } from '@shared/protocol';
 
 /** A run of code and the classes that colour it. */
 export interface CodeMark {
@@ -200,4 +200,63 @@ export function definitionOf(code: string, a: CodeAnnotation): Definition | null
 export function classIdName(classId: string): string {
   const body = classId.endsWith(';') ? classId.slice(0, -1) : classId;
   return body.slice(body.lastIndexOf('/') + 1).replace(/^L/, '');
+}
+
+/** Where the code jumps to when it opens: a definition's declaration, or a usage (S2-04). */
+export type CodeTarget = Definition | { readonly at: number };
+
+/** A symbol to find the usages of (S2-04). */
+export interface UsageTarget {
+  readonly nodeId: string;
+  /** Its name as written where the search started. */
+  readonly name: string;
+  readonly kind: AnnotationKind;
+}
+
+/**
+ * What finding the usages of `a` searches for, or null: a package is not used in the code (the
+ * tree shows it), and `this`, `super` and `new` are keywords. A declaration counts: its usages
+ * are the point.
+ */
+export function usageTargetOf(code: string, a: CodeAnnotation): UsageTarget | null {
+  const [from, to, kind, nodeId] = a;
+  const name = code.slice(from, to);
+  if (kind === 'package' || KEYWORDS.has(name)) return null;
+  return { nodeId, name, kind };
+}
+
+/** A line is cut around the name past this many characters (as the engine does). */
+const MAX_PLACE_TEXT = 240;
+
+/**
+ * Where `nodeId` is named in `code`, declarations left out, like the engine's node/usagesIn: for
+ * a local, which lives in the code on screen and is searched there.
+ */
+export function placesOf(
+  code: string,
+  annotations: readonly CodeAnnotation[],
+  nodeId: string,
+): UsagePlace[] {
+  const out: UsagePlace[] = [];
+  let line = 1;
+  let counted = 0;
+  for (const [start, end, , id, declaration] of annotations) {
+    if (declaration || id !== nodeId) continue;
+    for (let i = code.indexOf('\n', counted); i >= 0 && i < start; i = code.indexOf('\n', i + 1)) {
+      line++;
+      counted = i + 1;
+    }
+    const lineStart = code.lastIndexOf('\n', start - 1) + 1;
+    const nl = code.indexOf('\n', end);
+    let from = lineStart;
+    while (from < start && /\s/.test(code.charAt(from))) from++;
+    let to = nl < 0 ? code.length : nl;
+    while (to > end && /\s/.test(code.charAt(to - 1))) to--;
+    if (to - from > MAX_PLACE_TEXT) {
+      from = Math.max(from, start - Math.floor((MAX_PLACE_TEXT - (end - start)) / 3));
+      to = Math.min(to, from + Math.max(MAX_PLACE_TEXT, end - from));
+    }
+    out.push({ start, end, line, text: code.slice(from, to), from: start - from, to: end - from });
+  }
+  return out;
 }

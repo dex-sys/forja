@@ -5,10 +5,11 @@ import {
   formatProtocolVersion,
   PROTOCOL_VERSION,
   type ClassCodeResult,
+  type UsagesInResult,
   type TreeFilterResult,
   type TreeNode,
 } from '@shared/protocol';
-import { CodeChannels } from '@shared/code';
+import { CodeChannels, type UsagesSearch } from '@shared/code';
 import { TreeChannels } from '@shared/tree';
 
 /** IPC payloads arrive untyped: each caller states what its channel carries. */
@@ -68,6 +69,14 @@ const api = {
     /** Decompiled code of the top-level class holding `classId`; `null` if another project opened. */
     classCode: (classId: string): Promise<ClassCodeResult | null> =>
       ipcRenderer.invoke(CodeChannels.classCode, classId) as Promise<ClassCodeResult | null>,
+    /** Starts a search for usages, replacing any other: its number and the classes to search. */
+    usages: (nodeId: string, everywhere: boolean): Promise<UsagesSearch | null> =>
+      ipcRenderer.invoke(CodeChannels.usages, nodeId, everywhere) as Promise<UsagesSearch | null>,
+    /** Where the search's symbol is used in one class; `null` once the search is over. */
+    usagesIn: (search: number, nodeId: string, classId: string): Promise<UsagesInResult | null> =>
+      ipcRenderer.invoke(CodeChannels.usagesIn, search, nodeId, classId) as Promise<UsagesInResult | null>,
+    /** Stops the search in progress. */
+    stopUsages: (): Promise<void> => ipcRenderer.invoke(CodeChannels.stopUsages) as Promise<void>,
   },
   recents: {
     list: (): Promise<RecentFile[]> =>

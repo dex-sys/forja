@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ClassCodeResult, TreeNode } from '@shared/protocol';
-import type { Definition } from './code-model';
+import type { CodeTarget } from './code-model';
 import { ipcErrorMessage } from '../ipc';
 
 /** A class still decompiling after this long shows "Decompiling…" (S1-10). */
@@ -13,7 +13,7 @@ export type ShownCode =
       readonly request: number;
       readonly result: ClassCodeResult;
       /** The definition that opened it (S2-02), shown with it until another class replaces it. */
-      readonly target: Definition | null;
+      readonly target: CodeTarget | null;
     }
   | { readonly node: TreeNode; readonly request: number; readonly error: string };
 
@@ -37,7 +37,7 @@ export interface ClassCode {
  * request that took long, so a class that was slow once is not slow again when it comes back
  * from the cache (the tree hands back the same node object).
  */
-export function useClassCode(node: TreeNode | null, target: Definition | null = null): ClassCode {
+export function useClassCode(node: TreeNode | null, target: CodeTarget | null = null): ClassCode {
   const [shown, setShown] = useState<ShownCode | null>(null);
   const [request, setRequest] = useState({ node, target, number: 0 });
   const [slowRequest, setSlowRequest] = useState<number | null>(null);

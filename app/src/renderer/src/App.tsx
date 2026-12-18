@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react';
+import type { UsagePlace } from '@shared/protocol';
 import type { OpenFailure } from '@shared/project';
 import type { TreeNode } from '@shared/protocol';
 import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
 import { describeEngine } from './engine/engine-view';
 import { useEngineStatus } from './engine/useEngineStatus';
-import { classIdName, type Definition } from './code/code-model';
-import { CodePane } from './code/CodePane';
+import { classIdName, type CodeTarget } from './code/code-model';
+import { CodePane, type CodePaneHandle } from './code/CodePane';
+import type { UsagesRequest } from './code/usages';
+import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
 import { DropZone } from './project/DropZone';
 import { FailureNotice } from './project/FailureNotice';
@@ -18,7 +21,17 @@ import { AppHeader } from './shell/AppHeader';
 import { Shell } from './shell/Shell';
 import { StatusBar } from './StatusBar';
 import { strings } from './strings';
+import { PanelSplitter } from './ui/PanelSplitter';
 import { Welcome } from './welcome/Welcome';
+
+const USAGES_PANEL_ID = 'forja-usages';
+/** Height of the usages panel (S2-04), for this session. */
+const USAGES_HEIGHT = { initial: 240, min: 96, max: 640 };
+
+/** The class that holds a definition or a usage, as the tree would hand it. */
+function classNodeOf(classId: string): TreeNode {
+  return { id: classId, kind: 'class', name: classIdName(classId), hasChildren: false };
+}
 
 export function App() {
   const engine = describeEngine(useEngineStatus());
@@ -30,10 +43,14 @@ export function App() {
     readonly project: string;
     readonly node: TreeNode;
     readonly times: number;
-    /** When a definition opened it (S2-02): the symbol to show. */
-    readonly target?: Definition;
+    /** When a definition or a usage opened it (S2-02, S2-04): where to show it. */
+    readonly target?: CodeTarget;
   }>();
   const tree = useRef<ClassTreeHandle>(null);
+  const codePane = useRef<CodePaneHandle>(null);
+  // The usages panel (S2-04): the search on show, for the project it was asked in.
+  const [usages, setUsages] = useState<{ readonly project: string; readonly request: UsagesRequest }>();
+  const [usagesHeight, setUsagesHeight] = useState(USAGES_HEIGHT.initial);
   useOpenShortcut();
 
   const engineAlert = engine.alert && <EngineBanner alert={engine.alert} />;
@@ -65,6 +82,16 @@ export function App() {
       // The same file keeps its tree; another file (or the same path, changed) gets a new one.
       const projectKey = `${project.path}\n${project.project.sha256}`;
       const openedHere = opened?.project === projectKey ? opened : undefined;
+      const usagesHere = usages?.project === projectKey ? usages.request : undefined;
+      // Opens a class at a definition or a usage; the focus goes to its code.
+      const openAt = (classId: string, target: CodeTarget) => {
+        setOpened((o) => ({
+          project: projectKey,
+          node: classNodeOf(classId),
+          times: (o?.times ?? 0) + 1,
+          target,
+        }));
+      };
       screen = (
         <Shell
           header={
@@ -102,33 +129,59 @@ export function App() {
           }
           statusBar={statusBar}
         >
-          <CodePane
-            key={projectKey}
-            node={openedHere?.node ?? null}
-            target={openedHere?.target ?? null}
-            onDefinition={(definition) => {
-              const { classId } = definition;
-              if (classId === null) return;
-              // The class that declares it, as the tree would hand it (a new object: asked
-              // for again, the cache answers).
-              const node: TreeNode = {
-                id: classId,
-                kind: 'class',
-                name: classIdName(classId),
-                hasChildren: false,
-              };
-              setOpened((o) => ({
-                project: projectKey,
-                node,
-                times: (o?.times ?? 0) + 1,
-                target: definition,
-              }));
-            }}
-            opening={openedHere?.times ?? 0}
-            onLeave={() => {
-              tree.current?.focus(openedHere?.node.id);
-            }}
-          />
+          <div className={styles.work}>
+            <CodePane
+              key={projectKey}
+              ref={codePane}
+              node={openedHere?.node ?? null}
+              target={openedHere?.target ?? null}
+              onDefinition={(definition) => {
+                // The class that declares it (a new object: asked for again, the cache answers).
+                if (definition.classId !== null) openAt(definition.classId, definition);
+              }}
+              onFindUsages={(request) => {
+                setUsages({ project: projectKey, request });
+              }}
+              opening={openedHere?.times ?? 0}
+              onLeave={() => {
+                tree.current?.focus(openedHere?.node.id);
+              }}
+            />
+            {usagesHere && (
+              <>
+                <PanelSplitter
+                  orientation="horizontal"
+                  reversed
+                  size={usagesHeight}
+                  min={USAGES_HEIGHT.min}
+                  max={USAGES_HEIGHT.max}
+                  defaultSize={USAGES_HEIGHT.initial}
+                  onSizeChange={setUsagesHeight}
+                  label={strings.usages.resize}
+                  controls={USAGES_PANEL_ID}
+                />
+                <div id={USAGES_PANEL_ID} className={styles.usages} style={{ height: usagesHeight }}>
+                  <UsagesPanel
+                    key={projectKey}
+                    request={usagesHere}
+                    onOpen={(classId: string, place: UsagePlace) => {
+                      openAt(classId, { at: place.start });
+                    }}
+                    onLeave={() => {
+                      codePane.current?.focus();
+                    }}
+                    onClose={() => {
+                      setUsages(undefined);
+                      codePane.current?.focus();
+                    }}
+                    onSearchEverywhere={() => {
+                      setUsages({ project: projectKey, request: { ...usagesHere, everywhere: true } });
+                    }}
+                  />
+                </div>
+              </>
+            )}
+          </div>
         </Shell>
       );
       break;

@@ -11,7 +11,16 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   símbolos que llevan a algún sitio. Si jadx no escribe el miembro, se abre su clase con una nota.
 - **Menú contextual del código** (decisión del PO): con clic derecho, Mayús+F10 o la tecla de menú.
   Muestra siempre sus acciones con su atajo y desactiva las que no se pueden usar ahí: "Go to
-  definition" y "Copy".
+  definition", "Find usages" y "Copy".
+- **Buscar usos** (S2-04): Mayús+F12 abre bajo el código un panel con los usos de una clase, un
+  método, un campo o una variable local, agrupados por clase y con su línea. Se llena mientras
+  busca, se puede parar y se recorre con el teclado. Para las constantes, que jadx escribe por
+  nombre sin apuntar dónde, avisa y ofrece buscar en todas las clases.
+- Motor: `node/usages` y `node/usagesIn`; el protocolo pasa a la versión 0.4.
+
+### Arreglado
+- El README pedía `./gradlew build` para desarrollar, pero la app en desarrollo busca los jars de
+  `installDist`.
 - La comprobación sin red y del *sandbox* corre en **todos los PR**, como checks obligatorios de
   `main` (#73, acción de la retro del Sprint 1).
 

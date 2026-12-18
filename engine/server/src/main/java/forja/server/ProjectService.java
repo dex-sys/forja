@@ -15,6 +15,10 @@ import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeChildrenResult;
 import forja.protocol.TreeFilterParams;
 import forja.protocol.TreeFilterResult;
+import forja.protocol.UsagesInParams;
+import forja.protocol.UsagesInResult;
+import forja.protocol.UsagesParams;
+import forja.protocol.UsagesResult;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
@@ -33,7 +37,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
- * tree/filter} and {@code class/code}. One project at a time.
+ * tree/filter}, {@code class/code}, {@code node/usages} and {@code node/usagesIn}. One project at a
+ * time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -186,6 +191,40 @@ public final class ProjectService {
         String id = params.classId();
         return tasks.submit(
                 "Decompile " + id, null, decompilers, ctx -> withProject(p -> p.classCode(id)));
+    }
+
+    /**
+     * The classes that use a class, a method or a field (S2-04). Quick: jadx knows them from
+     * loading, so it runs on the shared workers.
+     */
+    @JsonRequest("node/usages")
+    public CompletableFuture<UsagesResult> usages(UsagesParams params) {
+        if (params == null || params.nodeId() == null) {
+            return invalidParams("node/usages needs a nodeId.");
+        }
+        String id = params.nodeId();
+        boolean everywhere = Boolean.TRUE.equals(params.everywhere());
+        return tasks.submit(
+                "Usages of " + id, null, ctx -> withProject(p -> p.usages(id, everywhere)));
+    }
+
+    /**
+     * Where a symbol is used in one class. It decompiles the class, so it runs with {@code
+     * class/code} on the decompilers. The app asks class by class and cancels what it no longer
+     * needs; a cancelled one that has not started never runs.
+     */
+    @JsonRequest("node/usagesIn")
+    public CompletableFuture<UsagesInResult> usagesIn(UsagesInParams params) {
+        if (params == null || params.nodeId() == null || params.classId() == null) {
+            return invalidParams("node/usagesIn needs a nodeId and a classId.");
+        }
+        String id = params.nodeId();
+        String classId = params.classId();
+        return tasks.submit(
+                "Usages of " + id + " in " + classId,
+                null,
+                decompilers,
+                ctx -> withProject(p -> p.usagesIn(id, classId)));
     }
 
     private OpenProjectResult openNow(

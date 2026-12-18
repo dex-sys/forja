@@ -4,6 +4,8 @@ import forja.protocol.ClassCodeResult;
 import forja.protocol.OpenPhase;
 import forja.protocol.TreeFilterResult;
 import forja.protocol.TreeNode;
+import forja.protocol.UsagesInResult;
+import forja.protocol.UsagesResult;
 import jadx.api.ICodeInfo;
 import jadx.api.JadxArgs;
 import jadx.api.JadxDecompiler;
@@ -147,6 +149,36 @@ public final class JadxProject implements AutoCloseable {
         ClassNode top = tree.clazz(classId).getTopParentClass();
         ICodeInfo info = top.getCode();
         return new ClassCodeResult(Ids.of(top), info.getCodeStr(), Annotations.of(top, info));
+    }
+
+    /**
+     * The top-level classes whose code may use a class, a method or a field (S2-04), as tree nodes,
+     * by full name. Nothing is decompiled.
+     *
+     * @throws UnknownNodeException if the id is not a class, method or field of the project
+     */
+    public UsagesResult usages(String nodeId, boolean everywhere) {
+        if (!Usages.searchable(nodeId)) throw new UnknownNodeException(String.valueOf(nodeId));
+        var found = Usages.classes(tree, jadx.getRoot(), nodeId, everywhere);
+        return new UsagesResult(
+                found.classes().stream().map(tree::classNode).toList(), found.partial());
+    }
+
+    /** As {@link #usages(String, boolean)}, the classes jadx lists. */
+    public UsagesResult usages(String nodeId) {
+        return usages(nodeId, false);
+    }
+
+    /**
+     * Where a symbol is used in the code of {@code classId}'s top-level class: the code is
+     * decompiled (or taken from the cache), and its annotations give the places.
+     *
+     * @throws UnknownNodeException if the class is not one of the project
+     */
+    public UsagesInResult usagesIn(String nodeId, String classId) {
+        ClassCodeResult code = classCode(classId);
+        return new UsagesInResult(
+                code.classId(), Usages.places(code.code(), code.annotations(), nodeId));
     }
 
     /** Decompiled classes currently in the cache (for tests and diagnostics). */

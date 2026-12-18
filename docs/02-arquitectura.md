@@ -64,9 +64,20 @@ Cómo lo resuelve S1-10:
   (`adoptedStyleSheets`), que la CSP `style-src 'self'` permite; en el documento añadiría
   elementos `<style>`, que bloquea.
 
-**Usos (xrefs).** `node/usages(nodeId)` llama a `JavaNode.getUseIn()` y, para cada clase que
-lo usa, a `JavaClass.getUsePlacesFor()`, que da las líneas exactas. Esto obliga a decompilar
-las clases que lo usan, así que la respuesta es incremental y cancelable.
+**Usos (xrefs), S2-04.** Son dos métodos, para que la respuesta sea incremental y cancelable.
+- **`node/usages(nodeId)`:** devuelve las clases de primer nivel que usan el símbolo, según las
+  listas que jadx calcula al cargar (`getUseIn()` de clases, métodos y campos). Para una clase
+  incluye también a quienes usan sus clases internas, porque `R.id.share` nombra `R`. No
+  decompila nada, así que responde al momento.
+- **`node/usagesIn(nodeId, classId)`:** decompila una de esas clases (o la toma de la caché) y
+  devuelve los sitios a partir de **sus propias anotaciones**, con su línea. Así las posiciones son
+  siempre las del código que se ve. No se usa `getUsePlacesFor()`.
+- **La app pide una clase cada vez**, de dos en dos, y cancela las que faltan al parar o empezar
+  otra búsqueda.
+- **Constantes:** javac copia su valor en el código, jadx vuelve a escribir su nombre
+  (`R.id.share`) y sus listas no ven esos usos. Por eso `node/usages` devuelve `partial: true`
+  para una constante global de jadx (`ConstStorage`) o una clase que tenga alguna. La app lo
+  avisa y ofrece buscar en todas las clases (`everywhere: true`).
 
 **Renombrar.** `node/rename(nodeId, nombre)` añade un `JadxCodeRename` a `JadxCodeData` y
 llama a `reloadCodeData()`. Después recarga las clases afectadas (la del nodo más las de

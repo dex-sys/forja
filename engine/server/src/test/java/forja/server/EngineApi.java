@@ -10,6 +10,10 @@ import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeChildrenResult;
 import forja.protocol.TreeFilterParams;
 import forja.protocol.TreeFilterResult;
+import forja.protocol.UsagesInParams;
+import forja.protocol.UsagesInResult;
+import forja.protocol.UsagesParams;
+import forja.protocol.UsagesResult;
 import java.util.concurrent.CompletableFuture;
 import org.eclipse.lsp4j.jsonrpc.services.JsonNotification;
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest;
@@ -39,6 +43,12 @@ public interface EngineApi {
 
     @JsonRequest("class/code")
     CompletableFuture<ClassCodeResult> classCode(ClassCodeParams params);
+
+    @JsonRequest("node/usages")
+    CompletableFuture<UsagesResult> usages(UsagesParams params);
+
+    @JsonRequest("node/usagesIn")
+    CompletableFuture<UsagesInResult> usagesIn(UsagesInParams params);
 
     @JsonRequest("test/count")
     CompletableFuture<Integer> count(TestService.CountParams params);
