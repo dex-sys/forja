@@ -67,6 +67,10 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-18 | S2-04 | Hallazgo | Los usos de constantes (`R.id.share`) no están en las listas de jadx: javac copia el valor y jadx escribe el nombre al decompilar. El panel lo avisa y ofrece buscar en todas las clases. |
 | 2026-12-18 | S2-04 | Hecho | Fusionada (#77 cierra #16). La pasada de revisión encontró cuatro fallos en el código nuevo (sobrecargas de constructor, `new Outer.Inner()`, dos formas de que el panel se quedara buscando); se corrigieron en el mismo PR, con control negativo. |
 | 2026-12-18 | S2-03 | Decisión del PO | Solo los saltos entran en el historial; el árbol sigue la navegación sin quitar el foco; botones atrás y adelante junto a la ruta de la clase. Criterios refinados en #15. |
+| 2026-12-18 | S2-03 | Hecho | Fusionada (#78 cierra #15). La pasada de revisión encontró dos fallos en `pathTo` (hermanas ofuscadas `a` y `a$b`, y una rama que no carga); se corrigieron en el mismo PR, con control negativo. |
+| 2026-12-18 | S2-05 | Decisión del PO | Clases y miembros en la misma búsqueda, con las clases primero; Ctrl+N y Ctrl+P la abren. Una caja flotante sobre el código. Criterios refinados en #17. |
+| 2026-12-18 | S2-05 | Hallazgo | La primera versión tardaba 231 ms con 50 000 clases y una letra, que casi todos los nombres contienen (el criterio pide menos de 50 ms). Con un índice sin reservas de memoria, el descarte de los nombres que no pueden entrar y la búsqueda repartida entre núcleos, baja a 10–25 ms; con Element, 5–38 ms (una vez 47 ms con la máquina cargada). |
+| 2026-12-18 | S2-05 | Hallazgo | En la prueba, `onCreate` ponía por delante clases con las letras sueltas (`RepeatOnLifecycleKt$repeatOnLifecycle…`), porque las clases van primero. Ahora una mayúscula tras una minúscula de la consulta tiene que caer en un inicio de palabra, como en IntelliJ; las clases siguen primero (decisión del PO). |
 
 ## Review
 

@@ -16,6 +16,7 @@ import forja.protocol.OpenProjectParams;
 import forja.protocol.ProgressParams;
 import forja.protocol.ProtocolVersion;
 import forja.protocol.Range;
+import forja.protocol.SymbolSearchParams;
 import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeFilterParams;
 import forja.protocol.TreeNode;
@@ -262,6 +263,22 @@ class ProjectServiceTest {
                 .containsExactly(new TreeNode(HELLO, NodeKind.CLASS, "Hello", false));
         var in = h.engine.usagesIn(new UsagesInParams(HELLO, HELLO)).get(30, SECONDS);
         assertThat(in.classId()).isEqualTo(HELLO);
+    }
+
+    @Test
+    void servesSymbolSearches() throws Exception {
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+
+        var r = h.engine.searchSymbols(new SymbolSearchParams("hel", null)).get(30, SECONDS);
+        assertThat(r.hits()).isNotEmpty();
+        assertThat(r.hits().getFirst().id()).isEqualTo(HELLO);
+        assertThat(r.hits().getFirst().marks()).containsExactly(0, 1, 2);
+        assertThat(errorCode(h.engine.searchSymbols(new SymbolSearchParams(" ", null))))
+                .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        assertThat(errorCode(h.engine.searchSymbols(new SymbolSearchParams("x".repeat(65), null))))
+                .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        assertThat(errorCode(h.engine.searchSymbols(new SymbolSearchParams("hel", 0))))
+                .isEqualTo(ErrorCodes.INVALID_PARAMS);
     }
 
     @Test

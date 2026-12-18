@@ -2,6 +2,7 @@ package forja.adapter;
 
 import forja.protocol.ClassCodeResult;
 import forja.protocol.OpenPhase;
+import forja.protocol.SymbolSearchResult;
 import forja.protocol.TreeFilterResult;
 import forja.protocol.TreeNode;
 import forja.protocol.UsagesInResult;
@@ -44,6 +45,7 @@ public final class JadxProject implements AutoCloseable {
     private final JadxDecompiler jadx;
     private final LruCodeCache cache;
     private final PackageTree tree;
+    private SymbolIndex symbols; // guarded by this; see symbols()
     private final AtomicBoolean closed = new AtomicBoolean();
 
     private JadxProject(JadxDecompiler jadx, LruCodeCache cache) {
@@ -180,6 +182,27 @@ public final class JadxProject implements AutoCloseable {
         return new UsagesInResult(
                 code.classId(),
                 Usages.places(code.code(), code.annotations(), nodeId, Usages.arity(tree, nodeId)));
+    }
+
+    /**
+     * Classes, methods and fields whose name matches {@code query} fuzzily (S2-05): classes first.
+     * The index is built on the first search, then kept.
+     *
+     * @param checkCancelled called now and then during the search; throws to stop it
+     */
+    public SymbolSearchResult searchSymbols(String query, int limit, Runnable checkCancelled) {
+        return symbols().search(query, limit, checkCancelled);
+    }
+
+    /** The symbol index, built on first use (one thread builds it; the others wait). */
+    private synchronized SymbolIndex symbols() {
+        if (symbols == null) symbols = SymbolIndex.of(tree.topLevel());
+        return symbols;
+    }
+
+    /** How many names the symbol index holds, building it if needed (for tests and timing). */
+    public int symbolCount() {
+        return symbols().size();
     }
 
     /** Decompiled classes currently in the cache (for tests and diagnostics). */

@@ -21,6 +21,13 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   ruta de la clase recorren los saltos: abrir una clase, ir a definición, abrir un uso. Al volver,
   el cursor y el desplazamiento quedan como estaban. El árbol sigue la navegación: marca y
   despliega la clase en la que se está, sin quitar el foco al código (decisiones del PO).
+- **Ir a clase o símbolo** (S2-05): Ctrl+N o Ctrl+P abre una caja sobre el código que busca
+  clases, métodos y campos por partes de su nombre (`BAct` → `BarcodeActivity`), también por su
+  nombre en el APK si jadx lo renombró. Primero salen las clases. Intro lleva a la declaración y el
+  salto entra en el historial.
+- Motor: `symbols/search`, con un índice de los nombres que se construye al abrir el APK; el
+  protocolo pasa a la versión 0.5. Con Element (31 420 clases, 579 378 nombres) cada búsqueda tarda
+  entre 5 y 38 ms.
 
 ### Arreglado
 - El README pedía `./gradlew build` para desarrollar, pero la app en desarrollo busca los jars de

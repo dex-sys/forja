@@ -11,6 +11,8 @@ import forja.protocol.OpenPhase;
 import forja.protocol.OpenProjectParams;
 import forja.protocol.OpenProjectResult;
 import forja.protocol.ProjectSummary;
+import forja.protocol.SymbolSearchParams;
+import forja.protocol.SymbolSearchResult;
 import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeChildrenResult;
 import forja.protocol.TreeFilterParams;
@@ -37,8 +39,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
- * tree/filter}, {@code class/code}, {@code node/usages} and {@code node/usagesIn}. One project at a
- * time.
+ * tree/filter}, {@code class/code}, {@code node/usages}, {@code node/usagesIn} and {@code
+ * symbols/search}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -60,6 +62,9 @@ public final class ProjectService {
     static final int MAX_FILTER_QUERY = 200;
     static final int DEFAULT_FILTER_LIMIT = 2_000;
     static final int MAX_FILTER_LIMIT = 10_000;
+    static final int MAX_SYMBOL_QUERY = 64;
+    static final int DEFAULT_SYMBOL_LIMIT = 50;
+    static final int MAX_SYMBOL_LIMIT = 500;
 
     private final Tasks tasks;
     private final JadxProject.Options options;
@@ -128,6 +133,11 @@ public final class ProjectService {
                         opener,
                         ctx -> openNow(path, ctx, installed));
         pendingOpen = future;
+        // The symbol index (S2-05) takes about a second on an APK of 30 000 classes: built as soon
+        // as the project is open, the first search does not wait for it. On the workers, under the
+        // read lock like any request: closing the project waits for it, at most that second.
+        future.thenRun(() ->
+                tasks.submit("Index symbols", null, ctx -> withProject(JadxProject::symbolCount)));
         // The app was told "cancelled": no project may stay behind (see openNow for the rest).
         // Async: this runs on the canceller's thread, maybe lsp4j's reader, which must not wait.
         future.whenCompleteAsync((r, e) -> {
@@ -181,6 +191,29 @@ public final class ProjectService {
                 "Filter tree",
                 null,
                 ctx -> withProject(p -> p.filter(query, limit, ctx::checkCancelled)));
+    }
+
+    /**
+     * Classes, methods and fields whose name matches a query fuzzily (S2-05). Cancellable: the app
+     * sends one on every keystroke and cancels the previous.
+     */
+    @JsonRequest("symbols/search")
+    public CompletableFuture<SymbolSearchResult> searchSymbols(SymbolSearchParams params) {
+        String query = params == null || params.query() == null ? "" : params.query().strip();
+        if (query.isEmpty()) return invalidParams("symbols/search needs a query.");
+        if (query.length() > MAX_SYMBOL_QUERY) {
+            return invalidParams(
+                    "symbols/search takes at most " + MAX_SYMBOL_QUERY + " characters.");
+        }
+        int limit = params.limit() == null ? DEFAULT_SYMBOL_LIMIT : params.limit();
+        if (limit < 1 || limit > MAX_SYMBOL_LIMIT) {
+            return invalidParams(
+                    "symbols/search needs a limit from 1 to " + MAX_SYMBOL_LIMIT + ".");
+        }
+        return tasks.submit(
+                "Search symbols",
+                null,
+                ctx -> withProject(p -> p.searchSymbols(query, limit, ctx::checkCancelled)));
     }
 
     @JsonRequest("class/code")

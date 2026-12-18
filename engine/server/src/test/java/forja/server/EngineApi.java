@@ -6,6 +6,8 @@ import forja.protocol.InitializeParams;
 import forja.protocol.InitializeResult;
 import forja.protocol.OpenProjectParams;
 import forja.protocol.OpenProjectResult;
+import forja.protocol.SymbolSearchParams;
+import forja.protocol.SymbolSearchResult;
 import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeChildrenResult;
 import forja.protocol.TreeFilterParams;
@@ -40,6 +42,9 @@ public interface EngineApi {
 
     @JsonRequest("tree/filter")
     CompletableFuture<TreeFilterResult> filter(TreeFilterParams params);
+
+    @JsonRequest("symbols/search")
+    CompletableFuture<SymbolSearchResult> searchSymbols(SymbolSearchParams params);
 
     @JsonRequest("class/code")
     CompletableFuture<ClassCodeResult> classCode(ClassCodeParams params);

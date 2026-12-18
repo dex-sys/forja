@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 4 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 5 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -41,6 +41,7 @@ export const Methods = {
   classCode: 'class/code',
   nodeUsages: 'node/usages',
   nodeUsagesIn: 'node/usagesIn',
+  symbolsSearch: 'symbols/search',
 } as const;
 
 /** JSON-RPC error codes (forja.protocol.ErrorCodes). */
@@ -107,6 +108,10 @@ export const NodeKind = {
 
 export type TreeNodeKind = (typeof NodeKind)[
   'package' | 'class' | 'interface' | 'enum' | 'annotation' | 'record'
+];
+/** What symbols/search finds: a class of any flavour, a method or a field. */
+export type SymbolKind = (typeof NodeKind)[
+  'class' | 'interface' | 'enum' | 'annotation' | 'record' | 'method' | 'field' | 'constant'
 ];
 export type AnnotationKind = (typeof NodeKind)[
   'package' | 'class' | 'method' | 'field' | 'constant' | 'local'
@@ -254,4 +259,31 @@ export interface UsagePlace {
 export interface UsagesInResult {
   readonly classId: string;
   readonly places: readonly UsagePlace[];
+}
+
+/** A class, method or field that matches a `symbols/search` (S2-05). */
+export interface SymbolHit {
+  /** Its node id, as the code's annotations name it. */
+  readonly id: string;
+  readonly kind: SymbolKind;
+  /** Its name in the code (jadx's, if it renamed it). */
+  readonly name: string;
+  /** Its name in the APK, when jadx renamed it (absent, as the engine leaves nulls out, otherwise). */
+  readonly original?: string | null;
+  /** A method's parameter types, `(int, String)`; a field's type; absent for a class. */
+  readonly detail?: string | null;
+  /** A member's class, a class's package ('' for the default package). */
+  readonly owner: string;
+  /** The class to open: itself, or the class that declares the member. */
+  readonly classId: string;
+  /** Positions of the query's letters in `name`, or in `original` with `byOriginal`. */
+  readonly marks: readonly number[];
+  readonly byOriginal: boolean;
+}
+
+/** The classes that match first, then the members, each best first. */
+export interface SymbolSearchResult {
+  readonly hits: readonly SymbolHit[];
+  /** More names matched than were returned. */
+  readonly more: boolean;
 }

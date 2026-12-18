@@ -129,7 +129,7 @@ final class Annotations {
     }
 
     /** {@code static final} fields are constants (enum values included), coloured as numbers. */
-    private static String fieldKind(FieldNode fld) {
+    static String fieldKind(FieldNode fld) {
         var flags = fld.getAccessFlags();
         return flags.isStatic() && flags.isFinal() ? NodeKind.CONSTANT : NodeKind.FIELD;
     }

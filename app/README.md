@@ -133,6 +133,24 @@ npm run lint && npm run typecheck && npm test && npm run build
   - **Un constructor** también se usa en `new Foo(…)`, que jadx marca como la clase sin decir qué
     constructor llama. Las sobrecargas se distinguen por el número de argumentos: si dos tienen
     los mismos, la llamada sale en las dos. `new Foo[n]` no cuenta, ni `Outer` en `new Outer.Inner()`.
+- **Ir a clase o símbolo** (S2-05; decisiones del PO del 2026-12-18): **Ctrl+N** o **Ctrl+P**, desde
+  cualquier sitio con un APK abierto.
+  - **Una caja sobre el código**, como la paleta de comandos: el fondo `bg-overlay`, radio 8 y la
+    sombra de los *overlays* (sistema de diseño §4).
+  - **Clases y miembros juntos:** primero las clases que coinciden y después los métodos y campos,
+    cada grupo del mejor al peor. Cada fila lleva el glifo de su tipo, el nombre con las letras
+    marcadas, los parámetros o el tipo, y el paquete o la clase. Si jadx renombró el símbolo, también
+    se encuentra por su nombre en el APK, que sale en la fila ("in the APK").
+  - **Búsqueda difusa:** las letras en orden, no necesariamente juntas. Las mayúsculas cuentan como
+    inicio de palabra (`BAct` → `BarcodeActivity`); una tras una minúscula, como la `C` de
+    `onCreate`, tiene que serlo. Puntúan más los inicios de palabra, las letras seguidas, el prefijo
+    y el nombre entero. Salen las 50 mejores; si hay más, lo dice.
+  - **Teclado:** el cursor se queda en la caja y las flechas eligen la fila. Intro abre la clase, o la
+    clase del miembro con el cursor en su declaración. El salto entra en el historial y el árbol lo
+    sigue. Esc o un clic fuera la cierran, y el foco vuelve a donde estaba, también al editor, que
+    vive en un *shadow root* (React Aria no puede devolverlo ahí).
+  - **Cada tecla pregunta al motor** (`symbols/search`), y el proceso principal cancela la búsqueda
+    anterior. La lista no parpadea: se quedan los resultados de antes hasta que llegan los nuevos.
 - **Menú contextual** (decisión del PO): se abre **siempre**, con clic derecho, **Mayús+F10** o la
   tecla de menú.
   - Las acciones que no se pueden usar ahí siguen en la lista, desactivadas, y cada una muestra su
