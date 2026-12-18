@@ -28,6 +28,8 @@ import {
   semanticMarks,
   type CodeMark,
   type Definition,
+  type UsageTarget,
+  usageTargetOf,
 } from './code-model';
 
 /** Deepest indentation level with its own guide class; deeper lines draw this many. */
@@ -302,6 +304,8 @@ const refuseInput = EditorView.domEventHandlers({
 export interface CodeActions {
   /** Go to where `definition` is declared: F12, Ctrl+click or the context menu. */
   readonly goToDefinition: (definition: Definition) => void;
+  /** Find the usages of a symbol (S2-04): Shift+F12 or the context menu. */
+  readonly findUsages: (target: UsageTarget) => void;
   /** Open the context menu at a point on screen, for the symbol there (or at the caret). */
   readonly openMenu: (menu: CodeMenuRequest) => void;
 }
@@ -309,6 +313,8 @@ export interface CodeActions {
 export interface CodeMenuRequest {
   /** Where the symbol leads; null when there is no symbol there, or it leads nowhere. */
   readonly definition: Definition | null;
+  /** What finding usages searches for there; null when there is no symbol to search. */
+  readonly usages: UsageTarget | null;
   /** Whether there is a selection to copy. */
   readonly canCopy: boolean;
   /** Where to open, in the window's coordinates. */
@@ -324,26 +330,38 @@ function definitionAtPos(doc: CodeDocument, pos: number): Definition | null {
   return a ? definitionOf(doc.code, a) : null;
 }
 
+/** What finding usages at `pos` searches for, if anything. */
+function usagesAtPos(doc: CodeDocument, pos: number): UsageTarget | null {
+  const a = annotationAt(doc.annotations, pos);
+  return a ? usageTargetOf(doc.code, a) : null;
+}
+
 /**
  * The symbol under the pointer, if it leads somewhere. The pointer must be on the name itself:
  * CodeMirror gives the nearest position for any point, the empty end of a line included.
  */
+function annotationAtPoint(view: EditorView, doc: CodeDocument, x: number, y: number) {
+  const pos = view.posAtCoords({ x, y });
+  if (pos === null) return null;
+  const a = annotationAt(doc.annotations, pos);
+  if (!a) return null;
+  const start = view.coordsAtPos(a[0], 1);
+  const end = view.coordsAtPos(a[1], -1);
+  if (!start || !end) return null;
+  if (y < start.top || y > start.bottom || x < start.left || x > end.right) return null;
+  return a;
+}
+
+/** The symbol under the pointer, if it leads somewhere (see annotationAtPoint). */
 function definitionAtPoint(
   view: EditorView,
   doc: CodeDocument,
   x: number,
   y: number,
 ): { readonly from: number; readonly to: number; readonly definition: Definition } | null {
-  const pos = view.posAtCoords({ x, y });
-  if (pos === null) return null;
-  const a = annotationAt(doc.annotations, pos);
+  const a = annotationAtPoint(view, doc, x, y);
   const definition = a && definitionOf(doc.code, a);
-  if (!a || !definition) return null;
-  const start = view.coordsAtPos(a[0], 1);
-  const end = view.coordsAtPos(a[1], -1);
-  if (!start || !end) return null;
-  if (y < start.top || y > start.bottom || x < start.left || x > end.right) return null;
-  return { from: a[0], to: a[1], definition };
+  return a && definition ? { from: a[0], to: a[1], definition } : null;
 }
 
 /** The symbol under the pointer while Ctrl is held: underlined, like a link. */
@@ -392,6 +410,7 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
     const content = view.contentDOM.getBoundingClientRect();
     actions.openMenu({
       definition: definitionAtPos(doc, head),
+      usages: usagesAtPos(doc, head),
       canCopy: hasSelection(view),
       x: visible ? caret.left : Math.max(seen.left, content.left),
       y: visible ? caret.bottom : seen.top,
@@ -406,6 +425,14 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
         run: (view) => {
           const definition = definitionAtPos(doc, view.state.selection.main.head);
           if (definition) actions.goToDefinition(definition);
+          return true;
+        },
+      },
+      {
+        key: 'Shift-F12',
+        run: (view) => {
+          const target = usagesAtPos(doc, view.state.selection.main.head);
+          if (target) actions.findUsages(target);
           return true;
         },
       },
@@ -448,9 +475,10 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
         const inside =
           e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
         if (!inside || e.button !== 2) return atCaret(view);
-        const hit = definitionAtPoint(view, doc, e.clientX, e.clientY);
+        const a = annotationAtPoint(view, doc, e.clientX, e.clientY);
         actions.openMenu({
-          definition: hit?.definition ?? null,
+          definition: a && definitionOf(doc.code, a),
+          usages: a && usageTargetOf(doc.code, a),
           canCopy: hasSelection(view),
           x: e.clientX,
           y: e.clientY,

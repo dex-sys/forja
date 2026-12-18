@@ -104,10 +104,26 @@ npm run lint && npm run typecheck && npm test && npm run build
     Showing its class."
   - No se necesita nada nuevo del motor: cada referencia del código ya trae el id del símbolo, y la
     declaración está marcada en la clase que lo declara.
+- **Buscar usos** (S2-04): **Mayús+F12** o "Find usages" en el menú, sobre una clase, un método, un
+  campo o una variable local; también sobre su declaración.
+  - **Un panel bajo el código** con los usos agrupados por clase: el número de usos, y cada uso con su
+    línea y el nombre marcado. El separador cambia su altura con el ratón o con las flechas.
+  - **Se llena poco a poco:** el motor dice qué clases buscar (`node/usages`) y la app pide cada
+    una (`node/usagesIn`), dos a la vez para no hacer esperar al código. "Stop" corta la búsqueda,
+    y otra búsqueda o cerrar el panel cancela lo que quede en el motor.
+  - **Teclado:** el foco va a la primera fila; las flechas recorren los usos, Intro abre uno con el
+    cursor encima y el foco en el código, y Esc vuelve al código sin cerrar el panel.
+  - **Una variable local** se busca en el código abierto, sin pedir nada al motor.
+  - **Constantes** (`R.id.share`, un `static final String`) y clases que las tienen: jadx escribe su
+    nombre donde javac había copiado el valor, y no apunta esos usos. El panel lo avisa y ofrece
+    **"Search all classes"**, que recorre todas las clases.
+  - **Un constructor** también se usa en `new Foo(…)`, que jadx marca como la clase sin decir qué
+    constructor llama. Las sobrecargas se distinguen por el número de argumentos: si dos tienen
+    los mismos, la llamada sale en las dos. `new Foo[n]` no cuenta, ni `Outer` en `new Outer.Inner()`.
 - **Menú contextual** (decisión del PO): se abre **siempre**, con clic derecho, **Mayús+F10** o la
   tecla de menú.
   - Las acciones que no se pueden usar ahí siguen en la lista, desactivadas, y cada una muestra su
-    atajo: "Go to definition" (F12) y "Copy" (Ctrl+C). "Find usages" se añade con S2-04.
+    atajo: "Go to definition" (F12), "Find usages" (Mayús+F12) y "Copy" (Ctrl+C).
   - Desde el teclado se abre en el cursor; con el ratón, en el puntero.
   - Esc lo cierra y el foco vuelve al código. React Aria no puede devolverlo solo, porque el editor
     vive en un *shadow root*.

@@ -64,8 +64,10 @@ final class PackageTree {
     private final Map<ClassNode, ClassNode> outer = new HashMap<>();
 
     private final int topLevelCount;
+    private final List<ClassNode> topLevel;
 
     PackageTree(List<ClassNode> topLevel) {
+        this.topLevel = List.copyOf(topLevel);
         packages.put(NodeIds.ofPackage(""), root);
         for (ClassNode cls : topLevel) {
             packageOf(cls.getClassInfo().getPackage()).classes.add(cls);
@@ -86,6 +88,11 @@ final class PackageTree {
 
     int classCount() {
         return topLevelCount;
+    }
+
+    /** Every top-level class, in jadx's order. */
+    List<ClassNode> topLevel() {
+        return topLevel;
     }
 
     List<TreeNode> roots() {
@@ -255,7 +262,7 @@ final class PackageTree {
         }
     }
 
-    private TreeNode classNode(ClassNode cls) {
+    TreeNode classNode(ClassNode cls) {
         return new TreeNode(
                 Ids.of(cls), kindOf(cls), displayName(cls), !visibleInner(cls).isEmpty());
     }

@@ -3,7 +3,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import { cx } from '../ui/cx';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import { codeState, type CodeActions, type CodeDocument } from './code-editor';
-import { declarationOf, type Definition } from './code-model';
+import { declarationOf, type Definition, type UsageTarget } from './code-model';
 import { CodeMenu, type CodeMenuState } from './CodeMenu';
 import styles from './CodeView.module.css';
 
@@ -17,6 +17,8 @@ interface CodeViewProps {
   readonly reveal: { readonly from: number } | null;
   /** Go to a definition that is not in this code: its class has to open (S2-02). */
   readonly onDefinition: (definition: Definition) => void;
+  /** Find the usages of a symbol (S2-04). */
+  readonly onFindUsages: (target: UsageTarget) => void;
   readonly ref?: Ref<CodeViewHandle>;
 }
 
@@ -24,13 +26,17 @@ interface CodeViewProps {
  * The read-only Java view (CodeMirror 6). This is the one frontier between React and the
  * editor (ADR-0002): React hands it a document, the editor owns everything inside.
  */
-export function CodeView({ doc, reveal, onDefinition, ref }: CodeViewProps) {
+export function CodeView({ doc, reveal, onDefinition, onFindUsages, ref }: CodeViewProps) {
   const frame = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const [menu, setMenu] = useState<(CodeMenuState & { readonly definition: Definition | null }) | null>(
-    null,
-  );
+  const [menu, setMenu] = useState<
+    | (CodeMenuState & {
+        readonly definition: Definition | null;
+        readonly usages: UsageTarget | null;
+      })
+    | null
+  >(null);
 
   useEffect(() => {
     if (!host.current) return;
@@ -53,9 +59,9 @@ export function CodeView({ doc, reveal, onDefinition, ref }: CodeViewProps) {
   useHandOffFocus(host);
 
   // The editor's state lives as long as its document; what it calls must be the latest.
-  const latest = useRef({ doc, onDefinition });
+  const latest = useRef({ doc, onDefinition, onFindUsages });
   useLayoutEffect(() => {
-    latest.current = { doc, onDefinition };
+    latest.current = { doc, onDefinition, onFindUsages };
   });
   const actions = useRef<CodeActions>({
     goToDefinition: (definition) => {
@@ -73,14 +79,19 @@ export function CodeView({ doc, reveal, onDefinition, ref }: CodeViewProps) {
         latest.current.onDefinition(definition);
       }
     },
-    openMenu: ({ definition, canCopy, x, y }) => {
+    findUsages: (target) => {
+      latest.current.onFindUsages(target);
+    },
+    openMenu: ({ definition, usages, canCopy, x, y }) => {
       const box = frame.current?.getBoundingClientRect();
       if (!box) return;
       setMenu({
         x: x - box.left,
         y: y - box.top,
         definition,
+        usages,
         canGoToDefinition: definition !== null,
+        canFindUsages: usages !== null,
         canCopy,
       });
     },
@@ -135,6 +146,15 @@ export function CodeView({ doc, reveal, onDefinition, ref }: CodeViewProps) {
             if (definition) {
               setTimeout(() => {
                 actions.current.goToDefinition(definition);
+              }, 0);
+            }
+          }}
+          onFindUsages={() => {
+            setMenu(null);
+            const { usages } = menu;
+            if (usages) {
+              setTimeout(() => {
+                actions.current.findUsages(usages);
               }, 0);
             }
           }}

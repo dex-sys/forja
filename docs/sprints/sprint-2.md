@@ -62,6 +62,9 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-18 | Planning | Hecho | Compromiso de 55 pts (tablero ajustado: S1-11 a 5 pts, S2-20 y S2-21 con sus puntos). El grafo (#48–#52) pasa al milestone del Sprint 3. |
 | 2026-12-18 | #73 | Decisión del PO | Aprueba el orden de recorte (S2-12 y después S2-08). Sobre la comprobación sin red, el PO apuntó que casi todos los usuarios tendrán internet. El equipo aclaró que precisamente por eso importa: no prueba que Forja funcione sin red, sino que no envía nada fuera del equipo cuando hay red (RNF-16), y fue la que cazó la descarga del diccionario. El PO mantiene #73 como primera tarea. |
 | 2026-12-18 | S2-02 | Decisión del PO | **El menú contextual del código sale siempre** con las acciones de navegación (ir a definición y, con S2-04, buscar usos). Las que no se pueden usar donde se abre siguen en la lista, desactivadas y con su atajo. Entra como criterio de S2-02 (#14). |
+| 2026-12-18 | #73 | Hecho | Fusionada (#75). La comprobación sin red y del *sandbox* corre en todos los PR; `package` y `verify` son checks obligatorios de `main`. Control negativo: un `fetch` deliberado hace fallar `verify`. |
+| 2026-12-18 | S2-02 | Hecho | Fusionada (#76 cierra #14). La pasada de revisión encontró tres fallos en el código nuevo; se corrigieron en el mismo PR, con control negativo. El PO lo probó en su equipo. |
+| 2026-12-18 | S2-04 | Hallazgo | Los usos de constantes (`R.id.share`) no están en las listas de jadx: javac copia el valor y jadx escribe el nombre al decompilar. El panel lo avisa y ofrece buscar en todas las clases. |
 
 ## Review
 

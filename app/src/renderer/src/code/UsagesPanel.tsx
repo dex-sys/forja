@@ -1,0 +1,259 @@
+import { X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  Button as AriaButton,
+  Collection,
+  Tree,
+  TreeItem,
+  TreeItemContent,
+  Virtualizer,
+  type Key,
+} from 'react-aria-components';
+import type { UsagePlace } from '@shared/protocol';
+import { formatCount, packageName } from '../format';
+import { TreeLayout } from '../project/tree/tree-layout';
+import { strings } from '../strings';
+import { Button } from '../ui/Button';
+import { cx, iconProps } from '../ui/cx';
+import { KindGlyph, type GlyphKind } from '../ui/KindGlyph';
+import { treeClass, Twisty, twistyButtonClass } from '../ui/TreeRow';
+import { countPlaces, type UsageGroup, type UsagesRequest } from './usages';
+import styles from './UsagesPanel.module.css';
+import { useUsages } from './useUsages';
+
+const ROW_HEIGHT = 24;
+const LAYOUT = { rowHeight: ROW_HEIGHT, loaderHeight: ROW_HEIGHT, padding: 4 };
+
+interface UsagesPanelProps {
+  readonly request: UsagesRequest;
+  /** Open a usage: its class, with the caret on it. */
+  readonly onOpen: (classId: string, place: UsagePlace) => void;
+  /** Esc: the focus goes back to the code; the panel stays. */
+  readonly onLeave: () => void;
+  readonly onClose: () => void;
+  /** The same search in every class (after a partial result). */
+  readonly onSearchEverywhere: () => void;
+}
+
+type Row =
+  | { readonly id: string; readonly group: UsageGroup; readonly children: readonly Row[] }
+  | { readonly id: string; readonly classId: string; readonly place: UsagePlace; readonly children: readonly Row[] };
+
+const GLYPH: Record<string, GlyphKind> = {
+  class: 'class',
+  method: 'method',
+  field: 'field',
+  constant: 'constant',
+};
+
+/**
+ * Find usages (S2-04): the usages of a symbol, grouped by class, each with its line and the name
+ * marked in it. They show as each class is searched; Stop ends the search with what was found.
+ * The arrows move between them, and Enter or a click opens one in the code.
+ */
+export function UsagesPanel({
+  request,
+  onOpen,
+  onLeave,
+  onClose,
+  onSearchEverywhere,
+}: UsagesPanelProps) {
+  const usages = useUsages(request);
+  const { groups, progress, failed, partial } = usages;
+  // Every class opens as it arrives, unless the user closed it.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<Key>>(new Set());
+
+  const rows = useMemo<Row[]>(
+    () =>
+      groups.map((group) => ({
+        id: group.classNode.id,
+        group,
+        children: group.places.map((place) => ({
+          id: `${group.classNode.id}@${String(place.start)}`,
+          classId: group.classNode.id,
+          place,
+          children: [],
+        })),
+      })),
+    [groups],
+  );
+  const expanded = useMemo(
+    () => new Set(rows.map((r) => r.id).filter((id) => !collapsed.has(id))),
+    [rows, collapsed],
+  );
+
+  // A new search takes the focus, so the arrows go through its usages from the start; the list
+  // takes it from the panel once there is something in it.
+  const panel = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    panel.current?.focus();
+  }, [request]);
+  const hasRows = rows.length > 0;
+  useEffect(() => {
+    if (!hasRows) return;
+    // On the first row, not on the list: a focused list shows no ring (RNF-08), and React Aria
+    // would pick a row of its own (see S1-14). The list draws its rows a frame or two later.
+    let frame = 0;
+    let tries = 0;
+    const attempt = () => {
+      if (document.activeElement !== panel.current) return; // the user went elsewhere
+      const first = list.current?.querySelector<HTMLElement>('[role=row][data-key]');
+      if (first) first.focus();
+      else if (++tries < 10) frame = requestAnimationFrame(attempt);
+    };
+    attempt();
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [hasRows]);
+
+  const total = countPlaces(groups);
+  let status: string;
+  switch (progress.kind) {
+    case 'starting':
+      status = strings.usages.starting;
+      break;
+    case 'searching':
+      status = strings.usages.searching(formatCount(progress.done), formatCount(progress.total));
+      break;
+    case 'failed':
+      status = strings.usages.failed(progress.error);
+      break;
+    default:
+      status =
+        total === 0
+          ? progress.kind === 'stopped'
+            ? strings.usages.stopped
+            : strings.usages.none
+          : strings.usages.found(total, groups.length, {
+              count: formatCount(total),
+              classes: formatCount(groups.length),
+            }) + (progress.kind === 'stopped' ? ` ${strings.usages.stopped}` : '');
+  }
+  if (failed > 0) status += ` ${strings.usages.notSearched(formatCount(failed))}`;
+  const running = progress.kind === 'starting' || progress.kind === 'searching';
+  const { target } = request;
+  const glyph = GLYPH[target.kind];
+
+  return (
+    <section
+      ref={panel}
+      // Focusable from code only: it holds the focus until the first usages arrive.
+      tabIndex={-1}
+      className={cx(styles.panel)}
+      aria-label={strings.usages.region}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.repeat || e.nativeEvent.defaultPrevented) return;
+        if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        onLeave();
+      }}
+    >
+      <header className={cx(styles.head)}>
+        <h2 className={cx(styles.title)}>
+          {strings.usages.title}
+          {glyph && <KindGlyph kind={glyph} />}
+          <span className={cx(styles.symbol, 'ident')}>{target.name}</span>
+        </h2>
+        <p className={cx(styles.status)} role="status">
+          {status}
+        </p>
+        <div className={cx(styles.actions)}>
+          {running && (
+            <Button
+              onPress={() => {
+                usages.stop();
+              }}
+            >
+              {strings.usages.stop}
+            </Button>
+          )}
+          <AriaButton className={cx(styles.close)} aria-label={strings.usages.close} onPress={onClose}>
+            <X {...iconProps} size={14} />
+          </AriaButton>
+        </div>
+      </header>
+      {partial && (
+        <div className={cx(styles.partial)} role="note">
+          <p className={cx(styles.partialText)}>{strings.usages.partial}</p>
+          <Button onPress={onSearchEverywhere}>{strings.usages.searchEverywhere}</Button>
+        </div>
+      )}
+      {progress.kind === 'done' && total === 0 ? (
+        !partial && <p className={cx(styles.hint)}>{strings.usages.noneHint}</p>
+      ) : (
+        <Virtualizer layout={TreeLayout} layoutOptions={LAYOUT}>
+          <Tree
+            ref={list}
+            aria-label={strings.usages.listLabel(target.name)}
+            escapeKeyBehavior="none"
+            className={cx(treeClass.tree, styles.tree)}
+            items={rows}
+            selectionMode="single"
+            selectionBehavior="replace"
+            expandedKeys={expanded}
+            onExpandedChange={(keys) => {
+              setCollapsed(new Set(rows.map((r) => r.id).filter((id) => !keys.has(id))));
+            }}
+            onAction={(key) => {
+              for (const r of rows) {
+                const leaf = r.children.find((c) => c.id === key);
+                if (leaf && 'place' in leaf) onOpen(leaf.classId, leaf.place);
+              }
+            }}
+          >
+            {renderRow}
+          </Tree>
+        </Virtualizer>
+      )}
+    </section>
+  );
+}
+
+function renderRow(row: Row) {
+  if ('group' in row) {
+    const { classNode, places } = row.group;
+    const kind = classNode.kind === 'package' ? 'class' : classNode.kind;
+    const pkg = packageName(classNode.id);
+    return (
+      <TreeItem id={row.id} textValue={classNode.name} hasChildItems className={treeClass.row}>
+        <TreeItemContent>
+          {({ level }) => (
+            <div className={cx(styles.row)} style={{ '--level': level } as CSSProperties}>
+              <AriaButton slot="chevron" className={twistyButtonClass}>
+                <Twisty />
+              </AriaButton>
+              <KindGlyph kind={kind} />
+              <span className={cx(styles.className, 'ident')}>{classNode.name}</span>
+              {pkg && <span className={cx(styles.package, 'ident')}>{pkg}</span>}
+              <span className={cx(styles.count)}>{formatCount(places.length)}</span>
+            </div>
+          )}
+        </TreeItemContent>
+        <Collection items={row.children}>{renderRow}</Collection>
+      </TreeItem>
+    );
+  }
+  const { place } = row;
+  return (
+    <TreeItem
+      id={row.id}
+      textValue={`${strings.usages.line(place.line)}: ${place.text}`}
+      className={treeClass.row}
+    >
+      <TreeItemContent>
+        {({ level }) => (
+          <div className={cx(styles.row)} style={{ '--level': level } as CSSProperties}>
+            <span className={cx(styles.line)}>{place.line}</span>
+            <span className={cx(styles.text)}>
+              {place.text.slice(0, place.from)}
+              <mark className={cx(styles.match)}>{place.text.slice(place.from, place.to)}</mark>
+              {place.text.slice(place.to)}
+            </span>
+          </div>
+        )}
+      </TreeItemContent>
+    </TreeItem>
+  );
+}

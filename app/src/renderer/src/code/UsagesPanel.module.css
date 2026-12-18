@@ -1,0 +1,147 @@
+/* The usages panel (S2-04): under the code, the chrome of the sidebar. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  outline: var(--size-focus-width) solid transparent;
+  outline-offset: calc(-1 * var(--size-focus-width));
+  min-height: 0;
+  background: var(--color-bg-app);
+  border-top: 1px solid var(--color-line-subtle);
+}
+/* It holds the focus while the search starts (RNF-08: the focus is always visible). */
+.panel:focus-visible {
+  outline-color: var(--color-focus-ring);
+}
+.head {
+  display: flex;
+  flex: none;
+  height: 30px;
+  align-items: center;
+  gap: var(--space-5);
+  min-width: 0;
+  padding: 0 var(--space-3) 0 var(--space-5);
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+.symbol {
+  color: var(--color-fg-strong);
+}
+.status {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.close {
+  display: grid;
+  place-items: center;
+  width: var(--size-row);
+  height: var(--size-row);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-fg-muted);
+  cursor: pointer;
+}
+.close[data-hovered] {
+  background: var(--color-bg-hover);
+  color: var(--color-fg-strong);
+}
+.close[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.tree {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+.hint {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-5) 0 calc(var(--space-4) + (var(--level, 1) - 1) * 14px);
+}
+.className {
+  white-space: nowrap;
+}
+.package {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-fg-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.count {
+  margin-left: auto;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  font-variant-numeric: tabular-nums;
+}
+/* A usage: its line number, then the line in the code font with the name marked. */
+.line {
+  flex: none;
+  min-width: 4ch;
+  color: var(--syntax-line-number);
+  font-family: var(--font-code);
+  font-size: var(--size-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--syntax-text);
+  font-family: var(--font-code);
+  font-size: var(--size-sm);
+  white-space: pre;
+  text-overflow: ellipsis;
+  font-feature-settings: var(--code-ligatures);
+}
+.match {
+  border-radius: var(--radius-xs);
+  background: var(--syntax-match-current);
+  color: var(--color-fg-strong);
+}
+/* Some uses may be missing: say why, and offer the search that finds them. */
+.partial {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+.partialText {
+  flex: 1;
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+}

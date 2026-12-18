@@ -61,6 +61,7 @@ export const strings = {
     menu: {
       label: 'Code actions',
       goToDefinition: 'Go to definition',
+      findUsages: 'Find usages',
       copy: 'Copy',
     },
     /** A symbol jadx left out of the code (a synthetic method, say): its class opens instead. */
@@ -78,6 +79,29 @@ export const strings = {
       'current match': 'Current match',
       'on line': 'on line',
     },
+  },
+  /** The usages panel (S2-04). */
+  usages: {
+    region: 'Usages',
+    resize: 'Resize the usages panel',
+    title: 'Usages of',
+    listLabel: (name: string) => `Usages of ${name}`,
+    starting: 'Looking for the classes that use it…',
+    searching: (done: string, total: string) => `Searching… ${done} of ${total} classes`,
+    found: (count: number, classes: number, formatted: { count: string; classes: string }) =>
+      `${formatted.count} ${count === 1 ? 'usage' : 'usages'} in ${formatted.classes} ${classes === 1 ? 'class' : 'classes'}`,
+    none: 'No usages found.',
+    noneHint: 'jadx may have inlined a use, or the symbol is only used by code outside the APK.',
+    stopped: 'Stopped.',
+    notSearched: (n: string) => `${n} could not be searched.`,
+    failed: (error: string) => `The search failed: ${error}`,
+    stop: 'Stop',
+    close: 'Close',
+    /** A constant, or a class holding one: jadx's lists miss where it wrote them by name. */
+    partial:
+      'jadx writes constants by name where javac had copied their values, and it does not list those uses.',
+    searchEverywhere: 'Search all classes',
+    line: (n: number) => `Line ${String(n)}`,
   },
   tree: {
     label: 'Classes',

@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Keyboard, Menu, MenuItem, Popover, Text } from 'react-aria-components';
+import { Keyboard, Menu, MenuItem, Popover, Separator, Text } from 'react-aria-components';
 import { strings } from '../strings';
 import { cx } from '../ui/cx';
 import styles from './CodeMenu.module.css';
@@ -9,12 +9,14 @@ export interface CodeMenuState {
   readonly x: number;
   readonly y: number;
   readonly canGoToDefinition: boolean;
+  readonly canFindUsages: boolean;
   readonly canCopy: boolean;
 }
 
 interface CodeMenuProps {
   readonly menu: CodeMenuState;
   readonly onGoToDefinition: () => void;
+  readonly onFindUsages: () => void;
   readonly onCopy: () => void;
   readonly onClose: () => void;
 }
@@ -24,11 +26,12 @@ interface CodeMenuProps {
  * that do not apply where it opened disabled but listed, so they are always where they were.
  * React Aria gives it the menu's keys, and the focus goes back to the code when it closes.
  */
-export function CodeMenu({ menu, onGoToDefinition, onCopy, onClose }: CodeMenuProps) {
+export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onCopy, onClose }: CodeMenuProps) {
   // The point it opens at: an empty box there, for the popover to place itself against.
   const anchor = useRef<HTMLDivElement>(null);
   const disabled = [
     ...(menu.canGoToDefinition ? [] : ['definition']),
+    ...(menu.canFindUsages ? [] : ['usages']),
     ...(menu.canCopy ? [] : ['copy']),
   ];
   return (
@@ -51,6 +54,7 @@ export function CodeMenu({ menu, onGoToDefinition, onCopy, onClose }: CodeMenuPr
           className={cx(styles.menu)}
           onAction={(key) => {
             if (key === 'definition') onGoToDefinition();
+            else if (key === 'usages') onFindUsages();
             else if (key === 'copy') onCopy();
           }}
         >
@@ -58,6 +62,11 @@ export function CodeMenu({ menu, onGoToDefinition, onCopy, onClose }: CodeMenuPr
             <Text slot="label">{strings.code.menu.goToDefinition}</Text>
             <Keyboard className={cx(styles.keys)}>F12</Keyboard>
           </MenuItem>
+          <MenuItem id="usages" textValue={strings.code.menu.findUsages} className={cx(styles.item)}>
+            <Text slot="label">{strings.code.menu.findUsages}</Text>
+            <Keyboard className={cx(styles.keys)}>Shift+F12</Keyboard>
+          </MenuItem>
+          <Separator className={cx(styles.separator)} />
           <MenuItem id="copy" textValue={strings.code.menu.copy} className={cx(styles.item)}>
             <Text slot="label">{strings.code.menu.copy}</Text>
             <Keyboard className={cx(styles.keys)}>Ctrl+C</Keyboard>

@@ -81,8 +81,9 @@ Requisitos: **JDK 25**, **Node 24 LTS** (versión en [`.nvmrc`](.nvmrc)) y `unzi
 falta: el motor trae su wrapper.
 
 ```sh
-# Motor: formato (Spotless), compilación y tests
-cd engine && ./gradlew build
+# Motor: formato (Spotless), compilación y tests; installDist deja los jars donde la app los
+# busca en desarrollo (engine/server/build/install/forja-engine/lib)
+cd engine && ./gradlew build installDist
 
 # App: dependencias, comprobaciones y ventana de desarrollo
 cd app

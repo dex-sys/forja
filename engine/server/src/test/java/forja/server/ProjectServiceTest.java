@@ -19,6 +19,8 @@ import forja.protocol.Range;
 import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeFilterParams;
 import forja.protocol.TreeNode;
+import forja.protocol.UsagesInParams;
+import forja.protocol.UsagesParams;
 import forja.protocol.WorkDoneProgress;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -242,6 +244,24 @@ class ProjectServiceTest {
                 .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
         assertThat(errorCode(h.engine.classCode(new ClassCodeParams(null))))
                 .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        assertThat(errorCode(h.engine.usages(new UsagesParams("Lcom/Nope;"))))
+                .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
+        assertThat(errorCode(h.engine.usages(new UsagesParams(null))))
+                .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        assertThat(errorCode(h.engine.usagesIn(new UsagesInParams(HELLO, "Lcom/Nope;"))))
+                .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
+        assertThat(errorCode(h.engine.usagesIn(new UsagesInParams(HELLO, null))))
+                .isEqualTo(ErrorCodes.INVALID_PARAMS);
+    }
+
+    @Test
+    void servesUsages() throws Exception {
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+
+        assertThat(h.engine.usages(new UsagesParams(HELLO)).get(5, SECONDS).classes())
+                .containsExactly(new TreeNode(HELLO, NodeKind.CLASS, "Hello", false));
+        var in = h.engine.usagesIn(new UsagesInParams(HELLO, HELLO)).get(30, SECONDS);
+        assertThat(in.classId()).isEqualTo(HELLO);
     }
 
     @Test

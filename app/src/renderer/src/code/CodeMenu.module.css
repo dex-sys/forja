@@ -59,3 +59,9 @@
 .item[data-disabled] .keys {
   color: var(--color-fg-disabled);
 }
+.separator {
+  height: 1px;
+  margin: var(--space-2) var(--space-2);
+  background: var(--color-line-subtle);
+  border: none;
+}

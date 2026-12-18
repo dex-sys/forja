@@ -1,0 +1,271 @@
+package forja.adapter;
+
+import forja.protocol.CodeAnnotation;
+import forja.protocol.NodeIds;
+import forja.protocol.UsagePlace;
+import jadx.core.dex.info.FieldInfo;
+import jadx.core.dex.nodes.ClassNode;
+import jadx.core.dex.nodes.FieldNode;
+import jadx.core.dex.nodes.IFieldInfoRef;
+import jadx.core.dex.nodes.MethodNode;
+import jadx.core.dex.nodes.RootNode;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Find usages (S2-04). jadx records at load time which methods and classes use each symbol, so the
+ * classes to search are known at once; the places come from the code's own annotations, so they are
+ * exactly where the app draws the symbol.
+ */
+final class Usages {
+    /** A line longer than this is cut around the name. */
+    static final int MAX_TEXT = 240;
+
+    private Usages() {}
+
+    /** The classes to search, and whether jadx's lists may have missed some. */
+    record Found(List<ClassNode> classes, boolean partial) {}
+
+    /**
+     * The top-level classes whose code may use {@code nodeId}, by full name: those jadx lists, and
+     * the class that declares it (a class often uses its own members). With {@code everywhere},
+     * every top-level class.
+     *
+     * @throws UnknownNodeException if the id is not a class, method or field of the project
+     */
+    static Found classes(PackageTree tree, RootNode root, String nodeId, boolean everywhere) {
+        Set<ClassNode> users = new LinkedHashSet<>();
+        boolean partial;
+        int arrow = nodeId.indexOf("->");
+        if (arrow < 0) {
+            ClassNode cls = tree.clazz(nodeId);
+            classUsers(users, cls);
+            partial = holdsConstant(cls, globalConstants(root));
+        } else {
+            ClassNode cls = tree.clazz(nodeId.substring(0, arrow));
+            String member = nodeId.substring(arrow + 2);
+            users.add(cls);
+            MethodNode mth = cls.searchMethodByShortId(member);
+            FieldNode fld = mth == null ? cls.searchFieldByShortId(member) : null;
+            if (mth == null && fld == null) throw new UnknownNodeException(nodeId);
+            for (MethodNode m : mth != null ? mth.getUseIn() : fld.getUseIn()) {
+                users.add(m.getParentClass());
+            }
+            partial = fld != null && globalConstants(root).contains(fld.getFieldInfo());
+        }
+        Set<ClassNode> tops = new LinkedHashSet<>();
+        if (everywhere) tops.addAll(tree.topLevel());
+        else for (ClassNode c : users) tops.add(c.getTopParentClass());
+        var sorted =
+                tops.stream()
+                        .sorted(Comparator.comparing(c -> c.getClassInfo().getFullName()))
+                        .toList();
+        return new Found(sorted, partial && !everywhere);
+    }
+
+    /**
+     * The constants jadx writes by name in any class: javac copied their values into the code, so
+     * jadx's lists of uses never see them (S2-04).
+     */
+    private static Set<FieldInfo> globalConstants(RootNode root) {
+        Set<FieldInfo> out = new HashSet<>();
+        for (IFieldInfoRef f : root.getConstValues().getGlobalConstFields().values()) {
+            out.add(f.getFieldInfo());
+        }
+        return out;
+    }
+
+    /** Whether {@code cls} or a class inside it declares one of {@code constants}. */
+    private static boolean holdsConstant(ClassNode cls, Set<FieldInfo> constants) {
+        for (FieldNode f : cls.getFields()) if (constants.contains(f.getFieldInfo())) return true;
+        for (ClassNode inner : cls.getInnerClasses())
+            if (holdsConstant(inner, constants)) return true;
+        return false;
+    }
+
+    /**
+     * The classes that use {@code cls} or any class inside it: the code names an outer class
+     * whenever it names an inner one ({@code R.id.share}), and jadx records only the inner one.
+     */
+    private static void classUsers(Set<ClassNode> users, ClassNode cls) {
+        users.add(cls);
+        users.addAll(cls.getUseIn());
+        for (MethodNode m : cls.getUseInMth()) users.add(m.getParentClass());
+        for (ClassNode inner : cls.getInnerClasses()) classUsers(users, inner);
+    }
+
+    /**
+     * Where {@code nodeId} is named in {@code code}, declarations left out. A constructor is also
+     * named by {@code new Foo(…)}, which the annotations give to the class (see Annotations).
+     */
+    static List<UsagePlace> places(
+            String code, List<CodeAnnotation> annotations, String nodeId, int arity) {
+        String newOf = constructorClass(nodeId);
+        int[] lineStarts = lineStarts(code);
+        List<UsagePlace> out = new ArrayList<>();
+        for (CodeAnnotation a : annotations) {
+            if (a.declaration()) continue;
+            boolean match =
+                    a.nodeId().equals(nodeId)
+                            || (newOf != null
+                                    && a.nodeId().equals(newOf)
+                                    && afterNew(code, a.start())
+                                    && callsWith(callArity(code, a.end()), arity));
+            if (match) out.add(place(code, lineStarts, a.start(), a.end()));
+        }
+        return out;
+    }
+
+    /** The call is not this class's constructor: an array, or a class inside it. */
+    static final int NOT_A_CALL = -2;
+
+    /** The arguments could not be counted: the call is kept. */
+    static final int UNKNOWN = -1;
+
+    private static boolean callsWith(int found, int arity) {
+        return found != NOT_A_CALL && (found == UNKNOWN || arity == UNKNOWN || found == arity);
+    }
+
+    /**
+     * How many arguments the {@code new} whose class name ends at {@code end} passes. jadx marks
+     * {@code new Foo(1)} as the class, not as the constructor it calls, so overloads are told apart
+     * by their number of arguments (two with as many arguments both get the call). {@link
+     * #NOT_A_CALL} for {@code new Foo[n]} and for {@code Outer} in {@code new Outer.Inner()}.
+     */
+    static int callArity(String code, int end) {
+        int i = skipSpaces(code, end);
+        if (i < code.length() && code.charAt(i) == '<') { // new Foo<>(…), new Foo<String>(…)
+            for (int depth = 0; i < code.length(); i++) {
+                char c = code.charAt(i);
+                if (c == '<') depth++;
+                else if (c == '>' && --depth == 0) break;
+            }
+            i = skipSpaces(code, i + 1);
+        }
+        if (i >= code.length()) return UNKNOWN;
+        char next = code.charAt(i);
+        if (next == '.' || next == '[') return NOT_A_CALL;
+        if (next != '(') return UNKNOWN;
+        int depth = 0;
+        int commas = 0;
+        boolean any = false;
+        for (; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '"' || c == '\'') {
+                i = literalEnd(code, i);
+                any = true;
+            } else if (c == '/' && code.startsWith("/*", i)) {
+                int close = code.indexOf("*/", i + 2);
+                if (close < 0) return UNKNOWN;
+                i = close + 1;
+            } else if (c == '(' || c == '[' || c == '{') {
+                if (depth++ > 0) any = true;
+            } else if (c == ')' || c == ']' || c == '}') {
+                if (--depth == 0) return any ? commas + 1 : 0;
+            } else if (c == ',' && depth == 1) {
+                commas++;
+            } else if (!Character.isWhitespace(c)) {
+                any = true;
+            }
+        }
+        return UNKNOWN;
+    }
+
+    private static int skipSpaces(String code, int i) {
+        while (i < code.length() && Character.isWhitespace(code.charAt(i))) i++;
+        return i;
+    }
+
+    /** The index of the quote that closes the string or char literal opened at {@code open}. */
+    private static int literalEnd(String code, int open) {
+        char quote = code.charAt(open);
+        for (int i = open + 1; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '\\') i++;
+            else if (c == quote || c == '\n') return i;
+        }
+        return code.length();
+    }
+
+    /**
+     * The arguments a constructor takes in the code: its descriptor's, without the outer instance
+     * an inner class receives first. {@link #UNKNOWN} if {@code nodeId} is not a constructor.
+     */
+    static int arity(PackageTree tree, String nodeId) {
+        String clsId = constructorClass(nodeId);
+        if (clsId == null) return UNKNOWN;
+        ClassNode cls;
+        try {
+            cls = tree.clazz(clsId);
+        } catch (UnknownNodeException e) {
+            return UNKNOWN;
+        }
+        MethodNode ctor = cls.searchMethodByShortId(nodeId.substring(nodeId.indexOf("->") + 2));
+        if (ctor == null) return UNKNOWN;
+        var args = ctor.getMethodInfo().getArgumentsTypes();
+        ClassNode outer = cls.getParentClass();
+        boolean outerInstance =
+                outer != cls
+                        && !cls.getAccessFlags().isStatic()
+                        && !args.isEmpty()
+                        && args.getFirst().equals(outer.getClassInfo().getType());
+        return args.size() - (outerInstance ? 1 : 0);
+    }
+
+    /** Whether the class name that starts at {@code start} follows {@code new}. */
+    private static boolean afterNew(String code, int start) {
+        int at = start;
+        while (at > 0
+                && (Character.isJavaIdentifierPart(code.charAt(at - 1))
+                        || code.charAt(at - 1) == '.')) {
+            at--;
+        }
+        return code.startsWith("new ", at - 4);
+    }
+
+    /** For a constructor's id, its class; else null. */
+    private static String constructorClass(String nodeId) {
+        int arrow = nodeId.indexOf("->");
+        return arrow >= 0 && nodeId.startsWith("<init>(", arrow + 2)
+                ? nodeId.substring(0, arrow)
+                : null;
+    }
+
+    private static int[] lineStarts(String code) {
+        var starts = new ArrayList<Integer>();
+        starts.add(0);
+        for (int i = code.indexOf('\n'); i >= 0; i = code.indexOf('\n', i + 1)) starts.add(i + 1);
+        return starts.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    private static UsagePlace place(String code, int[] lineStarts, int start, int end) {
+        int index = java.util.Arrays.binarySearch(lineStarts, start);
+        int line = index >= 0 ? index : -index - 2; // the last line start at or before `start`
+        int lineStart = lineStarts[line];
+        int lineEnd = line + 1 < lineStarts.length ? lineStarts[line + 1] - 1 : code.length();
+        int from = lineStart;
+        while (from < start && Character.isWhitespace(code.charAt(from))) from++;
+        int to = lineEnd;
+        while (to > end && Character.isWhitespace(code.charAt(to - 1))) to--;
+        // A very long line: keep the name, with some context on each side.
+        if (to - from > MAX_TEXT) {
+            int before = Math.max(0, (MAX_TEXT - (end - start)) / 3);
+            from = Math.max(from, start - before);
+            to = Math.min(to, from + Math.max(MAX_TEXT, end - from));
+        }
+        String text = code.substring(from, to);
+        return new UsagePlace(start, end, line + 1, text, start - from, end - from);
+    }
+
+    /** Whether an id is something node/usages answers for (not a package, not a local). */
+    static boolean searchable(String nodeId) {
+        return nodeId != null
+                && !NodeIds.isPackage(nodeId)
+                && !nodeId.startsWith(NodeIds.LOCAL_PREFIX)
+                && nodeId.length() > 2;
+    }
+}

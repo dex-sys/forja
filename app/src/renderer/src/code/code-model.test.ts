@@ -5,6 +5,8 @@ import {
   classIdName,
   classPath,
   definitionOf,
+  placesOf,
+  usageTargetOf,
   headerMarks,
   declarationOf,
   indentLevels,
@@ -218,5 +220,46 @@ describe('classIdName', () => {
   it('is the name after the package, inner classes with their $', () => {
     expect(classIdName('Lcom/a/Outer$Inner;')).toBe('Outer$Inner');
     expect(classIdName('LTop;')).toBe('Top');
+  });
+});
+
+describe('usageTargetOf', () => {
+  it('searches for classes, members and locals, declarations included', () => {
+    const decl = ANNOTATIONS[3];
+    const ref = ANNOTATIONS[6];
+    if (!decl || !ref) throw new Error('fixture');
+    expect(usageTargetOf(CODE, decl)).toEqual({ nodeId: 'Lcom/a/Outer;->count:I', name: 'count', kind: 'field' });
+    expect(usageTargetOf(CODE, ref)?.nodeId).toBe('Lcom/a/Outer;->count:I');
+  });
+  it('has nothing for a package or a keyword', () => {
+    const pkg = ANNOTATIONS[0];
+    const sup = ANNOTATIONS[5];
+    if (!pkg || !sup) throw new Error('fixture');
+    expect(usageTargetOf(CODE, pkg)).toBeNull();
+    expect(usageTargetOf(CODE, sup)).toBeNull();
+  });
+});
+
+describe('placesOf', () => {
+  it('lists each use with its line, its text and the name in it, declarations left out', () => {
+    const places = placesOf(CODE, ANNOTATIONS, 'Lcom/a/Outer;->count:I');
+    expect(places).toHaveLength(1);
+    const [p] = places;
+    if (!p) throw new Error('none');
+    expect(CODE.slice(p.start, p.end)).toBe('count');
+    expect(p.line).toBe(9);
+    expect(p.text).toBe('this.count = MAX;');
+    expect(p.text.slice(p.from, p.to)).toBe('count');
+  });
+  it('counts lines across several uses', () => {
+    const code = 'a\n  x = 1;\n\n  y(x);';
+    const ann: CodeAnnotation[] = [
+      [4, 5, 'local', 'local:1', false],
+      [16, 17, 'local', 'local:1', false],
+    ];
+    expect(placesOf(code, ann, 'local:1').map((p) => [p.line, p.text, p.text.slice(p.from, p.to)])).toEqual([
+      [2, 'x = 1;', 'x'],
+      [4, 'y(x);', 'x'],
+    ]);
   });
 });

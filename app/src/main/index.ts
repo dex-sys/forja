@@ -15,6 +15,7 @@ import { checkOpenable, OPENABLE_EXTENSIONS, parseOpenArgs } from './project/ope
 import { ProjectController } from './project/project-controller';
 import { RecentFiles } from './project/recents';
 import { CodeService } from './project/code-service';
+import { parseUsagesArgs, parseUsagesInArgs, UsagesService } from './project/usages-service';
 import { parseFilterArgs, parseNodeIdArgs, TreeService } from './project/tree-service';
 import { NO_SANDBOX_MESSAGE, NO_SANDBOX_TITLE, refusesToRun } from './sandbox';
 import { handleFromApp, hardenSession, lockDownWebContents } from './security';
@@ -82,6 +83,7 @@ const project = new ProjectController({
 });
 const tree = new TreeService({ engine, state: () => project.state });
 const code = new CodeService({ engine, state: () => project.state });
+const usages = new UsagesService({ engine, state: () => project.state });
 
 let mainWindow: BrowserWindow | undefined;
 
@@ -180,6 +182,15 @@ handleFromApp(ProjectChannels.recents, appUrl, noArgs, () => recents.list());
 handleFromApp(TreeChannels.children, appUrl, parseNodeIdArgs, (id) => tree.children(id));
 handleFromApp(TreeChannels.filter, appUrl, parseFilterArgs, (query) => tree.filter(query));
 handleFromApp(CodeChannels.classCode, appUrl, parseNodeIdArgs, (id) => code.classCode(id));
+handleFromApp(CodeChannels.usages, appUrl, parseUsagesArgs, (id, everywhere) =>
+  usages.find(id, everywhere),
+);
+handleFromApp(CodeChannels.usagesIn, appUrl, parseUsagesInArgs, (search, id, classId) =>
+  usages.usagesIn(search, id, classId),
+);
+handleFromApp(CodeChannels.stopUsages, appUrl, noArgs, () => {
+  usages.stop();
+});
 handleFromApp(ProjectChannels.removeRecent, appUrl, parseOpenArgs, async (path) => {
   await recents.remove(path);
   broadcast(ProjectChannels.recentsChanged);

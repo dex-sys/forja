@@ -8,6 +8,50 @@
     return-void
 .end method
 
+.method public constructor <init>(I)V
+    .registers 2
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+    return-void
+.end method
+
+.method public constructor <init>(II)V
+    .registers 3
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+    return-void
+.end method
+
+.method public constructor <init>(Ljava/lang/String;)V
+    .registers 2
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+    return-void
+.end method
+
+.method public static make()[Ljava/lang/Object;
+    .registers 4
+    const/4 v0, 0x4
+    new-array v0, v0, [Ljava/lang/Object;
+    new-instance v1, Lcom/forja/fixtures/Calc;
+    invoke-direct {v1}, Lcom/forja/fixtures/Calc;-><init>()V
+    const/4 v2, 0x0
+    aput-object v1, v0, v2
+    new-instance v1, Lcom/forja/fixtures/Calc;
+    const/4 v2, 0x7
+    invoke-direct {v1, v2}, Lcom/forja/fixtures/Calc;-><init>(I)V
+    const/4 v2, 0x1
+    aput-object v1, v0, v2
+    new-instance v1, Lcom/forja/fixtures/Calc;
+    const/4 v2, 0x1
+    const/4 v3, 0x2
+    invoke-direct {v1, v2, v3}, Lcom/forja/fixtures/Calc;-><init>(II)V
+    const/4 v2, 0x2
+    aput-object v1, v0, v2
+    const/4 v1, 0x3
+    new-array v1, v1, [Lcom/forja/fixtures/Calc;
+    const/4 v2, 0x3
+    aput-object v1, v0, v2
+    return-object v0
+.end method
+
 .method public static add(II)I
     .registers 3
     add-int v0, p0, p1

@@ -1,8 +1,10 @@
 import { ChevronRight, TriangleAlert } from 'lucide-react';
 import {
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
+  type Ref,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from 'react';
@@ -13,7 +15,15 @@ import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import type { CodeDocument } from './code-editor';
-import { classPath, declarationOf, type Definition } from './code-model';
+import {
+  classPath,
+  declarationOf,
+  placesOf,
+  type CodeTarget,
+  type Definition,
+  type UsageTarget,
+} from './code-model';
+import type { UsagesRequest } from './usages';
 import styles from './CodePane.module.css';
 import { CodeView, type CodeViewHandle } from './CodeView';
 import { useClassCode, type ShownCode } from './useClassCode';
@@ -78,24 +88,35 @@ function useDocument(shown: ShownCode | null) {
     };
     // An inner class shares its top-level class's code: show it where it is declared.
     const ownReveal = node.id === result.classId ? null : declarationOf(result.annotations, node.id);
-    // A definition: where it is declared. jadx leaves some out (a synthetic method, an inlined
-    // lambda): then the class, and a note that says so.
+    // A usage: where it is. A definition: where it is declared; jadx leaves some out (a
+    // synthetic method, an inlined lambda): then the class, and a note that says so.
+    if (target && 'at' in target) {
+      return { node, result, names, doc, reveal: { from: target.at }, missing: null };
+    }
     const targetReveal = target && declarationOf(result.annotations, target.nodeId);
     const missing = target !== null && !targetReveal ? target : null;
-    return { node, names, doc, reveal: targetReveal ?? ownReveal, missing };
+    return { node, result, names, doc, reveal: targetReveal ?? ownReveal, missing };
   }, [shown]);
 }
 
 interface CodePaneProps {
   readonly node: TreeNode | null;
-  /** When a definition opened the class: the symbol to show (S2-02). */
-  readonly target: Definition | null;
+  /** When a definition or a usage opened the class: where to show it (S2-02, S2-04). */
+  readonly target: CodeTarget | null;
   /** Go to a definition in another class. */
   readonly onDefinition: (definition: Definition) => void;
+  /** Find the usages of a symbol (S2-04). */
+  readonly onFindUsages: (request: UsagesRequest) => void;
   /** How many times a class has been opened from the tree: each time, the focus comes here. */
   readonly opening: number;
   /** Esc in the pane: the focus goes back to the tree. */
   readonly onLeave: () => void;
+  readonly ref?: Ref<CodePaneHandle>;
+}
+
+export interface CodePaneHandle {
+  /** The focus to the code, or to the pane while there is none (from the usages panel). */
+  focus(): void;
 }
 
 /**
@@ -106,7 +127,15 @@ interface CodePaneProps {
  * goes into its code, or to "Try again", if the pane itself holds it, and only then: wherever
  * else the user put it meanwhile, by whatever means, it stays. Nothing guesses what they meant.
  */
-export function CodePane({ node, target, onDefinition, opening, onLeave }: CodePaneProps) {
+export function CodePane({
+  node,
+  target,
+  onDefinition,
+  onFindUsages,
+  opening,
+  onLeave,
+  ref,
+}: CodePaneProps) {
   // The target goes with the request for its class, so the class on screen keeps its own while
   // the next one loads.
   const code = useClassCode(node, target);
@@ -115,6 +144,16 @@ export function CodePane({ node, target, onDefinition, opening, onLeave }: CodeP
   const failureBox = useRef<HTMLDivElement>(null);
 
   const pane = useRef<HTMLElement>(null);
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => {
+        if (view.current) view.current.focus();
+        else pane.current?.focus();
+      },
+    }),
+    [],
+  );
   // Opening or retrying: the pane holds the focus (it stays on screen) until the code is there.
   const takeFocus = () => {
     pane.current?.focus();
@@ -191,7 +230,29 @@ export function CodePane({ node, target, onDefinition, opening, onLeave }: CodeP
             {strings.code.notInCode(ready.missing.name)}
           </p>
         )}
-        <CodeView ref={view} doc={ready.doc} reveal={ready.reveal} onDefinition={onDefinition} />
+        <CodeView
+          ref={view}
+          doc={ready.doc}
+          reveal={ready.reveal}
+          onDefinition={onDefinition}
+          onFindUsages={(usage: UsageTarget) => {
+            // A local lives in this code: its usages are found here, not in the engine.
+            const { result, names } = ready;
+            const local =
+              usage.kind === 'local'
+                ? {
+                    classNode: {
+                      id: result.classId,
+                      kind: 'class' as const,
+                      name: names[0] ?? ready.node.name,
+                      hasChildren: false,
+                    },
+                    places: placesOf(result.code, result.annotations, usage.nodeId),
+                  }
+                : null;
+            onFindUsages({ target: usage, local });
+          }}
+        />
       </>
     );
   }

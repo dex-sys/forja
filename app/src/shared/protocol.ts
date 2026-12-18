@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 3 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 4 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -39,6 +39,8 @@ export const Methods = {
   treeChildren: 'tree/children',
   treeFilter: 'tree/filter',
   classCode: 'class/code',
+  nodeUsages: 'node/usages',
+  nodeUsagesIn: 'node/usagesIn',
 } as const;
 
 /** JSON-RPC error codes (forja.protocol.ErrorCodes). */
@@ -221,4 +223,35 @@ export interface ClassCodeResult {
   readonly code: string;
   /** Sorted by start. */
   readonly annotations: readonly CodeAnnotation[];
+}
+
+/** Result of node/usages: the top-level classes whose code may use the symbol (S2-04). */
+export interface UsagesResult {
+  readonly classes: readonly TreeNode[];
+  /**
+   * jadx may also have written the symbol where its lists do not say: a constant (javac copies its
+   * value, jadx writes the name back: `R.id.share`) or a class holding one. Only searching every
+   * class finds those.
+   */
+  readonly partial: boolean;
+}
+
+/** One use of a symbol in a class's code. */
+export interface UsagePlace {
+  /** Offsets of the name in the code of class/code for the same class. */
+  readonly start: number;
+  readonly end: number;
+  /** From 1. */
+  readonly line: number;
+  /** The line without its indentation (cut around the name if very long). */
+  readonly text: string;
+  /** Where the name is in `text`. */
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Result of node/usagesIn: where the symbol is used in one top-level class. */
+export interface UsagesInResult {
+  readonly classId: string;
+  readonly places: readonly UsagePlace[];
 }
