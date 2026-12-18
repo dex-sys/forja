@@ -36,7 +36,7 @@ Las historias, en el orden en que se harán:
 | 13 | #24 | S2-12 · Atajos completos y hoja de atajos | 3 |
 | 14 | #11 | S1-11 · Pruebas e2e sin red de los Sprints 1 y 2 | 5 |
 
-**Orden de recorte (propuesta del equipo, pendiente del OK del PO):** si vamos por detrás,
+**Orden de recorte (aprobado por el PO el 2026-12-18):** si vamos por detrás,
 primero S2-12 (la hoja de atajos; los atajos de cada historia van con ella) y después S2-08.
 S2-02 y S2-04 no se recortan.
 
@@ -60,6 +60,7 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | Fecha | Historia | Estado | Nota |
 |---|---|---|---|
 | 2026-12-18 | Planning | Hecho | Compromiso de 55 pts (tablero ajustado: S1-11 a 5 pts, S2-20 y S2-21 con sus puntos). El grafo (#48–#52) pasa al milestone del Sprint 3. |
+| 2026-12-18 | #73 | Decisión del PO | Aprueba el orden de recorte (S2-12 y después S2-08). Sobre la comprobación sin red, el PO apuntó que casi todos los usuarios tendrán internet. El equipo aclaró que precisamente por eso importa: no prueba que Forja funcione sin red, sino que no envía nada fuera del equipo cuando hay red (RNF-16), y fue la que cazó la descarga del diccionario. El PO mantiene #73 como primera tarea. |
 
 ## Review
 
