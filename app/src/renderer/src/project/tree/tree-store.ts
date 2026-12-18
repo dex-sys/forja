@@ -105,6 +105,32 @@ export class TreeStore {
     return true;
   }
 
+  /**
+   * Where a class is in the tree (S2-03): the nodes to expand down to it, and its row. Each level
+   * is loaded on the way (as the rows load it). The row is the class itself, or the deepest class
+   * holding it if it has none (an anonymous class); null if the tree does not have it.
+   */
+  async pathTo(
+    classId: string,
+  ): Promise<{ readonly expand: readonly string[]; readonly row: string } | null> {
+    const pkg = classPackage(classId);
+    const expand: string[] = [];
+    let row: string | null = null;
+    let level = this.roots;
+    for (;;) {
+      const next = level.find((n) => holds(n, classId, pkg));
+      if (!next) break;
+      if (next.id === classId) return { expand, row: classId };
+      if (next.kind !== 'package') row = next.id;
+      if (!(await this.#ensureLoaded(next.id))) break;
+      expand.push(next.id);
+      level = this.#children.get(next.id) ?? EMPTY;
+    }
+    // Not down to the class itself: up to the deepest class that holds it, which is not expanded.
+    if (row === null) return null;
+    return { expand: expand.slice(0, expand.indexOf(row)), row };
+  }
+
   #ensureLoaded(nodeId: string): Promise<boolean> {
     if (this.#children.has(nodeId)) return Promise.resolve(true);
     const running = this.#loading.get(nodeId);
@@ -162,4 +188,19 @@ export class TreeStore {
     this.#lastEmit = this.#now();
     for (const listener of this.#listeners) listener();
   }
+}
+
+/** `Lcom/a/B$C;` → `com.a` (the default package is ''). */
+function classPackage(classId: string): string {
+  const slash = classId.lastIndexOf('/');
+  return slash < 0 ? '' : classId.slice(1, slash).replaceAll('/', '.');
+}
+
+/** Whether a tree node is, or holds, a class: its package or a package above, or a class above. */
+function holds(node: TreeNode, classId: string, pkg: string): boolean {
+  if (node.kind === 'package') {
+    const name = node.id.slice('pkg:'.length);
+    return name === pkg || (name !== '' && pkg.startsWith(`${name}.`));
+  }
+  return node.id === classId || classId.startsWith(`${node.id.slice(0, -1)}$`);
 }

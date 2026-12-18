@@ -104,6 +104,19 @@ npm run lint && npm run typecheck && npm test && npm run build
     Showing its class."
   - No se necesita nada nuevo del motor: cada referencia del código ya trae el id del símbolo, y la
     declaración está marcada en la clase que lo declara.
+- **Atrás y adelante** (S2-03; decisiones del PO del 2026-12-18):
+  - **Solo los saltos entran en el historial:** abrir una clase desde el árbol o el filtro, ir a
+    definición (también dentro de la misma clase) y abrir un uso. Mover el cursor o desplazarse no.
+  - **Alt+← / Alt+→**, los botones 4 y 5 del ratón, o las flechas a la izquierda de la ruta de la
+    clase, que se desactivan si no hay adónde ir y muestran su atajo. Se capturan antes que el
+    editor, cuyo Alt+flecha movería el cursor por la sintaxis.
+  - **Al volver, todo como estaba:** el cursor y el desplazamiento al píxel. Se guardan al salir de
+    cada visita; una clase que aún se estaba decompilando conserva el sitio con el que se abrió.
+  - **Como un navegador:** un salto nuevo después de volver atrás descarta lo que había adelante.
+    Guarda las 100 últimas visitas y empieza de cero con cada proyecto.
+  - **El árbol sigue la navegación sin quitar el foco:** despliega los paquetes hasta la clase, la
+    selecciona y la desplaza a la vista si no se veía; Esc desde el código va a ella. Con el filtro
+    puesto, el filtro no se toca; al quitarlo, el árbol ya está abierto en esa clase.
 - **Buscar usos** (S2-04): **Mayús+F12** o "Find usages" en el menú, sobre una clase, un método, un
   campo o una variable local; también sobre su declaración.
   - **Un panel bajo el código** con los usos agrupados por clase: el número de usos, y cada uso con su

@@ -1,7 +1,8 @@
-import { ChevronRight, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, TriangleAlert } from 'lucide-react';
 import {
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   type Ref,
@@ -11,7 +12,7 @@ import {
 import type { TreeNode } from '@shared/protocol';
 import { packageName } from '../format';
 import { strings } from '../strings';
-import { Button } from '../ui/Button';
+import { Button, IconButton } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import type { CodeDocument } from './code-editor';
@@ -26,6 +27,7 @@ import {
 import type { UsagesRequest } from './usages';
 import styles from './CodePane.module.css';
 import { CodeView, type CodeViewHandle } from './CodeView';
+import type { Visit } from './history';
 import { useClassCode, type ShownCode } from './useClassCode';
 
 /** Where the class on screen lives: its package, then the classes down to it. */
@@ -42,6 +44,30 @@ function Crumbs({ node, names }: { readonly node: TreeNode; readonly names: read
         ))}
       </ol>
     </nav>
+  );
+}
+
+/** Back and forward through the jumps (S2-03), with their shortcuts in the tooltips. */
+function HistoryNav({ history }: { readonly history: HistoryButtons }) {
+  return (
+    <div className={cx(styles.history)} role="group" aria-label={strings.code.history}>
+      <IconButton
+        label={strings.code.back}
+        shortcut={['Alt', '←']}
+        isDisabled={!history.canGoBack}
+        onPress={history.onBack}
+      >
+        <ArrowLeft {...iconProps} />
+      </IconButton>
+      <IconButton
+        label={strings.code.forward}
+        shortcut={['Alt', '→']}
+        isDisabled={!history.canGoForward}
+        onPress={history.onForward}
+      >
+        <ArrowRight {...iconProps} />
+      </IconButton>
+    </div>
   );
 }
 
@@ -91,7 +117,8 @@ function useDocument(shown: ShownCode | null) {
     // A usage: where it is. A definition: where it is declared; jadx leaves some out (a
     // synthetic method, an inlined lambda): then the class, and a note that says so.
     if (target && 'at' in target) {
-      return { node, result, names, doc, reveal: { from: target.at }, missing: null };
+      const reveal = { from: target.at, scroll: target.scroll };
+      return { node, result, names, doc, reveal, missing: null };
     }
     const targetReveal = target && declarationOf(result.annotations, target.nodeId);
     const missing = target !== null && !targetReveal ? target : null;
@@ -111,12 +138,25 @@ interface CodePaneProps {
   readonly opening: number;
   /** Esc in the pane: the focus goes back to the tree. */
   readonly onLeave: () => void;
+  /** A jump within the code on screen (S2-03): the history counts it. */
+  readonly onJump: (to: Visit<CodeTarget>) => void;
+  /** Back and forward (S2-03), beside the crumbs. */
+  readonly history: HistoryButtons;
   readonly ref?: Ref<CodePaneHandle>;
+}
+
+export interface HistoryButtons {
+  readonly canGoBack: boolean;
+  readonly canGoForward: boolean;
+  readonly onBack: () => void;
+  readonly onForward: () => void;
 }
 
 export interface CodePaneHandle {
   /** The focus to the code, or to the pane while there is none (from the usages panel). */
   focus(): void;
+  /** The class whose code is on screen, and where the user is in it (S2-03); null if none. */
+  here(): Visit<CodeTarget> | null;
 }
 
 /**
@@ -134,6 +174,8 @@ export function CodePane({
   onFindUsages,
   opening,
   onLeave,
+  onJump,
+  history,
   ref,
 }: CodePaneProps) {
   // The target goes with the request for its class, so the class on screen keeps its own while
@@ -144,12 +186,21 @@ export function CodePane({
   const failureBox = useRef<HTMLDivElement>(null);
 
   const pane = useRef<HTMLElement>(null);
+  const readyRef = useRef(ready);
+  useLayoutEffect(() => {
+    readyRef.current = ready;
+  });
   useImperativeHandle(
     ref,
     () => ({
       focus: () => {
         if (view.current) view.current.focus();
         else pane.current?.focus();
+      },
+      here: () => {
+        const spot = view.current?.spot();
+        const on = readyRef.current;
+        return spot && on ? { node: on.node, target: spot } : null;
       },
     }),
     [],
@@ -235,6 +286,9 @@ export function CodePane({
           doc={ready.doc}
           reveal={ready.reveal}
           onDefinition={onDefinition}
+          onJump={(at) => {
+            onJump({ node: ready.node, target: { at } });
+          }}
           onFindUsages={(usage: UsageTarget) => {
             // A local lives in this code: its usages are found here, not in the engine.
             const { result, names } = ready;
@@ -277,7 +331,10 @@ export function CodePane({
         }
       }}
     >
-      <Crumbs node={onScreen} names={names} />
+      <div className={cx(styles.bar)}>
+        <HistoryNav history={history} />
+        <Crumbs node={onScreen} names={names} />
+      </div>
       <div className={cx(styles.body)}>{body}</div>
     </section>
   );

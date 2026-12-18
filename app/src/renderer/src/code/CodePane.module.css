@@ -21,13 +21,31 @@
   transition: outline-color 0s linear 150ms;
 }
 
-/* Where the class lives (design system: the editor's location bar). */
-.crumbs {
+/* The editor's location bar: back and forward (S2-03), then where the class lives. */
+.bar {
   display: flex;
   align-items: center;
   min-width: 0;
-  padding: 0 var(--space-5);
+  padding-left: var(--space-2);
   border-bottom: 1px solid var(--color-line-subtle);
+}
+.history {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+/* Small enough for the 30 px bar, as wide as they are tall. */
+.history > button {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+}
+.crumbs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--space-4);
   font-size: var(--size-xs);
   color: var(--color-fg-muted);
 }
