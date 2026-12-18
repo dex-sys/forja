@@ -5,6 +5,16 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Añadido
+- **Ir a definición** (S2-02): Ctrl+clic o F12 sobre una clase, un método, un campo o una variable
+  local lleva a su declaración, en la clase que la declara y con la línea centrada. Ctrl subraya los
+  símbolos que llevan a algún sitio. Si jadx no escribe el miembro, se abre su clase con una nota.
+- **Menú contextual del código** (decisión del PO): con clic derecho, Mayús+F10 o la tecla de menú.
+  Muestra siempre sus acciones con su atajo y desactiva las que no se pueden usar ahí: "Go to
+  definition" y "Copy".
+- La comprobación sin red y del *sandbox* corre en **todos los PR**, como checks obligatorios de
+  `main` (#73, acción de la retro del Sprint 1).
+
 ## [0.1.0] - 2026-12-17
 
 Primera versión (Sprint 1): abre un APK, muestra su árbol de clases y el código Java, sin red.

@@ -13,7 +13,7 @@ import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import type { CodeDocument } from './code-editor';
-import { classPath, declarationOf } from './code-model';
+import { classPath, declarationOf, type Definition } from './code-model';
 import styles from './CodePane.module.css';
 import { CodeView, type CodeViewHandle } from './CodeView';
 import { useClassCode, type ShownCode } from './useClassCode';
@@ -62,8 +62,11 @@ function FailureBox({
   );
 }
 
-/** The code of a class that arrived, ready for the editor. */
-function useDocument(shown: ShownCode | null) {
+/**
+ * The code of a class that arrived, ready for the editor, and where to show it: `target`'s
+ * declaration when a definition opened it, else the class's own.
+ */
+function useDocument(shown: ShownCode | null, target: Definition | null) {
   return useMemo(() => {
     if (!shown || !('result' in shown)) return null;
     const { node, result } = shown;
@@ -74,13 +77,21 @@ function useDocument(shown: ShownCode | null) {
       label: strings.code.label(names.at(-1) ?? node.name),
     };
     // An inner class shares its top-level class's code: show it where it is declared.
-    const reveal = node.id === result.classId ? null : declarationOf(result.annotations, node.id);
-    return { node, names, doc, reveal };
-  }, [shown]);
+    const ownReveal = node.id === result.classId ? null : declarationOf(result.annotations, node.id);
+    // A definition: where it is declared. jadx leaves some out (a synthetic method, an inlined
+    // lambda): then the class, and a note that says so.
+    const targetReveal = target && declarationOf(result.annotations, target.nodeId);
+    const missing = target !== null && !targetReveal ? target : null;
+    return { node, names, doc, reveal: targetReveal ?? ownReveal, missing };
+  }, [shown, target]);
 }
 
 interface CodePaneProps {
   readonly node: TreeNode | null;
+  /** When a definition opened the class: the symbol to show (S2-02). */
+  readonly target: Definition | null;
+  /** Go to a definition in another class. */
+  readonly onDefinition: (definition: Definition) => void;
   /** How many times a class has been opened from the tree: each time, the focus comes here. */
   readonly opening: number;
   /** Esc in the pane: the focus goes back to the tree. */
@@ -95,9 +106,10 @@ interface CodePaneProps {
  * goes into its code, or to "Try again", if the pane itself holds it, and only then: wherever
  * else the user put it meanwhile, by whatever means, it stays. Nothing guesses what they meant.
  */
-export function CodePane({ node, opening, onLeave }: CodePaneProps) {
+export function CodePane({ node, target, onDefinition, opening, onLeave }: CodePaneProps) {
   const code = useClassCode(node);
-  const ready = useDocument(code.shown);
+  // The target belongs to the node it came with; once the node on screen is another, it is gone.
+  const ready = useDocument(code.shown, code.shown?.node === node ? target : null);
   const view = useRef<CodeViewHandle>(null);
   const failureBox = useRef<HTMLDivElement>(null);
 
@@ -171,7 +183,16 @@ export function CodePane({ node, opening, onLeave }: CodePaneProps) {
       />
     );
   } else if (ready) {
-    body = <CodeView ref={view} doc={ready.doc} reveal={ready.reveal} />;
+    body = (
+      <>
+        {ready.missing && (
+          <p className={cx(styles.note)} role="status">
+            {strings.code.notInCode(ready.missing.name)}
+          </p>
+        )}
+        <CodeView ref={view} doc={ready.doc} reveal={ready.reveal} onDefinition={onDefinition} />
+      </>
+    );
   }
 
   const showingCode = !decompiling && !failure && ready !== null;
