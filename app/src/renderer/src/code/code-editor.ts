@@ -379,12 +379,22 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
   };
   const atCaret = (view: EditorView) => {
     const head = view.state.selection.main.head;
-    const box = view.coordsAtPos(head) ?? view.contentDOM.getBoundingClientRect();
+    // The caret may be scrolled out of sight (or out of the rendered lines): then the menu opens
+    // at the top left of the visible code, never off screen.
+    const seen = view.scrollDOM.getBoundingClientRect();
+    const caret = view.coordsAtPos(head);
+    const visible =
+      caret !== null &&
+      caret.top >= seen.top &&
+      caret.bottom <= seen.bottom &&
+      caret.left >= seen.left &&
+      caret.left <= seen.right;
+    const content = view.contentDOM.getBoundingClientRect();
     actions.openMenu({
       definition: definitionAtPos(doc, head),
       canCopy: hasSelection(view),
-      x: box.left,
-      y: box.bottom,
+      x: visible ? caret.left : Math.max(seen.left, content.left),
+      y: visible ? caret.bottom : seen.top,
     });
     return true;
   };

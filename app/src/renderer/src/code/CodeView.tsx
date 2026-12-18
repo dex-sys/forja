@@ -129,7 +129,14 @@ export function CodeView({ doc, reveal, onDefinition, ref }: CodeViewProps) {
           }}
           onGoToDefinition={() => {
             setMenu(null);
-            if (menu.definition) actions.current.goToDefinition(menu.definition);
+            // Once the menu, which holds the focus while it is open, has gone: a jump within
+            // this code focuses the editor, and the menu going away must not take it back.
+            const { definition } = menu;
+            if (definition) {
+              setTimeout(() => {
+                actions.current.goToDefinition(definition);
+              }, 0);
+            }
           }}
           onCopy={() => {
             setMenu(null);

@@ -66,10 +66,10 @@ function FailureBox({
  * The code of a class that arrived, ready for the editor, and where to show it: `target`'s
  * declaration when a definition opened it, else the class's own.
  */
-function useDocument(shown: ShownCode | null, target: Definition | null) {
+function useDocument(shown: ShownCode | null) {
   return useMemo(() => {
     if (!shown || !('result' in shown)) return null;
-    const { node, result } = shown;
+    const { node, result, target } = shown;
     const names = classPath(result.code, result.annotations, node.id);
     const doc: CodeDocument = {
       code: result.code,
@@ -83,7 +83,7 @@ function useDocument(shown: ShownCode | null, target: Definition | null) {
     const targetReveal = target && declarationOf(result.annotations, target.nodeId);
     const missing = target !== null && !targetReveal ? target : null;
     return { node, names, doc, reveal: targetReveal ?? ownReveal, missing };
-  }, [shown, target]);
+  }, [shown]);
 }
 
 interface CodePaneProps {
@@ -107,9 +107,10 @@ interface CodePaneProps {
  * else the user put it meanwhile, by whatever means, it stays. Nothing guesses what they meant.
  */
 export function CodePane({ node, target, onDefinition, opening, onLeave }: CodePaneProps) {
-  const code = useClassCode(node);
-  // The target belongs to the node it came with; once the node on screen is another, it is gone.
-  const ready = useDocument(code.shown, code.shown?.node === node ? target : null);
+  // The target goes with the request for its class, so the class on screen keeps its own while
+  // the next one loads.
+  const code = useClassCode(node, target);
+  const ready = useDocument(code.shown);
   const view = useRef<CodeViewHandle>(null);
   const failureBox = useRef<HTMLDivElement>(null);
 
