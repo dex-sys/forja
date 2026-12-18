@@ -79,6 +79,9 @@ public final class ProjectService {
     private JadxProject current; // guarded by lock
     private volatile CompletableFuture<?> pendingOpen;
 
+    /** The symbol index being built for the open project: a new open or a close cancels it. */
+    private volatile CompletableFuture<?> indexing;
+
     public ProjectService(Tasks tasks, JadxProject.Options options) {
         this(tasks, options, newDecompilers(Runtime.getRuntime().availableProcessors()));
     }
@@ -134,10 +137,14 @@ public final class ProjectService {
                         ctx -> openNow(path, ctx, installed));
         pendingOpen = future;
         // The symbol index (S2-05) takes about a second on an APK of 30 000 classes: built as soon
-        // as the project is open, the first search does not wait for it. On the workers, under the
-        // read lock like any request: closing the project waits for it, at most that second.
+        // as the project is open, the first search does not wait for it. Under the read lock like
+        // any request, so a new open or a close cancels it rather than wait for it.
         future.thenRun(() ->
-                tasks.submit("Index symbols", null, ctx -> withProject(JadxProject::symbolCount)));
+                indexing =
+                        tasks.submit(
+                                "Index symbols",
+                                null,
+                                ctx -> withProject(p -> p.symbolCount(ctx::checkCancelled))));
         // The app was told "cancelled": no project may stay behind (see openNow for the rest).
         // Async: this runs on the canceller's thread, maybe lsp4j's reader, which must not wait.
         future.whenCompleteAsync((r, e) -> {
@@ -324,6 +331,8 @@ public final class ProjectService {
     private void cancelPendingOpen() {
         CompletableFuture<?> pending = pendingOpen;
         if (pending != null) pending.cancel(true);
+        CompletableFuture<?> index = indexing;
+        if (index != null) index.cancel(true);
     }
 
     /** Runs {@code use} with the current project, which stays open until it returns. */

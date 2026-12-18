@@ -151,6 +151,10 @@ npm run lint && npm run typecheck && npm test && npm run build
     vive en un *shadow root* (React Aria no puede devolverlo ahí).
   - **Cada tecla pregunta al motor** (`symbols/search`), y el proceso principal cancela la búsqueda
     anterior. La lista no parpadea: se quedan los resultados de antes hasta que llegan los nuevos.
+    Intro antes de que lleguen espera la respuesta de lo escrito y abre su primer resultado, no
+    uno de la consulta anterior.
+  - **Los métodos y campos guardan hasta la mitad de la lista**, aunque coincidan más de 50 clases.
+  - **Va con el proyecto abierto:** volver a abrir el APK la encuentra cerrada.
 - **Menú contextual** (decisión del PO): se abre **siempre**, con clic derecho, **Mayús+F10** o la
   tecla de menú.
   - Las acciones que no se pueden usar ahí siguen en la lista, desactivadas, y cada una muestra su

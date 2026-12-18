@@ -42,11 +42,20 @@ class SymbolIndexTest {
                         .thenComparingInt((Scored s) -> s.e().name().length())
                         .thenComparing(s -> s.e().name())
                         .thenComparing(s -> s.e().id());
+        // Members keep up to half the limit (as many as there are, if fewer); classes come first.
+        int forMembers = Math.min(members.size(), limit / 2);
+        int forClasses = Math.min(classes.size(), limit - forMembers);
         var out = new ArrayList<String>();
-        for (var list : List.of(classes, members)) {
-            var best = list.stream().sorted(kept).limit(limit).sorted(shown).toList();
-            for (var s : best) if (out.size() < limit) out.add(s.e().id());
-        }
+        classes.stream()
+                .sorted(kept)
+                .limit(forClasses)
+                .sorted(shown)
+                .forEach(s -> out.add(s.e().id()));
+        members.stream()
+                .sorted(kept)
+                .limit(limit - out.size())
+                .sorted(shown)
+                .forEach(s -> out.add(s.e().id()));
         return out;
     }
 
@@ -65,6 +74,38 @@ class SymbolIndexTest {
                 }
             }
         }
+    }
+
+    @Test
+    void manyClassesDoNotHideAMemberCalledExactlyThat() {
+        var entries = new ArrayList<SymbolIndex.Entry>();
+        for (int i = 0; i < 80; i++) {
+            String id = "Lp/Runner" + i + ";";
+            entries.add(
+                    new SymbolIndex.Entry(id, NodeKind.CLASS, "Runner" + i, null, null, "p", id));
+        }
+        entries.add(
+                new SymbolIndex.Entry(
+                        "Lp/Task;->run()V",
+                        NodeKind.METHOD,
+                        "run",
+                        null,
+                        "()",
+                        "p.Task",
+                        "Lp/Task;"));
+        var result = new SymbolIndex(entries).search("run", 50, () -> {});
+        assertThat(result.hits()).hasSize(50);
+        assertThat(result.hits().getLast().id()).isEqualTo("Lp/Task;->run()V");
+        assertThat(result.hits().subList(0, 49)).allMatch(h -> h.kind().equals(NodeKind.CLASS));
+        assertThat(result.more()).isTrue();
+    }
+
+    @Test
+    void membersKeepUpToHalfTheLimit() {
+        assertThat(SymbolIndex.classShare(50, 80, 1)).isEqualTo(49);
+        assertThat(SymbolIndex.classShare(50, 80, 300)).isEqualTo(25);
+        assertThat(SymbolIndex.classShare(50, 3, 300)).isEqualTo(3); // members get the other 47
+        assertThat(SymbolIndex.classShare(1, 5, 5)).isEqualTo(1); // half of 1 is none
     }
 
     @Test

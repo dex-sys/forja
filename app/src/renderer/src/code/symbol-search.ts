@@ -27,6 +27,14 @@ export function definitionOfHit(hit: SymbolHit): Definition {
   return { nodeId: hit.id, classId: hit.classId, name: hit.name };
 }
 
+/**
+ * The hits answered for exactly `query`, or null while the answer on show is for an earlier one:
+ * Enter then waits for it, so a fast typist does not open a hit of the query before.
+ */
+export function freshHits(search: SymbolSearch, query: string): readonly SymbolHit[] | null {
+  return search.kind === 'done' && search.query === query.trim() ? search.result.hits : null;
+}
+
 /** What the box shows for the query typed. */
 export type SymbolSearch =
   | { readonly kind: 'empty' }

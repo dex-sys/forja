@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import {
   Autocomplete,
   Dialog,
@@ -19,7 +19,8 @@ import { cx, iconProps } from '../ui/cx';
 import { Shortcut } from '../ui/Kbd';
 import { KindGlyph } from '../ui/KindGlyph';
 import styles from './GoToSymbol.module.css';
-import { pieces, useSymbolSearch } from './symbol-search';
+import { deepActiveElement, refocusLater } from '../ui/focus';
+import { freshHits, pieces, useSymbolSearch } from './symbol-search';
 
 /** The letters of a name, the ones the query matched in `mark`. */
 function Marked({ text, marks }: { readonly text: string; readonly marks: readonly number[] }) {
@@ -99,6 +100,17 @@ function GoToBox({ onPick }: { readonly onPick: (hit: SymbolHit) => void }) {
   const [query, setQuery] = useState('');
   const search = useSymbolSearch(query);
   const hits = search.kind === 'done' && query.trim().length > 0 ? search.result.hits : [];
+  // Enter before the answer for the letters typed: the query it waits for, to open its first hit.
+  const [waitingFor, setWaitingFor] = useState<string | null>(null);
+  const fresh = freshHits(search, query);
+  const first = waitingFor === query.trim() ? fresh?.[0] : undefined;
+  // Once: the box may render again before it goes, with a new onPick.
+  const picked = useRef(false);
+  useEffect(() => {
+    if (!first || picked.current) return;
+    picked.current = true;
+    onPick(first);
+  }, [first, onPick]);
   return (
     <Dialog className={cx(styles.dialog)} aria-label={strings.goTo.title}>
       <Heading slot="title" className="visually-hidden">
@@ -119,7 +131,11 @@ function GoToBox({ onPick }: { readonly onPick: (hit: SymbolHit) => void }) {
           items={hits}
           className={cx(styles.list)}
           onAction={(id) => {
-            const hit = hits.find((h) => h.id === id);
+            if (!fresh) {
+              setWaitingFor(query.trim());
+              return;
+            }
+            const hit = fresh.find((h) => h.id === id);
             if (hit) onPick(hit);
           }}
         >
@@ -142,31 +158,59 @@ function GoToBox({ onPick }: { readonly onPick: (hit: SymbolHit) => void }) {
   );
 }
 
+/** Opens the box, from the shortcut. */
+export interface GoToSymbolHandle {
+  open(): void;
+}
+
 /**
  * Go to class or symbol (S2-05): a box over the code, like a command palette. The classes that
  * match come first, then the methods and fields; Enter opens the chosen one where it is declared.
- * Esc or a click outside closes it, and the focus goes back where it was.
+ * Esc or a click outside closes it, and the focus goes back where it was. Mounted with the open
+ * project (keyed by it): whether it is open goes with the project, so reopening the APK finds it
+ * closed.
  */
 export function GoToSymbol({
-  isOpen,
-  onClose,
+  ref,
   onPick,
 }: {
-  readonly isOpen: boolean;
-  readonly onClose: () => void;
+  readonly ref?: Ref<GoToSymbolHandle>;
   readonly onPick: (hit: SymbolHit) => void;
 }) {
+  const [isOpen, setOpen] = useState(false);
+  // Where the focus was when it opened: closed without a pick, the focus goes back there (React
+  // Aria would give it to the shadow host of the editor, which cannot hold it).
+  const from = useRef<HTMLElement | null>(null);
+  useImperativeHandle(
+    ref,
+    () => ({
+      open: () => {
+        if (!isOpen) from.current = deepActiveElement();
+        setOpen(true);
+      },
+    }),
+    [isOpen],
+  );
   return (
     <ModalOverlay
       isOpen={isOpen}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (open) return;
+        setOpen(false);
+        refocusLater(from.current);
+        from.current = null;
       }}
       isDismissable
       className={cx(styles.overlay)}
     >
       <Modal className={cx(styles.modal)}>
-        <GoToBox onPick={onPick} />
+        <GoToBox
+          onPick={(hit) => {
+            setOpen(false);
+            from.current = null;
+            onPick(hit);
+          }}
+        />
       </Modal>
     </ModalOverlay>
   );

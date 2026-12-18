@@ -82,11 +82,15 @@ Cómo lo resuelve S1-10:
 
 **Ir a clase o símbolo, S2-05.** `symbols/search(query, limit)` devuelve las clases y los
 miembros cuyo nombre contiene las letras de la consulta en orden: primero las clases y después
-los miembros, cada grupo del mejor al peor, como mucho `limit` (50 por defecto).
+los miembros, cada grupo del mejor al peor, como mucho `limit` (50 por defecto). Los miembros se
+guardan hasta la mitad del límite: muchas clases que coinciden por letras sueltas no pueden
+ocultar un método que se llama exactamente así (`run`).
 - **Índice:** `SymbolIndex` guarda una entrada por clase (también las internas), método y campo,
   sin anónimas, sintéticas, constructores ni `<clinit>`. Cada una lleva el nombre de jadx, el del
   APK si jadx lo renombró y una máscara de sus letras. Se construye en segundo plano en cuanto el
-  APK abre, en lectura como cualquier petición: con Element tarda 1,1 s.
+  APK abre, en lectura como cualquier petición: con Element tarda 1,1 s. Se puede cancelar, y
+  abrir otro APK o cerrar lo cancela en vez de esperarlo. Una búsqueda que llega mientras se
+  construye espera a tramos de 20 ms y deja de esperar si la cancelan, para no ocupar un hilo.
 - **Puntuación (`Fuzzy`):** inicios de palabra (la primera letra, una mayúscula tras otra que no lo
   es, el primer dígito de un número, lo que sigue a `_`, `$` u otro signo), letras
   seguidas, mismo caso, prefijo y nombre entero suman; los huecos y la longitud restan.
@@ -98,7 +102,8 @@ los miembros, cada grupo del mejor al peor, como mucho `limit` (50 por defecto).
   montículos de `long`). Con los montículos llenos, no puntúa los nombres que ni en el mejor caso
   podrían entrar. Reparte el índice entre los núcleos y une los mejores de cada parte. Un test
   compara el resultado con puntuarlo todo a mano, con 1, 3 y 8 partes.
-- **Medido** (mediana de 7, ya con el índice): 50 000 clases inventadas, 10–25 ms; Element, 5–38 ms en
+- **Medido** (mediana de 7, ya con el índice): 50 000 clases inventadas, 6–12 ms
+  (hasta 35 con la máquina cargada); Element, 5–38 ms en
   cuatro mediciones (una vez 47 ms para `a`, con la máquina cargada).
   `SymbolsOnLargeApkTest` lo mide con `FORJA_LARGE_APK`, porque los APK no están en el repositorio.
 

@@ -66,12 +66,21 @@ final class SymbolIndex {
                 || kind.equals(NodeKind.CONSTANT);
     }
 
-    /** Every class the tree shows (inner ones too), with its methods and fields. */
-    static SymbolIndex of(List<ClassNode> topLevel) {
+    /**
+     * Every class the tree shows (inner ones too), with its methods and fields.
+     *
+     * @param checkCancelled called every few classes; throws to stop the build
+     */
+    static SymbolIndex of(List<ClassNode> topLevel, Runnable checkCancelled) {
         var out = new ArrayList<Entry>();
-        for (ClassNode cls : topLevel) addClass(out, cls);
+        for (int i = 0; i < topLevel.size(); i++) {
+            if (i % CLASSES_PER_CHECK == 0) checkCancelled.run();
+            addClass(out, topLevel.get(i));
+        }
         return new SymbolIndex(out);
     }
+
+    private static final int CLASSES_PER_CHECK = 64;
 
     private static void addClass(List<Entry> out, ClassNode cls) {
         if (cls.isAnonymous() || cls.isSynthetic() || cls.contains(AFlag.DONT_GENERATE)) return;
@@ -141,12 +150,23 @@ final class SymbolIndex {
         return head.substring(head.lastIndexOf('.') + 1).replace('$', '.') + tail;
     }
 
+    /**
+     * How many of the {@code limit} hits go to classes: all they need, except that members keep up
+     * to half (as many as there are, if fewer). Whatever one side does not use, the other gets.
+     */
+    static int classShare(int limit, int classes, int members) {
+        int forMembers = Math.min(members, limit / 2);
+        return Math.min(classes, limit - forMembers);
+    }
+
     /** A hit kept: where it is, its score, and how it matched. */
     private record Found(int index, int score, int[] marks, boolean byOriginal) {}
 
     /**
      * The classes and members whose name (or original name) matches {@code query}: the best classes
-     * first, then the best members (decision of the PO), at most {@code limit} in all.
+     * first, then the best members (decision of the PO), at most {@code limit} in all. Members keep
+     * up to half of it (see {@link #classShare}): many weak class matches must not hide a method
+     * whose name is exactly the query.
      *
      * <p>The walk keeps only numbers: each hit's score and the length of its name packed in a
      * {@code long}, in two heaps of {@code limit}. The marks are worked out again for the few kept.
@@ -185,7 +205,9 @@ final class SymbolIndex {
         }
         var matcher = new Fuzzy.Matcher(q);
         var hits = new ArrayList<SymbolHit>(Math.min(limit, classes.size() + members.size()));
+        int forClasses = classShare(limit, classes.size(), members.size());
         for (TopK keep : List.of(classes, members)) {
+            int upTo = keep == classes ? forClasses : limit;
             var kept = new ArrayList<Found>(keep.size());
             for (int k = 0; k < keep.size(); k++) {
                 int found = keep.index(k);
@@ -195,11 +217,17 @@ final class SymbolIndex {
                 int score = matcher.score(byOriginal ? e.original() : e.name());
                 kept.add(new Found(i, score, matcher.marks(), byOriginal));
             }
-            kept.sort(better());
-            for (Found f : kept) {
-                if (hits.size() == limit) break;
-                hits.add(hit(f));
-            }
+            // Which ones stay: the heap's own order (score, shorter name, earlier), then shown.
+            kept.sort(
+                    Comparator.comparingInt((Found f) -> -f.score())
+                            .thenComparingInt(f -> entries[f.index()].name().length())
+                            .thenComparingInt(Found::index));
+            var shown =
+                    new ArrayList<>(
+                            kept.subList(
+                                    0, Math.max(0, Math.min(kept.size(), upTo - hits.size()))));
+            shown.sort(better());
+            for (Found f : shown) hits.add(hit(f));
         }
         if (classes.size() + members.size() > hits.size()) more = true;
         return new SymbolSearchResult(hits, more);

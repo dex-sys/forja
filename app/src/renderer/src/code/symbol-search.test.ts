@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SymbolHit } from '@shared/protocol';
-import { definitionOfHit, pieces } from './symbol-search';
+import { definitionOfHit, freshHits, pieces, type SymbolSearch } from './symbol-search';
 
 describe('pieces', () => {
   it('marks the letters the query matched, in runs', () => {
@@ -21,6 +21,24 @@ describe('pieces', () => {
       { text: 'a', marked: false },
       { text: 'b', marked: true },
     ]);
+  });
+});
+
+describe('freshHits', () => {
+  const done = (query: string): SymbolSearch => ({
+    kind: 'done',
+    query,
+    result: { hits: [], more: false },
+  });
+
+  it('are the hits of the query typed, spaces aside', () => {
+    expect(freshHits(done('MainAct'), ' MainAct ')).toEqual([]);
+  });
+
+  it('are none while the answer on show is for an earlier query', () => {
+    expect(freshHits(done('Main'), 'MainAct')).toBeNull();
+    expect(freshHits({ kind: 'searching' }, 'MainAct')).toBeNull();
+    expect(freshHits({ kind: 'failed', message: 'x' }, 'MainAct')).toBeNull();
   });
 });
 

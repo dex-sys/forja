@@ -17,7 +17,7 @@ import {
   type History,
   type Visit,
 } from './code/history';
-import { GoToSymbol } from './code/GoToSymbol';
+import { GoToSymbol, type GoToSymbolHandle } from './code/GoToSymbol';
 import { definitionOfHit } from './code/symbol-search';
 import type { UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
@@ -32,7 +32,6 @@ import { AppHeader } from './shell/AppHeader';
 import { Shell } from './shell/Shell';
 import { StatusBar } from './StatusBar';
 import { strings } from './strings';
-import { deepActiveElement, refocusLater } from './ui/focus';
 import { PanelSplitter } from './ui/PanelSplitter';
 import { Welcome } from './welcome/Welcome';
 
@@ -101,11 +100,9 @@ export function App() {
   }>();
   const travelRef = useRef<((by: -1 | 1) => void) | null>(null);
   let travel: ((by: -1 | 1) => void) | null = null;
-  // Go to class or symbol (S2-05): open for the project it was asked in.
-  const [goTo, setGoTo] = useState<string>();
+  // Go to class or symbol (S2-05), mounted with the open project.
+  const goTo = useRef<GoToSymbolHandle>(null);
   const openGoToRef = useRef<(() => void) | null>(null);
-  // Where the focus was when it opened: closed without a pick, the focus goes back there.
-  const goToFrom = useRef<HTMLElement | null>(null);
   let openGoTo: (() => void) | null = null;
   useOpenShortcut();
   useHistoryKeys(travelRef);
@@ -165,8 +162,7 @@ export function App() {
         go({ node: classNodeOf(classId), target });
       };
       openGoTo = () => {
-        if (goTo !== projectKey) goToFrom.current = deepActiveElement();
-        setGoTo(projectKey);
+        goTo.current?.open();
       };
       travel = (by) => {
         const moved = step(historyHere, codePane.current?.here() ?? null, by);
@@ -276,15 +272,9 @@ export function App() {
             )}
           </div>
           <GoToSymbol
-            isOpen={goTo === projectKey}
-            onClose={() => {
-              setGoTo(undefined);
-              refocusLater(goToFrom.current);
-              goToFrom.current = null;
-            }}
+            key={projectKey}
+            ref={goTo}
             onPick={(hit) => {
-              setGoTo(undefined);
-              goToFrom.current = null;
               // A class opens as from the tree (an inner one at its declaration); a member at its own.
               if (hit.id === hit.classId) go({ node: classNodeOf(hit.id), target: null });
               else openAt(hit.classId, definitionOfHit(hit));
