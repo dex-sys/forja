@@ -102,7 +102,8 @@ final class Usages {
      * Where {@code nodeId} is named in {@code code}, declarations left out. A constructor is also
      * named by {@code new Foo(…)}, which the annotations give to the class (see Annotations).
      */
-    static List<UsagePlace> places(String code, List<CodeAnnotation> annotations, String nodeId) {
+    static List<UsagePlace> places(
+            String code, List<CodeAnnotation> annotations, String nodeId, int arity) {
         String newOf = constructorClass(nodeId);
         int[] lineStarts = lineStarts(code);
         List<UsagePlace> out = new ArrayList<>();
@@ -112,17 +113,110 @@ final class Usages {
                     a.nodeId().equals(nodeId)
                             || (newOf != null
                                     && a.nodeId().equals(newOf)
-                                    && afterNew(code, a.start()));
+                                    && afterNew(code, a.start())
+                                    && callsWith(callArity(code, a.end()), arity));
             if (match) out.add(place(code, lineStarts, a.start(), a.end()));
         }
         return out;
     }
 
+    /** The call is not this class's constructor: an array, or a class inside it. */
+    static final int NOT_A_CALL = -2;
+
+    /** The arguments could not be counted: the call is kept. */
+    static final int UNKNOWN = -1;
+
+    private static boolean callsWith(int found, int arity) {
+        return found != NOT_A_CALL && (found == UNKNOWN || arity == UNKNOWN || found == arity);
+    }
+
     /**
-     * Whether the class name at {@code start} follows {@code new}: {@code new Inner(}, {@code new
-     * Outer.Inner(} or {@code new com.a.Outer.Inner(}, where only the class names carry
-     * annotations.
+     * How many arguments the {@code new} whose class name ends at {@code end} passes. jadx marks
+     * {@code new Foo(1)} as the class, not as the constructor it calls, so overloads are told apart
+     * by their number of arguments (two with as many arguments both get the call). {@link
+     * #NOT_A_CALL} for {@code new Foo[n]} and for {@code Outer} in {@code new Outer.Inner()}.
      */
+    static int callArity(String code, int end) {
+        int i = skipSpaces(code, end);
+        if (i < code.length() && code.charAt(i) == '<') { // new Foo<>(…), new Foo<String>(…)
+            for (int depth = 0; i < code.length(); i++) {
+                char c = code.charAt(i);
+                if (c == '<') depth++;
+                else if (c == '>' && --depth == 0) break;
+            }
+            i = skipSpaces(code, i + 1);
+        }
+        if (i >= code.length()) return UNKNOWN;
+        char next = code.charAt(i);
+        if (next == '.' || next == '[') return NOT_A_CALL;
+        if (next != '(') return UNKNOWN;
+        int depth = 0;
+        int commas = 0;
+        boolean any = false;
+        for (; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '"' || c == '\'') {
+                i = literalEnd(code, i);
+                any = true;
+            } else if (c == '/' && code.startsWith("/*", i)) {
+                int close = code.indexOf("*/", i + 2);
+                if (close < 0) return UNKNOWN;
+                i = close + 1;
+            } else if (c == '(' || c == '[' || c == '{') {
+                if (depth++ > 0) any = true;
+            } else if (c == ')' || c == ']' || c == '}') {
+                if (--depth == 0) return any ? commas + 1 : 0;
+            } else if (c == ',' && depth == 1) {
+                commas++;
+            } else if (!Character.isWhitespace(c)) {
+                any = true;
+            }
+        }
+        return UNKNOWN;
+    }
+
+    private static int skipSpaces(String code, int i) {
+        while (i < code.length() && Character.isWhitespace(code.charAt(i))) i++;
+        return i;
+    }
+
+    /** The index of the quote that closes the string or char literal opened at {@code open}. */
+    private static int literalEnd(String code, int open) {
+        char quote = code.charAt(open);
+        for (int i = open + 1; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '\\') i++;
+            else if (c == quote || c == '\n') return i;
+        }
+        return code.length();
+    }
+
+    /**
+     * The arguments a constructor takes in the code: its descriptor's, without the outer instance
+     * an inner class receives first. {@link #UNKNOWN} if {@code nodeId} is not a constructor.
+     */
+    static int arity(PackageTree tree, String nodeId) {
+        String clsId = constructorClass(nodeId);
+        if (clsId == null) return UNKNOWN;
+        ClassNode cls;
+        try {
+            cls = tree.clazz(clsId);
+        } catch (UnknownNodeException e) {
+            return UNKNOWN;
+        }
+        MethodNode ctor = cls.searchMethodByShortId(nodeId.substring(nodeId.indexOf("->") + 2));
+        if (ctor == null) return UNKNOWN;
+        var args = ctor.getMethodInfo().getArgumentsTypes();
+        ClassNode outer = cls.getParentClass();
+        boolean outerInstance =
+                outer != cls
+                        && !cls.getAccessFlags().isStatic()
+                        && !args.isEmpty()
+                        && args.getFirst().equals(outer.getClassInfo().getType());
+        return args.size() - (outerInstance ? 1 : 0);
+    }
+
+    /** Whether the class name that starts at {@code start} follows {@code new}. */
     private static boolean afterNew(String code, int start) {
         int at = start;
         while (at > 0

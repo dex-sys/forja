@@ -71,7 +71,8 @@ Cómo lo resuelve S1-10:
   decompila nada, así que responde al momento.
 - **`node/usagesIn(nodeId, classId)`:** decompila una de esas clases (o la toma de la caché) y
   devuelve los sitios a partir de **sus propias anotaciones**, con su línea. Así las posiciones son
-  siempre las del código que se ve. No se usa `getUsePlacesFor()`.
+  siempre las del código que se ve. No se usa `getUsePlacesFor()`. jadx marca `new Foo(…)` como
+  la clase, así que el constructor se reconoce por el número de argumentos de la llamada.
 - **La app pide una clase cada vez**, de dos en dos, y cancela las que faltan al parar o empezar
   otra búsqueda.
 - **Constantes:** javac copia su valor en el código, jadx vuelve a escribir su nombre

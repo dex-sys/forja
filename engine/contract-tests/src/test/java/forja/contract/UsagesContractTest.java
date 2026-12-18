@@ -79,6 +79,28 @@ class UsagesContractTest {
     }
 
     @Test
+    void eachConstructorOverloadHasItsOwnCalls() {
+        // make() holds new Calc(), new Calc(7), new Calc(1, 2) and new Calc[3]; jadx marks each
+        // call as the class, so the overload is told by the number of arguments.
+        String calc = PKG + "Calc;";
+        assertThat(places(calc + "-><init>()V", calc, "Calc")).hasSize(1);
+        assertThat(places(calc + "-><init>(II)V", calc, "Calc")).hasSize(1);
+        // Calc(int) and Calc(String) both take one argument: both get the call.
+        assertThat(places(calc + "-><init>(I)V", calc, "Calc")).hasSize(1);
+        assertThat(places(calc + "-><init>(Ljava/lang/String;)V", calc, "Calc")).hasSize(1);
+        // An array of Calc calls no constructor.
+        assertThat(places(calc + "-><init>()V", calc, "Calc"))
+                .noneMatch(p -> p.text().substring(p.to()).startsWith("["));
+    }
+
+    @Test
+    void anOuterClassIsNotConstructedByNewOfItsInnerClass() {
+        // Holder's `new Outer.Inner()` names Outer, but calls Inner's constructor.
+        assertThat(places(PKG + "Outer;-><init>()V", PKG + "Holder;", "Outer")).isEmpty();
+        assertThat(places(PKG + "Outer$Inner;-><init>()V", PKG + "Holder;", "Inner")).hasSize(1);
+    }
+
+    @Test
     void anInnerClassIsUsedFromOtherClasses() {
         assertThat(users(PKG + "Outer$Inner;")).contains(PKG + "Holder;", PKG + "Outer;");
         // The field's type, the constructor call and the method's return type.

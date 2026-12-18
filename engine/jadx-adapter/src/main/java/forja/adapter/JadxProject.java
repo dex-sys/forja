@@ -178,7 +178,8 @@ public final class JadxProject implements AutoCloseable {
     public UsagesInResult usagesIn(String nodeId, String classId) {
         ClassCodeResult code = classCode(classId);
         return new UsagesInResult(
-                code.classId(), Usages.places(code.code(), code.annotations(), nodeId));
+                code.classId(),
+                Usages.places(code.code(), code.annotations(), nodeId, Usages.arity(tree, nodeId)));
     }
 
     /** Decompiled classes currently in the cache (for tests and diagnostics). */

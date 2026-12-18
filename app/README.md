@@ -117,7 +117,9 @@ npm run lint && npm run typecheck && npm test && npm run build
   - **Constantes** (`R.id.share`, un `static final String`) y clases que las tienen: jadx escribe su
     nombre donde javac había copiado el valor, y no apunta esos usos. El panel lo avisa y ofrece
     **"Search all classes"**, que recorre todas las clases.
-  - **Un constructor** también se usa en `new Foo(…)`, que el código marca como la clase.
+  - **Un constructor** también se usa en `new Foo(…)`, que jadx marca como la clase sin decir qué
+    constructor llama. Las sobrecargas se distinguen por el número de argumentos: si dos tienen
+    los mismos, la llamada sale en las dos. `new Foo[n]` no cuenta, ni `Outer` en `new Outer.Inner()`.
 - **Menú contextual** (decisión del PO): se abre **siempre**, con clic derecho, **Mayús+F10** o la
   tecla de menú.
   - Las acciones que no se pueden usar ahí siguen en la lista, desactivadas, y cada una muestra su
