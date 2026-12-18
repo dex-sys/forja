@@ -92,6 +92,28 @@ npm run lint && npm run typecheck && npm test && npm run build
   - Ctrl+F abre la búsqueda de CodeMirror con los campos y botones de la app. Intro y
     Mayús+Intro van a la siguiente y a la anterior coincidencia, y Esc vuelve al código.
   - `/` desde el código lleva al filtro del árbol: en un texto de solo lectura no escribe nada.
+- **Ir a definición** (S2-02): **Ctrl+clic** o **F12** sobre un símbolo lleva a su declaración.
+  - **Ctrl sobre un símbolo lo subraya**, como un enlace, si lleva a algún sitio. No llevan a
+    ningún sitio una declaración ni un paquete; tampoco `this`, `super` y `new`.
+  - **Una clase, un método o un campo** abren la clase que los declara, con el cursor en el nombre
+    y la línea centrada. El motor responde con la clase de primer nivel, igual que desde el árbol.
+  - **Una variable local, o un miembro de la misma clase** (incluidas sus clases internas): el
+    cursor salta en el código abierto, sin pedir nada al motor.
+  - **Si jadx no escribe el miembro** (un método sintético, un `valueOf` de enum, una lambda
+    incrustada), se abre su clase con una nota: "`valueOf` is not in the decompiled code.
+    Showing its class."
+  - No se necesita nada nuevo del motor: cada referencia del código ya trae el id del símbolo, y la
+    declaración está marcada en la clase que lo declara.
+- **Menú contextual** (decisión del PO): se abre **siempre**, con clic derecho, **Mayús+F10** o la
+  tecla de menú.
+  - Las acciones que no se pueden usar ahí siguen en la lista, desactivadas, y cada una muestra su
+    atajo: "Go to definition" (F12) y "Copy" (Ctrl+C). "Find usages" se añade con S2-04.
+  - Desde el teclado se abre en el cursor; con el ratón, en el puntero.
+  - Esc lo cierra y el foco vuelve al código. React Aria no puede devolverlo solo, porque el editor
+    vive en un *shadow root*.
+  - **"Copy" usa `execCommand('copy')`**, una vez cerrado el menú y con el foco en el editor, que
+    copia su propia selección. La API Clipboard no sirve: la sesión deniega todos los permisos
+    (S1-07).
 - **CSP:** CodeMirror inyecta sus estilos en tiempo de ejecución. Por eso el editor vive en un
   *shadow root*:
   - Ahí usa hojas de estilo construidas (`adoptedStyleSheets`), que `style-src 'self'` permite.

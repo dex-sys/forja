@@ -5,6 +5,7 @@ import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
 import { describeEngine } from './engine/engine-view';
 import { useEngineStatus } from './engine/useEngineStatus';
+import { classIdName, type Definition } from './code/code-model';
 import { CodePane } from './code/CodePane';
 import { formatCount } from './format';
 import { DropZone } from './project/DropZone';
@@ -29,6 +30,8 @@ export function App() {
     readonly project: string;
     readonly node: TreeNode;
     readonly times: number;
+    /** When a definition opened it (S2-02): the symbol to show. */
+    readonly target?: Definition;
   }>();
   const tree = useRef<ClassTreeHandle>(null);
   useOpenShortcut();
@@ -102,6 +105,25 @@ export function App() {
           <CodePane
             key={projectKey}
             node={openedHere?.node ?? null}
+            target={openedHere?.target ?? null}
+            onDefinition={(definition) => {
+              const { classId } = definition;
+              if (classId === null) return;
+              // The class that declares it, as the tree would hand it (a new object: asked
+              // for again, the cache answers).
+              const node: TreeNode = {
+                id: classId,
+                kind: 'class',
+                name: classIdName(classId),
+                hasChildren: false,
+              };
+              setOpened((o) => ({
+                project: projectKey,
+                node,
+                times: (o?.times ?? 0) + 1,
+                target: definition,
+              }));
+            }}
             opening={openedHere?.times ?? 0}
             onLeave={() => {
               tree.current?.focus(openedHere?.node.id);

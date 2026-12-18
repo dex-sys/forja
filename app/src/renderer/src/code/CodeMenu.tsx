@@ -1,0 +1,69 @@
+import { useRef } from 'react';
+import { Keyboard, Menu, MenuItem, Popover, Text } from 'react-aria-components';
+import { strings } from '../strings';
+import { cx } from '../ui/cx';
+import styles from './CodeMenu.module.css';
+
+export interface CodeMenuState {
+  /** Where to open, relative to the code view. */
+  readonly x: number;
+  readonly y: number;
+  readonly canGoToDefinition: boolean;
+  readonly canCopy: boolean;
+}
+
+interface CodeMenuProps {
+  readonly menu: CodeMenuState;
+  readonly onGoToDefinition: () => void;
+  readonly onCopy: () => void;
+  readonly onClose: () => void;
+}
+
+/**
+ * The context menu of the code (S2-02, decision of the PO): it always opens, with the actions
+ * that do not apply where it opened disabled but listed, so they are always where they were.
+ * React Aria gives it the menu's keys, and the focus goes back to the code when it closes.
+ */
+export function CodeMenu({ menu, onGoToDefinition, onCopy, onClose }: CodeMenuProps) {
+  // The point it opens at: an empty box there, for the popover to place itself against.
+  const anchor = useRef<HTMLDivElement>(null);
+  const disabled = [
+    ...(menu.canGoToDefinition ? [] : ['definition']),
+    ...(menu.canCopy ? [] : ['copy']),
+  ];
+  return (
+    <>
+      <div ref={anchor} className={cx(styles.anchor)} style={{ left: menu.x, top: menu.y }} />
+      <Popover
+        triggerRef={anchor}
+        isOpen
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        placement="bottom start"
+        offset={2}
+        className={cx(styles.popover)}
+      >
+        <Menu
+          aria-label={strings.code.menu.label}
+          autoFocus="first"
+          disabledKeys={disabled}
+          className={cx(styles.menu)}
+          onAction={(key) => {
+            if (key === 'definition') onGoToDefinition();
+            else if (key === 'copy') onCopy();
+          }}
+        >
+          <MenuItem id="definition" textValue={strings.code.menu.goToDefinition} className={cx(styles.item)}>
+            <Text slot="label">{strings.code.menu.goToDefinition}</Text>
+            <Keyboard className={cx(styles.keys)}>F12</Keyboard>
+          </MenuItem>
+          <MenuItem id="copy" textValue={strings.code.menu.copy} className={cx(styles.item)}>
+            <Text slot="label">{strings.code.menu.copy}</Text>
+            <Keyboard className={cx(styles.keys)}>Ctrl+C</Keyboard>
+          </MenuItem>
+        </Menu>
+      </Popover>
+    </>
+  );
+}

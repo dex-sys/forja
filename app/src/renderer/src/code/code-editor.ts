@@ -2,7 +2,7 @@ import { defaultKeymap } from '@codemirror/commands';
 import { java } from '@codemirror/lang-java';
 import { syntaxHighlighting } from '@codemirror/language';
 import { search, searchKeymap } from '@codemirror/search';
-import { EditorState, Prec, type Extension } from '@codemirror/state';
+import { EditorState, Prec, StateEffect, StateField, type Extension } from '@codemirror/state';
 import {
   Decoration,
   drawSelection,
@@ -19,12 +19,15 @@ import { tags as t, tagHighlighter } from '@lezer/highlight';
 import type { CodeAnnotation } from '@shared/protocol';
 import { strings } from '../strings';
 import {
+  annotationAt,
+  definitionOf,
   headerMarks,
   indentLevels,
   INDENT_UNIT,
   jadxWarnings,
   semanticMarks,
   type CodeMark,
+  type Definition,
 } from './code-model';
 
 /** Deepest indentation level with its own guide class; deeper lines draw this many. */
@@ -270,6 +273,12 @@ const theme = EditorView.theme(
     '.tok-annotation': { color: 'var(--syntax-annotation)' },
     '.tok-punctuation': { color: 'var(--syntax-punctuation)' },
     '.tok-decl': { fontWeight: 'var(--weight-semibold)' },
+    // Ctrl over a symbol that leads somewhere: it reads as a link (S2-02).
+    '.cm-definition-link': {
+      textDecoration: 'underline',
+      textUnderlineOffset: '3px',
+      cursor: 'pointer',
+    },
   },
   { dark: true },
 );
@@ -289,6 +298,169 @@ const refuseInput = EditorView.domEventHandlers({
   },
 });
 
+/** What the code asks of the app around it (S2-02). */
+export interface CodeActions {
+  /** Go to where `definition` is declared: F12, Ctrl+click or the context menu. */
+  readonly goToDefinition: (definition: Definition) => void;
+  /** Open the context menu at a point on screen, for the symbol there (or at the caret). */
+  readonly openMenu: (menu: CodeMenuRequest) => void;
+}
+
+export interface CodeMenuRequest {
+  /** Where the symbol leads; null when there is no symbol there, or it leads nowhere. */
+  readonly definition: Definition | null;
+  /** Whether there is a selection to copy. */
+  readonly canCopy: boolean;
+  /** Where to open, in the window's coordinates. */
+  readonly x: number;
+  readonly y: number;
+}
+
+const hasSelection = (view: EditorView) => view.state.selection.ranges.some((r) => !r.empty);
+
+/** Where the symbol at `pos` leads, if there is one and it leads somewhere. */
+function definitionAtPos(doc: CodeDocument, pos: number): Definition | null {
+  const a = annotationAt(doc.annotations, pos);
+  return a ? definitionOf(doc.code, a) : null;
+}
+
+/**
+ * The symbol under the pointer, if it leads somewhere. The pointer must be on the name itself:
+ * CodeMirror gives the nearest position for any point, the empty end of a line included.
+ */
+function definitionAtPoint(
+  view: EditorView,
+  doc: CodeDocument,
+  x: number,
+  y: number,
+): { readonly from: number; readonly to: number; readonly definition: Definition } | null {
+  const pos = view.posAtCoords({ x, y });
+  if (pos === null) return null;
+  const a = annotationAt(doc.annotations, pos);
+  const definition = a && definitionOf(doc.code, a);
+  if (!a || !definition) return null;
+  const start = view.coordsAtPos(a[0], 1);
+  const end = view.coordsAtPos(a[1], -1);
+  if (!start || !end) return null;
+  if (y < start.top || y > start.bottom || x < start.left || x > end.right) return null;
+  return { from: a[0], to: a[1], definition };
+}
+
+/** The symbol under the pointer while Ctrl is held: underlined, like a link. */
+const setLink = StateEffect.define<{ readonly from: number; readonly to: number } | null>();
+const linkField = StateField.define({
+  create: () => Decoration.none,
+  update(value, tr) {
+    for (const e of tr.effects) {
+      if (e.is(setLink)) {
+        value = e.value
+          ? Decoration.set([Decoration.mark({ class: 'cm-definition-link' }).range(e.value.from, e.value.to)])
+          : Decoration.none;
+      }
+    }
+    return value;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+/**
+ * Go to definition (S2-02): Ctrl+click and F12; Ctrl over a symbol underlines it. The context
+ * menu (right click, Shift+F10 or the menu key) always opens, with what applies enabled.
+ */
+function definitions(doc: CodeDocument, actions: CodeActions): Extension {
+  let pointer: { x: number; y: number } | null = null;
+  let shown: { from: number; to: number } | null = null;
+  const show = (view: EditorView, ctrl: boolean) => {
+    const hit = ctrl && pointer ? definitionAtPoint(view, doc, pointer.x, pointer.y) : null;
+    const next = hit && { from: hit.from, to: hit.to };
+    if (next?.from === shown?.from && next?.to === shown?.to) return;
+    shown = next;
+    view.dispatch({ effects: setLink.of(next) });
+  };
+  const atCaret = (view: EditorView) => {
+    const head = view.state.selection.main.head;
+    // The caret may be scrolled out of sight (or out of the rendered lines): then the menu opens
+    // at the top left of the visible code, never off screen.
+    const seen = view.scrollDOM.getBoundingClientRect();
+    const caret = view.coordsAtPos(head);
+    const visible =
+      caret !== null &&
+      caret.top >= seen.top &&
+      caret.bottom <= seen.bottom &&
+      caret.left >= seen.left &&
+      caret.left <= seen.right;
+    const content = view.contentDOM.getBoundingClientRect();
+    actions.openMenu({
+      definition: definitionAtPos(doc, head),
+      canCopy: hasSelection(view),
+      x: visible ? caret.left : Math.max(seen.left, content.left),
+      y: visible ? caret.bottom : seen.top,
+    });
+    return true;
+  };
+  return [
+    linkField,
+    keymap.of([
+      {
+        key: 'F12',
+        run: (view) => {
+          const definition = definitionAtPos(doc, view.state.selection.main.head);
+          if (definition) actions.goToDefinition(definition);
+          return true;
+        },
+      },
+      { key: 'Shift-F10', run: atCaret },
+    ]),
+    EditorView.domEventHandlers({
+      mousemove(e, view) {
+        pointer = { x: e.clientX, y: e.clientY };
+        show(view, e.ctrlKey || e.metaKey);
+      },
+      mouseleave(_e, view) {
+        pointer = null;
+        show(view, false);
+      },
+      keydown(e, view) {
+        if (e.key === 'Control' || e.key === 'Meta') show(view, true);
+        return false;
+      },
+      keyup(e, view) {
+        if (e.key === 'Control' || e.key === 'Meta') show(view, false);
+        return false;
+      },
+      blur(_e, view) {
+        show(view, false);
+      },
+      mousedown(e, view) {
+        if (e.button !== 0 || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return false;
+        const hit = definitionAtPoint(view, doc, e.clientX, e.clientY);
+        if (!hit) return false; // CodeMirror's own Ctrl+click
+        e.preventDefault();
+        show(view, false);
+        actions.goToDefinition(hit.definition);
+        return true;
+      },
+      contextmenu(e, view) {
+        e.preventDefault();
+        // The menu key fires it too, at a point of the browser's choosing: outside the text,
+        // the menu opens at the caret, for the symbol there.
+        const box = view.contentDOM.getBoundingClientRect();
+        const inside =
+          e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+        if (!inside || e.button !== 2) return atCaret(view);
+        const hit = definitionAtPoint(view, doc, e.clientX, e.clientY);
+        actions.openMenu({
+          definition: hit?.definition ?? null,
+          canCopy: hasSelection(view),
+          x: e.clientX,
+          y: e.clientY,
+        });
+        return true;
+      },
+    }),
+  ];
+}
+
 export interface CodeDocument {
   readonly code: string;
   readonly annotations: readonly CodeAnnotation[];
@@ -297,7 +469,7 @@ export interface CodeDocument {
 }
 
 /** A read-only editor state for one class: a new one for every class opened. */
-export function codeState(doc: CodeDocument): EditorState {
+export function codeState(doc: CodeDocument, actions: CodeActions): EditorState {
   return EditorState.create({
     doc: doc.code,
     extensions: [
@@ -316,6 +488,7 @@ export function codeState(doc: CodeDocument): EditorState {
       Prec.highest(EditorView.decorations.of(marks(jadxWarnings(doc.code)))),
       indentGuides(indentLevels(doc.code)),
       search({ top: true }),
+      definitions(doc, actions),
       keymap.of([...searchKeymap, ...defaultKeymap]),
       phrases,
       theme,

@@ -57,6 +57,14 @@ export const strings = {
     slowHint: 'Large classes can take a few seconds. The rest of the app keeps working.',
     failed: (className: string) => `${className} could not be decompiled.`,
     retry: 'Try again',
+    /** The context menu of the code (S2-02). */
+    menu: {
+      label: 'Code actions',
+      goToDefinition: 'Go to definition',
+      copy: 'Copy',
+    },
+    /** A symbol jadx left out of the code (a synthetic method, say): its class opens instead. */
+    notInCode: (name: string) => `${name} is not in the decompiled code. Showing its class.`,
     /** CodeMirror's search panel (Ctrl+F), in sentence case. */
     search: {
       Find: 'Find',

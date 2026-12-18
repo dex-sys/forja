@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ClassCodeResult, TreeNode } from '@shared/protocol';
+import type { Definition } from './code-model';
 import { ipcErrorMessage } from '../ipc';
 
 /** A class still decompiling after this long shows "Decompiling…" (S1-10). */
@@ -7,7 +8,13 @@ export const SLOW_CODE_MS = 150;
 
 /** What is on screen for a class: its code, or why there is none. */
 export type ShownCode =
-  | { readonly node: TreeNode; readonly request: number; readonly result: ClassCodeResult }
+  | {
+      readonly node: TreeNode;
+      readonly request: number;
+      readonly result: ClassCodeResult;
+      /** The definition that opened it (S2-02), shown with it until another class replaces it. */
+      readonly target: Definition | null;
+    }
   | { readonly node: TreeNode; readonly request: number; readonly error: string };
 
 export interface ClassCode {
@@ -30,12 +37,13 @@ export interface ClassCode {
  * request that took long, so a class that was slow once is not slow again when it comes back
  * from the cache (the tree hands back the same node object).
  */
-export function useClassCode(node: TreeNode | null): ClassCode {
+export function useClassCode(node: TreeNode | null, target: Definition | null = null): ClassCode {
   const [shown, setShown] = useState<ShownCode | null>(null);
-  const [request, setRequest] = useState({ node, number: 0 });
+  const [request, setRequest] = useState({ node, target, number: 0 });
   const [slowRequest, setSlowRequest] = useState<number | null>(null);
-  if (request.node !== node) setRequest({ node, number: request.number + 1 });
+  if (request.node !== node) setRequest({ node, target, number: request.number + 1 });
   const number = request.number;
+  const requestTarget = request.target;
 
   useEffect(() => {
     if (!node) return;
@@ -48,7 +56,7 @@ export function useClassCode(node: TreeNode | null): ClassCode {
       .then(
         (result) => {
           // null: another project opened meanwhile, or a newer request replaced this one.
-          if (live && result) setShown({ node, request: number, result });
+          if (live && result) setShown({ node, request: number, result, target: requestTarget });
         },
         (e: unknown) => {
           if (live) setShown({ node, request: number, error: ipcErrorMessage(e) });
@@ -61,7 +69,7 @@ export function useClassCode(node: TreeNode | null): ClassCode {
       live = false;
       clearTimeout(timer);
     };
-  }, [node, number]);
+  }, [node, number, requestTarget]);
 
   const pending = node && shown?.request !== number ? node : null;
   return {
@@ -69,7 +77,7 @@ export function useClassCode(node: TreeNode | null): ClassCode {
     pending,
     slow: pending !== null && slowRequest === number,
     retry: () => {
-      setRequest((r) => ({ node: r.node, number: r.number + 1 }));
+      setRequest((r) => ({ node: r.node, target: r.target, number: r.number + 1 }));
     },
   };
 }

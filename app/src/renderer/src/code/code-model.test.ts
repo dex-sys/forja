@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CodeAnnotation } from '@shared/protocol';
 import {
+  annotationAt,
+  classIdName,
   classPath,
+  definitionOf,
   headerMarks,
   declarationOf,
   indentLevels,
@@ -158,5 +161,62 @@ describe('classPath', () => {
     const code = 'class A$b {}';
     const annotations: CodeAnnotation[] = [[6, 9, 'class', 'LA$b;', true]];
     expect(classPath(code, annotations, 'LA$b;')).toEqual(['A$b']);
+  });
+});
+
+describe('annotationAt', () => {
+  const [countFrom, countTo] = at('count', 1);
+  it('finds the symbol under the caret, its end included', () => {
+    expect(annotationAt(ANNOTATIONS, countFrom)?.[3]).toBe('Lcom/a/Outer;->count:I');
+    expect(annotationAt(ANNOTATIONS, countFrom + 2)?.[4]).toBe(false);
+    expect(annotationAt(ANNOTATIONS, countTo)?.[3]).toBe('Lcom/a/Outer;->count:I');
+  });
+  it('finds nothing between symbols, before the first or after the last', () => {
+    expect(annotationAt(ANNOTATIONS, countTo + 2)).toBeNull();
+    expect(annotationAt(ANNOTATIONS, 0)).toBeNull();
+    expect(annotationAt(ANNOTATIONS, CODE.length)).toBeNull();
+    expect(annotationAt([], 3)).toBeNull();
+  });
+  it('prefers the symbol starting at the caret to one ending there', () => {
+    const touching: CodeAnnotation[] = [
+      [0, 3, 'class', 'La;', false],
+      [3, 6, 'field', 'La;->b:I', false],
+    ];
+    expect(annotationAt(touching, 3)?.[3]).toBe('La;->b:I');
+  });
+});
+
+describe('definitionOf', () => {
+  const of = (i: number) => {
+    const a = ANNOTATIONS[i];
+    if (!a) throw new Error('fixture');
+    return definitionOf(CODE, a);
+  };
+  it('leads a member to the class that declares it', () => {
+    expect(of(6)).toEqual({
+      nodeId: 'Lcom/a/Outer;->count:I',
+      classId: 'Lcom/a/Outer;',
+      name: 'count',
+    });
+  });
+  it('leads a class to itself', () => {
+    const ref: CodeAnnotation = [...at('Outer', 2), 'class', 'Lcom/a/Outer$Inner;', false];
+    expect(definitionOf(CODE, ref)?.classId).toBe('Lcom/a/Outer$Inner;');
+  });
+  it('keeps a local in the code on screen', () => {
+    const local: CodeAnnotation = [...at('count', 1), 'local', 'local:42', false];
+    expect(definitionOf(CODE, local)).toEqual({ nodeId: 'local:42', classId: null, name: 'count' });
+  });
+  it('has nothing for a declaration, a package or a keyword', () => {
+    expect(of(3)).toBeNull();
+    expect(definitionOf(CODE, [...at('com.a'), 'package', 'pkg:com.a', false])).toBeNull();
+    expect(of(5)).toBeNull();
+  });
+});
+
+describe('classIdName', () => {
+  it('is the name after the package, inner classes with their $', () => {
+    expect(classIdName('Lcom/a/Outer$Inner;')).toBe('Outer$Inner');
+    expect(classIdName('LTop;')).toBe('Top');
   });
 });

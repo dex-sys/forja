@@ -144,3 +144,60 @@ export function classPath(
     if (at < 0) return names;
   }
 }
+
+/**
+ * The symbol at `pos`, if any: the annotation whose name holds it, its end included, so the caret
+ * just after a name still counts. `annotations` are sorted by their start (the engine's order).
+ */
+export function annotationAt(
+  annotations: readonly CodeAnnotation[],
+  pos: number,
+): CodeAnnotation | null {
+  // The last annotation starting at or before pos.
+  let lo = 0;
+  let hi = annotations.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if ((annotations[mid]?.[0] ?? 0) <= pos) {
+      found = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  // A name ending at pos and another starting there (`a.b`, never `ab`): the one starting wins,
+  // so the caret at the start of a name goes to that name.
+  for (let i = found; i >= 0 && i >= found - 1; i--) {
+    const a = annotations[i];
+    if (a && a[0] <= pos && pos <= a[1]) return a;
+  }
+  return null;
+}
+
+/** Where a symbol leads: its declaration, in this code or in the class that holds it. */
+export interface Definition {
+  /** The symbol's id: a class, a member (`Lcom/a/B;->run()V`) or a local of this code. */
+  readonly nodeId: string;
+  /** The class to open for it; null for a local, declared in the code on screen. */
+  readonly classId: string | null;
+  /** The symbol's name as written here, for messages. */
+  readonly name: string;
+}
+
+/**
+ * Where going to the definition of `a` leads, or null: a declaration is already there, and a
+ * package is not in the code (the tree shows it).
+ */
+export function definitionOf(code: string, a: CodeAnnotation): Definition | null {
+  const [from, to, kind, nodeId, declaration] = a;
+  if (declaration || kind === 'package' || KEYWORDS.has(code.slice(from, to))) return null;
+  const name = code.slice(from, to);
+  if (kind === 'local') return { nodeId, classId: null, name };
+  const arrow = nodeId.indexOf('->');
+  return { nodeId, classId: arrow < 0 ? nodeId : nodeId.slice(0, arrow), name };
+}
+
+/** A class's simple name from its id: `Lcom/a/Outer$Inner;` → `Outer$Inner`. */
+export function classIdName(classId: string): string {
+  const body = classId.endsWith(';') ? classId.slice(0, -1) : classId;
+  return body.slice(body.lastIndexOf('/') + 1).replace(/^L/, '');
+}
