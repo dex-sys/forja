@@ -1,25 +1,16 @@
 # Release (S1-12). On a v* tag: the AppImage x86_64 with the engine and the JRE it runs on, checked
 # on a clean Debian 13 without Java and without any network (RNF-16), then published on GitHub
 # Releases with generated notes, SHA256SUMS and a provenance attestation (gh attestation verify).
-# On a pull request that touches the packaging, the same build and checks run; nothing is published.
+# On every pull request the same build and checks run, and nothing is published: a connection a
+# change brings in shows in its own PR, not at release time (Sprint 1 retrospective, #73).
+# `package` and `verify` are required checks on main. No path filter, or a PR that skips them
+# could never merge.
 name: Release
 
 on:
   push:
     tags: ["v*"]
   pull_request:
-    paths:
-      - .github/workflows/release.yml
-      - app/electron-builder.yml
-      - app/electron.vite.config.ts
-      - app/package.json
-      - app/package-lock.json
-      - app/packaging/**
-      - app/scripts/**
-      - app/src/main/**
-      - engine/**/build.gradle.kts
-      - engine/gradle/**
-      - engine/licenses/**
   workflow_dispatch:
 
 permissions:
