@@ -112,6 +112,13 @@ class TreeContractTest {
                                 false),
                         member(level + "->weight:I", NodeKind.FIELD, "weight", null, "int", false),
                         member(
+                                level + "->$values()[" + level,
+                                NodeKind.METHOD,
+                                "$values",
+                                "()",
+                                "Config.Level[]",
+                                true),
+                        member(
                                 level + "-><clinit>()V",
                                 NodeKind.METHOD,
                                 "<clinit>",
@@ -150,6 +157,30 @@ class TreeContractTest {
                 .filteredOn(n -> Boolean.TRUE.equals(n.synthetic()))
                 .extracting(TreeNode::name)
                 .containsExactly("lambda$greeter$0");
+    }
+
+    @Test
+    void decompilingAClassDoesNotChangeItsMembers() {
+        // jadx's passes change a class's methods and flags as they decompile it: the tree keeps
+        // the members as they were after loading. A project of its own, nothing decompiled yet.
+        try (JadxProject fresh = Fixtures.open()) {
+            var ids = new java.util.ArrayList<String>();
+            collectClasses(fresh, fresh.roots(), ids);
+            var before = new java.util.LinkedHashMap<String, List<TreeNode>>();
+            for (String id : ids) before.put(id, fresh.children(id));
+            for (String id : ids) fresh.classCode(id);
+            for (String id : ids) {
+                assertThat(fresh.children(id)).as("children of %s", id).isEqualTo(before.get(id));
+            }
+        }
+    }
+
+    private static void collectClasses(JadxProject p, List<TreeNode> nodes, List<String> out) {
+        for (TreeNode n : nodes) {
+            if (n.id().contains("->")) continue;
+            if (!n.kind().equals(NodeKind.PACKAGE)) out.add(n.id());
+            if (n.hasChildren()) collectClasses(p, p.children(n.id()), out);
+        }
     }
 
     @Test

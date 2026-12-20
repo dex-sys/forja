@@ -85,14 +85,73 @@ final class PackageTree {
         return first;
     }
 
-    /** A class's first line: the first of its methods'; 0 if none has one. */
-    static int sourceLine(ClassNode cls) {
-        int first = 0;
-        for (MethodNode mth : cls.getMethods()) {
-            int line = sourceLine(mth);
-            if (line > 0 && (first == 0 || line < first)) first = line;
+    /**
+     * A class's members as they were right after loading, like its visible inner classes:
+     * decompiling, on other threads, changes jadx's lists and flags, and the tree must not change
+     * under the user's feet nor read them while they change. That includes the names: jadx renames
+     * some methods as it decompiles them (an override takes its parent's name, {@code $values}
+     * becomes {@code values}), and Ctrl+N (S2-05) also has the names from loading. Types come from
+     * the dex and do not change.
+     */
+    private static final class Members {
+        final List<FieldNode> fields;
+        final AccessInfo[] fieldFlags;
+        final String[] fieldNames;
+        final List<MethodNode> methods;
+        final AccessInfo[] methodFlags;
+        final String[] methodNames;
+
+        /** The methods' first lines, read the first time they are needed. */
+        private volatile int[] lines;
+
+        Members(ClassNode cls) {
+            fields = List.copyOf(cls.getFields());
+            fieldFlags = fields.stream().map(FieldNode::getAccessFlags).toArray(AccessInfo[]::new);
+            methods = List.copyOf(cls.getMethods());
+            fieldNames = fields.stream().map(FieldNode::getAlias).toArray(String[]::new);
+            methodFlags =
+                    methods.stream().map(MethodNode::getAccessFlags).toArray(AccessInfo[]::new);
+            methodNames = methods.stream().map(MethodNode::getAlias).toArray(String[]::new);
         }
-        return first;
+
+        boolean isEmpty() {
+            return fields.isEmpty() && methods.isEmpty();
+        }
+
+        int[] lines() {
+            int[] l = lines;
+            if (l == null) {
+                l = new int[methods.size()]; // two threads may both read them: the same answer
+                for (int i = 0; i < l.length; i++) l[i] = sourceLine(methods.get(i));
+                lines = l;
+            }
+            return l;
+        }
+
+        /** The first line of the class: the first of its methods'; 0 if none has one. */
+        int firstLine() {
+            int first = 0;
+            for (int line : lines()) if (line > 0 && (first == 0 || line < first)) first = line;
+            return first;
+        }
+
+        /** The methods' indices, in the order of the code. */
+        List<Integer> methodOrder() {
+            int[] l = lines();
+            var order = new ArrayList<Integer>(l.length);
+            for (int i = 0; i < l.length; i++) order.add(i);
+            return byLine(order, i -> l[i]);
+        }
+    }
+
+    private int firstLine(ClassNode cls) {
+        return members(cls).firstLine();
+    }
+
+    private Members members(ClassNode cls) {
+        Members m = members.get(cls);
+        if (m == null) throw new UnknownNodeException(Ids.of(cls));
+        return m;
     }
 
     private static final class Pkg {
@@ -112,6 +171,7 @@ final class PackageTree {
     private final Map<String, Pkg> packages = new HashMap<>();
     private final Map<String, ClassNode> classes = new HashMap<>();
     private final Map<ClassNode, List<ClassNode>> visibleInner = new HashMap<>();
+    private final Map<ClassNode, Members> members = new HashMap<>();
 
     /** The class each inner class hangs from in the tree. */
     private final Map<ClassNode, ClassNode> outer = new HashMap<>();
@@ -172,18 +232,22 @@ final class PackageTree {
         }
         ClassNode cls = clazz(nodeId);
         var out = new ArrayList<TreeNode>();
-        byLine(visibleInner(cls), PackageTree::sourceLine).forEach(c -> out.add(classNode(c)));
-        cls.getFields().forEach(fld -> out.add(fieldNode(fld))); // fields: no lines, jadx's order
-        byLine(cls.getMethods(), PackageTree::sourceLine).forEach(m -> out.add(methodNode(cls, m)));
+        byLine(visibleInner(cls), this::firstLine).forEach(c -> out.add(classNode(c)));
+        Members m = members(cls);
+        for (int i = 0; i < m.fields.size(); i++) { // fields: no lines, jadx's order
+            out.add(fieldNode(m.fields.get(i), m.fieldFlags[i], m.fieldNames[i]));
+        }
+        for (int i : m.methodOrder()) {
+            out.add(methodNode(cls, m.methods.get(i), m.methodFlags[i], m.methodNames[i]));
+        }
         return out;
     }
 
-    private static TreeNode fieldNode(FieldNode fld) {
-        var flags = fld.getAccessFlags();
+    private static TreeNode fieldNode(FieldNode fld, AccessInfo flags, String name) {
         return new TreeNode(
                 Ids.of(fld),
-                Annotations.fieldKind(fld),
-                fld.getAlias(),
+                flags.isStatic() && flags.isFinal() ? NodeKind.CONSTANT : NodeKind.FIELD,
+                name,
                 false,
                 null,
                 null,
@@ -191,13 +255,13 @@ final class PackageTree {
                 flags.isSynthetic() ? Boolean.TRUE : null);
     }
 
-    private static TreeNode methodNode(ClassNode cls, MethodNode mth) {
+    private static TreeNode methodNode(
+            ClassNode cls, MethodNode mth, AccessInfo flags, String alias) {
         var info = mth.getMethodInfo();
-        var flags = mth.getAccessFlags();
         String name =
                 info.isConstructor()
                         ? displayName(cls)
-                        : info.isClassInit() ? info.getName() : mth.getAlias();
+                        : info.isClassInit() ? info.getName() : alias;
         boolean typed = !info.isConstructor() && !info.isClassInit();
         return new TreeNode(
                 Ids.of(mth),
@@ -218,6 +282,7 @@ final class PackageTree {
 
     private void register(ClassNode cls) {
         classes.put(Ids.of(cls), cls);
+        members.put(cls, new Members(cls));
         visibleInner.put(
                 cls,
                 cls.getInnerClasses().stream()
@@ -334,7 +399,7 @@ final class PackageTree {
             Range match = match(cls);
             if (match != null && ++matches > limit) match = null; // counted, not kept
             List<FilterNode> kids =
-                    byLine(classes(visibleInner(cls)), k -> sourceLine(classes.get(k.node().id())));
+                    byLine(classes(visibleInner(cls)), k -> firstLine(clazz(k.node().id())));
             return match == null && kids.isEmpty()
                     ? null
                     : new FilterNode(classNode(cls), match, kids);
@@ -358,7 +423,7 @@ final class PackageTree {
     }
 
     TreeNode classNode(ClassNode cls) {
-        boolean members = !cls.getFields().isEmpty() || !cls.getMethods().isEmpty();
+        boolean members = !members(cls).isEmpty();
         return new TreeNode(
                 Ids.of(cls),
                 kindOf(cls),

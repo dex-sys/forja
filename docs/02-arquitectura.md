@@ -52,6 +52,13 @@ campos y sus métodos, con el `nodeId` de ir a definición (`Lpkg/C;->m(I)V`), y
 - **La fila:** `params` (los tipos de los parámetros), `type` (retorno o tipo del campo; ninguno en
   un constructor) y `synthetic` (sintético o puente). Un constructor lleva el nombre de su clase;
   `<clinit>` se queda con el suyo.
+- **Una foto al cargar.** Al decompilar, jadx cambia los miembros de la clase: reordena los campos
+  que inicializa, cambia flags y renombra algunos métodos (uno que sobrescribe toma el nombre del
+  de su padre; `$values` pasa a `values`). En Binary Eye, 133 de 2963 clases. El árbol guarda la
+  lista, los flags y los nombres de cada clase al cargar, como hace con sus clases internas, para
+  no cambiar bajo los pies del usuario ni leer listas que otro hilo está cambiando. Ctrl+N (S2-05)
+  también tiene los nombres de la carga. Las líneas se leen la primera vez que se piden y se
+  guardan, así que el filtro no las vuelve a leer en cada tecla.
 - **Abrir un miembro** es ir a su declaración en su clase, como ir a definición (S2-02), con el
   modo de apertura del árbol (S2-01). El filtro del árbol sigue buscando solo clases.
 
