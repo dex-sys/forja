@@ -90,9 +90,11 @@ export function ClassTabs({
   const menuFrom = useRef<HTMLElement | null>(null);
   const [drag, setDrag] = useState<{ readonly id: number; readonly index: number }>();
   const press = useRef<{ readonly id: number; readonly x: number; dragging: boolean } | null>(null);
-  const onMoveRef = useRef(onMove);
+  // React Aria keeps each tab as it was drawn until its item or `dependencies` change: the tabs
+  // call the latest handlers through here, never the ones of the render that drew them.
+  const latest = useRef({ onClose, onFix, onMove });
   useEffect(() => {
-    onMoveRef.current = onMove;
+    latest.current = { onClose, onFix, onMove };
   });
 
   // The active tab comes into sight, however many there are: once it is drawn, which for a new
@@ -125,7 +127,7 @@ export function ClassTabs({
       const p = press.current;
       stop();
       if (p?.dragging && list.current) {
-        onMoveRef.current(p.id, dropIndex(list.current, p.id, e.clientX));
+        latest.current.onMove(p.id, dropIndex(list.current, p.id, e.clientX));
       }
     };
     const escape = (e: KeyboardEvent) => {
@@ -160,6 +162,8 @@ export function ClassTabs({
 
   const names = new Map<string, number>();
   for (const t of tabs) names.set(t.name, (names.get(t.name) ?? 0) + 1);
+  // The names shared by two tabs: when they change, the tabs draw again (the package part).
+  const twins = [...names].filter(([, n]) => n > 1).map(([name]) => name).sort().join('\n');
 
   const openMenu = (id: number, e: ReactMouseEvent<HTMLElement>) => {
     e.preventDefault();
@@ -190,7 +194,7 @@ export function ClassTabs({
             aria-label={strings.tabs.label}
             className={cx(styles.list)}
             items={tabs}
-            dependencies={[drag]}
+            dependencies={[drag, twins]}
           >
             {(tab) => {
               const twin = (names.get(tab.name) ?? 0) > 1;
@@ -213,10 +217,10 @@ export function ClassTabs({
                   onAuxClick={(e: ReactMouseEvent) => {
                     if (e.button !== 1) return;
                     e.preventDefault();
-                    onClose(tab.id);
+                    latest.current.onClose(tab.id);
                   }}
                   onDoubleClick={() => {
-                    onFix(tab.id);
+                    latest.current.onFix(tab.id);
                   }}
                   onContextMenu={(e: ReactMouseEvent<HTMLElement>) => {
                     openMenu(tab.id, e);
@@ -239,7 +243,7 @@ export function ClassTabs({
                     }}
                     onClick={(e) => {
                       e.stopPropagation();
-                      onClose(tab.id);
+                      latest.current.onClose(tab.id);
                     }}
                   >
                     <X {...iconProps} size={14} />

@@ -52,7 +52,8 @@ function replace<T>(tabs: readonly OpenTab<T>[], tab: OpenTab<T>): OpenTab<T>[] 
 
 /**
  * Opens `node`, at `target`, and makes it the active tab. A class with a tab of its own goes
- * there (and stays fixed if it was). Otherwise it replaces the preview tab, or, `fixed`, or with
+ * there (and stays fixed if it was); with no target, the class that tab shows stays where it was
+ * left. Otherwise it replaces the preview tab, or, `fixed`, or with
  * no preview tab, comes in to the right of the active one.
  */
 export function openTab<T>(
@@ -63,7 +64,9 @@ export function openTab<T>(
 ): TabSet<T> {
   const own = tabOf(set, node.id);
   if (own) {
-    const tab = { ...own, node, target, fixed: own.fixed || fixed };
+    // Opened at no particular place, the class it already shows: where it was left.
+    const kept = target === null && node.id === own.node.id ? own.target : target;
+    const tab = { ...own, node, target: kept, fixed: own.fixed || fixed };
     return { ...set, tabs: replace(set.tabs, tab), active: tab.id };
   }
   const classId = topOf(set, node.id);
@@ -138,8 +141,10 @@ export function moveTab<T>(set: TabSet<T>, id: number, index: number): TabSet<T>
 
 /**
  * The code of `node` arrived: it is `classId`'s, named `name`, and it declares `declared` (its
- * inner classes, itself included). The tab showing `node` takes that class as its own; if
- * another tab already showed it, the two become one, where the older one was.
+ * inner classes, itself included). The tab showing `node` takes that class as its own, and so
+ * does any other tab opened on one of those classes before anyone knew where it lived. Tabs that
+ * end up on the same class become one, in the place of the first: it keeps the class and place
+ * of the one on screen, or of the one `node` arrived for.
  */
 export function learn<T>(
   set: TabSet<T>,
@@ -152,15 +157,30 @@ export function learn<T>(
   for (const d of declared) tops.set(d, classId);
   tops.set(node.id, classId);
   const learnt = { ...set, tops };
-  const tab = set.tabs.find((t) => t.node === node);
-  if (!tab) return learnt;
-  const other = set.tabs.find((t) => t.id !== tab.id && t.classId === classId);
-  if (!other) {
-    if (tab.classId === classId && tab.name === name) return learnt;
-    return { ...learnt, tabs: replace(set.tabs, { ...tab, classId, name }) };
+  let changed = false;
+  const byClass = new Map<string, number>();
+  const tabs: OpenTab<T>[] = [];
+  let active = set.active;
+  for (const t of set.tabs) {
+    const top = t.node === node ? classId : (tops.get(t.classId) ?? t.classId);
+    const named = top === classId ? name : t.name;
+    const tab = top === t.classId && named === t.name ? t : { ...t, classId: top, name: named };
+    if (tab !== t) changed = true;
+    const at = byClass.get(top);
+    const first = at === undefined ? undefined : tabs[at];
+    if (at === undefined || !first) {
+      byClass.set(top, tabs.length);
+      tabs.push(tab);
+      continue;
+    }
+    changed = true;
+    const wins = t.id === set.active || (t.node === node && first.id !== set.active);
+    tabs[at] = {
+      ...first,
+      ...(wins ? { node: t.node, target: t.target } : {}),
+      fixed: first.fixed || t.fixed,
+    };
+    if (active === t.id) active = first.id;
   }
-  const merged = { ...other, node, target: tab.target, name, fixed: other.fixed || tab.fixed };
-  const tabs = replace(set.tabs, merged).filter((t) => t.id !== tab.id);
-  const active = set.active === tab.id ? merged.id : set.active;
-  return { ...learnt, tabs, active };
+  return changed ? { ...learnt, tabs, active } : learnt;
 }

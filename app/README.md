@@ -173,7 +173,8 @@ npm run lint && npm run typecheck && npm test && npm run build
     abrir nada, e Intro o Espacio muestran la pestaña.
   - **Reordenar:** arrastrando (la pestaña se atenúa y una barra marca dónde caerá; Esc lo anula) o
     con Ctrl+Mayús+PgUp/PgDn.
-  - **Cada pestaña recuerda** el cursor y el desplazamiento al dejarla.
+  - **Cada pestaña recuerda** el cursor y el desplazamiento al dejarla, también si se vuelve a ella
+    desde el árbol.
   - **Historial único:** cambiar de pestaña, también al cerrar la activa, es un salto. Volver a una
     clase cuya pestaña se cerró la reabre en la previsualización.
   - **Muchas pestañas:** la barra se desplaza y la activa queda a la vista. Su ancho sale del código,
@@ -185,6 +186,9 @@ npm run lint && npm run typecheck && npm test && npm run build
   - **Detalle de React Aria:** `<Tabs>` pinta sus hijos dos veces, una fuera de la vista para
     construir su colección. Por eso `ClassTabs` envuelve a `<Tabs>` y guarda fuera su estado (el
     arrastre, el menú): dentro, las pestañas quedaban unidas a la copia oculta.
+    Además, guarda cada pestaña tal como la pintó hasta que cambia su objeto o sus
+    `dependencies`, así que las pestañas llaman a los manejadores a través de una referencia con
+    los últimos.
   - **No se recuerdan entre sesiones** (fuera de alcance).
 - **Menú contextual** (decisión del PO): se abre **siempre**, con clic derecho, **Mayús+F10** o la
   tecla de menú.

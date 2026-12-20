@@ -164,6 +164,38 @@ describe('tabs', () => {
     expect(learn(s, inner, 'Lcom/a/Z;', 'Z', []).tabs).toBe(s.tabs);
   });
 
+  it('keeps the place of a tab opened again at no particular place', () => {
+    let s = openTab(openTab(empty, A, 1, true), B, null, true);
+    s = leaveTab(s, s.tabs[0]?.id ?? -1, 9);
+    s = openTab(s, { ...A }, null);
+    expect(activeTab(s)?.target).toBe(9);
+    // A place asked for wins; so does an inner class's own declaration.
+    expect(activeTab(openTab(s, A, 4))?.target).toBe(4);
+    const inner = node('A$In');
+    s = learn(s, A, A.id, 'A', [A.id, inner.id]);
+    expect(activeTab(openTab(s, inner, null))?.target).toBeNull();
+  });
+
+  it('joins a tab opened on an inner class before it was known, once its class arrives', () => {
+    const inner = node('A$In');
+    let s = openTab(empty, inner, 6, true);
+    s = openTab(s, B, null, true);
+    s = openTab(s, A, null);
+    expect(bar(s)).toBe('A$In B *~A');
+    s = learn(s, activeTab(s)?.node ?? A, A.id, 'A', [A.id, inner.id]);
+    expect(bar(s)).toBe('*A B');
+    expect(activeTab(s)?.node).toBe(A);
+    expect(activeTab(s)?.fixed).toBe(true);
+    // Arriving for a tab not on screen: it takes that tab's class and place, and the active one
+    // stays.
+    let t = openTab(openTab(empty, A, null, true), inner, 2, true);
+    t = openTab(t, B, null, true);
+    t = learn(t, inner, A.id, 'A', [A.id, inner.id]);
+    expect(bar(t)).toBe('A *B');
+    expect(t.tabs[0]?.node).toBe(inner);
+    expect(t.tabs[0]?.target).toBe(2);
+  });
+
   it('opens a class known to live in a closed tab under its top-level name', () => {
     const inner = node('A$In');
     let s = learn(empty, A, A.id, 'A', [inner.id]);
