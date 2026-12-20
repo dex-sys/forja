@@ -141,6 +141,8 @@ export const strings = {
   },
   tree: {
     label: 'Classes',
+    /** A member the compiler made (S2-20). */
+    synthetic: 'synthetic',
     filteredLabel: (query: string) => `Classes matching ${query}`,
     filterLabel: 'Filter classes',
     filterPlaceholder: 'Filter classes',

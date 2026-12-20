@@ -122,6 +122,9 @@ function BrowseRow({ id, node }: { readonly id: string; readonly node: TreeNode 
             level={level}
             hasChildren={node.hasChildren}
             count={!isExpanded && node.classes != null ? node.classes : undefined}
+            params={node.params}
+            type={node.type}
+            synthetic={node.synthetic}
             onToggle={() => {
               actions.toggle(node.id);
             }}

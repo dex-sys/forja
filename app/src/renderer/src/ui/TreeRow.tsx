@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import { formatCount } from '../format';
+import { strings } from '../strings';
 import { cx, iconProps } from './cx';
 import { KindGlyph, type GlyphKind } from './KindGlyph';
 import styles from './TreeRow.module.css';
@@ -27,6 +28,12 @@ export interface TreeRowContentProps {
   readonly match?: readonly [number, number] | undefined;
   /** Number shown on the right, such as the classes in a collapsed package. */
   readonly count?: number | undefined;
+  /** A method's parameter types, `(Bundle, int)`, after its name (S2-20). */
+  readonly params?: string | undefined;
+  /** A method's return type or a field's type, muted, after the name. */
+  readonly type?: string | undefined;
+  /** A member the compiler made: dimmed, and named so. */
+  readonly synthetic?: boolean | undefined;
   /**
    * The expand control. Inside a React Aria Tree pass `<Button slot="chevron">` holding
    * `<Twisty />`; elsewhere the static twisty is used.
@@ -52,6 +59,9 @@ export function TreeRowContent({
   hasChildren,
   match,
   count,
+  params,
+  type,
+  synthetic = false,
   twisty,
   onToggle,
 }: TreeRowContentProps) {
@@ -78,6 +88,7 @@ export function TreeRowContent({
           !unnamed && 'ident',
           kind === 'package' && styles.package,
           unnamed && styles.unnamed,
+          synthetic && styles.synthetic,
         )}
       >
         {match ? (
@@ -89,7 +100,10 @@ export function TreeRowContent({
         ) : (
           label
         )}
+        {params !== undefined && <span className={styles.params}>{params}</span>}
       </span>
+      {type !== undefined && <span className={cx(styles.type, 'ident')}>{type}</span>}
+      {synthetic && <span className={styles.tag}>{strings.tree.synthetic}</span>}
       {count !== undefined && <span className={styles.count}>{formatCount(count)}</span>}
     </div>
   );

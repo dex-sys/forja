@@ -74,6 +74,9 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-18 | S2-05 | Hecho | Fusionada (#79 cierra #17). La pasada de revisión encontró cinco fallos en el código nuevo (la espera del índice y su construcción no se podían cancelar, los métodos desaparecían si coincidían 50 clases o más, la caja se reabría al reabrir el APK y un Intro rápido abría un resultado de la consulta anterior); se corrigieron en el mismo PR, cada uno con su control negativo. |
 | 2026-12-20 | S2-01 | Decisión del PO | La previsualización la reutilizan el clic simple y el Intro del árbol, ir a definición, un uso, Ctrl+N y Atrás/Adelante; se fija con doble clic. Un historial único para todas las pestañas. Ctrl+Tab va en el orden de la barra. Criterios refinados en #13. |
 | 2026-12-20 | S2-01 | Hallazgo | Al preguntar al PO dije que el árbol ya abría una clase con un clic; la abría con Intro o doble clic. Se lo corregí y volvió a decidir: el clic simple previsualiza y deja el foco en el árbol, como pide RF-05. |
+| 2026-12-20 | S2-01 | Hecho | Fusionada (#80 cierra #13). La pasada de revisión encontró tres fallos en el código nuevo (las pestañas llamaban a acciones de un render anterior, volver a abrir una clase desde el árbol perdía dónde se había dejado y una pestaña fija de una clase interna no se juntaba con la de su clase); se corrigieron en el mismo PR, cada uno con su control negativo. |
+| 2026-12-20 | S2-20 | Decisión del PO | Bajo cada clase, sus clases internas, sus campos y sus métodos, cada grupo en el orden del código. Cada fila con su nombre y su firma. Todos los miembros, también los sintéticos, marcados. Se abren como las clases. Criterios refinados en #58. |
+| 2026-12-20 | S2-20 | Hallazgo | jadx solo conoce la línea de un método después de decompilar su clase, así que el árbol la lee de la información de depuración del dex. Las clases internas, que en S1-09 iban por nombre, pasan a ir también en el orden del código. |
 
 ## Review
 

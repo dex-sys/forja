@@ -43,6 +43,15 @@
     invoke-direct {v0, v1, v2, v3}, Lcom/forja/fixtures/Config$Level;-><init>(Ljava/lang/String;II)V
     sput-object v0, Lcom/forja/fixtures/Config$Level;->HIGH:Lcom/forja/fixtures/Config$Level;
 
+    invoke-static {}, Lcom/forja/fixtures/Config$Level;->$values()[Lcom/forja/fixtures/Config$Level;
+    move-result-object v0
+    sput-object v0, Lcom/forja/fixtures/Config$Level;->$VALUES:[Lcom/forja/fixtures/Config$Level;
+    return-void
+.end method
+
+# As javac 15+ writes it: jadx renames $values when it decompiles the class (S2-20).
+.method private static synthetic $values()[Lcom/forja/fixtures/Config$Level;
+    .registers 4
     const/4 v0, 0x2
     new-array v0, v0, [Lcom/forja/fixtures/Config$Level;
     sget-object v1, Lcom/forja/fixtures/Config$Level;->LOW:Lcom/forja/fixtures/Config$Level;
@@ -51,8 +60,7 @@
     sget-object v1, Lcom/forja/fixtures/Config$Level;->HIGH:Lcom/forja/fixtures/Config$Level;
     const/4 v2, 0x1
     aput-object v1, v0, v2
-    sput-object v0, Lcom/forja/fixtures/Config$Level;->$VALUES:[Lcom/forja/fixtures/Config$Level;
-    return-void
+    return-object v0
 .end method
 
 .method private constructor <init>(Ljava/lang/String;II)V

@@ -42,6 +42,26 @@ niveles** (`tree/children`) para no serializar 50 000 nodos de golpe. El filtro 
 (`tree/filter`) busca en el motor, que tiene todas las clases: devuelve solo las ramas que llevan
 a una coincidencia, con los mismos nodos que `tree/children` (S1-09).
 
+**Miembros en el árbol, S2-20.** `tree/children` de una clase devuelve sus clases internas, sus
+campos y sus métodos, con el `nodeId` de ir a definición (`Lpkg/C;->m(I)V`), y sin decompilar:
+- **Orden del código.** jadx escribe las clases internas y los métodos por su línea de origen, pero
+  solo la conoce después de decompilar. El árbol la lee de la información de depuración del dex
+  (`ICodeReader.getDebugInfo()`, la primera línea del método), que no decompila. Una clase interna
+  va por la línea de su primer método. Los campos no tienen línea: van en el orden de jadx. Sin
+  información de depuración, todo queda en el orden del dex.
+- **La fila:** `params` (los tipos de los parámetros), `type` (retorno o tipo del campo; ninguno en
+  un constructor) y `synthetic` (sintético o puente). Un constructor lleva el nombre de su clase;
+  `<clinit>` se queda con el suyo.
+- **Una foto al cargar.** Al decompilar, jadx cambia los miembros de la clase: reordena los campos
+  que inicializa, cambia flags y renombra algunos métodos (uno que sobrescribe toma el nombre del
+  de su padre; `$values` pasa a `values`). En Binary Eye, 133 de 2963 clases. El árbol guarda la
+  lista, los flags y los nombres de cada clase al cargar, como hace con sus clases internas, para
+  no cambiar bajo los pies del usuario ni leer listas que otro hilo está cambiando. Ctrl+N (S2-05)
+  también tiene los nombres de la carga. Las líneas se leen la primera vez que se piden y se
+  guardan, así que el filtro no las vuelve a leer en cada tecla.
+- **Abrir un miembro** es ir a su declaración en su clase, como ir a definición (S2-02), con el
+  modo de apertura del árbol (S2-01). El filtro del árbol sigue buscando solo clases.
+
 **Abrir clase.** `class/code(classId)` devuelve el código y un **mapa de anotaciones
 compacto**: `[inicio, fin, tipo, nodeId, esDeclaración]`, sacado de `ICodeInfo` y
 `ICodeMetadata`. El renderer lo usa para dos cosas:
