@@ -32,6 +32,18 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - Motor: `symbols/search`, con un índice de los nombres que se construye al abrir el APK; el
   protocolo pasa a la versión 0.5. Con Element (31 420 clases, 579 378 nombres) cada búsqueda tarda
   entre 5 y 38 ms.
+- **Miembros en el árbol** (S2-20): al desplegar una clase salen, sin decompilarla, sus clases
+  internas, sus campos y sus métodos, cada grupo en el orden del código. Los métodos llevan los
+  tipos de sus parámetros y, atenuado, su tipo de retorno (`onCreate(Bundle) void`); los campos,
+  su tipo. También salen los que generó el compilador, marcados con «synthetic». Se abren como
+  las clases: un clic previsualiza con el cursor en la declaración, Intro lleva el foco al código y
+  el doble clic fija la pestaña.
+- Motor: `tree/children` de una clase devuelve sus miembros, con `params`, `type` y `synthetic`;
+  el protocolo pasa a la versión 0.6.
+
+### Cambiado
+- Las clases internas del árbol salen en el orden del código, como los miembros, y no por nombre
+  (S2-20).
 
 ### Arreglado
 - El README pedía `./gradlew build` para desarrollar, pero la app en desarrollo busca los jars de

@@ -14,7 +14,7 @@ public final class NodeKind {
     public static final String ANNOTATION = "annotation";
     public static final String RECORD = "record";
 
-    // Annotations only.
+    // Annotations, and the members of a class in the tree (S2-20).
     public static final String METHOD = "method";
     public static final String FIELD = "field";
 

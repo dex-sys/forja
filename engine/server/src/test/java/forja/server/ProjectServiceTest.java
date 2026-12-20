@@ -116,7 +116,7 @@ class ProjectServiceTest {
                                 .children(new TreeChildrenParams("pkg:com.forja.hello"))
                                 .get(5, SECONDS)
                                 .children())
-                .containsExactly(new TreeNode(HELLO, NodeKind.CLASS, "Hello", false));
+                .containsExactly(new TreeNode(HELLO, NodeKind.CLASS, "Hello", true));
 
         var code = h.engine.classCode(new ClassCodeParams(HELLO)).get(30, SECONDS);
         assertThat(code.classId()).isEqualTo(HELLO);
@@ -141,7 +141,7 @@ class ProjectServiceTest {
         assertThat(result.matches()).isEqualTo(1);
         assertThat(result.truncated()).isFalse();
         var hello = result.roots().get(0).children().get(0);
-        assertThat(hello.node()).isEqualTo(new TreeNode(HELLO, NodeKind.CLASS, "Hello", false));
+        assertThat(hello.node()).isEqualTo(new TreeNode(HELLO, NodeKind.CLASS, "Hello", true));
         assertThat(hello.match()).isEqualTo(new Range(0, 3));
 
         for (var bad :
@@ -260,7 +260,7 @@ class ProjectServiceTest {
         h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
 
         assertThat(h.engine.usages(new UsagesParams(HELLO)).get(5, SECONDS).classes())
-                .containsExactly(new TreeNode(HELLO, NodeKind.CLASS, "Hello", false));
+                .containsExactly(new TreeNode(HELLO, NodeKind.CLASS, "Hello", true));
         var in = h.engine.usagesIn(new UsagesInParams(HELLO, HELLO)).get(30, SECONDS);
         assertThat(in.classId()).isEqualTo(HELLO);
     }

@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 5 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 6 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -107,7 +107,16 @@ export const NodeKind = {
 } as const;
 
 export type TreeNodeKind = (typeof NodeKind)[
-  'package' | 'class' | 'interface' | 'enum' | 'annotation' | 'record'
+  | 'package'
+  | 'class'
+  | 'interface'
+  | 'enum'
+  | 'annotation'
+  | 'record'
+  // The members of a class (S2-20).
+  | 'method'
+  | 'field'
+  | 'constant'
 ];
 /** What symbols/search finds: a class of any flavour, a method or a field. */
 export type SymbolKind = (typeof NodeKind)[
@@ -158,6 +167,12 @@ export interface TreeNode {
   readonly hasChildren: boolean;
   /** For a package, the top-level classes in it and in its subpackages. Absent for a class. */
   readonly classes?: number | null;
+  /** For a method, the types of its parameters, `(Bundle, int)` (S2-20). */
+  readonly params?: string;
+  /** For a method, its return type (none for a constructor); for a field, its type. */
+  readonly type?: string;
+  /** A member the compiler made (synthetic or bridge), which jadx usually leaves out of the code. */
+  readonly synthetic?: boolean;
 }
 
 export interface OpenProjectResult {

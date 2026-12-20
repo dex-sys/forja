@@ -130,7 +130,7 @@ final class SymbolIndex {
         return alias.equals(name) ? null : name;
     }
 
-    private static String parameters(List<ArgType> args) {
+    static String parameters(List<ArgType> args) {
         var out = new StringBuilder("(");
         for (int i = 0; i < args.size(); i++) {
             if (i > 0) out.append(", ");

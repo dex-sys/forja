@@ -92,6 +92,14 @@ function classNodeOf(classId: string): TreeNode {
   return { id: classId, kind: 'class', name: classIdName(classId), hasChildren: false };
 }
 
+/** A member of a class in the tree (S2-20): its class, at its declaration; null for a class. */
+function memberVisit(node: TreeNode): Visit<CodeTarget> | null {
+  const arrow = node.id.indexOf('->');
+  if (arrow < 0) return null;
+  const classId = node.id.slice(0, arrow);
+  return { node: classNodeOf(classId), target: { nodeId: node.id, classId, name: node.name } };
+}
+
 export function App() {
   const engine = describeEngine(useEngineStatus());
   const project = useProjectState();
@@ -286,10 +294,9 @@ export function App() {
               ref={tree}
               roots={project.roots}
               onOpen={(node, how) => {
-                go(
-                  { node, target: null },
-                  { fromTree: true, fixed: how === 'double', focus: how !== 'click' },
-                );
+                // A member (S2-20) opens its class at its declaration, like a definition.
+                const to = memberVisit(node) ?? { node, target: null };
+                go(to, { fromTree: true, fixed: how === 'double', focus: how !== 'click' });
               }}
             />
           }

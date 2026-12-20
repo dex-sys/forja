@@ -6,17 +6,23 @@ import forja.protocol.NodeKind;
 import forja.protocol.Range;
 import forja.protocol.TreeFilterResult;
 import forja.protocol.TreeNode;
+import jadx.api.plugins.input.data.ICodeReader;
+import jadx.api.plugins.input.data.IDebugInfo;
 import jadx.core.dex.attributes.AFlag;
 import jadx.core.dex.info.AccessInfo;
 import jadx.core.dex.instructions.args.ArgType;
 import jadx.core.dex.nodes.ClassNode;
+import jadx.core.dex.nodes.FieldNode;
+import jadx.core.dex.nodes.MethodNode;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.ToIntFunction;
 
 /**
  * Packages and classes by level, built once after loading.
@@ -26,6 +32,10 @@ import java.util.TreeMap;
  *       it ({@code com} + {@code example} shows as {@code com.example}), as in IDEs.
  *   <li>Classes in the default package are grouped under one node with an empty name, last among
  *       the roots: obfuscators leave thousands there ({@code a}, {@code a0}…).
+ *   <li>A class holds its inner classes, then its fields, then its methods (S2-20, decision of the
+ *       PO), each group in the order jadx writes them: by source line, as in the code. Every member
+ *       is listed, the ones the compiler made too (decision of the PO), marked synthetic. Members
+ *       are read from the loaded class, without decompiling it.
  *   <li>Inner classes hang from their class. Anonymous and synthetic ones are left out (they are
  *       inlined in their parent's code), but they still have an id for {@code class/code}. Which
  *       ones are visible is decided once, right after loading: decompiling changes jadx's flags,
@@ -41,6 +51,49 @@ final class PackageTree {
             String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder());
     private static final Comparator<ClassNode> CLASSES_BY_NAME =
             Comparator.comparing(PackageTree::displayName, BY_NAME);
+
+    /**
+     * jadx's order in the code, by source line (a stable sort: without debug info, the order of the
+     * dex). jadx only knows a line once it has decompiled the class, so it is read from the debug
+     * info, which needs no decompiling. Each line is read once, and only for the class asked for:
+     * reading them all when the APK opens would slow it down.
+     */
+    static <T> List<T> byLine(List<T> items, ToIntFunction<T> line) {
+        if (items.size() < 2) return items;
+        int[] lines = new int[items.size()];
+        Integer[] order = new Integer[items.size()];
+        for (int i = 0; i < lines.length; i++) {
+            lines[i] = line.applyAsInt(items.get(i));
+            order[i] = i;
+        }
+        Arrays.sort(order, Comparator.comparingInt(i -> lines[i])); // stable
+        var out = new ArrayList<T>(lines.length);
+        for (int i : order) out.add(items.get(i));
+        return out;
+    }
+
+    /** A method's first line in the source; 0 without code or debug info. */
+    static int sourceLine(MethodNode mth) {
+        ICodeReader code = mth.getCodeReader();
+        if (code == null) return 0;
+        IDebugInfo debug = code.copy().getDebugInfo(); // a copy: other threads may read it
+        if (debug == null) return 0;
+        int first = 0;
+        for (int line : debug.getSourceLineMapping().values()) {
+            if (line > 0 && (first == 0 || line < first)) first = line;
+        }
+        return first;
+    }
+
+    /** A class's first line: the first of its methods'; 0 if none has one. */
+    static int sourceLine(ClassNode cls) {
+        int first = 0;
+        for (MethodNode mth : cls.getMethods()) {
+            int line = sourceLine(mth);
+            if (line > 0 && (first == 0 || line < first)) first = line;
+        }
+        return first;
+    }
 
     private static final class Pkg {
         final String fullName; // raw, dotted; "" for the root
@@ -112,7 +165,49 @@ final class PackageTree {
             if (pkg == root) return root.classes.stream().map(this::classNode).toList();
             return childrenOf(pkg);
         }
-        return visibleInner(clazz(nodeId)).stream().map(this::classNode).toList();
+        int arrow = nodeId.indexOf("->");
+        if (arrow >= 0) {
+            clazz(nodeId.substring(0, arrow)); // a member of a known class has no children
+            return List.of();
+        }
+        ClassNode cls = clazz(nodeId);
+        var out = new ArrayList<TreeNode>();
+        byLine(visibleInner(cls), PackageTree::sourceLine).forEach(c -> out.add(classNode(c)));
+        cls.getFields().forEach(fld -> out.add(fieldNode(fld))); // fields: no lines, jadx's order
+        byLine(cls.getMethods(), PackageTree::sourceLine).forEach(m -> out.add(methodNode(cls, m)));
+        return out;
+    }
+
+    private static TreeNode fieldNode(FieldNode fld) {
+        var flags = fld.getAccessFlags();
+        return new TreeNode(
+                Ids.of(fld),
+                Annotations.fieldKind(fld),
+                fld.getAlias(),
+                false,
+                null,
+                null,
+                SymbolIndex.shortType(fld.getType()),
+                flags.isSynthetic() ? Boolean.TRUE : null);
+    }
+
+    private static TreeNode methodNode(ClassNode cls, MethodNode mth) {
+        var info = mth.getMethodInfo();
+        var flags = mth.getAccessFlags();
+        String name =
+                info.isConstructor()
+                        ? displayName(cls)
+                        : info.isClassInit() ? info.getName() : mth.getAlias();
+        boolean typed = !info.isConstructor() && !info.isClassInit();
+        return new TreeNode(
+                Ids.of(mth),
+                NodeKind.METHOD,
+                name,
+                false,
+                null,
+                info.isClassInit() ? null : SymbolIndex.parameters(info.getArgumentsTypes()),
+                typed ? SymbolIndex.shortType(info.getReturnType()) : null,
+                flags.isSynthetic() || flags.isBridge() ? Boolean.TRUE : null);
     }
 
     ClassNode clazz(String classId) {
@@ -128,8 +223,7 @@ final class PackageTree {
                 cls.getInnerClasses().stream()
                         .filter(c -> !c.isAnonymous() && !c.isSynthetic())
                         .filter(c -> !c.contains(AFlag.DONT_GENERATE))
-                        .sorted(CLASSES_BY_NAME)
-                        .toList());
+                        .toList()); // in the dex's order: children() sorts them by line
         cls.getInnerClasses()
                 .forEach(inner -> {
                     outer.put(inner, cls);
@@ -239,7 +333,8 @@ final class PackageTree {
             if ((visited++ & 1023) == 0) checkCancelled.run(); // the first, then every 1024
             Range match = match(cls);
             if (match != null && ++matches > limit) match = null; // counted, not kept
-            List<FilterNode> kids = classes(visibleInner(cls));
+            List<FilterNode> kids =
+                    byLine(classes(visibleInner(cls)), k -> sourceLine(classes.get(k.node().id())));
             return match == null && kids.isEmpty()
                     ? null
                     : new FilterNode(classNode(cls), match, kids);
@@ -263,8 +358,12 @@ final class PackageTree {
     }
 
     TreeNode classNode(ClassNode cls) {
+        boolean members = !cls.getFields().isEmpty() || !cls.getMethods().isEmpty();
         return new TreeNode(
-                Ids.of(cls), kindOf(cls), displayName(cls), !visibleInner(cls).isEmpty());
+                Ids.of(cls),
+                kindOf(cls),
+                displayName(cls),
+                members || !visibleInner(cls).isEmpty());
     }
 
     private List<ClassNode> visibleInner(ClassNode cls) {

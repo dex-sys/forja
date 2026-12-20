@@ -6,7 +6,7 @@ compiles them to dex inside the tests (`jadx-smali-input`), so no Android SDK is
 | File | Covers |
 |---|---|
 | `Animal`, `Dog` | Inheritance and an abstract method |
-| `Outer`, `Outer$Inner`, `Outer$1` | A nested class (in the tree) and an anonymous one (not in the tree) |
+| `Outer`, `Outer$Inner`, `Outer$1` | A nested class (in the tree) and an anonymous one (not in the tree); `twice` and `task` carry source lines out of dex order, for the tree's member order |
 | `Calc` | Overloads, and local variables |
 | `Holder` | A qualified inner class name (`Outer.Inner`) used from another class |
 | `Lambdas` | A lambda (`invoke-custom` + `LambdaMetafactory`) |

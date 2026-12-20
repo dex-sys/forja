@@ -106,3 +106,22 @@
   color: var(--color-fg-subtle);
   font-variant-numeric: tabular-nums;
 }
+
+/* A member's details (S2-20): the parameters right after the name, the type apart, muted. */
+.params {
+  color: var(--color-fg-muted);
+}
+.type {
+  flex: none;
+  color: var(--color-fg-subtle);
+  font-size: var(--size-xs);
+}
+/* A member the compiler made (synthetic or bridge): dimmed, and its tag says so in words. */
+.synthetic {
+  color: var(--color-fg-muted);
+}
+.tag {
+  flex: none;
+  color: var(--color-fg-subtle);
+  font-size: var(--size-xs);
+}

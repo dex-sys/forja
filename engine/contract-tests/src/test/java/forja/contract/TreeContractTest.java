@@ -34,7 +34,7 @@ class TreeContractTest {
                         new TreeNode("pkg:com.forja", NodeKind.PACKAGE, "com.forja", true, 8),
                         new TreeNode("pkg:", NodeKind.PACKAGE, "", true, 1));
         assertThat(project.children("pkg:"))
-                .containsExactly(new TreeNode("LRoot;", NodeKind.CLASS, "Root", false));
+                .containsExactly(new TreeNode("LRoot;", NodeKind.CLASS, "Root", true));
     }
 
     @Test
@@ -58,20 +58,118 @@ class TreeContractTest {
         TreeNode outer = find(project.children("pkg:com.forja.fixtures"), "Outer");
         assertThat(outer.hasChildren()).isTrue();
         assertThat(project.children(outer.id()))
+                .filteredOn(n -> !n.id().contains("->"))
                 .containsExactly(
                         new TreeNode(
-                                "Lcom/forja/fixtures/Outer$Inner;",
-                                NodeKind.CLASS,
-                                "Inner",
+                                "Lcom/forja/fixtures/Outer$Inner;", NodeKind.CLASS, "Inner", true));
+    }
+
+    @Test
+    void aClassHoldsItsInnerClassesThenFieldsThenMethodsInTheOrderOfTheCode() {
+        // twice is at line 20 and task at line 30: the dex has them the other way round.
+        assertThat(project.children("Lcom/forja/fixtures/Outer;"))
+                .extracting(TreeNode::name)
+                .containsExactly("Inner", "Outer", "twice", "task");
+        assertThat(project.children("Lcom/forja/fixtures/Outer;"))
+                .filteredOn(n -> n.name().equals("twice"))
+                .containsExactly(
+                        new TreeNode(
+                                "Lcom/forja/fixtures/Outer;->twice(I)I",
+                                NodeKind.METHOD,
+                                "twice",
+                                false,
+                                null,
+                                "(int)",
+                                "int",
+                                null));
+    }
+
+    @Test
+    void membersCarryTheirKindTypeAndWhetherTheCompilerMadeThem() {
+        String level = "Lcom/forja/fixtures/Config$Level;";
+        assertThat(project.children(level))
+                .containsExactly(
+                        member(
+                                level + "->$VALUES:[" + level,
+                                NodeKind.CONSTANT,
+                                "$VALUES",
+                                null,
+                                "Config.Level[]",
+                                true),
+                        member(
+                                level + "->HIGH:" + level,
+                                NodeKind.CONSTANT,
+                                "HIGH",
+                                null,
+                                "Config.Level",
+                                false),
+                        member(
+                                level + "->LOW:" + level,
+                                NodeKind.CONSTANT,
+                                "LOW",
+                                null,
+                                "Config.Level",
+                                false),
+                        member(level + "->weight:I", NodeKind.FIELD, "weight", null, "int", false),
+                        member(
+                                level + "-><clinit>()V",
+                                NodeKind.METHOD,
+                                "<clinit>",
+                                null,
+                                null,
+                                false),
+                        member(
+                                level + "-><init>(Ljava/lang/String;II)V",
+                                NodeKind.METHOD,
+                                "Level",
+                                "(String, int, int)",
+                                null,
+                                false),
+                        member(
+                                level + "->valueOf(Ljava/lang/String;)" + level,
+                                NodeKind.METHOD,
+                                "valueOf",
+                                "(String)",
+                                "Config.Level",
+                                false),
+                        member(
+                                level + "->values()[" + level,
+                                NodeKind.METHOD,
+                                "values",
+                                "()",
+                                "Config.Level[]",
+                                false),
+                        member(
+                                level + "->weight()I",
+                                NodeKind.METHOD,
+                                "weight",
+                                "()",
+                                "int",
                                 false));
+        assertThat(project.children("Lcom/forja/fixtures/Lambdas;"))
+                .filteredOn(n -> Boolean.TRUE.equals(n.synthetic()))
+                .extracting(TreeNode::name)
+                .containsExactly("lambda$greeter$0");
+    }
+
+    @Test
+    void aMemberHasNoChildrenAndAnUnknownClassIsStillRejected() {
+        assertThat(project.children("Lcom/forja/fixtures/Outer;->task()Ljava/lang/Runnable;"))
+                .isEmpty();
+        assertThatThrownBy(() -> project.children("Lcom/Nope;->x()V"))
+                .isInstanceOf(UnknownNodeException.class);
+    }
+
+    private static TreeNode member(
+            String id, String kind, String name, String params, String type, boolean synthetic) {
+        return new TreeNode(id, kind, name, false, null, params, type, synthetic ? true : null);
     }
 
     @Test
     void classKindsDriveTheIcons() {
         assertThat(project.children("pkg:com.forja.other"))
                 .containsExactly(
-                        new TreeNode(
-                                "Lcom/forja/other/Shape;", NodeKind.INTERFACE, "Shape", false));
+                        new TreeNode("Lcom/forja/other/Shape;", NodeKind.INTERFACE, "Shape", true));
     }
 
     @Test

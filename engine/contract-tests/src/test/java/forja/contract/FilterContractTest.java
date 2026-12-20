@@ -48,7 +48,7 @@ class FilterContractTest {
         assertThat(fixtures.node().id()).isEqualTo("pkg:com.forja.fixtures");
         FilterNode dog = single(fixtures.children());
         assertThat(dog.node())
-                .isEqualTo(new TreeNode("Lcom/forja/fixtures/Dog;", NodeKind.CLASS, "Dog", false));
+                .isEqualTo(new TreeNode("Lcom/forja/fixtures/Dog;", NodeKind.CLASS, "Dog", true));
         assertThat(dog.match()).isEqualTo(new Range(0, 3));
         assertThat(dog.children()).isEmpty();
     }

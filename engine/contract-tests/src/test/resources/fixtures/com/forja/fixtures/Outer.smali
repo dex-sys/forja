@@ -16,6 +16,7 @@
 
 .method public static twice(I)I
     .registers 2
+    .line 20
     new-instance v0, Lcom/forja/fixtures/Outer$Inner;
     invoke-direct {v0}, Lcom/forja/fixtures/Outer$Inner;-><init>()V
     invoke-virtual {v0, p0}, Lcom/forja/fixtures/Outer$Inner;->twice(I)I
@@ -25,6 +26,7 @@
 
 .method public static task()Ljava/lang/Runnable;
     .registers 1
+    .line 30
     new-instance v0, Lcom/forja/fixtures/Outer$1;
     invoke-direct {v0}, Lcom/forja/fixtures/Outer$1;-><init>()V
     return-object v0
