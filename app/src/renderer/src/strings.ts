@@ -44,8 +44,21 @@ export const strings = {
   },
   workbench: {
     classes: (n: string) => `${n} classes`,
-    placeholder: 'Open a class from the tree: double-click it, or select it and press Enter.',
+    placeholder: 'Open a class from the tree: click it, or select it and press Enter.',
     defaultPackage: '(default package)',
+  },
+  /** The bar of open classes (S2-01). */
+  tabs: {
+    label: 'Open classes',
+    /** A screen reader hears that the preview tab (italic) is reused by the next opening. */
+    preview: (name: string) => `${name}, preview`,
+    close: 'Close (Ctrl+W)',
+    menu: {
+      label: 'Tab actions',
+      keepOpen: 'Keep open',
+      close: 'Close',
+      closeOthers: 'Close others',
+    },
   },
   code: {
     /** The code view as a landmark. */

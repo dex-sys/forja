@@ -36,7 +36,8 @@ npm run lint && npm run typecheck && npm test && npm run build
   - **Además:** los avisos de jadx (`/* JADX WARN … */`) van en paja y cursiva. En las líneas
     `package` e `import`, las clases del *framework* (`android.content.Context`), que jadx no
     anota, también salen como tipos.
-- **Abrir una clase:** con Intro o doble clic en el árbol.
+- **Abrir una clase:** con un clic, Intro o doble clic en el árbol (S2-01). El clic la muestra y deja
+  el foco en el árbol, para seguir mirando; Intro y el doble clic llevan el foco al código.
   - **El foco pasa al código** (S1-14, decisión del PO), para moverse o buscar con Ctrl+F sin
     pulsar Tab. Al abrir la clase va al área del código en ese momento, y entra en el código en
     cuanto se muestra. Si el área conserva el foco más de 150 ms (mientras se decompila), muestra
@@ -155,6 +156,40 @@ npm run lint && npm run typecheck && npm test && npm run build
     uno de la consulta anterior.
   - **Los métodos y campos guardan hasta la mitad de la lista**, aunque coincidan más de 50 clases.
   - **Va con el proyecto abierto:** volver a abrir el APK la encuentra cerrada.
+- **Pestañas** (S2-01; decisiones del PO del 2026-12-20):
+  - **Una por clase de nivel superior.** Una clase interna se abre en la pestaña de su clase, en su
+    declaración, porque el código es el mismo. Al llegar el código de una clase se apuntan las
+    clases que declara; así, ir a una interna de una clase abierta usa su pestaña desde el primer
+    salto.
+  - **Previsualización:** una pestaña con el nombre en cursiva, como mucho una. La reutilizan el clic
+    y el Intro del árbol, ir a definición, abrir un uso, Ctrl+N y Atrás/Adelante. Si la clase ya
+    tiene pestaña, se activa esa. Un lector de pantalla la oye como "…, preview".
+  - **Fijar:** doble clic en la clase del árbol o en la pestaña, o "Keep open" en su menú.
+  - **Cerrar:** Ctrl+W, la ×, el botón central o el menú ("Close", "Close others"). Al cerrar la
+    activa se muestra la de su derecha, o la de su izquierda si era la última. La × no se lleva el
+    foco: se queda donde estaba.
+  - **Moverse:** Ctrl+Tab y Ctrl+PgDn a la siguiente; Ctrl+Mayús+Tab y Ctrl+PgUp a la anterior, en
+    el orden de la barra y dando la vuelta. Con el foco en la barra, las flechas la recorren sin
+    abrir nada, e Intro o Espacio muestran la pestaña.
+  - **Reordenar:** arrastrando (la pestaña se atenúa y una barra marca dónde caerá; Esc lo anula) o
+    con Ctrl+Mayús+PgUp/PgDn.
+  - **Cada pestaña recuerda** el cursor y el desplazamiento al dejarla, también si se vuelve a ella
+    desde el árbol.
+  - **Historial único:** cambiar de pestaña, también al cerrar la activa, es un salto. Volver a una
+    clase cuya pestaña se cerró la reabre en la previsualización.
+  - **Muchas pestañas:** la barra se desplaza y la activa queda a la vista. Su ancho sale del código,
+    nunca de las pestañas (`contain: inline-size`); sin eso, una rejilla de ancho automático
+    ensanchaba toda la ventana.
+  - **Dos clases con el mismo nombre** llevan al lado la última parte de su paquete.
+  - **Un solo editor:** el panel de la pestaña activa sigue montado al cambiar de pestaña, así que
+    CodeMirror no se recrea; la caché del motor devuelve el código al momento.
+  - **Detalle de React Aria:** `<Tabs>` pinta sus hijos dos veces, una fuera de la vista para
+    construir su colección. Por eso `ClassTabs` envuelve a `<Tabs>` y guarda fuera su estado (el
+    arrastre, el menú): dentro, las pestañas quedaban unidas a la copia oculta.
+    Además, guarda cada pestaña tal como la pintó hasta que cambia su objeto o sus
+    `dependencies`, así que las pestañas llaman a los manejadores a través de una referencia con
+    los últimos.
+  - **No se recuerdan entre sesiones** (fuera de alcance).
 - **Menú contextual** (decisión del PO): se abre **siempre**, con clic derecho, **Mayús+F10** o la
   tecla de menú.
   - Las acciones que no se pueden usar ahí siguen en la lista, desactivadas, y cada una muestra su
@@ -178,8 +213,7 @@ npm run lint && npm run typecheck && npm test && npm run build
     180 ms, y en ninguna de menos de 120 ms.
   - ***Long tasks*:** una de 95 ms en la primera apertura (CodeMirror se inicializa); ninguna
     después.
-- **Fuera de esta historia:** pestañas (S2-01), atrás y adelante (S2-03), smali (S2-09) e ir a
-  la definición.
+- **Fuera de esta historia:** smali (S2-09).
 
 ## Árbol de clases (S1-09)
 
@@ -195,7 +229,7 @@ npm run lint && npm run typecheck && npm test && npm run build
   - ↑↓ para moverse; → despliega y, sobre un nodo ya desplegado, baja al primer hijo; ← pliega o
     sube al padre.
   - Inicio y Fin, búsqueda por las primeras letras, e Intro (o doble clic) abre una clase o
-    pliega y despliega un paquete.
+    pliega y despliega un paquete. Un clic simple en una clase la previsualiza (S2-01).
   - El chevron no recibe foco: se pulsa con el ratón.
   - React Aria pone el rol `treegrid` a la lista, porque sus filas podrían llevar controles; la
     navegación con el teclado es la del patrón *tree*.

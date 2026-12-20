@@ -17,6 +17,7 @@ import { cx, iconProps } from '../ui/cx';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import type { CodeDocument } from './code-editor';
 import {
+  classIdName,
   classPath,
   declarationOf,
   placesOf,
@@ -142,6 +143,16 @@ interface CodePaneProps {
   readonly onJump: (to: Visit<CodeTarget>) => void;
   /** Back and forward (S2-03), beside the crumbs. */
   readonly history: HistoryButtons;
+  /**
+   * The code of `node` arrived (S2-01): it is the top-level class `classId`, named `name`, and
+   * declares the classes `declared` (itself and its inner classes).
+   */
+  readonly onArrive?: (
+    node: TreeNode,
+    classId: string,
+    name: string,
+    declared: readonly string[],
+  ) => void;
   readonly ref?: Ref<CodePaneHandle>;
 }
 
@@ -176,6 +187,7 @@ export function CodePane({
   onLeave,
   onJump,
   history,
+  onArrive,
   ref,
 }: CodePaneProps) {
   // The target goes with the request for its class, so the class on screen keeps its own while
@@ -187,9 +199,21 @@ export function CodePane({
 
   const pane = useRef<HTMLElement>(null);
   const readyRef = useRef(ready);
+  const onArriveRef = useRef(onArrive);
   useLayoutEffect(() => {
     readyRef.current = ready;
+    onArriveRef.current = onArrive;
   });
+  useEffect(() => {
+    if (!ready) return;
+    const { node, result } = ready;
+    const declared = result.annotations
+      .filter(([, , kind, , declaration]) => kind === 'class' && declaration)
+      .map(([, , , id]) => id);
+    const top = declarationOf(result.annotations, result.classId);
+    const name = top ? result.code.slice(top.from, top.to) : classIdName(result.classId);
+    onArriveRef.current?.(node, result.classId, name, declared);
+  }, [ready]);
   useImperativeHandle(
     ref,
     () => ({

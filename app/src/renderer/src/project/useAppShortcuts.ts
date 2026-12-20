@@ -36,3 +36,48 @@ export function useGoToShortcut(open: { readonly current: (() => void) | null })
     };
   }, [open]);
 }
+
+/** What the tab keys do (S2-01). */
+export type TabKey = 'close' | 'next' | 'previous' | 'moveLeft' | 'moveRight';
+
+/** The tab key `e` is, if any: Ctrl+W, Ctrl+(Shift+)Tab, Ctrl+PgUp/PgDn and, with Shift, moving. */
+export function tabKeyOf(
+  e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
+): TabKey | null {
+  if (!e.ctrlKey || e.metaKey || e.altKey) return null;
+  switch (e.key) {
+    case 'Tab':
+      return e.shiftKey ? 'previous' : 'next';
+    case 'PageDown':
+      return e.shiftKey ? 'moveRight' : 'next';
+    case 'PageUp':
+      return e.shiftKey ? 'moveLeft' : 'previous';
+    case 'w':
+    case 'W':
+      return e.shiftKey ? null : 'close';
+    default:
+      return null;
+  }
+}
+
+/**
+ * The tab keys (S2-01), from anywhere but a dialog or a menu, which keep the keys for themselves.
+ * Caught on the way down, before the editor, the tree and the tab list see them. `on` says
+ * whether it did anything: without a tab, the keys go on.
+ */
+export function useTabKeys(on: { readonly current: ((key: TabKey) => boolean) | null }): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const key = tabKeyOf(e);
+      if (!key || !on.current) return;
+      if (e.target instanceof Element && e.target.closest('[role=dialog], [role=menu]')) return;
+      if (!on.current(key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [on]);
+}

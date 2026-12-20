@@ -23,6 +23,7 @@ import {
   TreeLoadMoreItem,
   Virtualizer,
   type Key,
+  type PressEvent,
   type Selection,
 } from 'react-aria-components';
 import type { FilterNode, TreeNode } from '@shared/protocol';
@@ -46,8 +47,15 @@ const LAYOUT = { rowHeight: ROW_HEIGHT, loaderHeight: ROW_HEIGHT, padding: 4 };
 /** The key that focuses the filter from anywhere but a text field. */
 export const FILTER_KEY = '/';
 
+/**
+ * How a class was opened from the tree (S2-01): a click shows it in the preview tab and leaves
+ * the focus in the tree; Enter shows it there too, and the focus goes to its code; a double click
+ * keeps its tab open.
+ */
+export type OpenHow = 'click' | 'enter' | 'double';
+
 interface RowActions {
-  readonly open: (node: TreeNode) => void;
+  readonly open: (node: TreeNode, how: OpenHow) => void;
   readonly toggle: (id: string) => void;
 }
 const RowActionsContext = createContext<RowActions | null>(null);
@@ -64,7 +72,25 @@ const labelOf = (node: TreeNode) => node.name || strings.workbench.defaultPackag
 /** Enter or a double click: a package opens or closes, a class opens in the editor. */
 function act(actions: RowActions, node: TreeNode) {
   if (node.kind === 'package') actions.toggle(node.id);
-  else actions.open(node);
+  else actions.open(node, 'enter');
+}
+
+/**
+ * What a row does besides its action: a click previews a class (the keyboard's presses, Space
+ * and Enter, are left to the tree), and a double click keeps it open.
+ */
+function rowPresses(actions: RowActions, node: TreeNode) {
+  if (node.kind === 'package') return {};
+  return {
+    onPress: (e: PressEvent) => {
+      if (e.pointerType !== 'keyboard' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        actions.open(node, 'click');
+      }
+    },
+    onDoubleClick: () => {
+      actions.open(node, 'double');
+    },
+  };
 }
 
 // --- Browsing: the whole tree, loaded a level at a time ------------------------------------
@@ -85,6 +111,7 @@ function BrowseRow({ id, node }: { readonly id: string; readonly node: TreeNode 
       onAction={() => {
         act(actions, node);
       }}
+      {...rowPresses(actions, node)}
     >
       <TreeItemContent>
         {({ level, isExpanded }) => (
@@ -134,6 +161,7 @@ function FilterRow({ id, item }: { readonly id: string; readonly item: FilterNod
       onAction={() => {
         act(actions, node);
       }}
+      {...rowPresses(actions, node)}
     >
       <TreeItemContent>
         {({ level }) => (
@@ -251,8 +279,8 @@ function hasRow<N>(
 
 export interface ClassTreeProps {
   readonly roots: readonly TreeNode[];
-  /** A class was opened (Enter or double click). */
-  readonly onOpen: (node: TreeNode) => void;
+  /** A class was opened: clicked, Enter, or double-clicked (S2-01). */
+  readonly onOpen: (node: TreeNode, how: OpenHow) => void;
   readonly ref?: Ref<ClassTreeHandle>;
 }
 
@@ -285,8 +313,8 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
   useEffect(() => {
     onOpenRef.current = onOpen;
   });
-  const open = useCallback((node: TreeNode) => {
-    onOpenRef.current(node);
+  const open = useCallback((node: TreeNode, how: OpenHow) => {
+    onOpenRef.current(node, how);
   }, []);
   const browseActions = useMemo<RowActions>(
     () => ({
@@ -573,7 +601,7 @@ function FilteredTree({
   readonly query: string;
   readonly selected: string | null;
   readonly onSelect: (id: string | null) => void;
-  readonly onOpen: (node: TreeNode) => void;
+  readonly onOpen: (node: TreeNode, how: OpenHow) => void;
 }) {
   // Opened whole; the user may still close branches.
   const [expanded, setExpanded] = useState(() => filterExpandedKeys(roots));

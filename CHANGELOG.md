@@ -25,6 +25,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   clases, métodos y campos por partes de su nombre (`BAct` → `BarcodeActivity`), también por su
   nombre en el APK si jadx lo renombró. Primero salen las clases. Intro lleva a la declaración y el
   salto entra en el historial.
+- **Pestañas** (S2-01): cada clase abierta tiene una pestaña sobre el código. Un clic en el árbol, ir
+  a definición, un uso o Ctrl+N la abren en la pestaña de previsualización (en cursiva), que se
+  reutiliza; el doble clic la deja fija. Ctrl+W cierra, Ctrl+Tab y Ctrl+PgUp/PgDn recorren la barra,
+  y se reordenan arrastrando o con Ctrl+Mayús+PgUp/PgDn. Cada pestaña recuerda dónde se dejó.
 - Motor: `symbols/search`, con un índice de los nombres que se construye al abrir el APK; el
   protocolo pasa a la versión 0.5. Con Element (31 420 clases, 579 378 nombres) cada búsqueda tarda
   entre 5 y 38 ms.
