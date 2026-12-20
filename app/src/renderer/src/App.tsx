@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { TabPanel } from 'react-aria-components';
 import type { UsagePlace } from '@shared/protocol';
 import type { OpenFailure } from '@shared/project';
 import type { TreeNode } from '@shared/protocol';
@@ -7,6 +8,7 @@ import { EngineBanner } from './engine/EngineBanner';
 import { describeEngine } from './engine/engine-view';
 import { useEngineStatus } from './engine/useEngineStatus';
 import { classIdName, type CodeTarget } from './code/code-model';
+import { ClassTabs } from './code/ClassTabs';
 import { CodePane, type CodePaneHandle } from './code/CodePane';
 import {
   canGoBack,
@@ -19,6 +21,20 @@ import {
 } from './code/history';
 import { GoToSymbol, type GoToSymbolHandle } from './code/GoToSymbol';
 import { definitionOfHit } from './code/symbol-search';
+import {
+  activeTab,
+  closeOtherTabs,
+  closeTab,
+  fixTab,
+  learn,
+  leaveTab,
+  moveTab,
+  neighbourTab,
+  noTabs,
+  openTab,
+  type OpenTab,
+  type TabSet,
+} from './code/tabs';
 import type { UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
@@ -26,10 +42,11 @@ import { DropZone } from './project/DropZone';
 import { FailureNotice } from './project/FailureNotice';
 import { Opening } from './project/Opening';
 import { ClassTree, type ClassTreeHandle } from './project/tree/ClassTree';
-import { useGoToShortcut, useOpenShortcut } from './project/useAppShortcuts';
+import { useGoToShortcut, useOpenShortcut, useTabKeys, type TabKey } from './project/useAppShortcuts';
 import { useProjectState, useRecentFiles } from './project/useProjectState';
 import { AppHeader } from './shell/AppHeader';
 import { Shell } from './shell/Shell';
+import { cx } from './ui/cx';
 import { StatusBar } from './StatusBar';
 import { strings } from './strings';
 import { PanelSplitter } from './ui/PanelSplitter';
@@ -80,14 +97,10 @@ export function App() {
   const project = useProjectState();
   const recents = useRecentFiles();
   const [dismissed, setDismissed] = useState<OpenFailure | undefined>();
-  // `times` counts the openings: opening the class already on screen still moves the focus.
-  const [opened, setOpened] = useState<{
-    readonly project: string;
-    readonly node: TreeNode;
-    readonly times: number;
-    /** When a definition or a usage opened it (S2-02, S2-04): where to show it. */
-    readonly target?: CodeTarget;
-  }>();
+  // The open classes (S2-01), for the project they were opened in.
+  const [tabs, setTabs] = useState<{ readonly project: string; readonly set: TabSet<CodeTarget> }>();
+  // Counts the openings that take the focus to the code: the class already on screen still moves it.
+  const [openings, setOpenings] = useState(0);
   const tree = useRef<ClassTreeHandle>(null);
   const codePane = useRef<CodePaneHandle>(null);
   // The usages panel (S2-04): the search on show, for the project it was asked in.
@@ -104,9 +117,12 @@ export function App() {
   const goTo = useRef<GoToSymbolHandle>(null);
   const openGoToRef = useRef<(() => void) | null>(null);
   let openGoTo: (() => void) | null = null;
+  const tabKeyRef = useRef<((key: TabKey) => boolean) | null>(null);
+  let onTabKey: ((key: TabKey) => boolean) | null = null;
   useOpenShortcut();
   useHistoryKeys(travelRef);
   useGoToShortcut(openGoToRef);
+  useTabKeys(tabKeyRef);
 
   const engineAlert = engine.alert && <EngineBanner alert={engine.alert} />;
   const statusBar = (
@@ -136,27 +152,92 @@ export function App() {
       const { failure } = project;
       // The same file keeps its tree; another file (or the same path, changed) gets a new one.
       const projectKey = `${project.path}\n${project.project.sha256}`;
-      const openedHere = opened?.project === projectKey ? opened : undefined;
+      const tabsHere = tabs?.project === projectKey ? tabs.set : noTabs;
+      const active = activeTab(tabsHere);
       const usagesHere = usages?.project === projectKey ? usages.request : undefined;
       const historyHere = history?.project === projectKey ? history.history : emptyHistory;
       const record = (next: History<CodeTarget>) => {
         setHistory({ project: projectKey, history: next });
       };
-      // Shows a class, at a place if given; the focus goes to its code.
-      const show = (node: TreeNode, target: CodeTarget | null) => {
-        setOpened((o) => ({
+      const changeTabs = (change: (set: TabSet<CodeTarget>) => TabSet<CodeTarget>) => {
+        setTabs((t) => ({
           project: projectKey,
-          node,
-          times: (o?.times ?? 0) + 1,
-          ...(target ? { target } : {}),
+          set: change(t?.project === projectKey ? t.set : noTabs),
         }));
       };
+      const focusCode = () => {
+        setOpenings((n) => n + 1);
+      };
+      // Where the user is in the code on screen, and the tabs with the active one keeping it.
+      const leaving = () => {
+        const here = codePane.current?.here() ?? null;
+        const keep = (set: TabSet<CodeTarget>) => {
+          const now = activeTab(set);
+          return now && here?.target && here.node === now.node
+            ? leaveTab(set, now.id, here.target)
+            : set;
+        };
+        return { here, keep };
+      };
       // A jump (S2-03): the history keeps where the user leaves, and the tree follows, unless
-      // the jump came from it.
-      const go = (to: Visit<CodeTarget>, fromTree = false) => {
-        record(visit(historyHere, codePane.current?.here() ?? null, to));
-        show(to.node, to.target);
+      // the jump came from it. The class shows in its tab, or in the preview one (S2-01), and
+      // the focus goes to its code, unless a click in the tree asked to stay there.
+      const go = (
+        to: Visit<CodeTarget>,
+        { fromTree = false, fixed = false, focus = true } = {},
+      ) => {
+        const { here, keep } = leaving();
+        record(visit(historyHere, here, to));
+        changeTabs((set) => openTab(keep(set), to.node, to.target, fixed));
+        if (focus) focusCode();
         if (!fromTree) tree.current?.show(to.node.id);
+      };
+      // Another tab comes to the front: a jump to where it was left.
+      const showTab = (tab: OpenTab<CodeTarget>) => {
+        if (tab.id !== active?.id) go({ node: tab.node, target: tab.target });
+      };
+      const close = (id: number) => {
+        if (id !== active?.id) {
+          changeTabs((set) => closeTab(set, id));
+          return;
+        }
+        // The tab on screen: its right neighbour (or left) shows, a jump from where it was.
+        const { here } = leaving();
+        const after = closeTab(tabsHere, id);
+        const next = activeTab(after);
+        changeTabs((set) => closeTab(set, id));
+        if (!next) return;
+        record(visit(historyHere, here, { node: next.node, target: next.target }));
+        focusCode();
+        tree.current?.show(next.node.id);
+      };
+      const closeOthers = (id: number) => {
+        const keepOpen = tabsHere.tabs.find((t) => t.id === id);
+        if (!keepOpen) return;
+        showTab(keepOpen);
+        changeTabs((set) => closeOtherTabs(set, id));
+      };
+      onTabKey = (key) => {
+        if (!active) return false;
+        switch (key) {
+          case 'close':
+            close(active.id);
+            break;
+          case 'next':
+          case 'previous': {
+            const next = neighbourTab(tabsHere, key === 'next' ? 1 : -1);
+            if (next) showTab(next);
+            break;
+          }
+          case 'moveRight':
+          case 'moveLeft': {
+            const at = tabsHere.tabs.indexOf(active);
+            const id = active.id;
+            changeTabs((set) => moveTab(set, id, at + (key === 'moveRight' ? 1 : -1)));
+            break;
+          }
+        }
+        return true;
       };
       const openAt = (classId: string, target: CodeTarget) => {
         go({ node: classNodeOf(classId), target });
@@ -169,7 +250,9 @@ export function App() {
         if (!moved) return;
         record(moved.history);
         // A new node object: asked for again, the cache answers, and the place comes with it.
-        show({ ...moved.to.node }, moved.to.target);
+        const { keep } = leaving();
+        changeTabs((set) => openTab(keep(set), { ...moved.to.node }, moved.to.target));
+        focusCode();
         tree.current?.show(moved.to.node.id);
       };
       screen = (
@@ -202,40 +285,67 @@ export function App() {
               key={projectKey}
               ref={tree}
               roots={project.roots}
-              onOpen={(node) => {
-                go({ node, target: null }, true);
+              onOpen={(node, how) => {
+                go(
+                  { node, target: null },
+                  { fromTree: true, fixed: how === 'double', focus: how !== 'click' },
+                );
               }}
             />
           }
           statusBar={statusBar}
         >
           <div className={styles.work}>
-            <CodePane
+            <ClassTabs
               key={projectKey}
-              ref={codePane}
-              node={openedHere?.node ?? null}
-              target={openedHere?.target ?? null}
-              onDefinition={(definition) => {
-                // The class that declares it (a new object: asked for again, the cache answers).
-                if (definition.classId !== null) openAt(definition.classId, definition);
+              className={cx(styles.tabs)}
+              tabs={tabsHere.tabs}
+              active={active?.id ?? null}
+              onSelect={(id) => {
+                const tab = tabsHere.tabs.find((t) => t.id === id);
+                if (tab) showTab(tab);
               }}
-              onFindUsages={(request) => {
-                setUsages({ project: projectKey, request });
+              onClose={close}
+              onCloseOthers={closeOthers}
+              onFix={(id) => {
+                changeTabs((set) => fixTab(set, id));
               }}
-              opening={openedHere?.times ?? 0}
-              onLeave={() => {
-                tree.current?.focus(openedHere?.node.id);
+              onMove={(id, index) => {
+                changeTabs((set) => moveTab(set, id, index));
               }}
-              onJump={(to) => {
-                record(visit(historyHere, codePane.current?.here() ?? null, to));
-              }}
-              history={{
-                canGoBack: canGoBack(historyHere),
-                canGoForward: canGoForward(historyHere),
-                onBack: () => travel?.(-1),
-                onForward: () => travel?.(1),
-              }}
-            />
+            >
+              {/* One panel, the active tab's, kept mounted: the code view stays as tabs change. */}
+              <TabPanel id={active?.id ?? 'none'} shouldForceMount className={cx(styles.panel)}>
+                <CodePane
+                  ref={codePane}
+                  node={active?.node ?? null}
+                  target={active?.target ?? null}
+                  onDefinition={(definition) => {
+                    // The class that declares it (a new object: asked for again, the cache answers).
+                    if (definition.classId !== null) openAt(definition.classId, definition);
+                  }}
+                  onFindUsages={(request) => {
+                    setUsages({ project: projectKey, request });
+                  }}
+                  opening={openings}
+                  onLeave={() => {
+                    tree.current?.focus(active?.node.id);
+                  }}
+                  onJump={(to) => {
+                    record(visit(historyHere, codePane.current?.here() ?? null, to));
+                  }}
+                  history={{
+                    canGoBack: canGoBack(historyHere),
+                    canGoForward: canGoForward(historyHere),
+                    onBack: () => travel?.(-1),
+                    onForward: () => travel?.(1),
+                  }}
+                  onArrive={(node, classId, name, declared) => {
+                    changeTabs((set) => learn(set, node, classId, name, declared));
+                  }}
+                />
+              </TabPanel>
+            </ClassTabs>
             {usagesHere && (
               <>
                 <PanelSplitter
@@ -289,9 +399,11 @@ export function App() {
   // The keys and the mouse buttons go through the latest history (none without a project).
   const latestTravel = travel;
   const latestOpenGoTo = openGoTo;
+  const latestTabKey = onTabKey;
   useLayoutEffect(() => {
     travelRef.current = latestTravel;
     openGoToRef.current = latestOpenGoTo;
+    tabKeyRef.current = latestTabKey;
   });
 
   return (

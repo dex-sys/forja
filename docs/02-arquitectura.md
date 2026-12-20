@@ -107,6 +107,21 @@ ocultar un método que se llama exactamente así (`run`).
   cuatro mediciones (una vez 47 ms para `a`, con la máquina cargada).
   `SymbolsOnLargeApkTest` lo mide con `FORJA_LARGE_APK`, porque los APK no están en el repositorio.
 
+**Pestañas, S2-01.** Solo en el renderer; el motor no cambia.
+- **Modelo puro** (`code/tabs.ts`, con sus tests): la lista de pestañas, la activa y, de cada clase
+  vista, su clase de nivel superior. Abrir, cerrar, fijar, mover y recorrer son funciones sin
+  estado de React.
+- **Una pestaña por clase de nivel superior.** El motor responde a una clase interna con el código
+  de la suya (`ClassCodeResult.classId`), así que dos pestañas mostrarían lo mismo. Al llegar un
+  código, la app apunta las clases que declara (sus anotaciones de declaración). Si aun así dos
+  pestañas acaban en la misma clase (una interna abierta antes de conocerla), se juntan en la más
+  antigua.
+- **Un solo editor:** la app no monta un `CodePane` por pestaña. El panel de la activa sigue
+  montado, y cambiar de pestaña es pedir su clase con el sitio donde se dejó, como hace el
+  historial (S2-03). La caché del motor responde al momento.
+- **Historial:** cambiar de pestaña pasa por el mismo `go()` que los demás saltos, que guarda en
+  la pestaña que se deja su cursor y su desplazamiento.
+
 **Renombrar.** `node/rename(nodeId, nombre)` añade un `JadxCodeRename` a `JadxCodeData` y
 llama a `reloadCodeData()`. Después recarga las clases afectadas (la del nodo más las de
 `getUseIn()`) y notifica `code/invalidated` con esos ids para que el renderer refresque las

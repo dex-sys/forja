@@ -1,0 +1,127 @@
+/*
+ * The bar of open classes (S2-01), above the code: the design system's tabs (§7). Its width comes
+ * from the code's, never from its tabs: however many, they scroll inside it.
+ */
+.bar {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  contain: inline-size;
+  height: var(--size-tab);
+  background: var(--color-bg-app);
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+.bar[data-empty] {
+  display: none;
+}
+.list {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  outline: none;
+}
+.tab {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 260px;
+  padding: 0 var(--space-3) 0 var(--space-5);
+  border-right: 1px solid var(--color-line-subtle);
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  outline: none;
+  transition:
+    color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.tab[data-hovered] {
+  color: var(--color-fg-default);
+  background: var(--color-bg-hover);
+}
+/* Active: the editor surface, an ember bar on top and strong text, covering the bar's bottom
+   border so the tab and its code read as one piece. */
+.tab[data-selected] {
+  background: var(--color-bg-editor);
+  color: var(--color-fg-strong);
+  box-shadow: 0 1px 0 var(--color-bg-editor);
+}
+.tab[data-selected]::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--size-marker-width);
+  background: var(--color-accent);
+}
+.tab[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+/* The preview tab: the next opening reuses it. */
+.tab[data-preview] .name {
+  font-style: italic;
+}
+.tab[data-dragging] {
+  opacity: 0.5;
+}
+/* Where a dragged tab would land: a bar in front of the tab, or at the end of the bar. */
+.tab[data-drop-before]::after,
+.dropEnd {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: -1px;
+  width: 2px;
+  background: var(--color-focus-ring);
+}
+.dropEnd {
+  position: relative;
+  left: 0;
+  flex: none;
+  align-self: stretch;
+}
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Two open classes with the same name: the last part of the package tells them apart. */
+.pkg {
+  flex: none;
+  color: var(--color-fg-subtle);
+  font-size: var(--size-xs);
+}
+/* The ×: always there on the active tab, else on hover; the keyboard closes with Ctrl+W. */
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-xs);
+  color: var(--color-fg-subtle);
+  visibility: hidden;
+}
+.tab[data-hovered] .close,
+.tab[data-selected] .close,
+.tab[data-focus-visible] .close {
+  visibility: visible;
+}
+.close:hover {
+  color: var(--color-fg-strong);
+  background: var(--color-bg-hover);
+}
+/* The tab menu opens where the pointer was, or under the tab. */
+.anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}

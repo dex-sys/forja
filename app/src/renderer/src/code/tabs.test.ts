@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest';
+import type { TreeNode } from '@shared/protocol';
+import {
+  activeTab,
+  closeOtherTabs,
+  closeTab,
+  fixTab,
+  learn,
+  leaveTab,
+  moveTab,
+  neighbourTab,
+  noTabs,
+  openTab,
+  tabOf,
+  type TabSet,
+} from './tabs';
+
+const node = (name: string): TreeNode => ({
+  id: `Lcom/a/${name};`,
+  kind: 'class',
+  name,
+  hasChildren: false,
+});
+const A = node('A');
+const B = node('B');
+const C = node('C');
+const empty: TabSet<number> = noTabs;
+/** The bar as text: `A` fixed, `~B` preview, `*` the active one. */
+const bar = (set: TabSet<number>) =>
+  set.tabs.map((t) => `${t.id === set.active ? '*' : ''}${t.fixed ? '' : '~'}${t.name}`).join(' ');
+
+describe('tabs', () => {
+  it('starts with no tab', () => {
+    expect(bar(empty)).toBe('');
+    expect(activeTab(empty)).toBeNull();
+    expect(neighbourTab(empty, 1)).toBeNull();
+  });
+
+  it('reuses the preview tab, in its place', () => {
+    let s = openTab(empty, A, null);
+    expect(bar(s)).toBe('*~A');
+    s = openTab(s, B, 7);
+    expect(bar(s)).toBe('*~B');
+    expect(activeTab(s)?.target).toBe(7);
+    s = openTab(openTab(s, C, null, true), A, null);
+    expect(bar(s)).toBe('*~A C');
+  });
+
+  it('opens a fixed tab to the right of the active one, and keeps one preview at most', () => {
+    let s = openTab(empty, A, null, true);
+    s = openTab(s, B, null, true);
+    s = openTab(s, A, null);
+    s = openTab(s, C, null);
+    expect(bar(s)).toBe('A *~C B');
+    s = openTab(s, node('D'), null);
+    expect(bar(s)).toBe('A *~D B');
+  });
+
+  it('goes to the tab a class already has, fixed or not, and fixes it when asked', () => {
+    let s = openTab(openTab(empty, A, null, true), B, null);
+    const ids = s.tabs.map((t) => t.id);
+    s = openTab(s, { ...A }, 3);
+    expect(bar(s)).toBe('*A ~B');
+    expect(activeTab(s)?.target).toBe(3);
+    s = openTab(s, B, null, true);
+    expect(bar(s)).toBe('A *B');
+    expect(s.tabs.map((t) => t.id)).toEqual(ids);
+    // Fixed stays fixed when opened again as a preview.
+    expect(bar(openTab(s, A, null))).toBe('*A B');
+  });
+
+  it('fixes a tab', () => {
+    const s = openTab(empty, A, null);
+    const id = s.active ?? -1;
+    expect(bar(fixTab(s, id))).toBe('*A');
+    expect(fixTab(s, 99)).toBe(s);
+  });
+
+  it('keeps where a tab was left', () => {
+    let s = openTab(openTab(empty, A, 1, true), B, null, true);
+    s = leaveTab(s, s.tabs[0]?.id ?? -1, 42);
+    expect(s.tabs[0]?.target).toBe(42);
+    expect(leaveTab(s, 99, 1)).toBe(s);
+  });
+
+  it('closes the active tab for its right neighbour, or its left one at the end', () => {
+    let s = openTab(openTab(openTab(empty, A, null, true), B, null, true), C, null, true);
+    const [a, b, c] = s.tabs.map((t) => t.id) as [number, number, number];
+    s = closeTab(s, c);
+    expect(bar(s)).toBe('A *B');
+    s = moveTab(s, b, 0);
+    s = closeTab(s, b);
+    expect(bar(s)).toBe('*A');
+    expect(closeTab(s, b)).toBe(s);
+    s = closeTab(s, a);
+    expect(bar(s)).toBe('');
+    expect(s.active).toBeNull();
+  });
+
+  it('closes a tab that is not active without moving', () => {
+    const s = openTab(openTab(empty, A, null, true), B, null, true);
+    expect(bar(closeTab(s, s.tabs[0]?.id ?? -1))).toBe('*B');
+  });
+
+  it('closes the others', () => {
+    let s = openTab(openTab(openTab(empty, A, null, true), B, null), C, null, true);
+    s = closeOtherTabs(s, s.tabs[1]?.id ?? -1);
+    expect(bar(s)).toBe('*~B');
+    expect(closeOtherTabs(s, 99)).toBe(s);
+  });
+
+  it('cycles through the tabs in the bar order, round the ends', () => {
+    let s = openTab(openTab(openTab(empty, A, null, true), B, null, true), C, null, true);
+    expect(neighbourTab(s, 1)?.name).toBe('A');
+    expect(neighbourTab(s, -1)?.name).toBe('B');
+    s = openTab(s, A, null);
+    expect(neighbourTab(s, -1)?.name).toBe('C');
+    expect(neighbourTab(openTab(empty, A, null), 1)).toBeNull();
+  });
+
+  it('moves a tab, clamped to the ends', () => {
+    let s = openTab(openTab(openTab(empty, A, null, true), B, null, true), C, null, true);
+    const c = s.active ?? -1;
+    s = moveTab(s, c, 0);
+    expect(bar(s)).toBe('*C A B');
+    expect(bar(moveTab(s, c, 99))).toBe('A B *C');
+    expect(moveTab(s, c, -5)).toBe(s);
+    expect(moveTab(s, 99, 0)).toBe(s);
+  });
+
+  it('opens an inner class in its class tab once the code tells where it lives', () => {
+    const inner = node('A$In');
+    let s = openTab(empty, A, null, true);
+    s = learn(s, A, A.id, 'A', [A.id, inner.id]);
+    s = openTab(s, B, null);
+    s = openTab(s, inner, 5);
+    expect(bar(s)).toBe('*A ~B');
+    expect(activeTab(s)?.node).toBe(inner);
+    expect(tabOf(s, inner.id)?.name).toBe('A');
+  });
+
+  it('names a tab after its top-level class, and merges two that show the same code', () => {
+    const inner = node('A$In');
+    let s = openTab(empty, A, null, true);
+    s = openTab(s, inner, 4);
+    expect(bar(s)).toBe('A *~A$In');
+    s = learn(s, inner, A.id, 'A', [A.id, inner.id]);
+    expect(bar(s)).toBe('*A');
+    expect(activeTab(s)?.node).toBe(inner);
+    expect(activeTab(s)?.target).toBe(4);
+  });
+
+  it('takes the class and name of the code that arrived', () => {
+    const inner = node('Z$In');
+    let s = openTab(empty, inner, null);
+    s = learn(s, inner, 'Lcom/a/Z;', 'Z', [inner.id]);
+    expect(bar(s)).toBe('*~Z');
+    expect(tabOf(s, 'Lcom/a/Z;')?.node).toBe(inner);
+    // A node no tab holds any more only teaches where it lives.
+    const t = learn(s, B, B.id, 'B', [B.id]);
+    expect(t.tabs).toBe(s.tabs);
+    expect(t.tops.get(B.id)).toBe(B.id);
+    // Nothing new: the same tabs.
+    expect(learn(s, inner, 'Lcom/a/Z;', 'Z', []).tabs).toBe(s.tabs);
+  });
+
+  it('opens a class known to live in a closed tab under its top-level name', () => {
+    const inner = node('A$In');
+    let s = learn(empty, A, A.id, 'A', [inner.id]);
+    s = openTab(s, inner, null);
+    expect(bar(s)).toBe('*~A');
+  });
+});

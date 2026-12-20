@@ -16,3 +16,19 @@
   flex: none;
   min-height: 0;
 }
+
+/* The open classes (S2-01) and, under them, the active one's code. */
+.tabs {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.panel {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+}
