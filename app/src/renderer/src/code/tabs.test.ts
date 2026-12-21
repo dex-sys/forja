@@ -232,4 +232,14 @@ describe('tabs', () => {
     s = learn(s, In, A.id, 'A', [A.id, In.id]);
     expect(s.tabs.map((t) => `${t.node.name}:${t.view}`)).toEqual(['In:smali']);
   });
+
+  it('keeps the view of the place a tab is left at (S2-09)', () => {
+    let s = openTab(empty, A, null, true);
+    s = switchView(s, s.active ?? 0, 'smali', 1);
+    // Left before the smali came: the place it keeps is in Java, and so is the tab.
+    s = leaveTab(s, s.active ?? 0, 8000, 'java');
+    expect(activeTab(s)).toMatchObject({ target: 8000, view: 'java' });
+    s = leaveTab(s, s.active ?? 0, 9, null);
+    expect(activeTab(s)).toMatchObject({ target: 9, view: 'java' });
+  });
 });

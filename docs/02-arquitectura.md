@@ -87,8 +87,12 @@ Cómo lo resuelve S1-10:
 **Vista smali, S2-09.** `class/smali(classId)` devuelve el smali de la clase de primer nivel (con
 las clases que jadx pone dentro de ella), con anotaciones como las de `class/code`:
 - **El texto es el de jadx** (`ClassNode.getDisassembledCode()`, baksmali sobre el dex). No
-  decompila: jadx lo saca del dex y lo guarda. En una muestra de 290 clases de Binary Eye salía
-  igual antes y después de decompilar. Tarda como mucho 77 ms la primera vez y 1 ms después.
+  decompila: jadx lo saca del dex y lo guarda. Sale igual antes y después de decompilar: lo
+  comprobamos en las 2.899 clases de Binary Eye y en 773 de NewPipe. Tarda como mucho 77 ms la
+  primera vez y 1 ms después.
+- **Corre en los hilos compartidos**, no en los de decompilar. Así no espera detrás de
+  decompilaciones que jadx no puede parar, y el smali sirve para leer una clase cuyo Java tarda o
+  falla.
 - **Las anotaciones las lee el adaptador** (`SmaliAnnotations`), línea a línea y saltando strings y
   comentarios. Son las declaraciones de `.class`, `.method` y `.field`, y cada clase o miembro del
   proyecto que nombra (`Lcom/a/B;`, `Lcom/a/B;->run()V`). Smali escribe los ids tal cual, así que

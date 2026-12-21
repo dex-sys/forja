@@ -112,10 +112,20 @@ export function switchView<T>(set: TabSet<T>, id: number, view: CodeViewKind, ta
   return tab ? { ...set, tabs: replace(set.tabs, { ...tab, view, target }) } : set;
 }
 
-/** The tab keeps the place it was left at, to come back to it. */
-export function leaveTab<T>(set: TabSet<T>, id: number, target: T): TabSet<T> {
+/**
+ * The tab keeps the place it was left at, to come back to it, and the view that place is in
+ * (S2-09): left while switching views, it was still in the old one.
+ */
+export function leaveTab<T>(
+  set: TabSet<T>,
+  id: number,
+  target: T,
+  view: CodeViewKind | null = null,
+): TabSet<T> {
   const tab = set.tabs.find((t) => t.id === id);
-  return tab ? { ...set, tabs: replace(set.tabs, { ...tab, target }) } : set;
+  return tab
+    ? { ...set, tabs: replace(set.tabs, { ...tab, target, view: view ?? tab.view }) }
+    : set;
 }
 
 export function fixTab<T>(set: TabSet<T>, id: number): TabSet<T> {

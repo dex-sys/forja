@@ -234,8 +234,9 @@ public final class ProjectService {
     }
 
     /**
-     * The smali of a class (S2-09). Quick (nothing is decompiled), but it runs with {@code
-     * class/code} on the decompilers: the app asks for the class on screen and cancels the last.
+     * The smali of a class (S2-09). Nothing is decompiled, so it is quick and runs on the shared
+     * workers, never behind the decompiles: the smali is how to read a class whose Java is slow or
+     * never comes (jadx cannot stop a decompile, and the user may have left several running).
      */
     @JsonRequest("class/smali")
     public CompletableFuture<ClassCodeResult> classSmali(ClassCodeParams params) {
@@ -243,8 +244,7 @@ public final class ProjectService {
             return invalidParams("class/smali needs a classId.");
         }
         String id = params.classId();
-        return tasks.submit(
-                "Disassemble " + id, null, decompilers, ctx -> withProject(p -> p.classSmali(id)));
+        return tasks.submit("Disassemble " + id, null, ctx -> withProject(p -> p.classSmali(id)));
     }
 
     /**

@@ -176,7 +176,7 @@ class ProjectServiceTest {
     }
 
     @Test
-    void decompilesNeverHoldTheWorkersOfTheTree() throws Exception {
+    void decompilesNeverHoldTheWorkersOfTheTreeNorTheSmali() throws Exception {
         // Decompiles that never end (jadx cannot stop one): held back here until released.
         var held = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
         try (var engine = new EngineHarness(held::add)) {
@@ -204,6 +204,9 @@ class ProjectServiceTest {
                                     .get(5, SECONDS)
                                     .matches())
                     .isEqualTo(1);
+            // The smali does not wait for them either (S2-09).
+            assertThat(engine.engine.classSmali(new ClassCodeParams(HELLO)).get(5, SECONDS).code())
+                    .contains(".class");
             assertThat(decompiles).noneMatch(CompletableFuture::isDone);
             Runnable r;
             while ((r = held.poll(1, SECONDS)) != null) r.run();

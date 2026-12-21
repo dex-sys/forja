@@ -9,6 +9,7 @@ import {
   usageTargetOf,
   headerMarks,
   declarationOf,
+  declaredClasses,
   enclosingJava,
   enclosingSmali,
   indentLevels,
@@ -400,5 +401,18 @@ describe('viewOfTarget (S2-09)', () => {
     expect(viewOfTarget({ at: 3, view: 'smali' })).toBe('smali');
     expect(viewOfTarget({ nodeId: 'La;', classId: 'La;', name: 'a' })).toBeNull();
     expect(viewOfTarget(null)).toBeNull();
+  });
+});
+
+describe('declaredClasses (S2-09)', () => {
+  const annotations: CodeAnnotation[] = [
+    [0, 1, 'class', 'La/A;', true],
+    [2, 3, 'class', 'La/A$In;', true],
+    [4, 5, 'class', 'Lnv;', false],
+  ];
+  it('is what the Java declares; in smali, the top-level class alone', () => {
+    expect(declaredClasses('java', 'La/A;', annotations)).toEqual(['La/A;', 'La/A$In;']);
+    const smali: CodeAnnotation[] = [...annotations, [6, 7, 'class', 'Lnv;', true]];
+    expect(declaredClasses('smali', 'La/A;', smali)).toEqual(['La/A;']);
   });
 });

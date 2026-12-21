@@ -21,6 +21,7 @@ import {
   classIdName,
   classPath,
   declarationOf,
+  declaredClasses,
   definitionOfDeclaration,
   enclosingJava,
   enclosingSmali,
@@ -141,7 +142,9 @@ function useDocument(shown: ShownCode | null) {
     // A usage: where it is. A definition: where it is declared; jadx leaves some out (a
     // synthetic method, an inlined lambda): then the class, and a note that says so.
     if (target && 'at' in target) {
-      const reveal = { from: target.at, scroll: target.scroll };
+      // A place in the other view means nothing in this one (S2-09): the class instead.
+      const same = (target.view ?? 'java') === view;
+      const reveal = same ? { from: target.at, scroll: target.scroll } : ownReveal;
       return { node, result, view, names, doc, reveal, missing: null };
     }
     const targetReveal = target && declarationOf(result.annotations, target.nodeId);
@@ -247,9 +250,7 @@ export function CodePane({
   useEffect(() => {
     if (!ready) return;
     const { node, result } = ready;
-    const declared = result.annotations
-      .filter(([, , kind, , declaration]) => kind === 'class' && declaration)
-      .map(([, , , id]) => id);
+    const declared = declaredClasses(ready.view, result.classId, result.annotations);
     // The tab's name is the class's name in the Java; smali names it by its descriptor.
     const java = ready.view === 'java';
     const top = java ? declarationOf(result.annotations, result.classId) : null;

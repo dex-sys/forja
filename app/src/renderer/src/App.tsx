@@ -193,7 +193,7 @@ export function App() {
         const keep = (set: TabSet<CodeTarget>) => {
           const now = activeTab(set);
           return now && here?.target && here.node === now.node
-            ? leaveTab(set, now.id, here.target)
+            ? leaveTab(set, now.id, here.target, viewOfTarget(here.target))
             : set;
         };
         return { here, keep };

@@ -402,3 +402,19 @@ export function smaliClassPath(annotations: readonly CodeAnnotation[], classId: 
     if (at < 0) return names;
   }
 }
+
+/**
+ * The classes whose code this is (S2-01): the top-level class `classId` and the classes declared
+ * in its Java. The smali also holds classes jadx only moves in (synthetic lambdas, top-level in
+ * the dex), so in smali it is the top-level class alone (S2-09).
+ */
+export function declaredClasses(
+  view: CodeViewKind,
+  classId: string,
+  annotations: readonly CodeAnnotation[],
+): string[] {
+  if (view === 'smali') return [classId];
+  return annotations
+    .filter(([, , kind, , declaration]) => kind === 'class' && declaration)
+    .map(([, , , id]) => id);
+}
