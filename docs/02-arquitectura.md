@@ -84,6 +84,30 @@ Cómo lo resuelve S1-10:
   (`adoptedStyleSheets`), que la CSP `style-src 'self'` permite; en el documento añadiría
   elementos `<style>`, que bloquea.
 
+**Vista smali, S2-09.** `class/smali(classId)` devuelve el smali de la clase de primer nivel (con
+las clases que jadx pone dentro de ella), con anotaciones como las de `class/code`:
+- **El texto es el de jadx** (`ClassNode.getDisassembledCode()`, baksmali sobre el dex). No
+  decompila: jadx lo saca del dex y lo guarda. Sale igual antes y después de decompilar: lo
+  comprobamos en las 2.899 clases de Binary Eye y en 773 de NewPipe. Tarda como mucho 77 ms la
+  primera vez y 1 ms después.
+- **Corre en los hilos compartidos**, no en los de decompilar. Así no espera detrás de
+  decompilaciones que jadx no puede parar, y el smali sirve para leer una clase cuyo Java tarda o
+  falla.
+- **Las anotaciones las lee el adaptador** (`SmaliAnnotations`), línea a línea y saltando strings y
+  comentarios. Son las declaraciones de `.class`, `.method` y `.field`, y cada clase o miembro del
+  proyecto que nombra (`Lcom/a/B;`, `Lcom/a/B;->run()V`). Smali escribe los ids tal cual, así que
+  ir a definición, buscar usos y el menú funcionan sin cambios. Un miembro nombrado a través de una
+  subclase lleva a donde se declara, como resuelve jadx en el Java. Lo de fuera del APK
+  (`Ljava/lang/Object;`) lo colorea la gramática.
+- **Alternar mantiene el método.** La app busca la declaración que contiene el cursor: en Java,
+  por la sangría de jadx; en smali, por `.method` y `.end method`. Después va a esa declaración en
+  la otra vista, como ir a definición. Si no está, como un método sintético que jadx no escribe, va
+  a su clase con una nota.
+- **La vista va con la pestaña y con el sitio.** Cada pestaña tiene la suya. Un sitio del
+  historial o de una pestaña (un desplazamiento en el texto) guarda en qué vista estaba. Lo que no
+  es un sitio (una definición, un miembro del árbol, Ctrl+N) se abre en la vista de la pestaña, y en
+  Java si la clase se abre de nuevo. Los usos son sitios del Java.
+
 **Usos (xrefs), S2-04.** Son dos métodos, para que la respuesta sea incremental y cancelable.
 - **`node/usages(nodeId)`:** devuelve las clases de primer nivel que usan el símbolo, según las
   listas que jadx calcula al cargar (`getUseIn()` de clases, métodos y campos). Para una clase

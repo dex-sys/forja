@@ -70,6 +70,9 @@ const api = {
     /** Decompiled code of the top-level class holding `classId`; `null` if another project opened. */
     classCode: (classId: string): Promise<ClassCodeResult | null> =>
       ipcRenderer.invoke(CodeChannels.classCode, classId) as Promise<ClassCodeResult | null>,
+    /** The smali of the top-level class holding `classId` (S2-09); `null` as for classCode. */
+    classSmali: (classId: string): Promise<ClassCodeResult | null> =>
+      ipcRenderer.invoke(CodeChannels.classSmali, classId) as Promise<ClassCodeResult | null>,
     /** Starts a search for usages, replacing any other: its number and the classes to search. */
     usages: (nodeId: string, everywhere: boolean): Promise<UsagesSearch | null> =>
       ipcRenderer.invoke(CodeChannels.usages, nodeId, everywhere) as Promise<UsagesSearch | null>,

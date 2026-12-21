@@ -13,3 +13,12 @@
     const-string v0, "woof"
     return-object v0
 .end method
+
+.method public greet()Ljava/lang/String;
+    .registers 3
+    invoke-virtual {p0}, Lcom/forja/fixtures/Dog;->describe()Ljava/lang/String;
+    move-result-object v0
+    iget-object v1, p0, Lcom/forja/fixtures/Dog;->name:Ljava/lang/String;
+    const-string v1, "Lcom/forja/fixtures/Animal;->sound()Ljava/lang/String;"
+    return-object v0
+.end method

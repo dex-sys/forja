@@ -77,6 +77,9 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-20 | S2-01 | Hecho | Fusionada (#80 cierra #13). La pasada de revisión encontró tres fallos en el código nuevo (las pestañas llamaban a acciones de un render anterior, volver a abrir una clase desde el árbol perdía dónde se había dejado y una pestaña fija de una clase interna no se juntaba con la de su clase); se corrigieron en el mismo PR, cada uno con su control negativo. |
 | 2026-12-20 | S2-20 | Decisión del PO | Bajo cada clase, sus clases internas, sus campos y sus métodos, cada grupo en el orden del código. Cada fila con su nombre y su firma. Todos los miembros, también los sintéticos, marcados. Se abren como las clases. Criterios refinados en #58. |
 | 2026-12-20 | S2-20 | Hallazgo | jadx solo conoce la línea de un método después de decompilar su clase, así que el árbol la lee de la información de depuración del dex. Las clases internas, que en S1-09 iban por nombre, pasan a ir también en el orden del código. |
+| 2026-12-20 | S2-20 | Hecho | Fusionada (#81 cierra #58). La pasada de revisión encontró dos fallos en el código nuevo: jadx cambia los miembros de una clase al decompilarla (133 de 2963 clases de Binary Eye), y el filtro releía la información de depuración en cada tecla. Se corrigieron en el mismo PR; el primero, con control negativo. |
+| 2026-12-21 | S2-09 | Decisión del PO | El smali se ve en la misma pestaña, con un selector «Java \| Smali» y Ctrl+Mayús+S. Cada pestaña recuerda su vista y las clases nuevas se abren en Java. Ir a definición, buscar usos y el menú contextual funcionan también en el smali. Criterios refinados en #21. |
+| 2026-12-21 | S2-09 | Hallazgo | jadx da el smali sin decompilar, y no cambia al decompilar la clase (comprobado en 290 clases). Los ids de Forja ya tienen forma smali (`Lpkg/C;->m(I)V`), así que la navegación en smali reutiliza la de Java sin cambios. |
 
 ## Review
 

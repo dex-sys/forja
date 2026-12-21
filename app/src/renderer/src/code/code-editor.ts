@@ -18,6 +18,7 @@ import {
 import { tags as t, tagHighlighter } from '@lezer/highlight';
 import type { CodeAnnotation } from '@shared/protocol';
 import { strings } from '../strings';
+import { smali } from './smali-language';
 import {
   annotationAt,
   definitionOf,
@@ -27,6 +28,7 @@ import {
   jadxWarnings,
   semanticMarks,
   type CodeMark,
+  type CodeViewKind,
   type Definition,
   type UsageTarget,
   usageTargetOf,
@@ -36,9 +38,11 @@ import {
 export const MAX_GUIDES = 24;
 
 /**
- * Grammar colours (Lezer Java), the fallback for what jadx does not annotate: keywords,
- * literals, comments, and the names of classes and methods outside the APK (`Context`,
- * `getInstance`). Classes only: the colours live in the theme, from the tokens.
+ * Grammar colours (Lezer Java, or Forja's smali, S2-09), the fallback for what jadx does not
+ * annotate: keywords, literals, comments, and the names of classes and methods outside the APK
+ * (`Context`, `getInstance`). Classes only: the colours live in the theme, from the tokens. Smali
+ * reuses Java's: opcodes and flags as keywords, directives as annotations, registers as locals,
+ * labels as constants (design system §2).
  */
 const grammar = tagHighlighter([
   {
@@ -79,6 +83,13 @@ const grammar = tagHighlighter([
     ],
     class: 'tok-punctuation',
   },
+]);
+
+/** What only smali has (S2-09): Java's code keeps its colours as they were. */
+const smaliGrammar = tagHighlighter([
+  { tag: t.meta, class: 'tok-annotation' },
+  { tag: t.propertyName, class: 'tok-field' },
+  { tag: t.labelName, class: 'tok-constant' },
 ]);
 
 function marks(list: readonly CodeMark[]): DecorationSet {
@@ -494,6 +505,8 @@ export interface CodeDocument {
   readonly annotations: readonly CodeAnnotation[];
   /** What a screen reader calls the code: `KeyStoreHelper.java`. */
   readonly label: string;
+  /** Java, or smali (S2-09). */
+  readonly language: CodeViewKind;
 }
 
 /** A read-only editor state for one class: a new one for every class opened. */
@@ -508,12 +521,15 @@ export function codeState(doc: CodeDocument, actions: CodeActions): EditorState 
       highlightActiveLine(),
       highlightActiveLineGutter(),
       drawSelection(),
-      java(),
+      doc.language === 'smali' ? [smali(), syntaxHighlighting(smaliGrammar)] : java(),
       syntaxHighlighting(grammar),
-      EditorView.decorations.of(marks(headerMarks(doc.code))),
+      // Package and import lines, and jadx's warnings, are Java's.
+      doc.language === 'java' ? EditorView.decorations.of(marks(headerMarks(doc.code))) : [],
       // Higher precedence draws inside the grammar's marks, so jadx's colour wins.
       Prec.high(EditorView.decorations.of(marks(semanticMarks(doc.code, doc.annotations)))),
-      Prec.highest(EditorView.decorations.of(marks(jadxWarnings(doc.code)))),
+      doc.language === 'java'
+        ? Prec.highest(EditorView.decorations.of(marks(jadxWarnings(doc.code))))
+        : [],
       indentGuides(indentLevels(doc.code)),
       search({ top: true }),
       definitions(doc, actions),

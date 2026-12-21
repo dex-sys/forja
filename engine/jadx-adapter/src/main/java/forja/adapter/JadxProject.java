@@ -157,6 +157,19 @@ public final class JadxProject implements AutoCloseable {
     }
 
     /**
+     * The smali of a class (S2-09), with the classes and members it names as annotations. Like
+     * {@link #classCode}, an inner class is answered with its top-level class, whose smali holds
+     * it. Nothing is decompiled: jadx disassembles the class from the dex, once, and keeps it.
+     *
+     * @throws UnknownNodeException if the id is not a class of the project
+     */
+    public ClassCodeResult classSmali(String classId) {
+        ClassNode top = tree.clazz(classId).getTopParentClass();
+        String code = top.getDisassembledCode();
+        return new ClassCodeResult(Ids.of(top), code, SmaliAnnotations.of(code, tree::find));
+    }
+
+    /**
      * The top-level classes whose code may use a class, a method or a field (S2-04), as tree nodes,
      * by full name. Nothing is decompiled.
      *

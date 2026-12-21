@@ -39,8 +39,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
- * tree/filter}, {@code class/code}, {@code node/usages}, {@code node/usagesIn} and {@code
- * symbols/search}. One project at a time.
+ * tree/filter}, {@code class/code}, {@code class/smali}, {@code node/usages}, {@code node/usagesIn}
+ * and {@code symbols/search}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -231,6 +231,20 @@ public final class ProjectService {
         String id = params.classId();
         return tasks.submit(
                 "Decompile " + id, null, decompilers, ctx -> withProject(p -> p.classCode(id)));
+    }
+
+    /**
+     * The smali of a class (S2-09). Nothing is decompiled, so it is quick and runs on the shared
+     * workers, never behind the decompiles: the smali is how to read a class whose Java is slow or
+     * never comes (jadx cannot stop a decompile, and the user may have left several running).
+     */
+    @JsonRequest("class/smali")
+    public CompletableFuture<ClassCodeResult> classSmali(ClassCodeParams params) {
+        if (params == null || params.classId() == null) {
+            return invalidParams("class/smali needs a classId.");
+        }
+        String id = params.classId();
+        return tasks.submit("Disassemble " + id, null, ctx -> withProject(p -> p.classSmali(id)));
     }
 
     /**

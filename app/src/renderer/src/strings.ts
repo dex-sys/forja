@@ -67,11 +67,22 @@ export const strings = {
     history: 'History',
     back: 'Back',
     forward: 'Forward',
-    /** What a screen reader calls the code of a class. */
+    /** What a screen reader calls the code of a class, and its smali (S2-09). */
     label: (className: string) => `${className}.java`,
+    smaliLabel: (className: string) => `${className}.smali`,
     decompiling: (className: string) => `Decompiling ${className}…`,
+    disassembling: (className: string) => `Disassembling ${className}…`,
     slowHint: 'Large classes can take a few seconds. The rest of the app keeps working.',
     failed: (className: string) => `${className} could not be decompiled.`,
+    failedSmali: (className: string) => `${className} could not be disassembled.`,
+    /** Java or smali (S2-09). */
+    view: {
+      label: 'View',
+      java: 'Java',
+      smali: 'Smali',
+      showJava: 'Show Java',
+      showSmali: 'Show smali',
+    },
     retry: 'Try again',
     /** The context menu of the code (S2-02). */
     menu: {
@@ -82,6 +93,8 @@ export const strings = {
     },
     /** A symbol jadx left out of the code (a synthetic method, say): its class opens instead. */
     notInCode: (name: string) => `${name} is not in the decompiled code. Showing its class.`,
+    /** The same, going to the smali (S2-09). */
+    notInSmali: (name: string) => `${name} is not in the smali. Showing its class.`,
     /** CodeMirror's search panel (Ctrl+F), in sentence case. */
     search: {
       Find: 'Find',

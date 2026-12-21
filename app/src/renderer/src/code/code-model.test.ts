@@ -9,9 +9,14 @@ import {
   usageTargetOf,
   headerMarks,
   declarationOf,
+  declaredClasses,
+  enclosingJava,
+  enclosingSmali,
   indentLevels,
   jadxWarnings,
   semanticMarks,
+  smaliClassPath,
+  viewOfTarget,
 } from './code-model';
 
 const CODE = [
@@ -261,5 +266,153 @@ describe('placesOf', () => {
       [2, 'x = 1;', 'x'],
       [4, 'y(x);', 'x'],
     ]);
+  });
+});
+
+/** Code and its annotations from markers: `«name|id»` declares, `‹name|id›` uses. */
+function marked(lines: readonly string[]): { code: string; annotations: CodeAnnotation[] } {
+  let code = '';
+  const annotations: CodeAnnotation[] = [];
+  const text = lines.join('\n');
+  const re = /([«‹])([^|]+)\|([^»›]+)[»›]/g;
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    code += text.slice(last, m.index);
+    const name = m[2] ?? '';
+    const id = m[3] ?? '';
+    const kind = id.includes('->') ? (id.includes('(') ? 'method' : 'field') : 'class';
+    annotations.push([code.length, code.length + name.length, kind, id, m[1] === '«']);
+    code += name;
+    last = m.index + m[0].length;
+  }
+  return { code: code + text.slice(last), annotations };
+}
+
+describe('enclosingJava (S2-09)', () => {
+  const { code, annotations } = marked([
+    'package a;',
+    '',
+    'import b.C;',
+    '',
+    'public class «A|La/A;» {',
+    '    private int «f|La/A;->f:I»;',
+    '',
+    '    public void «m|La/A;->m()V»() {',
+    '        if (true) {',
+    '            run();',
+    '',
+    '        }',
+    '    }',
+    '',
+    '    class «In|La/A$In;» {',
+    '        void «k|La/A$In;->k()V»() {',
+    '            new Runnable() {',
+    '                public void «run|La/A$1;->run()V»() {',
+    '                    x();',
+    '                }',
+    '            };',
+    '        }',
+    '    }',
+    '}',
+  ]);
+  /** The member around the start of `text`, `shift` characters on. */
+  const idAt = (text: string, shift = 0) =>
+    enclosingJava(code, annotations, code.indexOf(text) + shift)?.[3] ?? null;
+
+  it('is the member declared on the caret line', () => {
+    expect(idAt('private')).toBe('La/A;->f:I');
+    expect(idAt('public void m')).toBe('La/A;->m()V');
+    expect(idAt('class A')).toBe('La/A;');
+  });
+
+  it('is the innermost body the caret is in, blank lines and closing braces included', () => {
+    expect(idAt('run();')).toBe('La/A;->m()V');
+    expect(idAt('run();\n', 'run();\n'.length)).toBe('La/A;->m()V'); // the blank line
+    expect(idAt('    }\n\n    class')).toBe('La/A;->m()V');
+    expect(idAt('x();')).toBe('La/A$1;->run()V');
+    expect(idAt('};')).toBe('La/A$In;->k()V');
+  });
+
+  it('is the class between its members, and nothing before it', () => {
+    expect(idAt('\n\n    class', 1)).toBe('La/A;'); // the blank line after m
+    expect(idAt('import')).toBeNull();
+    expect(idAt('package')).toBeNull();
+  });
+});
+
+describe('enclosingSmali (S2-09)', () => {
+  const { code, annotations } = marked([
+    '###### Class a.A (a.A)',
+    '.class public «La/A;|La/A;»',
+    '.super Ljava/lang/Object;',
+    '',
+    '.field private «f|La/A;->f:I»:I',
+    '',
+    '.method public «m|La/A;->m()V»()V',
+    '    .registers 1',
+    '    return-void',
+    '.end method',
+    '',
+    '###### Class a.A$In (a.A$In)',
+    '.class «La/A$In;|La/A$In;»',
+    '.method «k|La/A$In;->k()V»()V',
+    '    return-void',
+    '.end method',
+  ]);
+  const idAt = (text: string, shift = 0) =>
+    enclosingSmali(code, annotations, code.indexOf(text) + shift)?.[3] ?? null;
+
+  it('is the method around the caret, its .end method included', () => {
+    expect(idAt('.registers')).toBe('La/A;->m()V');
+    expect(idAt('.method public')).toBe('La/A;->m()V');
+    expect(idAt('.end method')).toBe('La/A;->m()V');
+  });
+
+  it('is the field of the caret line, else the class whose block it is in', () => {
+    expect(idAt('.field')).toBe('La/A;->f:I');
+    expect(idAt('.super')).toBe('La/A;');
+    expect(idAt('\n\n###### Class a.A$In', 1)).toBe('La/A;'); // the blank line after m
+    expect(idAt('    return-void\n.end method\n')).toBe('La/A;->m()V');
+    expect(enclosingSmali(code, annotations, code.lastIndexOf('return-void'))?.[3]).toBe(
+      'La/A$In;->k()V',
+    );
+    expect(idAt('###### Class a.A (')).toBeNull();
+  });
+});
+
+describe('smaliClassPath (S2-09)', () => {
+  const decl = (id: string): CodeAnnotation => [0, 1, 'class', id, true];
+
+  it('names each declared class by its part of the id', () => {
+    const annotations = [decl('Lcom/a/Outer;'), decl('Lcom/a/Outer$Inner;')];
+    expect(smaliClassPath(annotations, 'Lcom/a/Outer$Inner;')).toEqual(['Outer', 'Inner']);
+    expect(smaliClassPath(annotations, 'Lcom/a/Outer;')).toEqual(['Outer']);
+  });
+
+  it('keeps a $ that declares nothing in the name, and reads the default package', () => {
+    expect(smaliClassPath([decl('La$$b;')], 'La$$b;')).toEqual(['a$$b']);
+    expect(smaliClassPath([decl('Lnv;')], 'Lnv;')).toEqual(['nv']);
+  });
+});
+
+describe('viewOfTarget (S2-09)', () => {
+  it('is a spot’s own view, Java by default; a definition fits both', () => {
+    expect(viewOfTarget({ at: 3 })).toBe('java');
+    expect(viewOfTarget({ at: 3, view: 'smali' })).toBe('smali');
+    expect(viewOfTarget({ nodeId: 'La;', classId: 'La;', name: 'a' })).toBeNull();
+    expect(viewOfTarget(null)).toBeNull();
+  });
+});
+
+describe('declaredClasses (S2-09)', () => {
+  const annotations: CodeAnnotation[] = [
+    [0, 1, 'class', 'La/A;', true],
+    [2, 3, 'class', 'La/A$In;', true],
+    [4, 5, 'class', 'Lnv;', false],
+  ];
+  it('is what the Java declares; in smali, the top-level class alone', () => {
+    expect(declaredClasses('java', 'La/A;', annotations)).toEqual(['La/A;', 'La/A$In;']);
+    const smali: CodeAnnotation[] = [...annotations, [6, 7, 'class', 'Lnv;', true]];
+    expect(declaredClasses('smali', 'La/A;', smali)).toEqual(['La/A;']);
   });
 });

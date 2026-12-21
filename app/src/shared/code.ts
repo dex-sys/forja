@@ -3,6 +3,8 @@ import type { TreeNode } from './protocol';
 /** IPC channels of the code view (main ↔ renderer). */
 export const CodeChannels = {
   classCode: 'code:class',
+  /** The smali of a class (S2-09). */
+  classSmali: 'code:smali',
   /** Find usages (S2-04): start a search, search one class, stop. */
   usages: 'code:usages',
   usagesIn: 'code:usages-in',

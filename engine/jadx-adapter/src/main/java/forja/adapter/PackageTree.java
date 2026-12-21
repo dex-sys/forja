@@ -274,6 +274,11 @@ final class PackageTree {
                 flags.isSynthetic() || flags.isBridge() ? Boolean.TRUE : null);
     }
 
+    /** The class with this id, inner ones included; null if the project has none. */
+    ClassNode find(String classId) {
+        return classes.get(classId);
+    }
+
     ClassNode clazz(String classId) {
         ClassNode cls = classes.get(classId);
         if (cls == null) throw new UnknownNodeException(classId);

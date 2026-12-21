@@ -29,6 +29,9 @@ public final class Methods {
     /** Decompiled Java of a class, with its semantic annotations. */
     public static final String CLASS_CODE = "class/code";
 
+    /** The smali of a class, with the classes and members it names (S2-09). */
+    public static final String CLASS_SMALI = "class/smali";
+
     /** The classes that use a class, a method or a field (S2-04). */
     public static final String NODE_USAGES = "node/usages";
 

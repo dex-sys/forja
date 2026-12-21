@@ -1,5 +1,5 @@
 import type { TreeNode } from '@shared/protocol';
-import { classIdName } from './code-model';
+import { classIdName, type CodeViewKind } from './code-model';
 
 /**
  * An open class (S2-01, RF-05). A tab shows the code of a top-level class: an inner class opens
@@ -18,6 +18,8 @@ export interface OpenTab<T> {
   readonly target: T | null;
   /** A fixed tab stays; the preview one (italic, at most one) is reused by the next opening. */
   readonly fixed: boolean;
+  /** Java or smali (S2-09): each tab keeps its own, and a class opened anew shows Java. */
+  readonly view: CodeViewKind;
 }
 
 export interface TabSet<T> {
@@ -55,18 +57,28 @@ function replace<T>(tabs: readonly OpenTab<T>[], tab: OpenTab<T>): OpenTab<T>[] 
  * there (and stays fixed if it was); with no target, the class that tab shows stays where it was
  * left. Otherwise it replaces the preview tab, or, `fixed`, or with
  * no preview tab, comes in to the right of the active one.
+ *
+ * `view` is the view the target is in (S2-09), if it is in one (a place in the code); null keeps
+ * the tab's, and a class opened anew shows Java.
  */
 export function openTab<T>(
   set: TabSet<T>,
   node: TreeNode,
   target: T | null,
   fixed = false,
+  view: CodeViewKind | null = null,
 ): TabSet<T> {
   const own = tabOf(set, node.id);
   if (own) {
     // Opened at no particular place, the class it already shows: where it was left.
-    const kept = target === null && node.id === own.node.id ? own.target : target;
-    const tab = { ...own, node, target: kept, fixed: own.fixed || fixed };
+    const keep = target === null && node.id === own.node.id;
+    const tab = {
+      ...own,
+      node,
+      target: keep ? own.target : target,
+      fixed: own.fixed || fixed,
+      view: keep ? own.view : (view ?? own.view),
+    };
     return { ...set, tabs: replace(set.tabs, tab), active: tab.id };
   }
   const classId = topOf(set, node.id);
@@ -77,6 +89,7 @@ export function openTab<T>(
     name: known ? classIdName(classId) : node.name,
     target,
     fixed,
+    view: view ?? 'java',
   };
   const preview = fixed ? undefined : set.tabs.find((t) => !t.fixed);
   if (preview) {
@@ -90,10 +103,29 @@ export function openTab<T>(
   return { ...set, tabs, active: tab.id, next: set.next + 1 };
 }
 
-/** The tab keeps the place it was left at, to come back to it. */
-export function leaveTab<T>(set: TabSet<T>, id: number, target: T): TabSet<T> {
+/**
+ * The tab shows the other view of its class (S2-09), at `target`: what the caret was in, so the
+ * same method stays in view. Not a jump: the history and the other tabs do not change.
+ */
+export function switchView<T>(set: TabSet<T>, id: number, view: CodeViewKind, target: T): TabSet<T> {
   const tab = set.tabs.find((t) => t.id === id);
-  return tab ? { ...set, tabs: replace(set.tabs, { ...tab, target }) } : set;
+  return tab ? { ...set, tabs: replace(set.tabs, { ...tab, view, target }) } : set;
+}
+
+/**
+ * The tab keeps the place it was left at, to come back to it, and the view that place is in
+ * (S2-09): left while switching views, it was still in the old one.
+ */
+export function leaveTab<T>(
+  set: TabSet<T>,
+  id: number,
+  target: T,
+  view: CodeViewKind | null = null,
+): TabSet<T> {
+  const tab = set.tabs.find((t) => t.id === id);
+  return tab
+    ? { ...set, tabs: replace(set.tabs, { ...tab, target, view: view ?? tab.view }) }
+    : set;
 }
 
 export function fixTab<T>(set: TabSet<T>, id: number): TabSet<T> {
@@ -140,7 +172,8 @@ export function moveTab<T>(set: TabSet<T>, id: number, index: number): TabSet<T>
 }
 
 /**
- * The code of `node` arrived: it is `classId`'s, named `name`, and it declares `declared` (its
+ * The code of `node` arrived: it is `classId`'s, named `name` (null: the tabs keep theirs, for
+ * smali names classes by their descriptors, S2-09), and it declares `declared` (its
  * inner classes, itself included). The tab showing `node` takes that class as its own, and so
  * does any other tab opened on one of those classes before anyone knew where it lived. Tabs that
  * end up on the same class become one, in the place of the first: it keeps the class and place
@@ -150,7 +183,7 @@ export function learn<T>(
   set: TabSet<T>,
   node: TreeNode,
   classId: string,
-  name: string,
+  name: string | null,
   declared: readonly string[],
 ): TabSet<T> {
   const tops = new Map(set.tops);
@@ -163,7 +196,7 @@ export function learn<T>(
   let active = set.active;
   for (const t of set.tabs) {
     const top = t.node === node ? classId : (tops.get(t.classId) ?? t.classId);
-    const named = top === classId ? name : t.name;
+    const named = top === classId && name !== null ? name : t.name;
     const tab = top === t.classId && named === t.name ? t : { ...t, classId: top, name: named };
     if (tab !== t) changed = true;
     const at = byClass.get(top);
@@ -177,7 +210,7 @@ export function learn<T>(
     const wins = t.id === set.active || (t.node === node && first.id !== set.active);
     tabs[at] = {
       ...first,
-      ...(wins ? { node: t.node, target: t.target } : {}),
+      ...(wins ? { node: t.node, target: t.target, view: t.view } : {}),
       fixed: first.fixed || t.fixed,
     };
     if (active === t.id) active = first.id;
