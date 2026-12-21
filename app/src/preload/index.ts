@@ -5,6 +5,7 @@ import {
   formatProtocolVersion,
   PROTOCOL_VERSION,
   type ClassCodeResult,
+  type ResourceContentResult,
   type SymbolSearchResult,
   type UsagesInResult,
   type TreeFilterResult,
@@ -73,6 +74,12 @@ const api = {
     /** The smali of the top-level class holding `classId` (S2-09); `null` as for classCode. */
     classSmali: (classId: string): Promise<ClassCodeResult | null> =>
       ipcRenderer.invoke(CodeChannels.classSmali, classId) as Promise<ClassCodeResult | null>,
+    /** A file of the APK's resources (S2-10); `null` as for classCode. */
+    resourceContent: (nodeId: string): Promise<ResourceContentResult | null> =>
+      ipcRenderer.invoke(
+        CodeChannels.resourceContent,
+        nodeId,
+      ) as Promise<ResourceContentResult | null>,
     /** Starts a search for usages, replacing any other: its number and the classes to search. */
     usages: (nodeId: string, everywhere: boolean): Promise<UsagesSearch | null> =>
       ipcRenderer.invoke(CodeChannels.usages, nodeId, everywhere) as Promise<UsagesSearch | null>,

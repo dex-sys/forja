@@ -1,4 +1,5 @@
 import type { TreeNode } from '@shared/protocol';
+import { isBranch, isResourceId } from './node-kinds';
 
 /** Loads the children of a node; `null` when the project changed meanwhile. */
 export type ChildLoader = (nodeId: string) => Promise<readonly TreeNode[] | null>;
@@ -121,7 +122,7 @@ export class TreeStore {
       const next = holderIn(level, classId, pkg);
       if (!next) break;
       if (next.id === classId) return { expand, row: classId };
-      if (next.kind !== 'package') row = next.id;
+      if (!isBranch(next)) row = next.id;
       if (!(await this.#ensureLoaded(next.id))) break;
       expand.push(next.id);
       level = this.#children.get(next.id) ?? EMPTY;
@@ -212,8 +213,14 @@ function holderIn(level: readonly TreeNode[], classId: string, pkg: string): Tre
   return best;
 }
 
-/** Whether a tree node is, or holds, a class: its package or a package above, or a class above. */
+/**
+ * Whether a tree node is, or holds, a class: its package or a package above, or a class above.
+ * A file of resources is held by its folders and the resources node, whose ids start its id.
+ */
 function holds(node: TreeNode, classId: string, pkg: string): boolean {
+  if (isResourceId(classId) || isResourceId(node.id)) {
+    return node.id === classId || (isBranch(node) && classId.startsWith(node.id));
+  }
   if (node.kind === 'package') {
     const name = node.id.slice('pkg:'.length);
     return name === pkg || (name !== '' && pkg.startsWith(`${name}.`));

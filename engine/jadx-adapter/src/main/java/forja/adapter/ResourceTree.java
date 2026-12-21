@@ -1,0 +1,527 @@
+package forja.adapter;
+
+import forja.protocol.CodeAnnotation;
+import forja.protocol.FilterNode;
+import forja.protocol.NodeIds;
+import forja.protocol.NodeKind;
+import forja.protocol.Range;
+import forja.protocol.ResourceContentResult;
+import forja.protocol.ResourceType;
+import forja.protocol.TreeNode;
+import jadx.api.JadxDecompiler;
+import jadx.api.ResourceFile;
+import jadx.api.ResourcesLoader;
+import jadx.core.xmlgen.ResContainer;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Predicate;
+import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The APK's resources (S2-10): a tree of folders and files after the packages, and what each file
+ * holds. The {@code res/values/*.xml} jadx makes from {@code resources.arsc} go where Android would
+ * have them, next to the real files of {@code res/}.
+ *
+ * <p>Built the first time it is asked for: decoding the table takes half a second in a mid-sized
+ * APK, which opening the project does not wait for. A file's content is read when it is opened,
+ * within the limits of RNF-18.
+ */
+final class ResourceTree {
+
+    private static final Logger log = LoggerFactory.getLogger(ResourceTree.class);
+
+    /** Text above this many bytes is described, not shown (RNF-18). */
+    static final long TEXT_LIMIT = 8_000_000;
+
+    /** Images above this many bytes are described, not shown (RNF-18). */
+    static final long IMAGE_LIMIT = 16_000_000;
+
+    /** The first bytes looked at to tell text from binary. */
+    private static final int SNIFF = 8192;
+
+    static final String MANIFEST = "AndroidManifest.xml";
+
+    private static final Comparator<String> BY_NAME =
+            String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder());
+
+    /** A file: one of the APK's, or a {@code res/values} file jadx made from the table. */
+    private record Entry(
+            String path, String type, @Nullable ResourceFile file, @Nullable ResContainer text) {}
+
+    private static final class Folder {
+        final String path; // "" for the root, else ends with '/'
+        final TreeMap<String, Folder> subs = new TreeMap<>(BY_NAME);
+        final TreeMap<String, Entry> files = new TreeMap<>(BY_NAME);
+        int count;
+
+        Folder(String path) {
+            this.path = path;
+        }
+
+        String name() {
+            String p = path.substring(0, path.length() - 1);
+            return p.substring(p.lastIndexOf('/') + 1);
+        }
+
+        int countFiles() {
+            count = files.size();
+            for (Folder sub : subs.values()) count += sub.countFiles();
+            return count;
+        }
+    }
+
+    private record Built(Folder root, Map<String, Folder> folders, Map<String, Entry> files) {}
+
+    private final JadxDecompiler jadx;
+    private final Predicate<String> isClass;
+    private volatile @Nullable Built built;
+
+    ResourceTree(JadxDecompiler jadx, Predicate<String> isClass) {
+        this.jadx = jadx;
+        this.isClass = isClass;
+    }
+
+    boolean isEmpty() {
+        return files().isEmpty();
+    }
+
+    /**
+     * The files inside the inputs (an APK, an AAR…). jadx also lists the inputs themselves when
+     * they are loose files (a .dex, a .smali), by their path on disk: they are not the APK's, and
+     * their path must not show.
+     */
+    private List<ResourceFile> files() {
+        return jadx.getResources().stream().filter(f -> f.getZipEntry() != null).toList();
+    }
+
+    /** The node that holds them all; the app gives it its name. */
+    static TreeNode rootNode() {
+        return new TreeNode(NodeIds.ofResource(""), NodeKind.RESOURCES, "", true);
+    }
+
+    /**
+     * The files and folders in a folder: the Manifest first (the one most looked at), then the
+     * folders, then the files, each by name.
+     *
+     * @throws UnknownNodeException if it is not a folder or a file of the resources
+     */
+    List<TreeNode> children(String nodeId) {
+        Built b = built();
+        String path = NodeIds.resourcePath(nodeId);
+        if (b.files.containsKey(path)) return List.of();
+        Folder folder = b.folders.get(path);
+        if (folder == null) throw new UnknownNodeException(nodeId);
+        var out = new ArrayList<TreeNode>();
+        Entry manifest = folder == b.root ? folder.files.get(MANIFEST) : null;
+        if (manifest != null) out.add(fileNode(manifest));
+        folder.subs.values().forEach(sub -> out.add(folderNode(sub)));
+        folder.files.values().stream()
+                .filter(e -> e != manifest)
+                .forEach(e -> out.add(fileNode(e)));
+        return out;
+    }
+
+    /** The resources' part of a filtered tree: the files whose name matches, and their way. */
+    record Filtered(@Nullable FilterNode root, int matches) {}
+
+    /**
+     * The files whose name contains {@code query} (case-insensitive); with a {@code /}, their path.
+     * At most {@code room} are kept; all are counted.
+     */
+    Filtered filter(String query, int room, Runnable checkCancelled) {
+        if (isEmpty()) return new Filtered(null, 0);
+        Built b = built();
+        var walk = new Walk(query.toLowerCase(Locale.ROOT), room, checkCancelled);
+        List<FilterNode> kids = walk.folder(b.root);
+        return new Filtered(
+                kids.isEmpty() ? null : new FilterNode(rootNode(), null, kids), walk.matches);
+    }
+
+    private final class Walk {
+        final String needle;
+        final boolean byPath;
+        final int room;
+        final Runnable checkCancelled;
+        int matches;
+        int visited;
+
+        Walk(String needle, int room, Runnable checkCancelled) {
+            this.needle = needle;
+            this.byPath = needle.indexOf('/') >= 0;
+            this.room = room;
+            this.checkCancelled = checkCancelled;
+        }
+
+        List<FilterNode> folder(Folder folder) {
+            var out = new ArrayList<FilterNode>();
+            Entry manifest = folder.path.isEmpty() ? folder.files.get(MANIFEST) : null;
+            if (manifest != null) file(manifest, out);
+            for (Folder sub : folder.subs.values()) {
+                List<FilterNode> kids = folder(sub);
+                if (!kids.isEmpty()) out.add(new FilterNode(folderNode(sub), null, kids));
+            }
+            for (Entry e : folder.files.values()) {
+                if (e != manifest) file(e, out);
+            }
+            return out;
+        }
+
+        void file(Entry e, List<FilterNode> out) {
+            if ((visited++ & 1023) == 0) checkCancelled.run();
+            String name = nameOf(e.path);
+            String hay = (byPath ? e.path : name).toLowerCase(Locale.ROOT);
+            int at = hay.indexOf(needle);
+            if (at < 0 || ++matches > room) return;
+            // On the name: a path query marks what of it falls in the name.
+            int nameStart = byPath ? e.path.length() - name.length() : 0;
+            int start = Math.max(at, nameStart) - nameStart;
+            int end = Math.max(at + needle.length(), nameStart) - nameStart;
+            out.add(new FilterNode(fileNode(e), new Range(start, Math.max(start, end)), List.of()));
+        }
+    }
+
+    /**
+     * What a file holds, within the limits: its text, its image, or what it is.
+     *
+     * @throws UnknownNodeException if it is not a file of the resources
+     */
+    ResourceContentResult content(String nodeId) {
+        Entry e = built().files.get(NodeIds.resourcePath(nodeId));
+        if (e == null) throw new UnknownNodeException(nodeId);
+        ResourceContentResult r = read(nodeId, e);
+        String apkPath = e.file == null ? null : clean(e.file.getOriginalName());
+        if (apkPath == null || apkPath.equals(e.path)) return r;
+        return new ResourceContentResult(
+                r.nodeId(),
+                r.type(),
+                r.size(),
+                r.show(),
+                r.tooLarge(),
+                r.language(),
+                r.code(),
+                r.annotations(),
+                r.mime(),
+                r.data(),
+                apkPath);
+    }
+
+    private ResourceContentResult read(String nodeId, Entry e) {
+        if (e.text != null) {
+            String code = e.text.getText().getCodeStr();
+            return text(nodeId, e.type, code.length(), "xml", code, List.of());
+        }
+        ResourceFile file = e.file;
+        if (file == null) throw new UnknownNodeException(nodeId);
+        long size = sizeOf(file);
+        return switch (e.type) {
+            case ResourceType.MANIFEST, ResourceType.XML -> xml(nodeId, e, file, size);
+            case ResourceType.IMAGE -> image(nodeId, e, file, size);
+            case ResourceType.TEXT, ResourceType.JSON, ResourceType.OTHER ->
+                    maybeText(nodeId, e, file, size);
+            default -> described(nodeId, e.type, size, false);
+        };
+    }
+
+    private ResourceContentResult xml(String nodeId, Entry e, ResourceFile file, long size) {
+        if (size > TEXT_LIMIT) return described(nodeId, e.type, size, true);
+        ResContainer c = file.loadContent();
+        if (c.getDataType() != ResContainer.DataType.TEXT) return maybeText(nodeId, e, file, size);
+        String code = c.getText().getCodeStr();
+        // Decoded, binary XML is several times its size in the APK: the limit is on the text.
+        if (code.length() > TEXT_LIMIT) return described(nodeId, e.type, code.length(), true);
+        List<CodeAnnotation> annotations =
+                e.type.equals(ResourceType.MANIFEST)
+                        ? ManifestAnnotations.of(code, isClass)
+                        : List.of();
+        return text(nodeId, e.type, size, "xml", code, annotations);
+    }
+
+    private ResourceContentResult image(String nodeId, Entry e, ResourceFile file, long size) {
+        if (size > IMAGE_LIMIT) return described(nodeId, e.type, size, true);
+        byte[] bytes = read(file, IMAGE_LIMIT);
+        if (bytes == null) return described(nodeId, e.type, size, true);
+        String mime = imageMime(bytes);
+        if (mime == null) return described(nodeId, e.type, size, false);
+        return new ResourceContentResult(
+                nodeId,
+                e.type,
+                bytes.length,
+                ResourceContentResult.SHOW_IMAGE,
+                false,
+                null,
+                null,
+                List.of(),
+                mime,
+                Base64.getEncoder().encodeToString(bytes),
+                null);
+    }
+
+    /**
+     * A file that may be text (a .txt, a .json, one jadx has no type for): shown if it reads so.
+     */
+    private ResourceContentResult maybeText(String nodeId, Entry e, ResourceFile file, long size) {
+        if (size > TEXT_LIMIT) return described(nodeId, e.type, size, true);
+        byte[] bytes = read(file, TEXT_LIMIT);
+        if (bytes == null) return described(nodeId, e.type, size, true);
+        String code = textOf(bytes);
+        if (code == null) return described(nodeId, e.type, bytes.length, false);
+        return text(nodeId, e.type, bytes.length, languageOf(e.path), code, List.of());
+    }
+
+    private static ResourceContentResult text(
+            String nodeId,
+            String type,
+            long size,
+            String language,
+            String code,
+            List<CodeAnnotation> annotations) {
+        return text(nodeId, type, size, language, code, annotations, TEXT_LIMIT);
+    }
+
+    /**
+     * Text for the editor, if it is within {@code limit} characters (RNF-18); else described as too
+     * large. Every text passes here: what jadx decodes (the table's values, binary XML) has no size
+     * in the APK to check before.
+     */
+    static ResourceContentResult text(
+            String nodeId,
+            String type,
+            long size,
+            String language,
+            String code,
+            List<CodeAnnotation> annotations,
+            long limit) {
+        if (code.length() > limit) return described(nodeId, type, code.length(), true);
+        return new ResourceContentResult(
+                nodeId,
+                type,
+                size,
+                ResourceContentResult.SHOW_TEXT,
+                false,
+                language,
+                code,
+                annotations,
+                null,
+                null,
+                null);
+    }
+
+    private static ResourceContentResult described(
+            String nodeId, String type, long size, boolean tooLarge) {
+        return new ResourceContentResult(
+                nodeId,
+                type,
+                size,
+                ResourceContentResult.SHOW_FILE,
+                tooLarge,
+                null,
+                null,
+                List.of(),
+                null,
+                null,
+                null);
+    }
+
+    /** At most {@code limit} bytes of the file; null if it has more. */
+    private static byte @Nullable [] read(ResourceFile file, long limit) {
+        try {
+            byte[] bytes =
+                    ResourcesLoader.decodeStream(
+                            file, (size, in) -> in.readNBytes((int) limit + 1));
+            return bytes == null || bytes.length > limit ? null : bytes;
+        } catch (Exception e) {
+            throw new IllegalStateException(
+                    "jadx could not read " + file.getOriginalName() + ": " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * The bytes as UTF-8 text, or null if they are not text: a NUL in the first bytes, or a
+     * sequence that is not UTF-8.
+     */
+    static @Nullable String textOf(byte[] bytes) {
+        int n = Math.min(bytes.length, SNIFF);
+        for (int i = 0; i < n; i++) if (bytes[i] == 0) return null;
+        int from =
+                bytes.length >= 3
+                                && (bytes[0] & 0xff) == 0xEF
+                                && (bytes[1] & 0xff) == 0xBB
+                                && (bytes[2] & 0xff) == 0xBF
+                        ? 3
+                        : 0;
+        try {
+            return StandardCharsets.UTF_8
+                    .newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes, from, bytes.length - from))
+                    .toString();
+        } catch (CharacterCodingException e) {
+            return null;
+        }
+    }
+
+    /** The media type of an image Chromium shows, from its first bytes; null for any other. */
+    static @Nullable String imageMime(byte[] b) {
+        if (startsWith(b, 0x89, 'P', 'N', 'G')) return "image/png";
+        if (startsWith(b, 0xFF, 0xD8, 0xFF)) return "image/jpeg";
+        if (startsWith(b, 'G', 'I', 'F', '8')) return "image/gif";
+        if (startsWith(b, 'B', 'M')) return "image/bmp";
+        if (b.length >= 12
+                && startsWith(b, 'R', 'I', 'F', 'F')
+                && b[8] == 'W'
+                && b[9] == 'E'
+                && b[10] == 'B'
+                && b[11] == 'P') {
+            return "image/webp";
+        }
+        return null;
+    }
+
+    private static boolean startsWith(byte[] b, int... head) {
+        if (b.length < head.length) return false;
+        for (int i = 0; i < head.length; i++) if ((b[i] & 0xff) != head[i]) return false;
+        return true;
+    }
+
+    private static String languageOf(String path) {
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".json")) return "json";
+        if (lower.endsWith(".xml")) return "xml";
+        return "plain";
+    }
+
+    private static long sizeOf(ResourceFile file) {
+        var entry = file.getZipEntry();
+        return entry == null ? -1 : entry.getUncompressedSize();
+    }
+
+    /** The kind of file, for its icon and how it is shown. */
+    static String typeOf(ResourceFile file) {
+        return switch (file.getType()) {
+            case MANIFEST -> ResourceType.MANIFEST;
+            case XML -> ResourceType.XML;
+            case ARSC -> ResourceType.TABLE;
+            case IMG -> ResourceType.IMAGE;
+            case TEXT, HTML -> ResourceType.TEXT;
+            case JSON -> ResourceType.JSON;
+            case CODE -> ResourceType.DEX;
+            case LIB -> ResourceType.NATIVE;
+            case FONT -> ResourceType.FONT;
+            case ARCHIVE, APK -> ResourceType.ARCHIVE;
+            case VIDEOS, SOUNDS -> ResourceType.MEDIA;
+            default -> ResourceType.OTHER;
+        };
+    }
+
+    private TreeNode folderNode(Folder f) {
+        return new TreeNode(NodeIds.ofResource(f.path), NodeKind.FOLDER, f.name(), true, f.count);
+    }
+
+    private static TreeNode fileNode(Entry e) {
+        return new TreeNode(
+                NodeIds.ofResource(e.path),
+                NodeKind.FILE,
+                nameOf(e.path),
+                false,
+                null,
+                null,
+                e.type,
+                null);
+    }
+
+    private static String nameOf(String path) {
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
+
+    private Built built() {
+        Built b = built;
+        if (b != null) return b;
+        synchronized (this) {
+            if (built == null) built = build();
+            return built;
+        }
+    }
+
+    private Built build() {
+        var root = new Folder("");
+        var folders = new java.util.HashMap<String, Folder>();
+        var files = new java.util.HashMap<String, Entry>();
+        folders.put("", root);
+        for (ResourceFile file : files()) {
+            String type = typeOf(file);
+            ResContainer table = null;
+            if (type.equals(ResourceType.TABLE)) {
+                try {
+                    table = file.loadContent();
+                    for (ResContainer sub : table.getSubFiles()) {
+                        if (sub.getDataType() == ResContainer.DataType.TEXT) {
+                            add(
+                                    root,
+                                    folders,
+                                    files,
+                                    new Entry(clean(sub.getName()), ResourceType.XML, null, sub));
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    log.warn("jadx could not decode {}", file.getOriginalName(), e);
+                    table = null;
+                }
+            }
+            ResContainer text =
+                    table != null
+                                    && table.getDataType() == ResContainer.DataType.RES_TABLE
+                                    && table.getText() != null
+                            ? table
+                            : null;
+            add(root, folders, files, new Entry(clean(file.getDeobfName()), type, file, text));
+        }
+        root.countFiles();
+        return new Built(root, folders, files);
+    }
+
+    /** A path with no empty, `.` or `..` parts: only a name in the tree, never a file written. */
+    private static String clean(String path) {
+        var parts = new ArrayList<String>();
+        for (String part : path.replace('\\', '/').split("/")) {
+            if (!part.isEmpty() && !part.equals(".") && !part.equals("..")) parts.add(part);
+        }
+        return String.join("/", parts);
+    }
+
+    private static void add(
+            Folder root, Map<String, Folder> folders, Map<String, Entry> files, Entry e) {
+        if (e.path.isEmpty() || files.containsKey(e.path)) return;
+        Folder at = root;
+        int slash;
+        int from = 0;
+        while ((slash = e.path.indexOf('/', from)) >= 0) {
+            String sub = e.path.substring(0, slash + 1);
+            Folder parent = at;
+            at =
+                    folders.computeIfAbsent(
+                            sub,
+                            p -> {
+                                var f = new Folder(p);
+                                parent.subs.put(f.name(), f);
+                                return f;
+                            });
+            from = slash + 1;
+        }
+        // A file and a folder of the same name: the folder keeps the name.
+        if (folders.containsKey(e.path + "/")) return;
+        at.files.put(nameOf(e.path), e);
+        files.put(e.path, e);
+    }
+}

@@ -171,10 +171,44 @@ llama a `reloadCodeData()`. Después recarga las clases afectadas (la del nodo m
 `getUseIn()`) y notifica `code/invalidated` con esos ids para que el renderer refresque las
 pestañas abiertas.
 
+**Recursos, S2-10.** El árbol termina en un nodo `res:` con los ficheros del APK. `tree/children`
+lo despliega como un paquete, y `resource/content(nodeId)` devuelve lo que guarda un fichero:
+- **El árbol lo arma el adaptador** (`ResourceTree`) la primera vez que se pide, a partir de
+  `getResources()` de jadx. Decodificar `resources.arsc` tarda medio segundo en Binary Eye, y abrir
+  el proyecto no lo espera.
+  - Los `res/values*/*.xml` que jadx saca de la tabla van donde los pondría Android.
+  - Los nombres son los que jadx recupera de la tabla: R8 deja `res/-1.xml` y jadx lo devuelve a
+    `res/drawable/mtrl_switch_thumb_unchecked.xml`. Afecta a 632 de los 926 ficheros de Binary Eye.
+    La ficha enseña la ruta real en el APK.
+  - Solo entran los ficheros de dentro de un APK o AAR. Un `.dex` o `.smali` suelto no entra, porque
+    jadx lo lista con su ruta en disco.
+  - Las rutas se limpian de partes vacías, `.` y `..`; son solo nombres del árbol, y Forja no
+    escribe nada en disco.
+- **Cada fichero se lee al abrirlo**, en los hilos compartidos, con los límites de RNF-18:
+  - el texto hasta 8 MB;
+  - las imágenes hasta 16 MB;
+  - lo que pase de su límite se describe sin leerlo.
+- **Qué se enseña depende del fichero:**
+  - el XML lo decodifica jadx;
+  - el texto se reconoce por su contenido: sin NUL en los primeros 8 KB y UTF-8 válido;
+  - una imagen se identifica por sus primeros bytes (PNG, JPEG, GIF, WebP, BMP) y viaja en base64;
+  - lo demás (dex, `.so`, fuentes, archivos) es una ficha con tipo, tamaño y ruta.
+- **El Manifest lleva anotaciones.** `ManifestAnnotations` busca los `android:name`,
+  `targetActivity` y `backupAgent` de `application`, `activity`, `activity-alias`, `service`,
+  `receiver`, `provider` e `instrumentation`. Completa los nombres relativos con el paquete del
+  Manifest y anota los que son clases del proyecto. jadx solo enlaza las clases del Manifest
+  binario, y no las de uno en texto, así que lo hace el adaptador. Así ir a definición, buscar
+  usos y el menú funcionan igual que en el código.
+- **El filtro del árbol también busca ficheros**, después de las clases y dentro del mismo límite.
+  Busca por nombre, o por ruta si la consulta lleva `/`.
+- **La app usa su propia gramática para XML y JSON**, como hace con smali, sin dependencias nuevas.
+
 ## 3. Identificadores estables
 
 Los `nodeId` se construyen con los **nombres originales (raw)** de jadx: clase
-`Lcom/a/b;`, método `Lcom/a/b;->m(I)V`, campo `Lcom/a/b;->f:I`. Así sobreviven a los
+`Lcom/a/b;`, método `Lcom/a/b;->m(I)V`, campo `Lcom/a/b;->f:I`. Los recursos (S2-10) van con su
+ruta en el APK: `res:` es el nodo que los agrupa, `res:res/values/` una carpeta (termina en `/`) y
+`res:res/values/strings.xml` un fichero. Así sobreviven a los
 renombres y a reinicios, y sirven también como claves en el fichero de proyecto (ADR-0004) y
 en los hooks de Frida, que necesitan precisamente los nombres de runtime.
 

@@ -18,12 +18,12 @@ import {
   Tabs,
   Text,
 } from 'react-aria-components';
-import { packageName } from '../format';
 import { strings } from '../strings';
 import { cx, iconProps } from '../ui/cx';
 import { deepActiveElement } from '../ui/focus';
 import menuStyles from './CodeMenu.module.css';
 import styles from './ClassTabs.module.css';
+import { twinHint } from './tabs';
 
 /** A pointer that moves this far with the button down drags the tab. */
 const DRAG_START_PX = 4;
@@ -48,12 +48,6 @@ interface ClassTabsProps {
   /** The active tab's panel, a TabPanel. */
   readonly children: ReactNode;
   readonly className: string;
-}
-
-/** The package's last part, `a.b.c` → `c`, to tell apart two tabs with the same name. */
-function packageTail(classId: string): string {
-  const pkg = packageName(classId);
-  return pkg.slice(pkg.lastIndexOf('.') + 1);
 }
 
 /** Where a dragged tab would land: how many of the others lie left of the pointer. */
@@ -227,7 +221,7 @@ export function ClassTabs({
                   }}
                 >
                   <span className={cx(styles.name, 'ident')}>{tab.name}</span>
-                  {twin && <span className={cx(styles.pkg, 'ident')}>{packageTail(tab.classId)}</span>}
+                  {twin && <span className={cx(styles.pkg, 'ident')}>{twinHint(tab.classId)}</span>}
                   <span
                     className={cx(styles.close)}
                     aria-hidden

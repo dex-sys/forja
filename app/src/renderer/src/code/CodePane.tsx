@@ -39,11 +39,18 @@ import { CodeView, type CodeViewHandle, type FindStatus } from './CodeView';
 import { NO_FIND, seedOf, type FindSpec } from './find';
 import { FIND_OPTION_KEYS, FindBar } from './FindBar';
 import type { Visit } from './history';
+import { FileCard, ImageView, resourcePath } from './ResourceView';
 import { useClassCode, type ShownCode } from './useClassCode';
 
-/** Where the class on screen lives: its package, then the classes down to it. */
+/**
+ * Where the class on screen lives: its package, then the classes down to it. A file of the APK
+ * (S2-10): its folders, then its name.
+ */
 function Crumbs({ node, names }: { readonly node: TreeNode; readonly names: readonly string[] }) {
-  const parts = [packageName(node.id) || strings.workbench.defaultPackage, ...names];
+  const parts =
+    node.kind === 'file'
+      ? resourcePath(node).split('/')
+      : [packageName(node.id) || strings.workbench.defaultPackage, ...names];
   return (
     <nav
       className={cx(styles.crumbs)}
@@ -103,6 +110,7 @@ const VIEW_OPTIONS = [
 /** Why a class has no code, with "Try again". Going away, it hands its focus to the pane. */
 function FailureBox({
   view,
+  file,
   name,
   error,
   canRetry,
@@ -110,6 +118,8 @@ function FailureBox({
   boxRef,
 }: {
   readonly view: CodeViewKind;
+  /** A file of the APK (S2-10): it is read, not decompiled. */
+  readonly file: boolean;
   readonly name: string;
   readonly error: string;
   readonly canRetry: boolean;
@@ -121,7 +131,11 @@ function FailureBox({
     <div ref={boxRef} className={cx(styles.status)} role="alert">
       <TriangleAlert {...iconProps} className={cx(styles.alertIcon)} />
       <p className={cx(styles.statusTitle)}>
-        {view === 'smali' ? strings.code.failedSmali(name) : strings.code.failed(name)}
+        {file
+          ? strings.code.failedFile(name)
+          : view === 'smali'
+            ? strings.code.failedSmali(name)
+            : strings.code.failed(name)}
       </p>
       <p className={cx(styles.hint)}>{error}</p>
       <Button isDisabled={!canRetry} onPress={onRetry}>
@@ -167,6 +181,28 @@ function useDocument(shown: ShownCode | null) {
       missing?.classId != null ? declarationOf(result.annotations, missing.classId) : null;
     const reveal = targetReveal ?? classReveal ?? ownReveal;
     return { node, result, view, names, doc, reveal, missing };
+  }, [shown]);
+}
+
+/**
+ * A file of the APK that arrived (S2-10): for its text, the document for the editor and where to
+ * show it (a place in it, when the history comes back); its image or card otherwise.
+ */
+function useFile(shown: ShownCode | null) {
+  return useMemo(() => {
+    if (!shown || !('resource' in shown)) return null;
+    const { node, resource, target } = shown;
+    const doc: CodeDocument | null =
+      resource.show === 'text' && resource.code != null
+        ? {
+            code: resource.code,
+            annotations: resource.annotations,
+            label: node.name,
+            language: resource.language ?? 'plain',
+          }
+        : null;
+    const reveal = target && 'at' in target ? { from: target.at, scroll: target.scroll } : null;
+    return { node, resource, doc, reveal };
   }, [shown]);
 }
 
@@ -248,16 +284,22 @@ export function CodePane({
   // the next one loads.
   const code = useClassCode(node, view, target);
   const ready = useDocument(code.shown);
+  const file = useFile(code.shown);
   const editor = useRef<CodeViewHandle>(null);
   const failureBox = useRef<HTMLDivElement>(null);
+  // An image or a file's card (S2-10), which takes the focus where code would.
+  const viewer = useRef<HTMLDivElement>(null);
+  const isFile = node?.kind === 'file';
 
   const pane = useRef<HTMLElement>(null);
-  const readyRef = useRef(ready);
+  // The text on screen, a class's or a file's: where the user is in it is a place to come back to.
+  const text = ready ?? (file?.doc ? { node: file.node, view: 'java' as const } : null);
+  const readyRef = useRef(text);
   const onArriveRef = useRef(onArrive);
   // What switching views does, as of the latest render (S2-09), for the handle.
   const switchRef = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
-    readyRef.current = ready;
+    readyRef.current = text;
     onArriveRef.current = onArrive;
   });
   useEffect(() => {
@@ -275,7 +317,7 @@ export function CodePane({
     () => ({
       focus: () => {
         if (editor.current) editor.current.focus();
-        else pane.current?.focus();
+        else (viewer.current ?? pane.current)?.focus();
       },
       here: () => {
         const spot = editor.current?.spot();
@@ -308,6 +350,8 @@ export function CodePane({
     const { spec } = find;
     // The selection a search made (a match of it) keeps the text it was found by: a regex, say.
     const keep = find.open || editor.current?.selectionIsMatch(spec) === true;
+    // An image or a card has no text to find in (S2-10).
+    if (!editor.current && file && !file.doc) return;
     const seed = keep ? spec.search : seedOf(editor.current?.selectedText() ?? '', spec.search, spec.regexp);
     setFind({ open: true, spec: seed === spec.search ? spec : { ...spec, search: seed }, openStep: 0 });
     focusFind.current = true;
@@ -325,7 +369,7 @@ export function CodePane({
     setFind({ ...find, open: false });
     if (inBar) {
       if (editor.current) editor.current.focus();
-      else pane.current?.focus();
+      else (viewer.current ?? pane.current)?.focus();
     }
     return true;
   };
@@ -346,14 +390,15 @@ export function CodePane({
     // else (in the old code, which keeps it through the new state; the tree; <body>), it stays.
     if (!arrived || document.activeElement !== pane.current) return;
     if ('error' in arrived) failureBox.current?.querySelector('button')?.focus();
-    else editor.current?.focus();
+    else (editor.current ?? viewer.current)?.focus();
   }, [opening, arrived]);
 
   // Java ↔ smali (S2-09): the other view, at the declaration the caret is in, so the same method
   // stays in view. With nothing of this class on screen yet (loading, or it failed: smali is the
   // way to read a class jadx cannot decompile), at the class.
   const switchView = (to: CodeViewKind) => {
-    if (!node || to === view) return;
+    // A file of the APK has one view (S2-10).
+    if (!node || to === view || node.kind === 'file') return;
     const on = ready?.node === node && !code.pending ? ready : null;
     if (!on) {
       onSwitchView(to, { nodeId: node.id, classId: node.id, name: node.name });
@@ -418,23 +463,28 @@ export function CodePane({
   const failure = !decompiling && code.shown && 'error' in code.shown ? code.shown : null;
   const onScreen = decompiling ? node : (code.shown?.node ?? node);
   const names = !decompiling && ready ? ready.names : [onScreen.name];
+  // An image or a card: the find bar has no text to look in, and waits for the next text.
+  const noText = !decompiling && !failure && file !== null && file.doc === null;
 
   let body;
   if (decompiling) {
     body = (
       <div className={cx(styles.status)} role="status">
         <p className={cx(styles.statusTitle)}>
-          {view === 'smali'
-            ? strings.code.disassembling(node.name)
-            : strings.code.decompiling(node.name)}
+          {isFile
+            ? strings.code.reading(node.name)
+            : view === 'smali'
+              ? strings.code.disassembling(node.name)
+              : strings.code.decompiling(node.name)}
         </p>
-        <p className={cx(styles.hint)}>{strings.code.slowHint}</p>
+        <p className={cx(styles.hint)}>{isFile ? strings.code.slowFileHint : strings.code.slowHint}</p>
       </div>
     );
   } else if (failure) {
     body = (
       <FailureBox
         view={failure.view}
+        file={failure.node.kind === 'file'}
         name={failure.node.name}
         error={failure.error}
         // While another request is on its way (a new class, or a retry), this failure is not
@@ -489,9 +539,38 @@ export function CodePane({
         />
       </>
     );
+  } else if (file?.doc) {
+    const { doc, reveal } = file;
+    body = (
+      <CodeView
+        ref={editor}
+        doc={doc}
+        reveal={reveal}
+        onDefinition={onDefinition}
+        onJump={(at) => {
+          onJump({ node: file.node, target: { at, view: 'java' } });
+        }}
+        find={find.open ? find.spec : null}
+        findOpenStep={find.openStep}
+        onFindStatus={setFindStatus}
+        onCloseFind={closeFind}
+        // The Manifest names classes (S2-10): their usages are the engine's to find.
+        onFindUsages={(usage: UsageTarget) => {
+          onFindUsages({ target: usage, local: null });
+        }}
+      />
+    );
+  } else if (file) {
+    body =
+      file.resource.show === 'image' ? (
+        // Its own state for each image: the last one's size must not stay on the next.
+        <ImageView key={file.resource.nodeId} node={file.node} resource={file.resource} viewRef={viewer} />
+      ) : (
+        <FileCard node={file.node} resource={file.resource} viewRef={viewer} />
+      );
   }
 
-  const showingCode = !decompiling && !failure && ready !== null;
+  const showingCode = !decompiling && !failure && text !== null;
   return (
     <section
       ref={pane}
@@ -516,18 +595,20 @@ export function CodePane({
       <div className={cx(styles.bar)}>
         <HistoryNav history={history} />
         <Crumbs node={onScreen} names={names} />
-        <div className={cx(styles.views)}>
-          <Segmented
-            label={strings.code.view.label}
-            options={VIEW_OPTIONS}
-            selected={view}
-            onChange={switchView}
-            shortcut={SWITCH_VIEW_KEYS}
-          />
-        </div>
+        {!isFile && (
+          <div className={cx(styles.views)}>
+            <Segmented
+              label={strings.code.view.label}
+              options={VIEW_OPTIONS}
+              selected={view}
+              onChange={switchView}
+              shortcut={SWITCH_VIEW_KEYS}
+            />
+          </div>
+        )}
       </div>
       <div className={cx(styles.body)}>
-        {find.open && (
+        {find.open && !noText && (
           <FindBar
             spec={find.spec}
             status={showingCode ? findStatus : null}

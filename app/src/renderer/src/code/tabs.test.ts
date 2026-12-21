@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeNode } from '@shared/protocol';
 import {
+  twinHint,
   activeTab,
   closeOtherTabs,
   closeTab,
@@ -241,5 +242,17 @@ describe('tabs', () => {
     expect(activeTab(s)).toMatchObject({ target: 8000, view: 'java' });
     s = leaveTab(s, s.active ?? 0, 9, null);
     expect(activeTab(s)).toMatchObject({ target: 9, view: 'java' });
+  });
+});
+
+describe('twinHint', () => {
+  it('is the last part of a class\'s package', () => {
+    expect(twinHint('Lcom/a/b/Main;')).toBe('b');
+    expect(twinHint('LMain;')).toBe('');
+  });
+  it('is a file\'s folder (S2-10)', () => {
+    expect(twinHint('res:res/values-es/strings.xml')).toBe('values-es');
+    expect(twinHint('res:lib/x86/libfoo.so')).toBe('x86');
+    expect(twinHint('res:AndroidManifest.xml')).toBe('');
   });
 });

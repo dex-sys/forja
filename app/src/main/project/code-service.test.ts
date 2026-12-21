@@ -94,6 +94,25 @@ describe('CodeService', () => {
     await expect(back).resolves.toEqual(CODE);
   });
 
+  it('asks for a file of resources, which cancels the class on screen (S2-10)', async () => {
+    const { service, calls } = setup();
+    const java = service.classCode('Lcom/a/A;');
+    const file = service.resourceContent('res:AndroidManifest.xml');
+    expect(calls[1]).toMatchObject({
+      method: 'resource/content',
+      params: { nodeId: 'res:AndroidManifest.xml' },
+    });
+    expect(calls[0]?.signal?.aborted).toBe(true);
+    calls[0]?.resolve(CODE);
+    calls[1]?.resolve({ nodeId: 'res:AndroidManifest.xml', show: 'text', code: '<manifest/>' });
+    await expect(java).resolves.toBeNull();
+    await expect(file).resolves.toMatchObject({ code: '<manifest/>' });
+    const back = service.classCode('Lcom/a/A;');
+    expect(calls[1]?.signal?.aborted).toBe(false);
+    calls[2]?.resolve(CODE);
+    await expect(back).resolves.toEqual(CODE);
+  });
+
   it('answers null when the engine cancelled the request', async () => {
     const { service, calls } = setup();
     const answer = service.classCode('Lcom/a/A;');

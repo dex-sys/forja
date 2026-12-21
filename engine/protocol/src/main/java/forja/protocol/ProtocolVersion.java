@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 public record ProtocolVersion(int major, int minor) implements Comparable<ProtocolVersion> {
 
     /** The version this engine speaks. */
-    public static final ProtocolVersion CURRENT = new ProtocolVersion(0, 7);
+    public static final ProtocolVersion CURRENT = new ProtocolVersion(0, 8);
 
     private static final Pattern FORMAT = Pattern.compile("(0|[1-9]\\d{0,4})\\.(0|[1-9]\\d{0,4})");
 

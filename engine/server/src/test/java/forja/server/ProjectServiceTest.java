@@ -278,6 +278,19 @@ class ProjectServiceTest {
                 .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
         assertThat(errorCode(h.engine.usagesIn(new UsagesInParams(HELLO, null))))
                 .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        // Resources (S2-10): a file that is not there, and an id that is not a resource's.
+        var resource = new forja.protocol.ResourceContentParams("res:AndroidManifest.xml");
+        assertThat(errorCode(h.engine.resourceContent(resource)))
+                .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
+        assertThat(errorCode(h.engine.children(new TreeChildrenParams("res:nope/"))))
+                .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
+        for (String bad : new String[] {null, HELLO}) {
+            assertThat(
+                            errorCode(
+                                    h.engine.resourceContent(
+                                            new forja.protocol.ResourceContentParams(bad))))
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
     }
 
     @Test

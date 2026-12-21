@@ -1,0 +1,134 @@
+/* An image of the APK (S2-10): the picture on a checkerboard, and a line that says what it is. */
+.image {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.stage {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: var(--space-8);
+  outline: none;
+}
+.stage:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--size-focus-width));
+}
+/*
+ * Transparency shows as a checkerboard of two close greys under the picture alone, not the whole
+ * area: its edges are the image's.
+ */
+.picture {
+  display: block;
+  max-width: none;
+  background-color: var(--color-bg-raised);
+  background-image:
+    linear-gradient(45deg, var(--color-bg-sunken) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--color-bg-sunken) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--color-bg-sunken) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--color-bg-sunken) 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+  box-shadow: 0 0 0 1px var(--color-line-subtle);
+}
+/* Enlarged by a whole factor: each pixel a sharp square, as in the APK. */
+.pixelated {
+  image-rendering: pixelated;
+}
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--color-line-subtle);
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+}
+.strong {
+  color: var(--color-fg-default);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A file Forja does not open: a card in the middle of the editor, as a failure is. */
+.cardArea {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: var(--space-8);
+}
+.card {
+  display: grid;
+  gap: var(--space-6);
+  width: min(100%, 520px);
+  padding: var(--space-7);
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+  outline: none;
+}
+.card:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  min-width: 0;
+}
+/* The kind's icon, larger, on a tile. */
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+}
+.icon > span {
+  transform: scale(1.5);
+}
+.titles {
+  min-width: 0;
+}
+.name {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-fg-strong);
+  font-size: var(--size-md);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kind {
+  margin: var(--space-1) 0 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+  font-size: var(--size-sm);
+}
+.facts dt {
+  color: var(--color-fg-muted);
+}
+.facts dd {
+  margin: 0;
+  color: var(--color-fg-default);
+  overflow-wrap: anywhere;
+}
+.hint {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+}

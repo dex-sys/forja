@@ -32,6 +32,9 @@ public final class Methods {
     /** The smali of a class, with the classes and members it names (S2-09). */
     public static final String CLASS_SMALI = "class/smali";
 
+    /** A file of the APK's resources (S2-10): its text, its image or what it is. */
+    public static final String RESOURCE_CONTENT = "resource/content";
+
     /** The classes that use a class, a method or a field (S2-04). */
     public static final String NODE_USAGES = "node/usages";
 

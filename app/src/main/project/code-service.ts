@@ -1,5 +1,10 @@
 import type { ProjectState } from '@shared/project';
-import { Methods, type ClassCodeResult, type ProjectSummary } from '@shared/protocol';
+import {
+  Methods,
+  type ClassCodeResult,
+  type ProjectSummary,
+  type ResourceContentResult,
+} from '@shared/protocol';
 import { isCancelled, type TreeEngine } from './tree-service';
 
 /**
@@ -34,15 +39,26 @@ export class CodeService {
     return this.#code(Methods.classSmali, classId);
   }
 
-  async #code(method: string, classId: string): Promise<ClassCodeResult | null> {
+  /**
+   * A file of the APK's resources (S2-10). It is on screen where a class would be: asking for it
+   * cancels the last class asked for, and the other way round.
+   */
+  resourceContent(nodeId: string): Promise<ResourceContentResult | null> {
+    return this.#code<ResourceContentResult>(Methods.resourceContent, { nodeId });
+  }
+
+  async #code<T = ClassCodeResult>(
+    method: string,
+    params: string | { readonly nodeId: string },
+  ): Promise<T | null> {
     const project = this.#openProject();
     this.#current?.abort();
     const abort = new AbortController();
     this.#current = abort;
     try {
-      const result = await this.#engine.request<ClassCodeResult>(
+      const result = await this.#engine.request<T>(
         method,
-        { classId },
+        typeof params === 'string' ? { classId: params } : params,
         abort.signal,
       );
       return abort.signal.aborted || !this.#stillOpen(project) ? null : result;

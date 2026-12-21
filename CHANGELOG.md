@@ -54,8 +54,24 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   anterior; las dos dan la vuelta en los extremos. Alt+C, Alt+W y Alt+R activan mayúsculas,
   palabra completa y regex. La barra sigue abierta con su texto al cambiar de clase, de pestaña o
   de vista (decisiones del PO), y Esc la cierra.
+- **Recursos** (S2-10): el árbol termina en «Resources», con los ficheros del APK en sus carpetas y
+  el AndroidManifest.xml primero.
+  - **Texto:** el Manifest, los layouts, los `res/values*/*.xml` que jadx saca de `resources.arsc`
+    y los JSON se abren en el editor, resaltados.
+  - **El Manifest lleva a sus clases:** desde una activity, un service, un receiver, un provider o
+    la Application se puede ir a definición (Ctrl+clic, F12), buscar usos (Mayús+F12) o usar el
+    menú contextual. Ctrl+F busca en el fichero.
+  - **Imágenes:** se ven sobre un damero; las pequeñas, ampliadas sin difuminar.
+  - **El resto** (dex, `.so`, fuentes…) y lo que pasa de 8 MB de texto o 16 MB de imagen muestra
+    una ficha con tipo, tamaño y ruta.
+  - Los nombres son los que jadx recupera de la tabla, no los que deja R8 (`res/-1.xml`).
+  - El filtro del árbol también encuentra ficheros, por nombre o, con `/`, por ruta.
+- Motor: `resource/content`, y `tree/children` y `tree/filter` con los recursos; el protocolo pasa
+  a la versión 0.8.
 
 ### Cambiado
+- El filtro del árbol dice «Filter classes and files» y cuenta «N matches», porque también
+  encuentra ficheros (S2-10).
 - Ctrl+F ya no abre el panel de búsqueda de CodeMirror, sino la barra de S2-08. La barra de
   desplazamiento del editor tiene ahora el mismo estilo que las del resto de la app.
 - Las clases internas del árbol salen en el orden del código, como los miembros, y no por nombre

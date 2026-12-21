@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 7 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 8 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -40,6 +40,7 @@ export const Methods = {
   treeFilter: 'tree/filter',
   classCode: 'class/code',
   classSmali: 'class/smali',
+  resourceContent: 'resource/content',
   nodeUsages: 'node/usages',
   nodeUsagesIn: 'node/usagesIn',
   symbolsSearch: 'symbols/search',
@@ -105,6 +106,10 @@ export const NodeKind = {
   /** A static final field (its id is a field id), coloured as a constant. */
   constant: 'constant',
   local: 'local',
+  /** The APK's files (S2-10): the node that holds them, a folder, a file. */
+  resources: 'resources',
+  folder: 'folder',
+  file: 'file',
 } as const;
 
 export type TreeNodeKind = (typeof NodeKind)[
@@ -118,6 +123,10 @@ export type TreeNodeKind = (typeof NodeKind)[
   | 'method'
   | 'field'
   | 'constant'
+  // The APK's files (S2-10).
+  | 'resources'
+  | 'folder'
+  | 'file'
 ];
 /** What symbols/search finds: a class of any flavour, a method or a field. */
 export type SymbolKind = (typeof NodeKind)[
@@ -143,6 +152,8 @@ export type OpenPhaseCode = (typeof OpenPhase)[keyof typeof OpenPhase];
 export const NodeIdPrefixes = {
   packagePrefix: 'pkg:',
   localPrefix: 'local:',
+  /** The APK's files (S2-10): `res:` holds them, `res:res/` is a folder, `res:res/a.xml` a file. */
+  resourcePrefix: 'res:',
 } as const;
 
 export interface OpenProjectParams {
@@ -166,11 +177,17 @@ export interface TreeNode {
   /** Empty for the default package, which the app names with its own strings. */
   readonly name: string;
   readonly hasChildren: boolean;
-  /** For a package, the top-level classes in it and in its subpackages. Absent for a class. */
+  /**
+   * For a package, the top-level classes in it and in its subpackages; for a folder of resources,
+   * its files. Absent for a class.
+   */
   readonly classes?: number | null;
   /** For a method, the types of its parameters, `(Bundle, int)` (S2-20). */
   readonly params?: string;
-  /** For a method, its return type (none for a constructor); for a field, its type. */
+  /**
+   * For a method, its return type (none for a constructor); for a field, its type; for a file of
+   * resources, its ResourceType.
+   */
   readonly type?: string;
   /** A member the compiler made (synthetic or bridge), which jadx usually leaves out of the code. */
   readonly synthetic?: boolean;
@@ -199,10 +216,11 @@ export interface TextRange {
 export interface TreeFilterParams {
   /**
    * Text to look for in class names, case-insensitive. With a dot it is matched against the
-   * qualified name; `$` counts as a dot.
+   * qualified name; `$` counts as a dot. Also in the names of the APK's files (S2-10), or their
+   * paths when it has a slash.
    */
   readonly query: string;
-  /** Most matching classes to return; `null` for the engine's default (2000). */
+  /** Most matching classes and files to return; `null` for the engine's default (2000). */
   readonly limit: number | null;
 }
 
@@ -216,7 +234,7 @@ export interface FilterNode {
 
 export interface TreeFilterResult {
   readonly roots: readonly FilterNode[];
-  /** Matching classes in all, including those beyond the limit. */
+  /** Matching classes and files in all, including those beyond the limit. */
   readonly matches: number;
   readonly truncated: boolean;
 }
@@ -244,6 +262,49 @@ export interface ClassCodeResult {
   readonly code: string;
   /** Sorted by start. */
   readonly annotations: readonly CodeAnnotation[];
+}
+
+/** What a file of resources is (forja.protocol.ResourceType), for its icon and how it shows. */
+export const ResourceType = {
+  manifest: 'manifest',
+  xml: 'xml',
+  table: 'table',
+  image: 'image',
+  text: 'text',
+  json: 'json',
+  dex: 'dex',
+  native: 'native',
+  font: 'font',
+  archive: 'archive',
+  media: 'media',
+  other: 'other',
+} as const;
+export type ResourceType = (typeof ResourceType)[keyof typeof ResourceType];
+
+/** Text larger than this is described, not shown (ResourceTree.TEXT_LIMIT, RNF-18). */
+export const RESOURCE_TEXT_LIMIT = 8_000_000;
+/** Images larger than this are described, not shown (ResourceTree.IMAGE_LIMIT). */
+export const RESOURCE_IMAGE_LIMIT = 16_000_000;
+
+/** What resource/content gives for a file of the APK (S2-10). */
+export interface ResourceContentResult {
+  readonly nodeId: string;
+  readonly type: ResourceType;
+  /** Its bytes; -1 if unknown. For a res/values file made from the table, its characters. */
+  readonly size: number;
+  /** Text in the editor, an image, or a card that says what it is. */
+  readonly show: 'text' | 'image' | 'file';
+  /** Over the limit for its kind: described, not read. */
+  readonly tooLarge: boolean;
+  readonly language?: 'xml' | 'json' | 'plain' | null;
+  readonly code?: string | null;
+  /** Sorted by start; in the Manifest, the classes its components name. */
+  readonly annotations: readonly CodeAnnotation[];
+  readonly mime?: string | null;
+  /** The image's bytes, in base64. */
+  readonly data?: string | null;
+  /** Where it is in the APK, when jadx restored a shortened name (`res/-1.xml`). */
+  readonly apkPath?: string | null;
 }
 
 /** Result of node/usages: the top-level classes whose code may use the symbol (S2-04). */

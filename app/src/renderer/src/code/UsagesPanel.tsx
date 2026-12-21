@@ -15,7 +15,7 @@ import { TreeLayout } from '../project/tree/tree-layout';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
-import { KindGlyph, type GlyphKind } from '../ui/KindGlyph';
+import { isGlyphKind, KindGlyph, type GlyphKind } from '../ui/KindGlyph';
 import { treeClass, Twisty, twistyButtonClass } from '../ui/TreeRow';
 import { countPlaces, type UsageGroup, type UsagesRequest } from './usages';
 import styles from './UsagesPanel.module.css';
@@ -214,7 +214,8 @@ export function UsagesPanel({
 function renderRow(row: Row) {
   if ('group' in row) {
     const { classNode, places } = row.group;
-    const kind = classNode.kind === 'package' ? 'class' : classNode.kind;
+    // Usages are in classes: any other kind would be the engine's mistake.
+    const kind = isGlyphKind(classNode.kind) ? classNode.kind : 'class';
     const pkg = packageName(classNode.id);
     return (
       <TreeItem id={row.id} textValue={classNode.name} hasChildItems className={treeClass.row}>

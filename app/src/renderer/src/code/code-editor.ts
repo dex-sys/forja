@@ -18,6 +18,7 @@ import {
 import { tags as t, tagHighlighter } from '@lezer/highlight';
 import type { CodeAnnotation } from '@shared/protocol';
 import { matchAt, matchesIn, NO_MATCHES, type Matches } from './find';
+import { json, xml } from './markup-language';
 import { smali } from './smali-language';
 import {
   annotationAt,
@@ -84,6 +85,47 @@ const grammar = tagHighlighter([
     class: 'tok-punctuation',
   },
 ]);
+
+/**
+ * What only the APK's text files have (S2-10): elements as types, attributes as fields, the XML
+ * declaration as an annotation, references to resources (`@string/app`) as constants.
+ */
+const markupGrammar = tagHighlighter([
+  { tag: t.tagName, class: 'tok-type' },
+  { tag: [t.attributeName, t.propertyName], class: 'tok-field' },
+  { tag: t.attributeValue, class: 'tok-string' },
+  { tag: t.atom, class: 'tok-constant' },
+  { tag: t.meta, class: 'tok-annotation' },
+  { tag: t.angleBracket, class: 'tok-punctuation' },
+]);
+
+/**
+ * The annotations' colours. In the code a symbol is a token of its own. In a text file (S2-10) a
+ * class is part of a longer token, an attribute's value, and CodeMirror splits the string's mark
+ * inside the class's: `cm-ref` lets the class's colour reach the pieces (see the theme).
+ */
+function semanticLayer(doc: CodeDocument): Extension {
+  const code = doc.language === 'java' || doc.language === 'smali';
+  const list = semanticMarks(doc.code, doc.annotations);
+  const own = code ? list : list.map((m) => ({ ...m, className: `${m.className} cm-ref` }));
+  return Prec.high(EditorView.decorations.of(marks(own)));
+}
+
+/** The grammar of a document's language; plain text has none. */
+function languageOf(language: DocumentLanguage): Extension {
+  switch (language) {
+    case 'java':
+      return java();
+    case 'smali':
+      return [smali(), syntaxHighlighting(smaliGrammar)];
+    case 'xml':
+      return [xml(), syntaxHighlighting(markupGrammar)];
+    case 'json':
+      return [json(), syntaxHighlighting(markupGrammar)];
+    case 'plain':
+      return [];
+  }
+}
 
 /** What only smali has (S2-09): Java's code keeps its colours as they were. */
 const smaliGrammar = tagHighlighter([
@@ -223,6 +265,8 @@ const theme = EditorView.theme(
     '.tok-method': { color: 'var(--syntax-method)' },
     '.tok-field': { color: 'var(--syntax-field)' },
     '.tok-constant': { color: 'var(--syntax-constant)' },
+    // A class named inside a string of a text file (S2-10): the class's colour, not the string's.
+    '.cm-ref .tok-string, .cm-ref .tok-constant': { color: 'inherit' },
     '.tok-local': { color: 'var(--syntax-text)' },
     '.tok-package': { color: 'var(--syntax-package)' },
     '.tok-number': { color: 'var(--syntax-number)' },
@@ -519,9 +563,12 @@ export interface CodeDocument {
   readonly annotations: readonly CodeAnnotation[];
   /** What a screen reader calls the code: `KeyStoreHelper.java`. */
   readonly label: string;
-  /** Java, or smali (S2-09). */
-  readonly language: CodeViewKind;
+  /** Java, smali (S2-09), or a text file of the APK (S2-10). */
+  readonly language: DocumentLanguage;
 }
+
+/** The languages the editor reads. */
+export type DocumentLanguage = CodeViewKind | 'xml' | 'json' | 'plain';
 
 /** A read-only editor state for one class: a new one for every class opened. */
 export function codeState(doc: CodeDocument, actions: CodeActions): EditorState {
@@ -535,12 +582,12 @@ export function codeState(doc: CodeDocument, actions: CodeActions): EditorState 
       highlightActiveLine(),
       highlightActiveLineGutter(),
       drawSelection(),
-      doc.language === 'smali' ? [smali(), syntaxHighlighting(smaliGrammar)] : java(),
+      languageOf(doc.language),
       syntaxHighlighting(grammar),
       // Package and import lines, and jadx's warnings, are Java's.
       doc.language === 'java' ? EditorView.decorations.of(marks(headerMarks(doc.code))) : [],
       // Higher precedence draws inside the grammar's marks, so jadx's colour wins.
-      Prec.high(EditorView.decorations.of(marks(semanticMarks(doc.code, doc.annotations)))),
+      semanticLayer(doc),
       doc.language === 'java'
         ? Prec.highest(EditorView.decorations.of(marks(jadxWarnings(doc.code))))
         : [],
