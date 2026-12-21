@@ -1,0 +1,121 @@
+/*
+ * Find in the code (S2-08): one quiet row between the location bar and the code, in the
+ * surfaces of the panels around it. The text is typed in the code's font: what it looks for is
+ * code.
+ */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--color-line-subtle);
+  background: var(--color-bg-app);
+}
+
+/* The field, with the count inside its right end, as in the tree's filter. */
+.box {
+  display: flex;
+  flex: 0 1 420px;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 160px;
+  height: 26px;
+  padding: 0 var(--space-3) 0 var(--space-4);
+  background: var(--color-bg-sunken);
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  cursor: text;
+  transition: border-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.box:hover {
+  border-color: var(--color-fg-subtle);
+}
+.box:focus-within {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.box.invalid {
+  border-color: var(--color-danger);
+}
+.icon {
+  flex: none;
+  color: var(--color-fg-subtle);
+}
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg-strong);
+  font-family: var(--font-code);
+  font-size: var(--size-sm);
+  outline: none;
+}
+.input::placeholder {
+  color: var(--color-fg-subtle);
+  font-family: var(--font-ui);
+  opacity: 1;
+}
+.count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* An error always carries an icon and a text (design system §1, principle 3). */
+.countError {
+  color: var(--color-danger);
+}
+
+/* Match case, whole word, regex: toggles that light up like the selected view (S2-09). */
+.options {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.option {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.option[data-hovered] {
+  background: var(--color-bg-hover);
+  color: var(--color-fg-default);
+}
+.option[data-selected] {
+  border-color: var(--color-line-control);
+  background: var(--color-bg-selected);
+  color: var(--color-fg-strong);
+}
+.option[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.moves {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+}
+.moves > button {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+}

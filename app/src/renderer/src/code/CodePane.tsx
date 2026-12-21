@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type Ref,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
@@ -34,7 +35,9 @@ import {
 } from './code-model';
 import type { UsagesRequest } from './usages';
 import styles from './CodePane.module.css';
-import { CodeView, type CodeViewHandle } from './CodeView';
+import { CodeView, type CodeViewHandle, type FindStatus } from './CodeView';
+import { NO_FIND, seedOf, type FindSpec } from './find';
+import { FIND_OPTION_KEYS, FindBar } from './FindBar';
 import type { Visit } from './history';
 import { useClassCode, type ShownCode } from './useClassCode';
 
@@ -42,7 +45,17 @@ import { useClassCode, type ShownCode } from './useClassCode';
 function Crumbs({ node, names }: { readonly node: TreeNode; readonly names: readonly string[] }) {
   const parts = [packageName(node.id) || strings.workbench.defaultPackage, ...names];
   return (
-    <nav className={cx(styles.crumbs)} aria-label={strings.code.location}>
+    <nav
+      className={cx(styles.crumbs)}
+      aria-label={strings.code.location}
+      // A double click selects a whole part, to copy it (S1-14). Explicitly: the click before it
+      // gave the focus to the editor, which puts back its own selection (a match of the find
+      // bar, say), and the browser's word selection would then lose to it.
+      onDoubleClick={(e) => {
+        const name = e.target instanceof Element ? e.target.closest('li')?.lastElementChild : null;
+        if (name) document.getSelection()?.selectAllChildren(name);
+      }}
+    >
       <ol className={cx(styles.path, 'ident')}>
         {parts.map((part, i) => (
           <li key={i} className={cx(styles.part, i === parts.length - 1 && styles.here)}>
@@ -275,6 +288,48 @@ export function CodePane({
     }),
     [],
   );
+  // Find in the code (S2-08). It stays open, with its text and options, from class to class.
+  const [find, setFind] = useState<{
+    readonly open: boolean;
+    readonly spec: FindSpec;
+    /** Where the selection goes as the bar opens: see CodeView's findOpenStep. */
+    readonly openStep: -1 | 0 | 1;
+  }>({ open: false, spec: NO_FIND, openStep: 0 });
+  const [findStatus, setFindStatus] = useState<FindStatus | null>(null);
+  const findInput = useRef<HTMLInputElement>(null);
+  const focusFind = useRef(false);
+  useEffect(() => {
+    if (!focusFind.current || !findInput.current) return;
+    focusFind.current = false;
+    findInput.current.focus();
+    findInput.current.select();
+  });
+  const openFind = () => {
+    const { spec } = find;
+    // The selection a search made (a match of it) keeps the text it was found by: a regex, say.
+    const keep = find.open || editor.current?.selectionIsMatch(spec) === true;
+    const seed = keep ? spec.search : seedOf(editor.current?.selectedText() ?? '', spec.search, spec.regexp);
+    setFind({ open: true, spec: seed === spec.search ? spec : { ...spec, search: seed }, openStep: 0 });
+    focusFind.current = true;
+  };
+  const stepFind = (dir: -1 | 1) => {
+    // F3 with the bar closed opens it, and goes the same way with the last text.
+    if (find.open) editor.current?.findStep(dir);
+    else if (find.spec.search === '') openFind();
+    else setFind({ ...find, open: true, openStep: dir });
+  };
+  const closeFind = () => {
+    if (!find.open) return false;
+    // From the bar, the focus goes back to the code, at the match it selected.
+    const inBar = findInput.current?.closest('[role=search]')?.contains(document.activeElement);
+    setFind({ ...find, open: false });
+    if (inBar) {
+      if (editor.current) editor.current.focus();
+      else pane.current?.focus();
+    }
+    return true;
+  };
+
   // Opening or retrying: the pane holds the focus (it stays on screen) until the code is there.
   const takeFocus = () => {
     pane.current?.focus();
@@ -319,6 +374,10 @@ export function CodePane({
   // Esc goes back to the tree, unless something inside used it first: the search panel closing,
   // or the code dropping its selection.
   const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (findKey(e)) {
+      e.preventDefault();
+      return;
+    }
     // A held Esc: the first one did its job (it may have dropped the selection); the repeats
     // must not carry on into the tree.
     if (e.key !== 'Escape' || e.repeat || e.nativeEvent.defaultPrevented) return;
@@ -326,6 +385,26 @@ export function CodePane({
     e.preventDefault();
     onLeave();
   };
+
+  // Ctrl+F, F3 and Shift+F3, and Alt+C, W and R for the options while the bar is open (S2-08).
+  function findKey(e: ReactKeyboardEvent): boolean {
+    if (e.nativeEvent.defaultPrevented || e.metaKey) return false;
+    const key = e.key.toLowerCase();
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && key === 'f') {
+      openFind();
+      return true;
+    }
+    if (e.key === 'F3' && !e.ctrlKey && !e.altKey) {
+      stepFind(e.shiftKey ? -1 : 1);
+      return true;
+    }
+    const option = FIND_OPTION_KEYS[key];
+    if (find.open && option && e.altKey && !e.ctrlKey && !e.shiftKey) {
+      setFind({ ...find, spec: { ...find.spec, [option]: !find.spec[option] } });
+      return true;
+    }
+    return false;
+  }
 
   if (!node) {
     return (
@@ -386,6 +465,10 @@ export function CodePane({
           onJump={(at) => {
             onJump({ node: ready.node, target: { at, view: ready.view } });
           }}
+          find={find.open ? find.spec : null}
+          findOpenStep={find.openStep}
+          onFindStatus={setFindStatus}
+          onCloseFind={closeFind}
           onFindUsages={(usage: UsageTarget) => {
             // A local lives in this code: its usages are found here, not in the engine.
             const { result, names } = ready;
@@ -418,12 +501,14 @@ export function CodePane({
       className={cx(styles.pane)}
       aria-label={strings.code.region}
       onKeyDown={onKeyDown}
-      onClick={() => {
+      onClick={(e) => {
         // A click around the code (the crumbs, say) leaves the focus on the pane, where Esc
         // skips the search and the selection: it goes on to the editor. After the click, and
-        // only if it selected nothing, so the crumbs can still be selected and copied.
+        // only if it selected nothing, so the crumbs can still be selected and copied. Not the
+        // second click of a double click: the focused editor would put its own selection back
+        // over the part the double click selects.
         const plain = document.getSelection()?.isCollapsed ?? true;
-        if (document.activeElement === pane.current && plain && showingCode) {
+        if (document.activeElement === pane.current && plain && showingCode && e.detail < 2) {
           editor.current?.focus();
         }
       }}
@@ -441,7 +526,23 @@ export function CodePane({
           />
         </div>
       </div>
-      <div className={cx(styles.body)}>{body}</div>
+      <div className={cx(styles.body)}>
+        {find.open && (
+          <FindBar
+            spec={find.spec}
+            status={showingCode ? findStatus : null}
+            onChange={(spec) => {
+              setFind({ ...find, spec });
+            }}
+            onStep={(dir) => {
+              editor.current?.findStep(dir);
+            }}
+            onClose={closeFind}
+            inputRef={findInput}
+          />
+        )}
+        {body}
+      </div>
     </section>
   );
 }

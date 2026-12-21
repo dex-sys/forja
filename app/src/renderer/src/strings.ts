@@ -95,19 +95,23 @@ export const strings = {
     notInCode: (name: string) => `${name} is not in the decompiled code. Showing its class.`,
     /** The same, going to the smali (S2-09). */
     notInSmali: (name: string) => `${name} is not in the smali. Showing its class.`,
-    /** CodeMirror's search panel (Ctrl+F), in sentence case. */
-    search: {
-      Find: 'Find',
-      next: 'Next',
-      previous: 'Previous',
-      all: 'All',
-      'match case': 'Match case',
-      'by word': 'Whole word',
-      regexp: 'Regex',
-      close: 'Close',
-      'current match': 'Current match',
-      'on line': 'on line',
-    },
+  },
+  /** The find bar (S2-08): Ctrl+F in the code on screen. */
+  find: {
+    region: 'Find in the code',
+    field: 'Find',
+    options: 'Search options',
+    matchCase: 'Match case',
+    wholeWord: 'Whole word',
+    regexp: 'Regular expression',
+    previous: 'Previous match',
+    next: 'Next match',
+    close: 'Close',
+    of: (current: string, total: string) => `${current} of ${total}`,
+    matches: (count: number, formatted: string) =>
+      `${formatted} ${count === 1 ? 'match' : 'matches'}`,
+    none: 'No matches',
+    invalid: 'Not a valid regex',
   },
   /** The usages panel (S2-04). */
   usages: {

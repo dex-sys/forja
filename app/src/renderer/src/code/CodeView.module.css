@@ -10,3 +10,28 @@
   min-height: 0;
   height: 100%;
 }
+
+/*
+ * Where the find bar's matches are (S2-08), over the editor's scrollbar track: thin lines in the
+ * colours of the matches in the code, the current one brighter. Clicks go through to the
+ * scrollbar.
+ */
+.marks {
+  position: absolute;
+  top: 0;
+  right: 0;
+  pointer-events: none;
+}
+.mark {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 2px;
+  background: var(--syntax-match-current);
+}
+.currentMark {
+  left: 1px;
+  right: 1px;
+  height: 3px;
+  background: var(--syntax-type);
+}

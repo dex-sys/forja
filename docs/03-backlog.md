@@ -190,7 +190,7 @@ con Esc para abrir la siguiente.
 | S2-04 | Panel de usos / xrefs (RF-12) | E4 | 5 | M | Agrupados por clase con línea de contexto; incremental y cancelable; navegable con teclado |
 | S2-05 | Ir a clase o símbolo, búsqueda difusa (RF-13) | E4 | 5 | M | Responde en menos de 50 ms con 50 000 clases; nombres actuales y originales |
 | S2-07 | Búsqueda global (RF-20, RF-21) | E5 | 8 | M | Símbolos, código y recursos; regex y mayúsculas; resultados en streaming; cancelable |
-| S2-08 | Buscar en la clase abierta con estilo propio (RF-15) | E5 | 2 | M | Coincidencias resaltadas; F3 y Shift+F3 |
+| S2-08 | Buscar en la clase abierta con estilo propio (RF-15) | E5 | 2 | M | Barra propia con contador, mayúsculas/palabra/regex (Alt+C/W/R), coincidencias resaltadas y marcadas junto a la barra de desplazamiento; Intro/F3 y Mayús+Intro/Mayús+F3; sigue abierta de clase en clase. *Decisiones del PO del 2026-12-21* |
 | S2-09 | Vista smali y alternancia Java ↔ smali (RF-30) | E6 | 5 | M | Gramática smali propia; se mantiene el método en foco |
 | S2-10 | Árbol de recursos y visor XML/Manifest (RF-31) | E6 | 5 | M | XML decodificado y resaltado: **AndroidManifest.xml**, **`res/values/*.xml`** (strings.xml, colors, dimens…, que jadx genera desde `resources.arsc`, con sus variantes como `values-es`), layouts y demás XML; vista previa de imágenes; Ctrl+F dentro del fichero; límites de tamaño (RNF-18). *Criterios explícitos por petición del PO del 2026-12-14; la tabla de strings filtrable es S2-11, en el S3* |
 | S2-12 | Atajos completos y hoja de atajos (RF-50) | E4 | 3 | M | Ctrl+/; todas las acciones del S1 y S2 |

@@ -2,7 +2,13 @@ import { EditorView } from '@codemirror/view';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { cx } from '../ui/cx';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
-import { codeState, type CodeActions, type CodeDocument } from './code-editor';
+import {
+  codeState,
+  findMatchesField,
+  setFindMatches,
+  type CodeActions,
+  type CodeDocument,
+} from './code-editor';
 import {
   declarationOf,
   type CodeSpot,
@@ -12,12 +18,39 @@ import {
 } from './code-model';
 import { CodeMenu, type CodeMenuState } from './CodeMenu';
 import styles from './CodeView.module.css';
+import { findMatches, matchAt, matchToward, NO_MATCHES, type FindSpec } from './find';
 
 export interface CodeViewHandle {
   focus(): void;
   /** Where the caret is and how the code is scrolled (S2-03). */
   spot(): CodeSpot | null;
+  /** Select the next (1), previous (-1) or nearest (0, as the text is typed) match (S2-08). */
+  findStep(dir: -1 | 0 | 1): void;
+  /** The selected text, for Ctrl+F to start from (S2-08). */
+  selectedText(): string;
+  /** Whether the selection is a match of `spec`: Ctrl+F then keeps the text it was found by. */
+  selectionIsMatch(spec: FindSpec): boolean;
 }
+
+/** How the find bar's search went in this code (S2-08). */
+export interface FindStatus {
+  readonly total: number;
+  /** The match the selection is on (0-based), or -1. */
+  readonly current: number;
+  readonly capped: boolean;
+  readonly valid: boolean;
+}
+
+/** Where the matches are, as fractions of the code's lines, for the marks by the scrollbar. */
+interface FindMarks {
+  readonly at: readonly number[];
+  readonly current: number | null;
+  /** The editor's scroller, whose scrollbar they go by. */
+  readonly scroller: HTMLElement;
+}
+
+/** At most this many marks by the scrollbar: more would be one solid bar. */
+const MAX_MARKS = 1000;
 
 interface CodeViewProps {
   readonly doc: CodeDocument;
@@ -32,6 +65,17 @@ interface CodeViewProps {
   readonly onFindUsages: (target: UsageTarget) => void;
   /** A jump within this code, about to happen (S2-03): `at` is where the caret goes. */
   readonly onJump: (at: number) => void;
+  /** What the find bar looks for (S2-08); null while it is closed. */
+  readonly find: FindSpec | null;
+  /**
+   * Where the selection goes when the bar opens: the nearest match (0, Ctrl+F), or the next or
+   * previous one (F3 or Shift+F3 with the bar closed).
+   */
+  readonly findOpenStep: -1 | 0 | 1;
+  /** How the search goes here: on each new code, search or move of the selection. */
+  readonly onFindStatus: (status: FindStatus | null) => void;
+  /** Esc in the code: close the find bar. False if it was not open. */
+  readonly onCloseFind: () => boolean;
   readonly ref?: Ref<CodeViewHandle>;
 }
 
@@ -45,6 +89,10 @@ export function CodeView({
   onDefinition,
   onFindUsages,
   onJump,
+  find,
+  findOpenStep,
+  onFindStatus,
+  onCloseFind,
   ref,
 }: CodeViewProps) {
   const frame = useRef<HTMLDivElement>(null);
@@ -79,10 +127,60 @@ export function CodeView({
   useHandOffFocus(host);
 
   // The editor's state lives as long as its document; what it calls must be the latest.
-  const latest = useRef({ doc, onDefinition, onFindUsages, onJump });
-  useLayoutEffect(() => {
-    latest.current = { doc, onDefinition, onFindUsages, onJump };
+  // With what the find bar looks for (S2-08), for the effects and the editor's callbacks.
+  const latest = useRef({
+    doc,
+    onDefinition,
+    onFindUsages,
+    onJump,
+    onFindStatus,
+    onCloseFind,
+    find,
+    findOpenStep,
   });
+  useLayoutEffect(() => {
+    latest.current = {
+      doc,
+      onDefinition,
+      onFindUsages,
+      onJump,
+      onFindStatus,
+      onCloseFind,
+      find,
+      findOpenStep,
+    };
+  });
+  const [marks, setMarks] = useState<FindMarks | null>(null);
+  const shownStatus = useRef<FindStatus | null>(null);
+  // How the search goes, for the bar (the count) and the marks by the scrollbar.
+  const report = (current: EditorView) => {
+    const matches = current.state.field(findMatchesField);
+    const { from, to } = current.state.selection.main;
+    const at = matchAt(matches, from, to);
+    const status: FindStatus | null = latest.current.find
+      ? { total: matches.ranges.length, current: at, capped: matches.capped, valid: matches.valid }
+      : null;
+    const last = shownStatus.current;
+    if (
+      status?.total !== last?.total ||
+      status?.current !== last?.current ||
+      status?.capped !== last?.capped ||
+      status?.valid !== last?.valid
+    ) {
+      shownStatus.current = status;
+      latest.current.onFindStatus(status);
+    }
+    const range = at < 0 ? undefined : matches.ranges[at];
+    const next =
+      status === null || matches.ranges.length === 0
+        ? null
+        : {
+            at: marksOf(current, matches.ranges),
+            current: range ? lineFraction(current, range[0]) : null,
+            scroller: current.scrollDOM,
+          };
+    setMarks((before) => (sameMarks(before, next) ? before : next));
+  };
   const actions = useRef<CodeActions>({
     goToDefinition: (definition) => {
       // Declared in this code (a local, a member of this class or of one inside it): the caret
@@ -103,6 +201,10 @@ export function CodeView({
     },
     findUsages: (target) => {
       latest.current.onFindUsages(target);
+    },
+    closeFind: () => latest.current.onCloseFind(),
+    findMoved: (current) => {
+      report(current);
     },
     openMenu: ({ definition, usages, canCopy, x, y }) => {
       const box = frame.current?.getBoundingClientRect();
@@ -141,14 +243,50 @@ export function CodeView({
           })
         : EditorView.scrollIntoView(at, { y: reveal ? 'center' : 'start' }),
     });
+    applyFind(current, latest.current.find);
+    report(current);
     if (hadFocus && !current.hasFocus) current.focus();
   }, [doc, reveal]);
+
+  // The search, in this code: on each new text or option (S2-08). As the text is typed, the
+  // selection goes to the nearest match, as in any editor; a new class keeps its caret.
+  const searched = useRef(find);
+  useEffect(() => {
+    const current = view.current;
+    if (!current || searched.current === find) return;
+    const before = searched.current;
+    searched.current = find;
+    applyFind(current, find);
+    report(current);
+    const changed =
+      find !== null &&
+      (before?.search !== find.search ||
+        before.caseSensitive !== find.caseSensitive ||
+        before.wholeWord !== find.wholeWord ||
+        before.regexp !== find.regexp);
+    if (changed && find.search !== '') step(current, before === null ? latest.current.findOpenStep : 0);
+  }, [find]);
 
   useImperativeHandle(
     ref,
     () => ({
       focus: () => {
         view.current?.focus();
+      },
+      findStep: (dir) => {
+        if (view.current) step(view.current, dir);
+      },
+      selectedText: () => {
+        const current = view.current;
+        if (!current) return '';
+        const { from, to } = current.state.selection.main;
+        return current.state.sliceDoc(from, to);
+      },
+      selectionIsMatch: (spec) => {
+        const current = view.current;
+        if (!current) return false;
+        const { from, to } = current.state.selection.main;
+        return from !== to && matchAt(findMatches(current.state, spec), from, to) >= 0;
       },
       spot: () => {
         const current = view.current;
@@ -172,6 +310,7 @@ export function CodeView({
   return (
     <div ref={frame} className={cx(styles.frame)}>
       <div ref={host} className={cx(styles.host)} />
+      {marks && <ScrollMarks marks={marks} />}
       {menu && (
         <CodeMenu
           menu={menu}
@@ -217,6 +356,101 @@ export function CodeView({
               document.execCommand('copy');
             }, 0);
           }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Put the matches of `find` in the editor, or none (S2-08). */
+function applyFind(view: EditorView, find: FindSpec | null) {
+  const matches = find ? findMatches(view.state, find) : NO_MATCHES;
+  view.dispatch({ effects: setFindMatches.of(matches) });
+}
+
+/** Select a match from the selection, and bring it into sight if it is not (S2-08). */
+function step(view: EditorView, dir: -1 | 0 | 1) {
+  const matches = view.state.field(findMatchesField);
+  const { from, to } = view.state.selection.main;
+  const i = matchToward(matches, from, to, dir);
+  const range = i < 0 ? undefined : matches.ranges[i];
+  if (!range) return;
+  const seen = view.scrollDOM.getBoundingClientRect();
+  const box = view.coordsAtPos(range[0]);
+  const inSight = box !== null && box.top >= seen.top && box.bottom <= seen.bottom;
+  view.dispatch({
+    selection: { anchor: range[0], head: range[1] },
+    effects: EditorView.scrollIntoView(range[0], { y: inSight ? 'nearest' : 'center', x: 'nearest' }),
+  });
+}
+
+/** The lines with matches, as fractions of the code's height (fixed-height lines, no wrap). */
+function marksOf(view: EditorView, ranges: readonly (readonly [number, number])[]): number[] {
+  const out: number[] = [];
+  let last = -1;
+  for (const [from] of ranges) {
+    const at = lineFraction(view, from);
+    // One mark per row of the track, about: closer ones would draw on top of each other.
+    if (at - last < 1 / MAX_MARKS) continue;
+    out.push(at);
+    last = at;
+  }
+  return out;
+}
+
+/** How far down the code the line of `pos` is, from 0 (the first) to under 1 (the last). */
+function lineFraction(view: EditorView, pos: number): number {
+  const { doc } = view.state;
+  return (doc.lineAt(pos).number - 1) / doc.lines;
+}
+
+function sameMarks(a: FindMarks | null, b: FindMarks | null): boolean {
+  if (a === null || b === null) return a === b;
+  return (
+    a.scroller === b.scroller &&
+    a.current === b.current &&
+    a.at.length === b.at.length &&
+    a.at.every((x, i) => x === b.at[i])
+  );
+}
+
+/**
+ * Where the matches are in the whole code, by the scrollbar (S2-08), as an editor's overview
+ * ruler: lines in the track, the current one brighter. They let the clicks through to the
+ * scrollbar, and show only when the code scrolls.
+ */
+function ScrollMarks({ marks }: { readonly marks: FindMarks }) {
+  const { scroller } = marks;
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const width = scroller.offsetWidth - scroller.clientWidth;
+      const scrolls = scroller.scrollHeight > scroller.clientHeight;
+      setBox(scrolls && width > 0 ? { width, height: scroller.clientHeight } : null);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    observer.observe(scroller.firstElementChild ?? scroller);
+    return () => {
+      observer.disconnect();
+    };
+  }, [scroller]);
+  if (!box) return null;
+  return (
+    <div
+      className={cx(styles.marks)}
+      style={{ width: box.width, height: box.height }}
+      aria-hidden="true"
+      data-find-marks={marks.at.length}
+    >
+      {marks.at.map((at) => (
+        <span key={at} className={cx(styles.mark)} style={{ top: `${String(at * 100)}%` }} />
+      ))}
+      {marks.current !== null && (
+        <span
+          className={cx(styles.mark, styles.currentMark)}
+          style={{ top: `${String(marks.current * 100)}%` }}
         />
       )}
     </div>

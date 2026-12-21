@@ -93,6 +93,10 @@
   flex: 1 1 0;
   min-height: 0;
 }
+/* The find bar (S2-08) and a definition jadx left out: one row each, above the code. */
+.body > [role='search'] {
+  flex: none;
+}
 /* A definition jadx left out of the code: one line above it, in the voice of a hint. */
 .body > .note {
   flex: none;
