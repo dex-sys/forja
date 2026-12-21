@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, CaseSensitive, CircleAlert, Regex, Search, WholeWord, X } from 'lucide-react';
-import type { ReactNode, RefObject } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { ToggleButton } from 'react-aria-components';
 import { formatCount } from '../format';
 import { strings } from '../strings';
@@ -92,9 +92,35 @@ function Option({
  */
 export function FindBar({ spec, status, onChange, onStep, onClose, inputRef }: FindBarProps) {
   const count = countOf(spec, status);
+  // Esc anywhere in the bar (its field, an option, a button) closes it. On the window, in the
+  // capture phase: a tooltip on show listens on the document and keeps Esc to close itself, and
+  // the pane would take it back to the tree.
+  const bar = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      if (!(e.target instanceof Node) || !bar.current?.contains(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
   const some = status !== null && status.total > 0;
   return (
-    <div role="search" aria-label={strings.find.region} className={cx(styles.bar)}>
+    <div
+      role="search"
+      aria-label={strings.find.region}
+      className={cx(styles.bar)}
+      ref={bar}
+    >
       <div className={cx(styles.box, count.error && styles.invalid)}>
         <Search {...iconProps} size={14} className={cx(styles.icon)} />
         <input
@@ -112,10 +138,6 @@ export function FindBar({ spec, status, onChange, onStep, onClose, inputRef }: F
             if (e.key === 'Enter') {
               e.preventDefault();
               onStep(e.shiftKey ? -1 : 1);
-            } else if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey) {
-              // Handled here: the pane would take Esc back to the tree.
-              e.preventDefault();
-              onClose();
             }
           }}
         />

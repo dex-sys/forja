@@ -112,8 +112,14 @@ export function matchesIn(
 
 /**
  * The text a Ctrl+F starts with: the selected text when it is on one line (a name to look for),
- * else what was searched last.
+ * else what was searched last. In regex mode the selected text is escaped, so it finds itself.
  */
-export function seedOf(selected: string, last: string): string {
-  return selected !== '' && !selected.includes('\n') && selected.length <= 200 ? selected : last;
+export function seedOf(selected: string, last: string, regexp = false): string {
+  if (selected === '' || selected.includes('\n') || selected.length > 200) return last;
+  return regexp ? escapeRegExp(selected) : selected;
+}
+
+/** `text` as a regex that matches exactly it. */
+export function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

@@ -112,4 +112,14 @@ describe('seedOf (S2-08)', () => {
     expect(seedOf('', 'old')).toBe('old');
     expect(seedOf('a\nb', 'old')).toBe('old');
   });
+
+  it('escapes the selected text in regex mode, so it finds itself', () => {
+    expect(seedOf('a.b(', 'old', true)).toBe('a\\.b\\(');
+    const text = 'x a.b( axb( a.b(';
+    const m = findMatches(doc(text), spec(seedOf('a.b(', '', true), { regexp: true }));
+    expect(m.ranges).toEqual([
+      [2, 6],
+      [12, 16],
+    ]);
+  });
 });

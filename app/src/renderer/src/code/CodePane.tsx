@@ -289,10 +289,12 @@ export function CodePane({
     [],
   );
   // Find in the code (S2-08). It stays open, with its text and options, from class to class.
-  const [find, setFind] = useState<{ readonly open: boolean; readonly spec: FindSpec }>({
-    open: false,
-    spec: NO_FIND,
-  });
+  const [find, setFind] = useState<{
+    readonly open: boolean;
+    readonly spec: FindSpec;
+    /** Where the selection goes as the bar opens: see CodeView's findOpenStep. */
+    readonly openStep: -1 | 0 | 1;
+  }>({ open: false, spec: NO_FIND, openStep: 0 });
   const [findStatus, setFindStatus] = useState<FindStatus | null>(null);
   const findInput = useRef<HTMLInputElement>(null);
   const focusFind = useRef(false);
@@ -303,15 +305,18 @@ export function CodePane({
     findInput.current.select();
   });
   const openFind = () => {
-    const seed = seedOf(editor.current?.selectedText() ?? '', find.spec.search);
-    setFind({ open: true, spec: seed === find.spec.search ? find.spec : { ...find.spec, search: seed } });
+    const { spec } = find;
+    // The selection a search made (a match of it) keeps the text it was found by: a regex, say.
+    const keep = find.open || editor.current?.selectionIsMatch(spec) === true;
+    const seed = keep ? spec.search : seedOf(editor.current?.selectedText() ?? '', spec.search, spec.regexp);
+    setFind({ open: true, spec: seed === spec.search ? spec : { ...spec, search: seed }, openStep: 0 });
     focusFind.current = true;
   };
   const stepFind = (dir: -1 | 1) => {
-    // F3 with the bar closed opens it, and searches the last text from the caret.
+    // F3 with the bar closed opens it, and goes the same way with the last text.
     if (find.open) editor.current?.findStep(dir);
     else if (find.spec.search === '') openFind();
-    else setFind({ ...find, open: true });
+    else setFind({ ...find, open: true, openStep: dir });
   };
   const closeFind = () => {
     if (!find.open) return false;
@@ -461,6 +466,7 @@ export function CodePane({
             onJump({ node: ready.node, target: { at, view: ready.view } });
           }}
           find={find.open ? find.spec : null}
+          findOpenStep={find.openStep}
           onFindStatus={setFindStatus}
           onCloseFind={closeFind}
           onFindUsages={(usage: UsageTarget) => {
@@ -526,7 +532,7 @@ export function CodePane({
             spec={find.spec}
             status={showingCode ? findStatus : null}
             onChange={(spec) => {
-              setFind({ open: true, spec });
+              setFind({ ...find, spec });
             }}
             onStep={(dir) => {
               editor.current?.findStep(dir);

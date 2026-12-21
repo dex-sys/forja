@@ -28,6 +28,8 @@ export interface CodeViewHandle {
   findStep(dir: -1 | 0 | 1): void;
   /** The selected text, for Ctrl+F to start from (S2-08). */
   selectedText(): string;
+  /** Whether the selection is a match of `spec`: Ctrl+F then keeps the text it was found by. */
+  selectionIsMatch(spec: FindSpec): boolean;
 }
 
 /** How the find bar's search went in this code (S2-08). */
@@ -65,6 +67,11 @@ interface CodeViewProps {
   readonly onJump: (at: number) => void;
   /** What the find bar looks for (S2-08); null while it is closed. */
   readonly find: FindSpec | null;
+  /**
+   * Where the selection goes when the bar opens: the nearest match (0, Ctrl+F), or the next or
+   * previous one (F3 or Shift+F3 with the bar closed).
+   */
+  readonly findOpenStep: -1 | 0 | 1;
   /** How the search goes here: on each new code, search or move of the selection. */
   readonly onFindStatus: (status: FindStatus | null) => void;
   /** Esc in the code: close the find bar. False if it was not open. */
@@ -83,6 +90,7 @@ export function CodeView({
   onFindUsages,
   onJump,
   find,
+  findOpenStep,
   onFindStatus,
   onCloseFind,
   ref,
@@ -120,9 +128,27 @@ export function CodeView({
 
   // The editor's state lives as long as its document; what it calls must be the latest.
   // With what the find bar looks for (S2-08), for the effects and the editor's callbacks.
-  const latest = useRef({ doc, onDefinition, onFindUsages, onJump, onFindStatus, onCloseFind, find });
+  const latest = useRef({
+    doc,
+    onDefinition,
+    onFindUsages,
+    onJump,
+    onFindStatus,
+    onCloseFind,
+    find,
+    findOpenStep,
+  });
   useLayoutEffect(() => {
-    latest.current = { doc, onDefinition, onFindUsages, onJump, onFindStatus, onCloseFind, find };
+    latest.current = {
+      doc,
+      onDefinition,
+      onFindUsages,
+      onJump,
+      onFindStatus,
+      onCloseFind,
+      find,
+      findOpenStep,
+    };
   });
   const [marks, setMarks] = useState<FindMarks | null>(null);
   const shownStatus = useRef<FindStatus | null>(null);
@@ -238,7 +264,7 @@ export function CodeView({
         before.caseSensitive !== find.caseSensitive ||
         before.wholeWord !== find.wholeWord ||
         before.regexp !== find.regexp);
-    if (changed && find.search !== '') step(current, 0);
+    if (changed && find.search !== '') step(current, before === null ? latest.current.findOpenStep : 0);
   }, [find]);
 
   useImperativeHandle(
@@ -255,6 +281,12 @@ export function CodeView({
         if (!current) return '';
         const { from, to } = current.state.selection.main;
         return current.state.sliceDoc(from, to);
+      },
+      selectionIsMatch: (spec) => {
+        const current = view.current;
+        if (!current) return false;
+        const { from, to } = current.state.selection.main;
+        return from !== to && matchAt(findMatches(current.state, spec), from, to) >= 0;
       },
       spot: () => {
         const current = view.current;
