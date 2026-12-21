@@ -23,4 +23,14 @@ public final class NodeKind {
 
     /** A local variable or parameter; its node id is only valid inside the same code. */
     public static final String LOCAL = "local";
+
+    // Tree nodes of the APK's resources (S2-10).
+    /** The node that holds them all, after the packages. */
+    public static final String RESOURCES = "resources";
+
+    /** A folder of the APK ({@code res/layout}). */
+    public static final String FOLDER = "folder";
+
+    /** A file of the APK; its {@code type} says which kind (see {@link ResourceType}). */
+    public static final String FILE = "file";
 }

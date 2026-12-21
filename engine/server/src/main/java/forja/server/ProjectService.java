@@ -7,10 +7,13 @@ import forja.adapter.UnknownNodeException;
 import forja.protocol.ClassCodeParams;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.ErrorCodes;
+import forja.protocol.NodeIds;
 import forja.protocol.OpenPhase;
 import forja.protocol.OpenProjectParams;
 import forja.protocol.OpenProjectResult;
 import forja.protocol.ProjectSummary;
+import forja.protocol.ResourceContentParams;
+import forja.protocol.ResourceContentResult;
 import forja.protocol.SymbolSearchParams;
 import forja.protocol.SymbolSearchResult;
 import forja.protocol.TreeChildrenParams;
@@ -39,8 +42,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
- * tree/filter}, {@code class/code}, {@code class/smali}, {@code node/usages}, {@code node/usagesIn}
- * and {@code symbols/search}. One project at a time.
+ * tree/filter}, {@code class/code}, {@code class/smali}, {@code resource/content}, {@code
+ * node/usages}, {@code node/usagesIn} and {@code symbols/search}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -245,6 +248,18 @@ public final class ProjectService {
         }
         String id = params.classId();
         return tasks.submit("Disassemble " + id, null, ctx -> withProject(p -> p.classSmali(id)));
+    }
+
+    /**
+     * A file of the APK's resources (S2-10). Nothing is decompiled: it runs on the shared workers.
+     */
+    @JsonRequest("resource/content")
+    public CompletableFuture<ResourceContentResult> resourceContent(ResourceContentParams params) {
+        if (params == null || params.nodeId() == null || !NodeIds.isResource(params.nodeId())) {
+            return invalidParams("resource/content needs the id of a resource file (res:…).");
+        }
+        String id = params.nodeId();
+        return tasks.submit("Read " + id, null, ctx -> withProject(p -> p.resourceContent(id)));
     }
 
     /**

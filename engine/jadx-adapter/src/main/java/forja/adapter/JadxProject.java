@@ -1,7 +1,9 @@
 package forja.adapter;
 
 import forja.protocol.ClassCodeResult;
+import forja.protocol.NodeIds;
 import forja.protocol.OpenPhase;
+import forja.protocol.ResourceContentResult;
 import forja.protocol.SymbolSearchResult;
 import forja.protocol.TreeFilterResult;
 import forja.protocol.TreeNode;
@@ -47,6 +49,7 @@ public final class JadxProject implements AutoCloseable {
     private final JadxDecompiler jadx;
     private final LruCodeCache cache;
     private final PackageTree tree;
+    private final ResourceTree resources;
     private volatile SymbolIndex symbols; // built once, under symbolsBuild; see symbols()
     private final ReentrantLock symbolsBuild = new ReentrantLock();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -56,6 +59,7 @@ public final class JadxProject implements AutoCloseable {
         this.cache = cache;
         this.tree =
                 new PackageTree(jadx.getClasses().stream().map(JavaClass::getClassNode).toList());
+        this.resources = new ResourceTree(jadx, id -> tree.find(id) != null);
     }
 
     /**
@@ -120,9 +124,13 @@ public final class JadxProject implements AutoCloseable {
         return tree.classCount();
     }
 
-    /** First level of the tree. */
+    /** First level of the tree: the packages, then the resources (S2-10), if there are any. */
     public List<TreeNode> roots() {
-        return tree.roots();
+        List<TreeNode> roots = tree.roots();
+        if (resources.isEmpty()) return roots;
+        var out = new java.util.ArrayList<>(roots);
+        out.add(ResourceTree.rootNode());
+        return out;
     }
 
     /**
@@ -131,6 +139,7 @@ public final class JadxProject implements AutoCloseable {
      * @throws UnknownNodeException if the id does not exist
      */
     public List<TreeNode> children(String nodeId) {
+        if (NodeIds.isResource(nodeId)) return resources.children(nodeId);
         return tree.children(nodeId);
     }
 
@@ -141,7 +150,24 @@ public final class JadxProject implements AutoCloseable {
      * @param checkCancelled called now and then during the walk; throws to stop it
      */
     public TreeFilterResult filter(String query, int limit, Runnable checkCancelled) {
-        return tree.filter(query, limit, checkCancelled);
+        TreeFilterResult classes = tree.filter(query, limit, checkCancelled);
+        // The resources' files after the classes (S2-10), in the room the classes left.
+        int kept = Math.min(classes.matches(), limit);
+        var files = resources.filter(query, limit - kept, checkCancelled);
+        if (files.matches() == 0) return classes;
+        var roots = new java.util.ArrayList<>(classes.roots());
+        if (files.root() != null) roots.add(files.root());
+        int matches = classes.matches() + files.matches();
+        return new TreeFilterResult(roots, matches, matches > limit);
+    }
+
+    /**
+     * A file of the APK's resources (S2-10): its text, its image or what it is.
+     *
+     * @throws UnknownNodeException if the id is not a resource file of the project
+     */
+    public ResourceContentResult resourceContent(String nodeId) {
+        return resources.content(nodeId);
     }
 
     /**
