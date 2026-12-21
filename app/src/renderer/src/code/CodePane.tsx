@@ -563,7 +563,8 @@ export function CodePane({
   } else if (file) {
     body =
       file.resource.show === 'image' ? (
-        <ImageView node={file.node} resource={file.resource} viewRef={viewer} />
+        // Its own state for each image: the last one's size must not stay on the next.
+        <ImageView key={file.resource.nodeId} node={file.node} resource={file.resource} viewRef={viewer} />
       ) : (
         <FileCard node={file.node} resource={file.resource} viewRef={viewer} />
       );

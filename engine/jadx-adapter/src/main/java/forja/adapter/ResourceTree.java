@@ -238,6 +238,8 @@ final class ResourceTree {
         ResContainer c = file.loadContent();
         if (c.getDataType() != ResContainer.DataType.TEXT) return maybeText(nodeId, e, file, size);
         String code = c.getText().getCodeStr();
+        // Decoded, binary XML is several times its size in the APK: the limit is on the text.
+        if (code.length() > TEXT_LIMIT) return described(nodeId, e.type, code.length(), true);
         List<CodeAnnotation> annotations =
                 e.type.equals(ResourceType.MANIFEST)
                         ? ManifestAnnotations.of(code, isClass)
@@ -284,6 +286,23 @@ final class ResourceTree {
             String language,
             String code,
             List<CodeAnnotation> annotations) {
+        return text(nodeId, type, size, language, code, annotations, TEXT_LIMIT);
+    }
+
+    /**
+     * Text for the editor, if it is within {@code limit} characters (RNF-18); else described as too
+     * large. Every text passes here: what jadx decodes (the table's values, binary XML) has no size
+     * in the APK to check before.
+     */
+    static ResourceContentResult text(
+            String nodeId,
+            String type,
+            long size,
+            String language,
+            String code,
+            List<CodeAnnotation> annotations,
+            long limit) {
+        if (code.length() > limit) return described(nodeId, type, code.length(), true);
         return new ResourceContentResult(
                 nodeId,
                 type,

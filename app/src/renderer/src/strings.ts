@@ -196,6 +196,7 @@ export const strings = {
     dex: 'Its classes are in the tree, decompiled.',
     binary: 'Not text or an image: Forja shows what it is, not what it holds.',
     notAnImage: 'Not in a format Forja can show: PNG, JPEG, GIF, WebP or BMP.',
+    undecodable: 'It looks like an image, but it could not be decoded.',
   },
   /** The kinds of file of the APK (S2-10), read on their icons and named on their cards. */
   fileType: {

@@ -2,12 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TabPanel } from 'react-aria-components';
 import type { UsagePlace } from '@shared/protocol';
 import type { OpenFailure } from '@shared/project';
-import type { TreeNode } from '@shared/protocol';
 import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
 import { describeEngine } from './engine/engine-view';
 import { useEngineStatus } from './engine/useEngineStatus';
-import { classIdName, viewOfTarget, type CodeTarget } from './code/code-model';
+import { viewOfTarget, type CodeTarget } from './code/code-model';
+import { classNodeOf, memberVisit } from './code/visits';
 import { ClassTabs } from './code/ClassTabs';
 import { CodePane, type CodePaneHandle } from './code/CodePane';
 import {
@@ -94,18 +94,6 @@ function useHistoryKeys(travel: { readonly current: ((by: -1 | 1) => void) | nul
   }, [travel]);
 }
 
-/** The class that holds a definition or a usage, as the tree would hand it. */
-function classNodeOf(classId: string): TreeNode {
-  return { id: classId, kind: 'class', name: classIdName(classId), hasChildren: false };
-}
-
-/** A member of a class in the tree (S2-20): its class, at its declaration; null for a class. */
-function memberVisit(node: TreeNode): Visit<CodeTarget> | null {
-  const arrow = node.id.indexOf('->');
-  if (arrow < 0) return null;
-  const classId = node.id.slice(0, arrow);
-  return { node: classNodeOf(classId), target: { nodeId: node.id, classId, name: node.name } };
-}
 
 export function App() {
   const engine = describeEngine(useEngineStatus());

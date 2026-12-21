@@ -40,9 +40,10 @@ const ICON: Record<FileGlyphKind, LucideIcon> = {
   other: File,
 };
 
-/** A type the engine may add later shows as a plain file. */
-export function fileGlyphKind(type: string | undefined): FileGlyphKind {
-  return type !== undefined && type in ICON ? (type as FileGlyphKind) : 'other';
+/** A file's type; one the engine may add later (or none) is a plain file. */
+export function fileGlyphKind(type: string | undefined): ResourceType {
+  const known = type !== undefined && type in ICON && type !== 'resources' && type !== 'folder';
+  return known ? (type as ResourceType) : 'other';
 }
 
 /**

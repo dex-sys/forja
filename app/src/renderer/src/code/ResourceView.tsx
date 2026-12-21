@@ -8,7 +8,7 @@ import {
 import { formatBytes } from '../format';
 import { strings } from '../strings';
 import { cx } from '../ui/cx';
-import { FileGlyph } from '../ui/FileGlyph';
+import { FileGlyph, fileGlyphKind } from '../ui/FileGlyph';
 import styles from './ResourceView.module.css';
 
 /** A small image is enlarged up to this many pixels on its longer side… */
@@ -46,6 +46,8 @@ export function ImageView({
   readonly viewRef: Ref<HTMLDivElement>;
 }) {
   const [natural, setNatural] = useState<{ readonly w: number; readonly h: number } | null>(null);
+  // Its first bytes said image, but Chromium could not decode it.
+  const [broken, setBroken] = useState(false);
   const factor = natural ? enlargement(natural.w, natural.h) : 1;
   const src = `data:${resource.mime ?? 'application/octet-stream'};base64,${resource.data ?? ''}`;
   return (
@@ -67,6 +69,9 @@ export function ImageView({
             const img = e.currentTarget;
             setNatural({ w: img.naturalWidth, h: img.naturalHeight });
           }}
+          onError={() => {
+            setBroken(true);
+          }}
         />
       </div>
       <p className={cx(styles.caption)}>
@@ -76,6 +81,7 @@ export function ImageView({
         <span>{strings.fileType.image}</span>
         <span>{formatBytes(resource.size)}</span>
         {factor > 1 && <span>{strings.resource.enlarged(factor)}</span>}
+        {broken && <span>{strings.resource.undecodable}</span>}
       </p>
     </div>
   );
@@ -96,6 +102,8 @@ export function FileCard({
   readonly viewRef: Ref<HTMLDivElement>;
 }) {
   const path = resourcePath(node);
+  // A type this app does not know (a newer engine's) is a plain file.
+  const kind = fileGlyphKind(resource.type);
   const limit = resource.type === 'image' ? RESOURCE_IMAGE_LIMIT : RESOURCE_TEXT_LIMIT;
   const hint = resource.tooLarge
     ? strings.resource.tooLarge(formatBytes(limit))
@@ -114,11 +122,11 @@ export function FileCard({
       >
         <header className={cx(styles.head)}>
           <span className={cx(styles.icon)}>
-            <FileGlyph kind={resource.type} />
+            <FileGlyph kind={kind} />
           </span>
           <div className={cx(styles.titles)}>
             <h2 className={cx(styles.name, 'ident')}>{node.name}</h2>
-            <p className={cx(styles.kind)}>{strings.fileType[resource.type]}</p>
+            <p className={cx(styles.kind)}>{strings.fileType[kind]}</p>
           </div>
         </header>
         <dl className={cx(styles.facts)}>

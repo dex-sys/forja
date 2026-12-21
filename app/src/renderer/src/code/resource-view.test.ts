@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fileGlyphKind } from '../ui/FileGlyph';
 import { enlargement, resourcePath } from './ResourceView';
 
 describe('enlargement (S2-10)', () => {
@@ -19,5 +20,14 @@ describe('resourcePath', () => {
   it('is the path in the APK, from the id', () => {
     const node = { id: 'res:res/layout/main.xml', kind: 'file', name: 'main.xml', hasChildren: false } as const;
     expect(resourcePath(node)).toBe('res/layout/main.xml');
+  });
+});
+
+describe('fileGlyphKind', () => {
+  it('keeps the types it knows, and makes any other a plain file', () => {
+    expect(fileGlyphKind('manifest')).toBe('manifest');
+    expect(fileGlyphKind('svg')).toBe('other');
+    expect(fileGlyphKind('folder')).toBe('other');
+    expect(fileGlyphKind(undefined)).toBe('other');
   });
 });
