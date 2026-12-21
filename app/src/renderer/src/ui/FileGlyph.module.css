@@ -1,0 +1,16 @@
+.glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-fg-subtle);
+}
+.resources,
+.folder {
+  color: var(--color-fg-muted);
+}
+/* The Manifest is what most look for first: in the colour annotations have in the code. */
+.manifest {
+  color: var(--syntax-annotation);
+}

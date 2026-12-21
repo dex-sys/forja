@@ -3,8 +3,14 @@ import { strings } from '../strings';
 import { cx } from './cx';
 import styles from './KindGlyph.module.css';
 
-/** Kinds that carry a glyph: packages have none and locals never reach a list. */
-export type GlyphKind = Exclude<(typeof NodeKind)[keyof typeof NodeKind], 'package' | 'local'>;
+/**
+ * Kinds that carry a letter: packages have none, locals never reach a list, and the resources'
+ * rows have an icon (FileGlyph).
+ */
+export type GlyphKind = Exclude<
+  (typeof NodeKind)[keyof typeof NodeKind],
+  'package' | 'local' | 'resources' | 'folder' | 'file'
+>;
 
 const LETTER: Record<GlyphKind, string> = {
   class: 'C',
@@ -16,6 +22,11 @@ const LETTER: Record<GlyphKind, string> = {
   field: 'f',
   constant: 'f',
 };
+
+/** Whether a kind has a letter (see GlyphKind). */
+export function isGlyphKind(kind: string): kind is GlyphKind {
+  return kind in LETTER;
+}
 
 /**
  * The kind of a symbol as a 16×16 JetBrains Mono letter in the tempering colour of its kind, the same

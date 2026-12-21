@@ -11,6 +11,7 @@ import {
   NodeKind,
   OpenPhase,
   PROTOCOL_VERSION,
+  ResourceType,
 } from './protocol';
 import { MAX_SYMBOL_QUERY } from './code';
 import { MAX_FILTER_QUERY } from './tree';
@@ -47,6 +48,7 @@ describe('protocol mirror (TypeScript ↔ Java)', () => {
     ['NodeKind.java', NodeKind],
     ['OpenPhase.java', OpenPhase],
     ['NodeIds.java', NodeIdPrefixes],
+    ['ResourceType.java', ResourceType],
   ])('has the same string constants as %s', (file, mirror) => {
     const fromJava = javaConstants(java(file), 'String');
     expect(fromJava.size).toBeGreaterThan(0);

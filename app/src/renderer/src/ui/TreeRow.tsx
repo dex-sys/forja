@@ -3,6 +3,7 @@ import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import { formatCount } from '../format';
 import { strings } from '../strings';
 import { cx, iconProps } from './cx';
+import { FileGlyph, fileGlyphKind } from './FileGlyph';
 import { KindGlyph, type GlyphKind } from './KindGlyph';
 import styles from './TreeRow.module.css';
 
@@ -14,8 +15,10 @@ import styles from './TreeRow.module.css';
 export const treeClass = { tree: cx(styles.tree), row: cx(styles.row) };
 
 export interface TreeRowContentProps {
-  /** `package`, or the kind of the symbol (glyph). */
-  readonly kind: GlyphKind | 'package';
+  /** `package`, the kind of the symbol (glyph), or a row of the resources (S2-10). */
+  readonly kind: GlyphKind | 'package' | 'resources' | 'folder' | 'file';
+  /** For a file of the resources, its ResourceType: its icon. */
+  readonly fileType?: string | undefined;
   readonly label: string;
   /**
    * The label is Forja's, not a name from the binary (the default package): UI font, in italics.
@@ -53,6 +56,7 @@ export function Twisty() {
 
 export function TreeRowContent({
   kind,
+  fileType,
   label,
   unnamed = false,
   level,
@@ -81,12 +85,19 @@ export function TreeRowContent({
       >
         {hasChildren && (twisty ?? <Twisty />)}
       </span>
-      {kind !== 'package' && <KindGlyph kind={kind} />}
+      {kind === 'resources' || kind === 'folder' ? (
+        <FileGlyph kind={kind} />
+      ) : kind === 'file' ? (
+        <FileGlyph kind={fileGlyphKind(fileType)} />
+      ) : (
+        kind !== 'package' && <KindGlyph kind={kind} />
+      )}
       <span
         className={cx(
           styles.label,
-          !unnamed && 'ident',
+          !unnamed && kind !== 'resources' && 'ident',
           kind === 'package' && styles.package,
+          kind === 'resources' && styles.resources,
           unnamed && styles.unnamed,
           synthetic && styles.synthetic,
         )}

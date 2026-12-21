@@ -125,3 +125,8 @@
   color: var(--color-fg-subtle);
   font-size: var(--size-xs);
 }
+
+/* The node of the APK's files: Forja's name for it, in the UI font, upright (S2-10). */
+.resources {
+  color: var(--color-fg-default);
+}

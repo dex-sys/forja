@@ -214,6 +214,18 @@ describe('definitionOf', () => {
     const local: CodeAnnotation = [...at('count', 1), 'local', 'local:42', false];
     expect(definitionOf(CODE, local)).toEqual({ nodeId: 'local:42', classId: null, name: 'count' });
   });
+  it('names a class the Manifest qualifies by its simple name (S2-10)', () => {
+    const manifest = '<activity android:name=".ui.Main"/> <service android:name="com.a.Sync"/>';
+    const at = (name: string) => [manifest.indexOf(name), manifest.indexOf(name) + name.length] as const;
+    const rel: CodeAnnotation = [...at('.ui.Main'), 'class', 'Lcom/a/ui/Main;', false];
+    const abs: CodeAnnotation = [...at('com.a.Sync'), 'class', 'Lcom/a/Sync;', false];
+    expect(definitionOf(manifest, rel)).toEqual({
+      nodeId: 'Lcom/a/ui/Main;',
+      classId: 'Lcom/a/ui/Main;',
+      name: 'Main',
+    });
+    expect(usageTargetOf(manifest, abs)).toEqual({ nodeId: 'Lcom/a/Sync;', name: 'Sync', kind: 'class' });
+  });
   it('has nothing for a declaration, a package or a keyword', () => {
     expect(of(3)).toBeNull();
     expect(definitionOf(CODE, [...at('com.a'), 'package', 'pkg:com.a', false])).toBeNull();

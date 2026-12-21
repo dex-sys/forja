@@ -126,6 +126,28 @@ el resto:
 grupo segmentado compacto, con la opción activa sobre `bg-selected`. Las flechas se mueven entre
 las opciones y cada una tiene un tooltip con su atajo (Ctrl+Mayús+S).
 
+**Recursos (S2-10).**
+- **Texto:** el XML y el JSON salen en el mismo editor, con la misma paleta:
+  - elementos en `syntax.type`;
+  - atributos y claves en `syntax.field`;
+  - valores en `syntax.string`;
+  - referencias a recursos (`@string/app`, `?attr/x`) en `syntax.constant`;
+  - la declaración XML en `syntax.annotation`.
+
+  Las clases que nombra el Manifest llevan el color de clase, igual que en Java. La ruta sobre
+  el código son sus carpetas, y no hay selector Java | Smali.
+- **Imágenes:** van centradas sobre un damero de `bg-raised` y `bg-sunken`, que se ve solo bajo
+  la imagen y marca sus bordes y su transparencia.
+  - Las pequeñas se amplían por un factor entero, hasta 128 px de lado y como mucho 8×, con
+    `image-rendering: pixelated`, para que cada píxel sea un cuadrado nítido.
+  - Bajo la imagen, una línea dice sus píxeles, su tipo, su peso y la ampliación («Shown at 4×»).
+- **Lo que no es texto ni imagen:** una ficha centrada en `bg-raised`, con el icono del tipo
+  ampliado sobre una tesela `bg-sunken`, el nombre en la fuente del código y el tipo. Debajo
+  van el tamaño, la ruta y, si jadx recuperó el nombre, la ruta real en el APK. Cierra con una
+  frase que dice por qué no se abre.
+- **Foco:** la imagen y la ficha toman el foco como lo toma el código. Esc vuelve al árbol, y la
+  barra de búsqueda se aparta mientras no hay texto.
+
 **Barra de búsqueda (S2-08).** Una fila sobre el código, en `bg-app` como los paneles, con:
 - el campo en la fuente del código (lo que se busca es código) y, dentro de su extremo derecho,
   el contador en cifras tabulares: «3 of 17», «17 matches» o «No matches»;
@@ -191,6 +213,12 @@ que las del resto de la app.
   lector de pantalla oye el nombre del tipo ("Class", "Interface"…).
   `R` se añadió en el S1-06, porque el motor distingue los *records*: van en paja, como las
   clases.
+- **Recursos (S2-10):** los ficheros llevan un icono de Lucide en el hueco del glifo, en
+  `fg-subtle`. Así no se confunden con los símbolos y se reconocen por su forma: `FileBadge`
+  para el Manifest, `FileCode` para XML, `FileImage`, `Braces` para JSON, `Table` para la tabla,
+  `Binary` para dex, `Cpu` para `.so`, `Type` para fuentes, etc. Las carpetas y el nodo
+  «Resources» van en `fg-muted`. El Manifest lleva el color de las anotaciones, porque es el
+  fichero que más se busca.
 
 ## 6. Movimiento
 

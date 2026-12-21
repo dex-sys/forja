@@ -298,4 +298,37 @@ describe('TreeStore.pathTo', () => {
   it('is null for a class the tree does not have', async () => {
     expect(await store().pathTo('Lorg/x/Y;')).toBeNull();
   });
+
+  it('opens the resources and their folders down to a file (S2-10)', async () => {
+    const node = (id: string, kind: TreeNode['kind'], name: string): TreeNode => ({
+      id,
+      kind,
+      name,
+      hasChildren: kind !== 'file',
+    });
+    const files: Record<string, readonly TreeNode[]> = {
+      'res:': [
+        node('res:AndroidManifest.xml', 'file', 'AndroidManifest.xml'),
+        node('res:res/', 'folder', 'res'),
+        // A folder whose name starts another's: values, values-es.
+        node('res:resources/', 'folder', 'resources'),
+      ],
+      'res:res/': [node('res:res/values/', 'folder', 'values'), node('res:res/values-es/', 'folder', 'values-es')],
+      'res:res/values-es/': [node('res:res/values-es/strings.xml', 'file', 'strings.xml')],
+    };
+    // A package named like the resources holds none of their files.
+    const tree = new TreeStore([pkg('res'), node('res:', 'resources', '')], (id) =>
+      Promise.resolve(files[id] ?? []),
+    );
+    expect(await tree.pathTo('res:res/values-es/strings.xml')).toEqual({
+      expand: ['res:', 'res:res/', 'res:res/values-es/'],
+      row: 'res:res/values-es/strings.xml',
+    });
+    expect(await tree.pathTo('res:AndroidManifest.xml')).toEqual({
+      expand: ['res:'],
+      row: 'res:AndroidManifest.xml',
+    });
+    // A file the tree does not have: no row, nothing to select.
+    expect(await tree.pathTo('res:res/values/colors.xml')).toBeNull();
+  });
 });

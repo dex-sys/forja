@@ -72,7 +72,7 @@ class ResourceContractTest {
         files.put("assets/notes.txt", "hello\n".getBytes(StandardCharsets.UTF_8));
         files.put("assets/conf.json", "{\"a\": 1}\n".getBytes(StandardCharsets.UTF_8));
         files.put("assets/data.bin", new byte[] {(byte) 0xC3, (byte) 0x28, 'a', 'b'});
-        files.put("assets/big.txt", "a".repeat((8 << 20) + 1).getBytes(StandardCharsets.UTF_8));
+        files.put("assets/big.txt", "a".repeat(8_000_001).getBytes(StandardCharsets.UTF_8));
         files.put("assets/../climb.txt", "up\n".getBytes(StandardCharsets.UTF_8));
         Path apk = tmp.resolve("res.apk");
         try (var zip = new ZipOutputStream(Files.newOutputStream(apk))) {
@@ -223,7 +223,7 @@ class ResourceContractTest {
                         ResourceContentResult::tooLarge,
                         ResourceContentResult::size,
                         ResourceContentResult::code)
-                .containsExactly(ResourceContentResult.SHOW_FILE, true, (8L << 20) + 1, null);
+                .containsExactly(ResourceContentResult.SHOW_FILE, true, 8_000_001L, null);
     }
 
     @Test

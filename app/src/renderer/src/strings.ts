@@ -71,8 +71,12 @@ export const strings = {
     label: (className: string) => `${className}.java`,
     smaliLabel: (className: string) => `${className}.smali`,
     decompiling: (className: string) => `Decompiling ${className}…`,
+    /** A file of the APK (S2-10). */
+    reading: (fileName: string) => `Reading ${fileName}…`,
+    failedFile: (fileName: string) => `${fileName} could not be read.`,
     disassembling: (className: string) => `Disassembling ${className}…`,
     slowHint: 'Large classes can take a few seconds. The rest of the app keeps working.',
+    slowFileHint: 'Large files can take a few seconds. The rest of the app keeps working.',
     failed: (className: string) => `${className} could not be decompiled.`,
     failedSmali: (className: string) => `${className} could not be disassembled.`,
     /** Java or smali (S2-09). */
@@ -158,22 +162,55 @@ export const strings = {
   },
   tree: {
     label: 'Classes',
+    /** The node of the APK's files, after the packages (S2-10). */
+    resources: 'Resources',
     /** A member the compiler made (S2-20). */
     synthetic: 'synthetic',
-    filteredLabel: (query: string) => `Classes matching ${query}`,
-    filterLabel: 'Filter classes',
-    filterPlaceholder: 'Filter classes',
+    // The filter finds the APK's files too (S2-10).
+    filteredLabel: (query: string) => `Classes and files matching ${query}`,
+    filterLabel: 'Filter classes and files',
+    filterPlaceholder: 'Filter classes and files',
     loading: 'Loading…',
-    matches: (n: number, formatted: string) =>
-      n === 1 ? '1 matching class' : `${formatted} matching classes`,
+    matches: (n: number, formatted: string) => (n === 1 ? '1 match' : `${formatted} matches`),
     truncated: (shown: string, total: string) =>
-      `First ${shown} of ${total} matching classes. Type more to narrow them down.`,
-    noMatches: (query: string) => `No class name contains “${query}”.`,
+      `First ${shown} of ${total} matches. Type more to narrow them down.`,
+    noMatches: (query: string) => `No class or file name contains “${query}”.`,
     /** Followed by the example, set in the code font. */
     noMatchesHint: 'Type a dot to match the package too, as in',
     noMatchesExample: 'okhttp3.Call',
     filterFailed: (message: string) => `Could not filter: ${message}`,
     loadFailed: (message: string) => `Could not open this branch of the tree. ${message}`,
+  },
+  /** A file of the APK that is not text (S2-10): its image, or a card that says what it is. */
+  resource: {
+    /** Its size in pixels. */
+    dimensions: (width: number, height: number) => `${String(width)} × ${String(height)} px`,
+    /** A small image, enlarged by a whole factor so its pixels stay sharp. */
+    enlarged: (factor: number) => `Shown at ${String(factor)}×`,
+    size: 'Size',
+    path: 'Path',
+    /** jadx restored the name R8 shortened: where the file really is in the APK. */
+    apkPath: 'In the APK as',
+    unknownSize: 'Unknown',
+    tooLarge: (limit: string) => `Larger than ${limit}, so Forja describes it instead of opening it.`,
+    dex: 'Its classes are in the tree, decompiled.',
+    binary: 'Not text or an image: Forja shows what it is, not what it holds.',
+    notAnImage: 'Not in a format Forja can show: PNG, JPEG, GIF, WebP or BMP.',
+  },
+  /** The kinds of file of the APK (S2-10), read on their icons and named on their cards. */
+  fileType: {
+    manifest: 'Android manifest',
+    xml: 'XML',
+    table: 'Resource table',
+    image: 'Image',
+    text: 'Text',
+    json: 'JSON',
+    dex: 'Dalvik bytecode',
+    native: 'Native library',
+    font: 'Font',
+    archive: 'Archive',
+    media: 'Audio or video',
+    other: 'File',
   },
   /** Names of the kinds of symbol, read by screen readers on the kind glyphs. */
   nodeKind: {

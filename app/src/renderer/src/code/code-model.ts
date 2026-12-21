@@ -190,10 +190,19 @@ export interface Definition {
 export function definitionOf(code: string, a: CodeAnnotation): Definition | null {
   const [from, to, kind, nodeId, declaration] = a;
   if (declaration || kind === 'package' || KEYWORDS.has(code.slice(from, to))) return null;
-  const name = code.slice(from, to);
+  const name = nameOf(code, a);
   if (kind === 'local') return { nodeId, classId: null, name };
   const arrow = nodeId.indexOf('->');
   return { nodeId, classId: arrow < 0 ? nodeId : nodeId.slice(0, arrow), name };
+}
+
+/**
+ * The name a symbol goes by: as written, but for a class named with its package (in the
+ * Manifest, S2-10: `com.a.Main`, `.Main`), its simple name.
+ */
+function nameOf(code: string, [from, to, kind, nodeId]: CodeAnnotation): string {
+  const name = code.slice(from, to);
+  return kind === 'class' && name.includes('.') ? classIdName(nodeId) : name;
 }
 
 /** A class's simple name from its id: `Lcom/a/Outer$Inner;` → `Outer$Inner`. */
@@ -246,9 +255,8 @@ export interface UsageTarget {
  */
 export function usageTargetOf(code: string, a: CodeAnnotation): UsageTarget | null {
   const [from, to, kind, nodeId] = a;
-  const name = code.slice(from, to);
-  if (kind === 'package' || KEYWORDS.has(name)) return null;
-  return { nodeId, name, kind };
+  if (kind === 'package' || KEYWORDS.has(code.slice(from, to))) return null;
+  return { nodeId, name: nameOf(code, a), kind };
 }
 
 /** A line is cut around the name past this many characters (as the engine does). */

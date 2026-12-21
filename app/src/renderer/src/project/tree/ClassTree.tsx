@@ -37,6 +37,7 @@ import { treeClass, TreeRowContent } from '../../ui/TreeRow';
 import styles from './ClassTree.module.css';
 import { countMarked, filterExpandedKeys, firstMatch, pathTo } from './tree-filter';
 import { TreeLayout } from './tree-layout';
+import { isBranch } from './node-kinds';
 import { TreeStore } from './tree-store';
 import { useTreeFilter } from './useTreeFilter';
 
@@ -67,11 +68,32 @@ function useRowActions(): RowActions {
   return actions;
 }
 
-const labelOf = (node: TreeNode) => node.name || strings.workbench.defaultPackage;
+const labelOf = (node: TreeNode) =>
+  node.kind === 'resources'
+    ? strings.tree.resources
+    : node.name || strings.workbench.defaultPackage;
 
-/** Enter or a double click: a package opens or closes, a class opens in the editor. */
+/**
+ * The parts of a row that depend on its node: a file's type is its icon, not a type after its
+ * name; the resources node is named by Forja but not in italics.
+ */
+function rowProps(node: TreeNode) {
+  const file = node.kind === 'file';
+  return {
+    kind: node.kind,
+    label: labelOf(node),
+    unnamed: node.name === '' && node.kind !== 'resources',
+    fileType: file ? node.type : undefined,
+    type: file ? undefined : node.type,
+  };
+}
+
+/**
+ * Enter or a double click: a package, the resources or a folder opens or closes; a class or a
+ * file opens in the editor.
+ */
 function act(actions: RowActions, node: TreeNode) {
-  if (node.kind === 'package') actions.toggle(node.id);
+  if (isBranch(node)) actions.toggle(node.id);
   else actions.open(node, 'enter');
 }
 
@@ -80,7 +102,7 @@ function act(actions: RowActions, node: TreeNode) {
  * and Enter, are left to the tree), and a double click keeps it open.
  */
 function rowPresses(actions: RowActions, node: TreeNode) {
-  if (node.kind === 'package') return {};
+  if (isBranch(node)) return {};
   return {
     onPress: (e: PressEvent) => {
       if (e.pointerType !== 'keyboard' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
@@ -116,14 +138,11 @@ function BrowseRow({ id, node }: { readonly id: string; readonly node: TreeNode 
       <TreeItemContent>
         {({ level, isExpanded }) => (
           <TreeRowContent
-            kind={node.kind}
-            label={labelOf(node)}
-            unnamed={node.name === ''}
+            {...rowProps(node)}
             level={level}
             hasChildren={node.hasChildren}
             count={!isExpanded && node.classes != null ? node.classes : undefined}
             params={node.params}
-            type={node.type}
             synthetic={node.synthetic}
             onToggle={() => {
               actions.toggle(node.id);
@@ -169,9 +188,7 @@ function FilterRow({ id, item }: { readonly id: string; readonly item: FilterNod
       <TreeItemContent>
         {({ level }) => (
           <TreeRowContent
-            kind={node.kind}
-            label={labelOf(node)}
-            unnamed={node.name === ''}
+            {...rowProps(node)}
             level={level}
             hasChildren={hasChildren}
             // A qualified query can match only the package part: nothing to mark in the name.

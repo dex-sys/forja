@@ -1,4 +1,6 @@
 import type { TreeNode } from '@shared/protocol';
+import { packageName } from '../format';
+import { isResourceId, RESOURCE_PREFIX } from '../project/tree/node-kinds';
 import { classIdName, type CodeViewKind } from './code-model';
 
 /**
@@ -216,4 +218,16 @@ export function learn<T>(
     if (active === t.id) active = first.id;
   }
   return changed ? { ...learnt, tabs, active } : learnt;
+}
+
+/**
+ * What tells apart two tabs with the same name: the last part of the class's package (`a.b.c` →
+ * `c`), or a file's folder (S2-10): `values-es` for `res/values-es/strings.xml`.
+ */
+export function twinHint(classId: string): string {
+  if (isResourceId(classId)) {
+    return classId.slice(RESOURCE_PREFIX.length).split('/').at(-2) ?? '';
+  }
+  const pkg = packageName(classId);
+  return pkg.slice(pkg.lastIndexOf('.') + 1);
 }

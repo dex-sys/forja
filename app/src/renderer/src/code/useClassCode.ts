@@ -1,13 +1,22 @@
 import { useEffect, useState } from 'react';
-import type { ClassCodeResult, TreeNode } from '@shared/protocol';
+import type { ClassCodeResult, ResourceContentResult, TreeNode } from '@shared/protocol';
 import type { CodeTarget, CodeViewKind } from './code-model';
 import { ipcErrorMessage } from '../ipc';
 
 /** A class still decompiling after this long shows "Decompiling…" (S1-10). */
 export const SLOW_CODE_MS = 150;
 
-/** What is on screen for a class: its code, or why there is none. */
+/** What is on screen for a class: its code, or why there is none; or a file of the APK. */
 export type ShownCode =
+  | {
+      readonly node: TreeNode;
+      readonly request: number;
+      /** A file of the APK's resources (S2-10): its text, its image, or what it is. */
+      readonly resource: ResourceContentResult;
+      readonly view: CodeViewKind;
+      /** Where to show its text: a place in it, when the history comes back to it. */
+      readonly target: CodeTarget | null;
+    }
   | {
       readonly node: TreeNode;
       readonly request: number;
@@ -36,7 +45,8 @@ export interface ClassCode {
 }
 
 /**
- * The decompiled code of `node`, or its smali (`view`, S2-09). The code on screen stays until the next one arrives, so a quick
+ * The decompiled code of `node`, or its smali (`view`, S2-09); for a file of the APK (S2-10),
+ * what it holds. The code on screen stays until the next one arrives, so a quick
  * class replaces it without a flash; past SLOW_CODE_MS the caller shows that it is decompiling.
  * Only the latest request counts: an older answer arriving late is dropped.
  *
@@ -66,13 +76,21 @@ export function useClassCode(
       if (live) setSlowRequest(number);
     }, SLOW_CODE_MS);
     const code = window.forja.code;
-    (requestView === 'smali' ? code.classSmali(node.id) : code.classCode(node.id))
+    const shown = (result: ClassCodeResult | ResourceContentResult): ShownCode =>
+      'nodeId' in result
+        ? { node, request: number, resource: result, view: requestView, target: requestTarget }
+        : { node, request: number, result, view: requestView, target: requestTarget };
+    const asked: Promise<ClassCodeResult | ResourceContentResult | null> =
+      node.kind === 'file'
+        ? code.resourceContent(node.id)
+        : requestView === 'smali'
+          ? code.classSmali(node.id)
+          : code.classCode(node.id);
+    asked
       .then(
         (result) => {
           // null: another project opened meanwhile, or a newer request replaced this one.
-          if (live && result) {
-            setShown({ node, request: number, result, view: requestView, target: requestTarget });
-          }
+          if (live && result) setShown(shown(result));
         },
         (e: unknown) => {
           if (live) setShown({ node, request: number, view: requestView, error: ipcErrorMessage(e) });

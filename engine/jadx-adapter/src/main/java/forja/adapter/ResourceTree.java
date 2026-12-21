@@ -42,10 +42,10 @@ final class ResourceTree {
     private static final Logger log = LoggerFactory.getLogger(ResourceTree.class);
 
     /** Text above this many bytes is described, not shown (RNF-18). */
-    static final long TEXT_LIMIT = 8L << 20;
+    static final long TEXT_LIMIT = 8_000_000;
 
     /** Images above this many bytes are described, not shown (RNF-18). */
-    static final long IMAGE_LIMIT = 16L << 20;
+    static final long IMAGE_LIMIT = 16_000_000;
 
     /** The first bytes looked at to tell text from binary. */
     private static final int SNIFF = 8192;
