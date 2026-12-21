@@ -48,8 +48,16 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   con Atrás y Adelante; una clase que se abre de nuevo sale en Java (decisiones del PO).
 - Motor: `class/smali`, con las declaraciones y las clases y miembros del APK que nombra el smali;
   el protocolo pasa a la versión 0.7.
+- **Buscar en la clase** (S2-08): Ctrl+F abre una barra propia sobre el código, con el texto
+  seleccionado si lo hay. Cuenta las coincidencias («3 of 17») y las marca en el código y junto a
+  la barra de desplazamiento. Intro y F3 van a la siguiente, y Mayús+Intro y Mayús+F3 a la
+  anterior; las dos dan la vuelta en los extremos. Alt+C, Alt+W y Alt+R activan mayúsculas,
+  palabra completa y regex. La barra sigue abierta con su texto al cambiar de clase, de pestaña o
+  de vista (decisiones del PO), y Esc la cierra.
 
 ### Cambiado
+- Ctrl+F ya no abre el panel de búsqueda de CodeMirror, sino la barra de S2-08. La barra de
+  desplazamiento del editor tiene ahora el mismo estilo que las del resto de la app.
 - Las clases internas del árbol salen en el orden del código, como los miembros, y no por nombre
   (S2-20).
 

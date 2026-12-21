@@ -29,9 +29,9 @@ Las historias, en el orden en que se harán:
 | 6 | #13 | S2-01 · Pestañas de clases | 3 |
 | 7 | #58 | S2-20 · Miembros en el árbol | 3 |
 | 8 | #21 | S2-09 · Vista smali y alternancia Java ↔ smali | 5 |
-| 9 | #22 | S2-10 · Árbol de recursos y visor XML/Manifest | 5 |
-| 10 | #19 | S2-07 · Búsqueda global | 8 |
-| 11 | #20 | S2-08 · Buscar en la clase abierta con estilo propio | 2 |
+| 9 | #20 | S2-08 · Buscar en la clase abierta con estilo propio | 2 |
+| 10 | #22 | S2-10 · Árbol de recursos y visor XML/Manifest | 5 |
+| 11 | #19 | S2-07 · Búsqueda global | 8 |
 | 12 | #64 | S2-21 · Marcar identificadores con caracteres no ASCII (homoglifos) | 2 |
 | 13 | #24 | S2-12 · Atajos completos y hoja de atajos | 3 |
 | 14 | #11 | S1-11 · Pruebas e2e sin red de los Sprints 1 y 2 | 5 |
@@ -39,6 +39,10 @@ Las historias, en el orden en que se harán:
 **Orden de recorte (aprobado por el PO el 2026-12-18):** si vamos por detrás,
 primero S2-12 (la hoja de atajos; los atajos de cada historia van con ella) y después S2-08.
 S2-02 y S2-04 no se recortan.
+
+> **2026-12-21, decisión del PO:** S2-08 pasa delante de S2-10, que reutiliza su barra para
+> Ctrl+F en los recursos. Así S2-08 deja de poder recortarse, y el único recorte que queda es
+> S2-12.
 
 **Por qué este orden:**
 - La comprobación sin red va primero, para que vigile todo el sprint.
@@ -80,6 +84,9 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-20 | S2-20 | Hecho | Fusionada (#81 cierra #58). La pasada de revisión encontró dos fallos en el código nuevo: jadx cambia los miembros de una clase al decompilarla (133 de 2963 clases de Binary Eye), y el filtro releía la información de depuración en cada tecla. Se corrigieron en el mismo PR; el primero, con control negativo. |
 | 2026-12-21 | S2-09 | Decisión del PO | El smali se ve en la misma pestaña, con un selector «Java \| Smali» y Ctrl+Mayús+S. Cada pestaña recuerda su vista y las clases nuevas se abren en Java. Ir a definición, buscar usos y el menú contextual funcionan también en el smali. Criterios refinados en #21. |
 | 2026-12-21 | S2-09 | Hallazgo | jadx da el smali sin decompilar, y no cambia al decompilar la clase (comprobado en 290 clases). Los ids de Forja ya tienen forma smali (`Lpkg/C;->m(I)V`), así que la navegación en smali reutiliza la de Java sin cambios. |
+| 2026-12-21 | S2-09 | Hecho | PR #82 fusionado. Una pasada de revisión con 4 hallazgos: 3 arreglados en el PR con su test (pestaña en smali con el sitio del Java, smali en la cola de las decompilaciones, clases sintéticas que las pestañas tomaban como suyas) y 1 descartado tras comprobarlo (el smali no cambia al decompilar: 0 diferencias en 2.899 clases de Binary Eye y 773 de NewPipe). |
+| 2026-12-21 | S2-10 | Decisión del PO | Los recursos van en un nodo «Recursos» al final del árbol de clases. Desde el Manifest se navega a sus clases (activities, services, receivers, providers), que jadx ya enlaza. Los ficheros que no son texto ni imagen muestran una ficha con tipo y tamaño. Ctrl+F en los recursos reutiliza la barra de S2-08, que pasa delante. |
+| 2026-12-21 | S2-08 | Decisión del PO | Ctrl+F ya funcionaba desde S1-10 con el panel de CodeMirror. La historia lo cambia por una barra propia: contador, interruptores de mayúsculas, palabra y regex con Alt+C/W/R, anterior y siguiente, avisos, y marcas de las coincidencias junto a la barra de desplazamiento. La barra sigue abierta, con su texto, al cambiar de clase o de pestaña. |
 
 ## Review
 

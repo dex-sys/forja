@@ -1,7 +1,7 @@
 import { defaultKeymap } from '@codemirror/commands';
 import { java } from '@codemirror/lang-java';
 import { syntaxHighlighting } from '@codemirror/language';
-import { search, searchKeymap } from '@codemirror/search';
+import { searchKeymap } from '@codemirror/search';
 import { EditorState, Prec, StateEffect, StateField, type Extension } from '@codemirror/state';
 import {
   Decoration,
@@ -17,7 +17,7 @@ import {
 } from '@codemirror/view';
 import { tags as t, tagHighlighter } from '@lezer/highlight';
 import type { CodeAnnotation } from '@shared/protocol';
-import { strings } from '../strings';
+import { matchAt, matchesIn, NO_MATCHES, type Matches } from './find';
 import { smali } from './smali-language';
 import {
   annotationAt,
@@ -184,6 +184,21 @@ const theme = EditorView.theme(
     '.cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground':
       { backgroundColor: 'var(--syntax-selection)' },
     '.cm-content ::selection': { backgroundColor: 'transparent' },
+    // The editor's scrollbar, in the shadow root, out of reach of the app's (base.css): the same
+    // slim steel thumb, and a plain track for the find bar's marks (S2-08).
+    '.cm-scroller::-webkit-scrollbar': { width: '12px', height: '12px' },
+    '.cm-scroller::-webkit-scrollbar-track, .cm-scroller::-webkit-scrollbar-corner': {
+      background: 'transparent',
+    },
+    '.cm-scroller::-webkit-scrollbar-thumb': {
+      minHeight: '32px',
+      background: 'var(--color-line-control)',
+      backgroundClip: 'padding-box',
+      border: '3px solid transparent',
+      borderRadius: '6px',
+    },
+    '.cm-scroller::-webkit-scrollbar-thumb:hover': { backgroundColor: 'var(--color-fg-subtle)' },
+    '.cm-scroller::-webkit-scrollbar-thumb:active': { backgroundColor: 'var(--color-fg-muted)' },
     '.cm-searchMatch': {
       backgroundColor: 'var(--syntax-match)',
       borderRadius: 'var(--radius-xs)',
@@ -193,8 +208,7 @@ const theme = EditorView.theme(
       boxShadow: '0 0 0 1px var(--syntax-type)',
     },
 
-    // Ctrl+F: CodeMirror's search panel, in the style of the app's fields and buttons. Each rule
-    // names .cm-panel.cm-search to outweigh the panel's own base theme.
+    // CodeMirror's own panels (go to line, Ctrl+Alt+G) on the app's surface.
     '.cm-panels': {
       backgroundColor: 'var(--color-bg-app)',
       color: 'var(--color-fg-default)',
@@ -202,71 +216,6 @@ const theme = EditorView.theme(
       fontSize: 'var(--size-sm)',
     },
     '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--color-line-subtle)' },
-    '.cm-panel.cm-search': {
-      display: 'flex',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      gap: 'var(--space-3)',
-      padding: 'var(--space-3) var(--space-8) var(--space-3) var(--space-5)',
-      position: 'relative',
-    },
-    '.cm-panel.cm-search br': { display: 'none' },
-    '.cm-panel.cm-search .cm-textfield': {
-      height: 'var(--size-row)',
-      minWidth: '220px',
-      margin: '0',
-      padding: '0 var(--space-4)',
-      backgroundColor: 'var(--color-bg-sunken)',
-      color: 'var(--color-fg-strong)',
-      border: '1px solid var(--color-line-control)',
-      borderRadius: 'var(--radius-sm)',
-      fontFamily: 'var(--font-code)',
-      fontSize: 'var(--size-sm)',
-    },
-    '.cm-panel.cm-search .cm-textfield:focus-visible': {
-      outline: 'var(--size-focus-width) solid var(--color-focus-ring)',
-      outlineOffset: '2px',
-    },
-    '.cm-panel.cm-search .cm-button': {
-      height: 'var(--size-row)',
-      margin: '0',
-      padding: '0 var(--space-4)',
-      backgroundImage: 'none',
-      backgroundColor: 'var(--color-bg-raised)',
-      color: 'var(--color-fg-default)',
-      border: '1px solid var(--color-line-default)',
-      borderRadius: 'var(--radius-sm)',
-      fontFamily: 'var(--font-ui)',
-      fontSize: 'var(--size-sm)',
-    },
-    '.cm-panel.cm-search .cm-button:hover': { backgroundColor: 'var(--color-bg-selected)' },
-    '.cm-panel.cm-search .cm-button:focus-visible, .cm-panel.cm-search input[type=checkbox]:focus-visible, .cm-panel.cm-search button[name=close]:focus-visible':
-      { outline: 'var(--size-focus-width) solid var(--color-focus-ring)', outlineOffset: '2px' },
-    '.cm-panel.cm-search label': {
-      display: 'inline-flex',
-      alignItems: 'center',
-      gap: 'var(--space-2)',
-      color: 'var(--color-fg-muted)',
-      fontSize: 'var(--size-sm)',
-    },
-    '.cm-panel.cm-search input[type=checkbox]': { accentColor: 'var(--color-accent)', margin: '0' },
-    '.cm-panel.cm-search button[name=close]': {
-      position: 'absolute',
-      top: '50%',
-      right: 'var(--space-4)',
-      transform: 'translateY(-50%)',
-      width: 'var(--size-row)',
-      height: 'var(--size-row)',
-      padding: '0',
-      color: 'var(--color-fg-muted)',
-      fontSize: 'var(--size-lg)',
-      borderRadius: 'var(--radius-sm)',
-      cursor: 'pointer',
-    },
-    '.cm-panel.cm-search button[name=close]:hover': {
-      backgroundColor: 'var(--color-bg-hover)',
-      color: 'var(--color-fg-strong)',
-    },
 
     // Syntax: semantic first (jadx), grammar where jadx says nothing.
     '.tok-keyword': { color: 'var(--syntax-keyword)' },
@@ -296,8 +245,6 @@ const theme = EditorView.theme(
   { dark: true },
 );
 
-/** The search panel's words, in the app's voice (sentence case). */
-const phrases = EditorState.phrases.of(strings.code.search);
 
 /**
  * The code stays editable for its caret, selection and Ctrl+F, so the browser would still edit its
@@ -319,7 +266,74 @@ export interface CodeActions {
   readonly findUsages: (target: UsageTarget) => void;
   /** Open the context menu at a point on screen, for the symbol there (or at the caret). */
   readonly openMenu: (menu: CodeMenuRequest) => void;
+  /** Esc in the code: close the find bar (S2-08). False if it was not open. */
+  readonly closeFind: () => boolean;
+  /** The selection moved, or the matches changed: the find bar counts again (S2-08). */
+  readonly findMoved: (view: EditorView) => void;
 }
+
+/** The matches of the find bar in this code (S2-08), set by the view around the editor. */
+export const setFindMatches = StateEffect.define<Matches>();
+
+export const findMatchesField = StateField.define<Matches>({
+  create: () => NO_MATCHES,
+  update(value, tr) {
+    for (const e of tr.effects) if (e.is(setFindMatches)) return e.value;
+    return value;
+  },
+});
+
+const matchMark = Decoration.mark({ class: 'cm-searchMatch' });
+const currentMatchMark = Decoration.mark({ class: 'cm-searchMatch cm-searchMatch-selected' });
+
+/**
+ * The find bar's matches in the code (S2-08): only those on screen are drawn, so ten thousand
+ * cost what a screenful does. The one the selection is on stands out.
+ */
+function findMatchesInView(actions: CodeActions): Extension {
+  const draw = (view: EditorView): DecorationSet => {
+    const matches = view.state.field(findMatchesField);
+    if (matches.ranges.length === 0) return Decoration.none;
+    const { from, to } = view.state.selection.main;
+    const current = matchAt(matches, from, to);
+    const currentRange = current < 0 ? null : matches.ranges[current];
+    const out = [];
+    for (const visible of view.visibleRanges) {
+      for (const range of matchesIn(matches, visible.from, visible.to)) {
+        const mark = range === currentRange ? currentMatchMark : matchMark;
+        out.push(mark.range(range[0], range[1]));
+      }
+    }
+    return Decoration.set(out, true);
+  };
+  return [
+    findMatchesField,
+    ViewPlugin.fromClass(
+      class {
+        decorations: DecorationSet;
+        constructor(view: EditorView) {
+          this.decorations = draw(view);
+        }
+        update(u: ViewUpdate) {
+          const changed = u.startState.field(findMatchesField) !== u.state.field(findMatchesField);
+          if (changed || u.selectionSet || u.viewportChanged) this.decorations = draw(u.view);
+          if (changed || u.selectionSet) actions.findMoved(u.view);
+        }
+      },
+      { decorations: (plugin) => plugin.decorations },
+    ),
+    // Esc closes the bar before it drops the selection (the match it is on).
+    Prec.high(keymap.of([{ key: 'Escape', run: () => actions.closeFind() }])),
+  ];
+}
+
+/**
+ * CodeMirror's search keys, without the ones the find bar answers in the pane (Ctrl+F, F3, Esc):
+ * go to line, select the next occurrence and the like stay.
+ */
+const editorSearchKeys = searchKeymap.filter(
+  (binding) => !['Mod-f', 'F3', 'Mod-g', 'Escape'].includes(binding.key ?? ''),
+);
 
 export interface CodeMenuRequest {
   /** Where the symbol leads; null when there is no symbol there, or it leads nowhere. */
@@ -531,10 +545,9 @@ export function codeState(doc: CodeDocument, actions: CodeActions): EditorState 
         ? Prec.highest(EditorView.decorations.of(marks(jadxWarnings(doc.code))))
         : [],
       indentGuides(indentLevels(doc.code)),
-      search({ top: true }),
       definitions(doc, actions),
-      keymap.of([...searchKeymap, ...defaultKeymap]),
-      phrases,
+      findMatchesInView(actions),
+      keymap.of([...editorSearchKeys, ...defaultKeymap]),
       theme,
     ],
   });

@@ -126,6 +126,20 @@ el resto:
 grupo segmentado compacto, con la opción activa sobre `bg-selected`. Las flechas se mueven entre
 las opciones y cada una tiene un tooltip con su atajo (Ctrl+Mayús+S).
 
+**Barra de búsqueda (S2-08).** Una fila sobre el código, en `bg-app` como los paneles, con:
+- el campo en la fuente del código (lo que se busca es código) y, dentro de su extremo derecho,
+  el contador en cifras tabulares: «3 of 17», «17 matches» o «No matches»;
+- tres interruptores de icono (mayúsculas, palabra completa y regex), que encendidos toman
+  `bg-selected` como la vista activa del selector;
+- anterior, siguiente y cerrar, como botones de icono.
+
+Cada control tiene un tooltip con su atajo. Una regex no válida pone el borde del campo en
+`color.danger`, y el aviso lleva icono y texto. Las coincidencias usan `syntax.match` y la
+actual `syntax.match-current`. Junto a la barra de desplazamiento, unas marcas finas señalan
+dónde están en toda la clase, con la actual en `syntax.type`. Las marcas no capturan el ratón.
+La barra de desplazamiento del editor, que vive en el *shadow root*, usa ahora el mismo estilo
+que las del resto de la app.
+
 ---
 
 ## 3. Tipografía
