@@ -184,6 +184,7 @@ handleFromApp(ProjectChannels.recents, appUrl, noArgs, () => recents.list());
 handleFromApp(TreeChannels.children, appUrl, parseNodeIdArgs, (id) => tree.children(id));
 handleFromApp(TreeChannels.filter, appUrl, parseFilterArgs, (query) => tree.filter(query));
 handleFromApp(CodeChannels.classCode, appUrl, parseNodeIdArgs, (id) => code.classCode(id));
+handleFromApp(CodeChannels.classSmali, appUrl, parseNodeIdArgs, (id) => code.classSmali(id));
 handleFromApp(CodeChannels.usages, appUrl, parseUsagesArgs, (id, everywhere) =>
   usages.find(id, everywhere),
 );

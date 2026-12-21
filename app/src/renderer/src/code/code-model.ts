@@ -213,13 +213,23 @@ export interface ScrollSpot {
   readonly offset: number;
 }
 
+/** The two views of a class (S2-09, RF-30): jadx's Java, or the smali of its dex. */
+export type CodeViewKind = 'java' | 'smali';
+
 /** A place in the code: the caret, and the scroll to give back if the user had been there. */
 export interface CodeSpot {
   readonly at: number;
   readonly scroll?: ScrollSpot;
+  /** The view `at` is in (S2-09): an offset means nothing in the other one. Java if absent. */
+  readonly view?: CodeViewKind;
 }
 
 export type CodeTarget = Definition | CodeSpot;
+
+/** The view a target needs: a spot, its own; a definition is in both (null). */
+export function viewOfTarget(target: CodeTarget | null): CodeViewKind | null {
+  return target && 'at' in target ? (target.view ?? 'java') : null;
+}
 
 /** A symbol to find the usages of (S2-04). */
 export interface UsageTarget {
@@ -275,4 +285,120 @@ export function placesOf(
     out.push({ start, end, line, text: code.slice(from, to), from: start - from, to: end - from });
   }
   return out;
+}
+
+/** What a class, method or field declaration is: what the views have in common (S2-09). */
+const MEMBER_KINDS: ReadonlySet<string> = new Set(['class', 'method', 'field', 'constant']);
+
+/** The class, method and field declarations of the code, by the start of their line. */
+function declarationsByLine(
+  code: string,
+  annotations: readonly CodeAnnotation[],
+): Map<number, CodeAnnotation[]> {
+  const byLine = new Map<number, CodeAnnotation[]>();
+  for (const a of annotations) {
+    if (!a[4] || !MEMBER_KINDS.has(a[2])) continue;
+    const line = code.lastIndexOf('\n', a[0] - 1) + 1;
+    const list = byLine.get(line);
+    if (list) list.push(a);
+    else byLine.set(line, [a]);
+  }
+  return byLine;
+}
+
+/** The declaration on a line nearest `pos` from the left, or else its first. */
+function onLine(list: readonly CodeAnnotation[], pos: number): CodeAnnotation | null {
+  return list.filter((a) => a[0] <= pos).at(-1) ?? list[0] ?? null;
+}
+
+/**
+ * The innermost class, method or field whose declaration holds `pos` in jadx's Java (S2-09): the
+ * one declared on its line, or the nearest one above whose body it is in. jadx indents every
+ * body one level deeper than its declaration and closes it on a line of its own, at the
+ * declaration's level; that closing line counts as inside. Null outside any (the imports).
+ */
+export function enclosingJava(
+  code: string,
+  annotations: readonly CodeAnnotation[],
+  pos: number,
+): CodeAnnotation | null {
+  const decls = declarationsByLine(code, annotations);
+  let start = code.lastIndexOf('\n', pos - 1) + 1;
+  const here = decls.get(start);
+  if (here) return onLine(here, pos);
+  const indent = (from: number) => {
+    let i = from;
+    while (code.charCodeAt(i) === 32) i++;
+    return { spaces: i - from, text: code.charAt(i) };
+  };
+  // Declarations at this many spaces or more cannot hold the caret.
+  const first = indent(start);
+  let limit = first.text === '\n' || first.text === '' ? Infinity : first.spaces;
+  if (first.text === '}') limit++;
+  while (start > 0) {
+    start = code.lastIndexOf('\n', start - 2) + 1;
+    const line = indent(start);
+    if (line.text === '\n' || line.text === '') continue; // blank
+    const list = line.spaces < limit ? decls.get(start) : undefined;
+    if (list) return onLine(list, Infinity);
+    limit = Math.min(limit, line.spaces);
+  }
+  return null;
+}
+
+/**
+ * The method, field or class whose declaration holds `pos` in smali (S2-09): the `.method` above
+ * it, unless its `.end method` comes first; the `.field` of its own line; else the `.class`
+ * whose block it is in. Null before the first class.
+ */
+export function enclosingSmali(
+  code: string,
+  annotations: readonly CodeAnnotation[],
+  pos: number,
+): CodeAnnotation | null {
+  const decls = declarationsByLine(code, annotations);
+  let start = code.lastIndexOf('\n', pos - 1) + 1;
+  let outside = false;
+  for (let caretLine = true; ; caretLine = false) {
+    let at = start;
+    while (code.charCodeAt(at) === 32) at++;
+    const declared = decls.get(start);
+    if (code.startsWith('.class', at) && declared) return onLine(declared, Infinity);
+    if (code.startsWith('.end method', at) && !caretLine) outside = true;
+    else if (code.startsWith('.method', at) && !outside && declared) return onLine(declared, Infinity);
+    else if (code.startsWith('.field', at) && caretLine && declared) return onLine(declared, Infinity);
+    if (start === 0) return null;
+    start = code.lastIndexOf('\n', start - 2) + 1;
+  }
+}
+
+/** The member or class `a` declares, as somewhere to go in the other view (S2-09). */
+export function definitionOfDeclaration(code: string, a: CodeAnnotation): Definition {
+  const [from, to, , nodeId] = a;
+  const arrow = nodeId.indexOf('->');
+  return {
+    nodeId,
+    classId: arrow < 0 ? nodeId : nodeId.slice(0, arrow),
+    name: code.slice(from, to),
+  };
+}
+
+/**
+ * The classes from the top-level one down to `classId` in smali (S2-09), named by their part of
+ * the id (smali names them by their descriptors): `Lcom/a/Outer$Inner;` → Outer, Inner. As in
+ * classPath, a `$` that declares no class is part of a name.
+ */
+export function smaliClassPath(annotations: readonly CodeAnnotation[], classId: string): string[] {
+  const body = classId.endsWith(';') ? classId.slice(0, -1) : classId;
+  let from = Math.max(body.lastIndexOf('/') + 1, body.startsWith('L') ? 1 : 0);
+  const names: string[] = [];
+  for (let at = body.indexOf('$', from); ; at = body.indexOf('$', at + 1)) {
+    const end = at < 0 ? body.length : at;
+    const id = at < 0 ? classId : `${body.slice(0, at)};`;
+    if (declarationOf(annotations, id)) {
+      names.push(body.slice(from, end));
+      from = end + 1;
+    }
+    if (at < 0) return names;
+  }
 }

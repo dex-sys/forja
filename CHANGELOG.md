@@ -40,6 +40,14 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   el doble clic fija la pestaña.
 - Motor: `tree/children` de una clase devuelve sus miembros, con `params`, `type` y `synthetic`;
   el protocolo pasa a la versión 0.6.
+- **Vista smali** (S2-09): un selector «Java | Smali» sobre el código, o Ctrl+Mayús+S, alterna la
+  clase entre el Java de jadx y su smali. Al alternar se va a la declaración del método, campo o
+  clase en el que estaba el cursor, en la otra vista; si jadx no escribe ese miembro en el Java, a
+  su clase con una nota. El smali tiene gramática y colores propios, y en él funcionan ir a
+  definición, buscar usos y el menú contextual. Cada pestaña recuerda su vista, que también vuelve
+  con Atrás y Adelante; una clase que se abre de nuevo sale en Java (decisiones del PO).
+- Motor: `class/smali`, con las declaraciones y las clases y miembros del APK que nombra el smali;
+  el protocolo pasa a la versión 0.7.
 
 ### Cambiado
 - Las clases internas del árbol salen en el orden del código, como los miembros, y no por nombre

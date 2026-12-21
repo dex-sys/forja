@@ -78,6 +78,22 @@ describe('CodeService', () => {
     await expect(second).resolves.toMatchObject({ classId: 'Lcom/a/B;' });
   });
 
+  it('asks for the smali of a class, and Java and smali cancel each other (S2-09)', async () => {
+    const { service, calls } = setup();
+    const java = service.classCode('Lcom/a/A;');
+    const smali = service.classSmali('Lcom/a/A$B;');
+    expect(calls[1]).toMatchObject({ method: 'class/smali', params: { classId: 'Lcom/a/A$B;' } });
+    expect(calls[0]?.signal?.aborted).toBe(true);
+    calls[0]?.resolve(CODE);
+    calls[1]?.resolve({ ...CODE, code: '.class public La/A;' });
+    await expect(java).resolves.toBeNull();
+    await expect(smali).resolves.toMatchObject({ code: '.class public La/A;' });
+    const back = service.classCode('Lcom/a/A;');
+    expect(calls[2]).toMatchObject({ method: 'class/code' });
+    calls[2]?.resolve(CODE);
+    await expect(back).resolves.toEqual(CODE);
+  });
+
   it('answers null when the engine cancelled the request', async () => {
     const { service, calls } = setup();
     const answer = service.classCode('Lcom/a/A;');

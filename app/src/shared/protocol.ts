@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 6 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 7 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -39,6 +39,7 @@ export const Methods = {
   treeChildren: 'tree/children',
   treeFilter: 'tree/filter',
   classCode: 'class/code',
+  classSmali: 'class/smali',
   nodeUsages: 'node/usages',
   nodeUsagesIn: 'node/usagesIn',
   symbolsSearch: 'symbols/search',

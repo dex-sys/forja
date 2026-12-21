@@ -7,7 +7,7 @@ import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
 import { describeEngine } from './engine/engine-view';
 import { useEngineStatus } from './engine/useEngineStatus';
-import { classIdName, type CodeTarget } from './code/code-model';
+import { classIdName, viewOfTarget, type CodeTarget } from './code/code-model';
 import { ClassTabs } from './code/ClassTabs';
 import { CodePane, type CodePaneHandle } from './code/CodePane';
 import {
@@ -32,6 +32,7 @@ import {
   neighbourTab,
   noTabs,
   openTab,
+  switchView,
   type OpenTab,
   type TabSet,
 } from './code/tabs';
@@ -42,7 +43,13 @@ import { DropZone } from './project/DropZone';
 import { FailureNotice } from './project/FailureNotice';
 import { Opening } from './project/Opening';
 import { ClassTree, type ClassTreeHandle } from './project/tree/ClassTree';
-import { useGoToShortcut, useOpenShortcut, useTabKeys, type TabKey } from './project/useAppShortcuts';
+import {
+  useGoToShortcut,
+  useOpenShortcut,
+  useSwitchViewShortcut,
+  useTabKeys,
+  type TabKey,
+} from './project/useAppShortcuts';
 import { useProjectState, useRecentFiles } from './project/useProjectState';
 import { AppHeader } from './shell/AppHeader';
 import { Shell } from './shell/Shell';
@@ -127,10 +134,14 @@ export function App() {
   let openGoTo: (() => void) | null = null;
   const tabKeyRef = useRef<((key: TabKey) => boolean) | null>(null);
   let onTabKey: ((key: TabKey) => boolean) | null = null;
+  // Java ↔ smali (S2-09), with a class open.
+  const switchViewRef = useRef<(() => boolean) | null>(null);
+  let onSwitchViewKey: (() => boolean) | null = null;
   useOpenShortcut();
   useHistoryKeys(travelRef);
   useGoToShortcut(openGoToRef);
   useTabKeys(tabKeyRef);
+  useSwitchViewShortcut(switchViewRef);
 
   const engineAlert = engine.alert && <EngineBanner alert={engine.alert} />;
   const statusBar = (
@@ -196,7 +207,7 @@ export function App() {
       ) => {
         const { here, keep } = leaving();
         record(visit(historyHere, here, to));
-        changeTabs((set) => openTab(keep(set), to.node, to.target, fixed));
+        changeTabs((set) => openTab(keep(set), to.node, to.target, fixed, viewOfTarget(to.target)));
         if (focus) focusCode();
         if (!fromTree) tree.current?.show(to.node.id);
       };
@@ -253,13 +264,19 @@ export function App() {
       openGoTo = () => {
         goTo.current?.open();
       };
+      onSwitchViewKey = () => {
+        if (!active) return false;
+        codePane.current?.switchView();
+        return true;
+      };
       travel = (by) => {
         const moved = step(historyHere, codePane.current?.here() ?? null, by);
         if (!moved) return;
         record(moved.history);
         // A new node object: asked for again, the cache answers, and the place comes with it.
         const { keep } = leaving();
-        changeTabs((set) => openTab(keep(set), { ...moved.to.node }, moved.to.target));
+        const { node, target } = moved.to;
+        changeTabs((set) => openTab(keep(set), { ...node }, target, false, viewOfTarget(target)));
         focusCode();
         tree.current?.show(moved.to.node.id);
       };
@@ -326,6 +343,10 @@ export function App() {
                 <CodePane
                   ref={codePane}
                   node={active?.node ?? null}
+                  view={active?.view ?? 'java'}
+                  onSwitchView={(view, target) => {
+                    if (active) changeTabs((set) => switchView(set, active.id, view, target));
+                  }}
                   target={active?.target ?? null}
                   onDefinition={(definition) => {
                     // The class that declares it (a new object: asked for again, the cache answers).
@@ -407,10 +428,12 @@ export function App() {
   const latestTravel = travel;
   const latestOpenGoTo = openGoTo;
   const latestTabKey = onTabKey;
+  const latestSwitchView = onSwitchViewKey;
   useLayoutEffect(() => {
     travelRef.current = latestTravel;
     openGoToRef.current = latestOpenGoTo;
     tabKeyRef.current = latestTabKey;
+    switchViewRef.current = latestSwitchView;
   });
 
   return (

@@ -108,6 +108,24 @@ paneles, barras) se queda en carbón, callado y disciplinado.
 El resaltado es **semántico**: viene de las anotaciones de `ICodeMetadata`, no de una
 gramática. Así un campo es púrpura donde se declara y también en `this.f1127a`.
 
+**Smali (S2-09)** usa los mismos tokens, sin colores nuevos. Las clases y miembros del APK llevan
+el color de las anotaciones del motor, igual que en Java, y la gramática propia de Forja colorea
+el resto:
+
+| En smali | Token | Por qué |
+|---|---|---|
+| Directivas (`.method`, `.line`, `.end method`) | `syntax.annotation` | Son metadatos, como las anotaciones de Java |
+| Opcodes (`invoke-virtual`) y flags (`public`, `synthetic`) | `syntax.keyword` | Frecuentes y discretos |
+| Tipos primitivos (`I`, `[B`, `V`) | `syntax.keyword` | Como los primitivos de Java |
+| Descriptores de clase (`Ljava/lang/String;`) | `syntax.type` | |
+| Métodos y campos tras `->` | `syntax.method` / `syntax.field` | |
+| Registros (`v0`, `p1`) | `syntax.text` | Son las variables locales y los parámetros |
+| Etiquetas (`:cond_0`) | `syntax.constant` | Destinos de salto, que conviene distinguir de un vistazo |
+
+**Selector de vista (S2-09).** «Java | Smali» va a la derecha de la barra de ruta del código. Es un
+grupo segmentado compacto, con la opción activa sobre `bg-selected`. Las flechas se mueven entre
+las opciones y cada una tiene un tooltip con su atajo (Ctrl+Mayús+S).
+
 ---
 
 ## 3. Tipografía

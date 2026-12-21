@@ -1,0 +1,33 @@
+/* A compact choice in a 30 px bar (the code's Java or smali view, S2-09). */
+.group {
+  display: inline-flex;
+  flex: none;
+  padding: 1px;
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+}
+.option {
+  height: 20px;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font-family: var(--font-ui);
+  font-size: var(--size-xs);
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.option[data-hovered] {
+  color: var(--color-fg-default);
+}
+.option[data-selected] {
+  background: var(--color-bg-selected);
+  color: var(--color-fg-strong);
+}
+.option[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}

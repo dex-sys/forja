@@ -81,3 +81,25 @@ export function useTabKeys(on: { readonly current: ((key: TabKey) => boolean) | 
     };
   }, [on]);
 }
+
+/**
+ * Ctrl+Shift+S switches the code on screen between Java and smali (S2-09, decision of the PO),
+ * from anywhere but a dialog or a menu. Caught on the way down, before the editor. `on` says
+ * whether it did anything: with no class open, the key goes on.
+ */
+export function useSwitchViewShortcut(on: { readonly current: (() => boolean) | null }): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== 's') return;
+      if (!on.current) return;
+      if (e.target instanceof Element && e.target.closest('[role=dialog], [role=menu]')) return;
+      if (!on.current()) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [on]);
+}

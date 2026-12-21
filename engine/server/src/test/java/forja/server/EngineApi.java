@@ -49,6 +49,9 @@ public interface EngineApi {
     @JsonRequest("class/code")
     CompletableFuture<ClassCodeResult> classCode(ClassCodeParams params);
 
+    @JsonRequest("class/smali")
+    CompletableFuture<ClassCodeResult> classSmali(ClassCodeParams params);
+
     @JsonRequest("node/usages")
     CompletableFuture<UsagesResult> usages(UsagesParams params);
 

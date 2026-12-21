@@ -132,6 +132,24 @@ class ProjectServiceTest {
     }
 
     @Test
+    void servesTheSmali() throws Exception {
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+
+        var smali = h.engine.classSmali(new ClassCodeParams(HELLO)).get(30, SECONDS);
+        assertThat(smali.classId()).isEqualTo(HELLO);
+        int name = smali.code().indexOf("greet(");
+        assertThat(smali.code()).contains(".method public static greet(Ljava/lang/String;)");
+        assertThat(smali.annotations())
+                .contains(
+                        new CodeAnnotation(
+                                name,
+                                name + 5,
+                                NodeKind.METHOD,
+                                HELLO + "->greet(Ljava/lang/String;)Ljava/lang/String;",
+                                true));
+    }
+
+    @Test
     void filtersTheTreeAndChecksItsParams() throws Exception {
         assertThat(errorCode(h.engine.filter(new TreeFilterParams("hel", null))))
                 .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
@@ -244,6 +262,10 @@ class ProjectServiceTest {
         assertThat(errorCode(h.engine.children(new TreeChildrenParams("pkg:nope"))))
                 .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
         assertThat(errorCode(h.engine.classCode(new ClassCodeParams(null))))
+                .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        assertThat(errorCode(h.engine.classSmali(new ClassCodeParams("Lcom/Nope;"))))
+                .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
+        assertThat(errorCode(h.engine.classSmali(new ClassCodeParams(null))))
                 .isEqualTo(ErrorCodes.INVALID_PARAMS);
         assertThat(errorCode(h.engine.usages(new UsagesParams("Lcom/Nope;"))))
                 .isEqualTo(ErrorCodes.NODE_NOT_FOUND);

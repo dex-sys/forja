@@ -14,14 +14,20 @@ import { packageName } from '../format';
 import { strings } from '../strings';
 import { Button, IconButton } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
+import { Segmented } from '../ui/Segmented';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import type { CodeDocument } from './code-editor';
 import {
   classIdName,
   classPath,
   declarationOf,
+  definitionOfDeclaration,
+  enclosingJava,
+  enclosingSmali,
   placesOf,
+  smaliClassPath,
   type CodeTarget,
+  type CodeViewKind,
   type Definition,
   type UsageTarget,
 } from './code-model';
@@ -72,14 +78,24 @@ function HistoryNav({ history }: { readonly history: HistoryButtons }) {
   );
 }
 
+/** The shortcut that switches between Java and smali (S2-09, decision of the PO). */
+export const SWITCH_VIEW_KEYS = ['Ctrl', 'Shift', 'S'] as const;
+
+const VIEW_OPTIONS = [
+  { id: 'java', label: strings.code.view.java, hint: strings.code.view.showJava },
+  { id: 'smali', label: strings.code.view.smali, hint: strings.code.view.showSmali },
+] as const;
+
 /** Why a class has no code, with "Try again". Going away, it hands its focus to the pane. */
 function FailureBox({
+  view,
   name,
   error,
   canRetry,
   onRetry,
   boxRef,
 }: {
+  readonly view: CodeViewKind;
   readonly name: string;
   readonly error: string;
   readonly canRetry: boolean;
@@ -90,7 +106,9 @@ function FailureBox({
   return (
     <div ref={boxRef} className={cx(styles.status)} role="alert">
       <TriangleAlert {...iconProps} className={cx(styles.alertIcon)} />
-      <p className={cx(styles.statusTitle)}>{strings.code.failed(name)}</p>
+      <p className={cx(styles.statusTitle)}>
+        {view === 'smali' ? strings.code.failedSmali(name) : strings.code.failed(name)}
+      </p>
       <p className={cx(styles.hint)}>{error}</p>
       <Button isDisabled={!canRetry} onPress={onRetry}>
         {strings.code.retry}
@@ -106,12 +124,17 @@ function FailureBox({
 function useDocument(shown: ShownCode | null) {
   return useMemo(() => {
     if (!shown || !('result' in shown)) return null;
-    const { node, result, target } = shown;
-    const names = classPath(result.code, result.annotations, node.id);
+    const { node, result, target, view } = shown;
+    const smali = view === 'smali';
+    const names = smali
+      ? smaliClassPath(result.annotations, node.id)
+      : classPath(result.code, result.annotations, node.id);
+    const name = names.at(-1) ?? node.name;
     const doc: CodeDocument = {
       code: result.code,
       annotations: result.annotations,
-      label: strings.code.label(names.at(-1) ?? node.name),
+      label: smali ? strings.code.smaliLabel(name) : strings.code.label(name),
+      language: view,
     };
     // An inner class shares its top-level class's code: show it where it is declared.
     const ownReveal = node.id === result.classId ? null : declarationOf(result.annotations, node.id);
@@ -119,16 +142,27 @@ function useDocument(shown: ShownCode | null) {
     // synthetic method, an inlined lambda): then the class, and a note that says so.
     if (target && 'at' in target) {
       const reveal = { from: target.at, scroll: target.scroll };
-      return { node, result, names, doc, reveal, missing: null };
+      return { node, result, view, names, doc, reveal, missing: null };
     }
     const targetReveal = target && declarationOf(result.annotations, target.nodeId);
     const missing = target !== null && !targetReveal ? target : null;
-    return { node, result, names, doc, reveal: targetReveal ?? ownReveal, missing };
+    // Missing, its class instead: the one that declares it (switching views, S2-09), or this one.
+    const classReveal =
+      missing?.classId != null ? declarationOf(result.annotations, missing.classId) : null;
+    const reveal = targetReveal ?? classReveal ?? ownReveal;
+    return { node, result, view, names, doc, reveal, missing };
   }, [shown]);
 }
 
 interface CodePaneProps {
   readonly node: TreeNode | null;
+  /** Java or smali (S2-09): the tab's. */
+  readonly view: CodeViewKind;
+  /**
+   * Show the other view (S2-09), at `target`: the declaration the caret was in, so the same
+   * method stays in view, or the top when it was in none.
+   */
+  readonly onSwitchView: (view: CodeViewKind, target: CodeTarget) => void;
   /** When a definition or a usage opened the class: where to show it (S2-02, S2-04). */
   readonly target: CodeTarget | null;
   /** Go to a definition in another class. */
@@ -150,7 +184,7 @@ interface CodePaneProps {
   readonly onArrive?: (
     node: TreeNode,
     classId: string,
-    name: string,
+    name: string | null,
     declared: readonly string[],
   ) => void;
   readonly ref?: Ref<CodePaneHandle>;
@@ -168,6 +202,8 @@ export interface CodePaneHandle {
   focus(): void;
   /** The class whose code is on screen, and where the user is in it (S2-03); null if none. */
   here(): Visit<CodeTarget> | null;
+  /** Java ↔ smali (S2-09): Ctrl+Shift+S. */
+  switchView(): void;
 }
 
 /**
@@ -180,6 +216,8 @@ export interface CodePaneHandle {
  */
 export function CodePane({
   node,
+  view,
+  onSwitchView,
   target,
   onDefinition,
   onFindUsages,
@@ -192,14 +230,16 @@ export function CodePane({
 }: CodePaneProps) {
   // The target goes with the request for its class, so the class on screen keeps its own while
   // the next one loads.
-  const code = useClassCode(node, target);
+  const code = useClassCode(node, view, target);
   const ready = useDocument(code.shown);
-  const view = useRef<CodeViewHandle>(null);
+  const editor = useRef<CodeViewHandle>(null);
   const failureBox = useRef<HTMLDivElement>(null);
 
   const pane = useRef<HTMLElement>(null);
   const readyRef = useRef(ready);
   const onArriveRef = useRef(onArrive);
+  // What switching views does, as of the latest render (S2-09), for the handle.
+  const switchRef = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
     readyRef.current = ready;
     onArriveRef.current = onArrive;
@@ -210,21 +250,26 @@ export function CodePane({
     const declared = result.annotations
       .filter(([, , kind, , declaration]) => kind === 'class' && declaration)
       .map(([, , , id]) => id);
-    const top = declarationOf(result.annotations, result.classId);
-    const name = top ? result.code.slice(top.from, top.to) : classIdName(result.classId);
+    // The tab's name is the class's name in the Java; smali names it by its descriptor.
+    const java = ready.view === 'java';
+    const top = java ? declarationOf(result.annotations, result.classId) : null;
+    const name = top ? result.code.slice(top.from, top.to) : java ? classIdName(result.classId) : null;
     onArriveRef.current?.(node, result.classId, name, declared);
   }, [ready]);
   useImperativeHandle(
     ref,
     () => ({
       focus: () => {
-        if (view.current) view.current.focus();
+        if (editor.current) editor.current.focus();
         else pane.current?.focus();
       },
       here: () => {
-        const spot = view.current?.spot();
+        const spot = editor.current?.spot();
         const on = readyRef.current;
-        return spot && on ? { node: on.node, target: spot } : null;
+        return spot && on ? { node: on.node, target: { ...spot, view: on.view } } : null;
+      },
+      switchView: () => {
+        switchRef.current();
       },
     }),
     [],
@@ -245,8 +290,30 @@ export function CodePane({
     // else (in the old code, which keeps it through the new state; the tree; <body>), it stays.
     if (!arrived || document.activeElement !== pane.current) return;
     if ('error' in arrived) failureBox.current?.querySelector('button')?.focus();
-    else view.current?.focus();
+    else editor.current?.focus();
   }, [opening, arrived]);
+
+  // Java ↔ smali (S2-09): the other view, at the declaration the caret is in, so the same method
+  // stays in view. With nothing of this class on screen yet (loading, or it failed: smali is the
+  // way to read a class jadx cannot decompile), at the class.
+  const switchView = (to: CodeViewKind) => {
+    if (!node || to === view) return;
+    const on = ready?.node === node && !code.pending ? ready : null;
+    if (!on) {
+      onSwitchView(to, { nodeId: node.id, classId: node.id, name: node.name });
+      return;
+    }
+    const { code: text, annotations } = on.result;
+    const at = editor.current?.spot()?.at ?? 0;
+    const around =
+      on.view === 'smali' ? enclosingSmali(text, annotations, at) : enclosingJava(text, annotations, at);
+    onSwitchView(to, around ? definitionOfDeclaration(text, around) : { at: 0, view: to });
+  };
+  useLayoutEffect(() => {
+    switchRef.current = () => {
+      switchView(view === 'java' ? 'smali' : 'java');
+    };
+  });
 
   // Esc goes back to the tree, unless something inside used it first: the search panel closing,
   // or the code dropping its selection.
@@ -277,7 +344,9 @@ export function CodePane({
     body = (
       <div className={cx(styles.status)} role="status">
         <p className={cx(styles.statusTitle)}>
-          {strings.code.decompiling(node.name)}
+          {view === 'smali'
+            ? strings.code.disassembling(node.name)
+            : strings.code.decompiling(node.name)}
         </p>
         <p className={cx(styles.hint)}>{strings.code.slowHint}</p>
       </div>
@@ -285,6 +354,7 @@ export function CodePane({
   } else if (failure) {
     body = (
       <FailureBox
+        view={failure.view}
         name={failure.node.name}
         error={failure.error}
         // While another request is on its way (a new class, or a retry), this failure is not
@@ -302,16 +372,18 @@ export function CodePane({
       <>
         {ready.missing && (
           <p className={cx(styles.note)} role="status">
-            {strings.code.notInCode(ready.missing.name)}
+            {ready.view === 'smali'
+              ? strings.code.notInSmali(ready.missing.name)
+              : strings.code.notInCode(ready.missing.name)}
           </p>
         )}
         <CodeView
-          ref={view}
+          ref={editor}
           doc={ready.doc}
           reveal={ready.reveal}
           onDefinition={onDefinition}
           onJump={(at) => {
-            onJump({ node: ready.node, target: { at } });
+            onJump({ node: ready.node, target: { at, view: ready.view } });
           }}
           onFindUsages={(usage: UsageTarget) => {
             // A local lives in this code: its usages are found here, not in the engine.
@@ -351,13 +423,22 @@ export function CodePane({
         // only if it selected nothing, so the crumbs can still be selected and copied.
         const plain = document.getSelection()?.isCollapsed ?? true;
         if (document.activeElement === pane.current && plain && showingCode) {
-          view.current?.focus();
+          editor.current?.focus();
         }
       }}
     >
       <div className={cx(styles.bar)}>
         <HistoryNav history={history} />
         <Crumbs node={onScreen} names={names} />
+        <div className={cx(styles.views)}>
+          <Segmented
+            label={strings.code.view.label}
+            options={VIEW_OPTIONS}
+            selected={view}
+            onChange={switchView}
+            shortcut={SWITCH_VIEW_KEYS}
+          />
+        </div>
       </div>
       <div className={cx(styles.body)}>{body}</div>
     </section>

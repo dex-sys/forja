@@ -3,7 +3,7 @@ import { Methods, type ClassCodeResult, type ProjectSummary } from '@shared/prot
 import { isCancelled, type TreeEngine } from './tree-service';
 
 /**
- * Decompiled code of the open project, for the renderer. Like the tree, it answers for the
+ * Decompiled code (and smali, S2-09) of the open project, for the renderer. Like the tree, it answers for the
  * project that was open when asked: `null` if another one opened meanwhile.
  *
  * Only the class on screen matters, so a new request cancels the previous one, which answers
@@ -22,14 +22,26 @@ export class CodeService {
   }
 
   /** The code of the top-level class that holds `classId`; `null` if the project changed. */
-  async classCode(classId: string): Promise<ClassCodeResult | null> {
+  classCode(classId: string): Promise<ClassCodeResult | null> {
+    return this.#code(Methods.classCode, classId);
+  }
+
+  /**
+   * The smali of the top-level class that holds `classId` (S2-09). The class on screen is one,
+   * in Java or in smali: either request cancels the last of both.
+   */
+  classSmali(classId: string): Promise<ClassCodeResult | null> {
+    return this.#code(Methods.classSmali, classId);
+  }
+
+  async #code(method: string, classId: string): Promise<ClassCodeResult | null> {
     const project = this.#openProject();
     this.#current?.abort();
     const abort = new AbortController();
     this.#current = abort;
     try {
       const result = await this.#engine.request<ClassCodeResult>(
-        Methods.classCode,
+        method,
         { classId },
         abort.signal,
       );

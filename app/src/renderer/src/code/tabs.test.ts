@@ -11,6 +11,7 @@ import {
   neighbourTab,
   noTabs,
   openTab,
+  switchView,
   tabOf,
   type TabSet,
 } from './tabs';
@@ -201,5 +202,34 @@ describe('tabs', () => {
     let s = learn(empty, A, A.id, 'A', [inner.id]);
     s = openTab(s, inner, null);
     expect(bar(s)).toBe('*~A');
+  });
+
+  it('keeps each tab in its own view; a class opened anew shows Java (S2-09)', () => {
+    const view = (set: TabSet<number>) => set.tabs.map((t) => `${t.name}:${t.view}`).join(' ');
+    let s = openTab(openTab(empty, A, null, true), B, null);
+    expect(view(s)).toBe('A:java B:java');
+    s = switchView(s, s.active ?? 0, 'smali', 5);
+    expect(view(s)).toBe('A:java B:smali');
+    expect(activeTab(s)?.target).toBe(5);
+    // Its own class again, a definition in it, an inner class: still smali.
+    s = openTab(s, B, null);
+    s = openTab(s, B, 9);
+    s = openTab(learn(s, B, B.id, 'B', [B.id, 'Lcom/a/B$In;']), node('B$In'), null);
+    expect(view(s)).toBe('A:java B:smali');
+    // A place in the other view (a usage, going back) switches the tab to that view.
+    s = openTab(s, B, 2, false, 'java');
+    expect(view(s)).toBe('A:java B:java');
+    s = openTab(s, B, 3, false, 'smali');
+    // Another class in the preview tab: Java, unless it comes back to a place in smali.
+    expect(view(openTab(s, C, 4))).toBe('A:java C:java');
+    expect(view(openTab(s, C, 4, false, 'smali'))).toBe('A:java C:smali');
+  });
+
+  it('moves the view with the place when two tabs become one (S2-09)', () => {
+    const In = { ...node('A$In'), name: 'In' };
+    let s = openTab(openTab(empty, A, null, true), In, 1, true);
+    s = switchView(s, s.active ?? 0, 'smali', 2);
+    s = learn(s, In, A.id, 'A', [A.id, In.id]);
+    expect(s.tabs.map((t) => `${t.node.name}:${t.view}`)).toEqual(['In:smali']);
   });
 });
