@@ -95,6 +95,9 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-22 | S2-07 | Decisión del PO | La búsqueda va en una pestaña del editor (Ctrl+Mayús+F), con nombres, código y recursos activados. El APK se decompila al buscar por primera vez y el texto queda en memoria, nada en disco. Las clases del paquete de la app se buscan primero. |
 | 2026-12-22 | S2-07 | Hallazgo | jadx conserva procesadas las dependencias de cada clase decompilada, medio MB por clase: recorrer Element agotaría el heap. Afectaba ya a «Search all classes» de S2-04. Se descargan cada 1000 clases. |
 | 2026-12-22 | S2-07 | Hallazgo | jadx no es determinista: al decompilar otra vez Binary Eye, 283 de 2899 clases cambian, casi siempre por declaraciones que se mueven. Los resultados se vuelven a localizar por el texto de su línea. |
+| 2026-12-22 | S2-07 | Hecho | PR #85 fusionado. Una pasada de revisión con 6 hallazgos, arreglados en el PR con su test. Element entero: 3 min 7 s la primera búsqueda en el código y 1,1 s la segunda, con 4 GB de heap. La lista de resultados es propia: el árbol de React Aria pasaba de 50 ms en cada actualización. |
+| 2026-12-23 | S2-21 | Decisión del PO | Se marca todo carácter no ASCII de los nombres del APK, con subrayado y un indicador U+ en el árbol y las pestañas. El filtro y Ctrl+N encuentran los nombres que imitan letras latinas; la búsqueda global sigue siendo literal. |
+| 2026-12-23 | S2-21 | Hallazgo | El issue partía de que jadx conserva esos nombres, y no es así: los renombra (`Mainctivity`). Forja conserva ahora los de letras visibles de izquierda a derecha y deja renombrados los demás. Informado al PO. |
 
 ## Review
 

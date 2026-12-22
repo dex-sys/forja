@@ -77,6 +77,13 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
     memoria; las siguientes no tienen que esperar. Nada se escribe en disco.
   - Abrir un resultado lleva a su línea; al volver a la pestaña, todo sigue como estaba.
 - Motor: `search/names` y `search/text`; el protocolo pasa a la versión 0.9.
+- **Nombres con caracteres no ASCII** (S2-21): `MainАctivity`, con la `А` cirílica, se ve igual que
+  `MainActivity`. Ahora esa letra lleva un subrayado ondulado en el árbol, las pestañas, la ruta, el
+  código y los resultados, y el árbol y las pestañas añaden un indicador «U+».
+  - Al pasar el ratón o con el foco se dice qué carácter es: U+0410 CYRILLIC CAPITAL LETTER A.
+  - El filtro del árbol y Ctrl+N encuentran también las letras cirílicas, griegas y de ancho completo
+    que imitan a las latinas. La búsqueda global sigue siendo literal.
+- Motor: `text/characters`; el protocolo pasa a la versión 0.10.
 
 ### Corregido
 - Recorrer muchas clases («Search all classes» de los usos, y ahora la búsqueda global) ya no llena
@@ -84,6 +91,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   descargan cada 1000 clases (S2-07).
 
 ### Cambiado
+- Los nombres con letras de otros alfabetos salen como en el APK. Antes jadx los renombraba
+  (`MainАctivity` → `Mainctivity`). Los que llevan caracteres invisibles o de derecha a izquierda se
+  siguen renombrando, porque ocultan o reordenan el código (S2-21).
 - El filtro del árbol dice «Filter classes and files» y cuenta «N matches», porque también
   encuentra ficheros (S2-10).
 - Ctrl+F ya no abre el panel de búsqueda de CodeMirror, sino la barra de S2-08. La barra de
