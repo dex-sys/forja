@@ -1,0 +1,36 @@
+/* Names with non-ASCII characters (S2-21). Read left to right, whatever letters they hold: a
+   right-to-left one must not reorder its neighbours. */
+.name {
+  direction: ltr;
+  unicode-bidi: isolate-override;
+}
+.char {
+  text-decoration: underline wavy var(--color-odd-mark) 1px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 2px;
+  display: var(--odd-display, inline);
+}
+/* A character that draws nothing: its code, boxed, in its place. */
+.unseen {
+  margin: 0 1px;
+  padding: 0 2px;
+  border: 1px dashed var(--color-odd-mark);
+  border-radius: var(--radius-xs);
+  font-size: 0.8em;
+  text-decoration: none;
+}
+.tag {
+  flex: none;
+  padding: 0 3px;
+  border: 1px solid var(--color-odd-mark);
+  border-radius: var(--radius-xs);
+  color: var(--color-odd-mark);
+  font: var(--weight-semibold) 9px / 12px var(--font-ui);
+  font-style: normal;
+}
+/* A name is often cut with an ellipsis, and the line box it is cut to ends above the wavy line:
+   room for it, taken back by the margin so that nothing moves. */
+span:has(> .name, > mark > .name) {
+  margin-bottom: -4px;
+  padding-bottom: 4px;
+}

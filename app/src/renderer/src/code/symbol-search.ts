@@ -2,26 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { SymbolHit, SymbolSearchResult } from '@shared/protocol';
 import type { Definition } from './code-model';
 
-/** A run of a name: the letters the query matched are marked. */
-export interface Piece {
-  readonly text: string;
-  readonly marked: boolean;
-}
-
-/** The name in runs, marked where the query's letters fell; marks out of range are ignored. */
-export function pieces(text: string, marks: readonly number[]): Piece[] {
-  const marked = new Set(marks.filter((m) => m >= 0 && m < text.length));
-  const out: Piece[] = [];
-  for (let i = 0; i < text.length; ) {
-    const on = marked.has(i);
-    let j = i + 1;
-    while (j < text.length && marked.has(j) === on) j++;
-    out.push({ text: text.slice(i, j), marked: on });
-    i = j;
-  }
-  return out;
-}
-
 /** Where a hit leads: its declaration, in the class that holds it. */
 export function definitionOfHit(hit: SymbolHit): Definition {
   return { nodeId: hit.id, classId: hit.classId, name: hit.name };

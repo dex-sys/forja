@@ -1,28 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SymbolHit } from '@shared/protocol';
-import { definitionOfHit, freshHits, pieces, type SymbolSearch } from './symbol-search';
-
-describe('pieces', () => {
-  it('marks the letters the query matched, in runs', () => {
-    expect(pieces('BarcodeActivity', [0, 7, 8, 9])).toEqual([
-      { text: 'B', marked: true },
-      { text: 'arcode', marked: false },
-      { text: 'Act', marked: true },
-      { text: 'ivity', marked: false },
-    ]);
-  });
-
-  it('leaves a name without marks whole', () => {
-    expect(pieces('run', [])).toEqual([{ text: 'run', marked: false }]);
-  });
-
-  it('ignores marks outside the name', () => {
-    expect(pieces('ab', [-1, 1, 5])).toEqual([
-      { text: 'a', marked: false },
-      { text: 'b', marked: true },
-    ]);
-  });
-});
+import { definitionOfHit, freshHits, type SymbolSearch } from './symbol-search';
 
 describe('freshHits', () => {
   const done = (query: string): SymbolSearch => ({

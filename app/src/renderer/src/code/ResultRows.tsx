@@ -3,6 +3,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import type { UsagePlace } from '@shared/protocol';
 import { cx } from '../ui/cx';
+import { codeNames } from '../ui/odd-chars';
+import { OddName } from '../ui/OddName';
 import { Twisty, twistyButtonClass } from '../ui/TreeRow';
 import styles from './ResultRows.module.css';
 
@@ -55,8 +57,14 @@ export function GroupContent({
     <ResultRow level={level}>
       {twisty}
       {glyph}
-      <span className={cx(styles.className, 'ident')}>{name}</span>
-      {where && <span className={cx(styles.package, 'ident')}>{where}</span>}
+      <span className={cx(styles.className, 'ident')}>
+        <OddName text={name} />
+      </span>
+      {where && (
+        <span className={cx(styles.package, 'ident')}>
+          <OddName text={where} />
+        </span>
+      )}
       <span className={cx(styles.count)}>{count}</span>
     </ResultRow>
   );
@@ -66,17 +74,23 @@ export function GroupContent({
 export function PlaceContent({
   level,
   place,
+  code = true,
 }: {
   readonly level: number;
   readonly place: UsagePlace;
+  /** A line of Java; a resource's is left unmarked. */
+  readonly code?: boolean;
 }) {
   return (
     <ResultRow level={level}>
       <span className={cx(styles.line)}>{place.line}</span>
       <span className={cx(styles.text)}>
-        {place.text.slice(0, place.from)}
-        <mark className={cx(styles.match)}>{place.text.slice(place.from, place.to)}</mark>
-        {place.text.slice(place.to)}
+        <OddName
+          text={place.text}
+          matches={[[place.from, place.to]]}
+          matchClass={cx(styles.match)}
+          names={code ? codeNames(place.text, 'java') : []}
+        />
       </span>
     </ResultRow>
   );

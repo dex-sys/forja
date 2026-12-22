@@ -5,6 +5,8 @@ import { strings } from '../strings';
 import { cx, iconProps } from './cx';
 import { FileGlyph, fileGlyphKind } from './FileGlyph';
 import { KindGlyph, type GlyphKind } from './KindGlyph';
+import { oddCodePoints } from './odd-chars';
+import { OddName, OddTag } from './OddName';
 import styles from './TreeRow.module.css';
 
 /**
@@ -102,18 +104,19 @@ export function TreeRowContent({
           synthetic && styles.synthetic,
         )}
       >
-        {match ? (
-          <>
-            {label.slice(0, match[0])}
-            <mark className={styles.match}>{label.slice(match[0], match[1])}</mark>
-            {label.slice(match[1])}
-          </>
-        ) : (
-          label
+        <OddName text={label} matches={match ? [match] : undefined} matchClass={styles.match} />
+        {params !== undefined && (
+          <span className={styles.params}>
+            <OddName text={params} />
+          </span>
         )}
-        {params !== undefined && <span className={styles.params}>{params}</span>}
       </span>
-      {type !== undefined && <span className={cx(styles.type, 'ident')}>{type}</span>}
+      <OddTag points={oddCodePoints(label, params, type)} />
+      {type !== undefined && (
+        <span className={cx(styles.type, 'ident')}>
+          <OddName text={type} />
+        </span>
+      )}
       {synthetic && <span className={styles.tag}>{strings.tree.synthetic}</span>}
       {count !== undefined && <span className={styles.count}>{formatCount(count)}</span>}
     </div>

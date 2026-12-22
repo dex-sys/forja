@@ -64,6 +64,9 @@
   list-style: none;
   white-space: nowrap;
   overflow: hidden;
+  /* Room below for the wavy line under a name (S2-21), which this box would cut off. */
+  margin-block: -4px;
+  padding-block: 4px;
 }
 .part {
   display: flex;

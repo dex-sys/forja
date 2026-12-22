@@ -20,24 +20,9 @@ import { Shortcut } from '../ui/Kbd';
 import { KindGlyph } from '../ui/KindGlyph';
 import styles from './GoToSymbol.module.css';
 import { deepActiveElement, refocusLater } from '../ui/focus';
-import { freshHits, pieces, useSymbolSearch } from './symbol-search';
-
-/** The letters of a name, the ones the query matched in `mark`. */
-function Marked({ text, marks }: { readonly text: string; readonly marks: readonly number[] }) {
-  return (
-    <>
-      {pieces(text, marks).map((piece, i) =>
-        piece.marked ? (
-          <mark key={i} className={cx(styles.match)}>
-            {piece.text}
-          </mark>
-        ) : (
-          piece.text
-        ),
-      )}
-    </>
-  );
-}
+import { freshHits, useSymbolSearch } from './symbol-search';
+import { spansOf } from '../ui/odd-chars';
+import { OddName } from '../ui/OddName';
 
 function HitRow({ hit }: { readonly hit: SymbolHit }) {
   const owner = hit.owner === '' ? strings.goTo.defaultPackage : hit.owner;
@@ -50,18 +35,32 @@ function HitRow({ hit }: { readonly hit: SymbolHit }) {
     >
       <KindGlyph kind={hit.kind} />
       <span className={cx(styles.name)}>
-        <Marked text={hit.name} marks={hit.byOriginal ? [] : hit.marks} />
-        {hit.detail && <span className={cx(styles.detail)}>{hit.detail}</span>}
+        <OddName
+              text={hit.name}
+              matches={hit.byOriginal ? [] : spansOf(hit.marks)}
+              matchClass={cx(styles.match)}
+            />
+        {hit.detail && (
+          <span className={cx(styles.detail)}>
+            <OddName text={hit.detail} />
+          </span>
+        )}
       </span>
       {hit.original != null && (
         <span className={cx(styles.original)}>
           {strings.goTo.inApk}{' '}
           <span className={cx(styles.originalName)}>
-            <Marked text={hit.original} marks={hit.byOriginal ? hit.marks : []} />
+            <OddName
+                  text={hit.original}
+                  matches={hit.byOriginal ? spansOf(hit.marks) : []}
+                  matchClass={cx(styles.match)}
+                />
           </span>
         </span>
       )}
-      <span className={cx(styles.owner)}>{owner}</span>
+      <span className={cx(styles.owner)}>
+        <OddName text={owner} />
+      </span>
     </ListBoxItem>
   );
 }

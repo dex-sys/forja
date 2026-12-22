@@ -1,0 +1,58 @@
+/* Which characters a marked name holds (S2-21): as a tooltip, above the modals. */
+.tip {
+  position: fixed;
+  z-index: 200;
+  top: 0;
+  left: 0;
+  max-width: min(520px, calc(100vw - 16px));
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-bg-overlay);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elevation-overlay);
+  color: var(--color-fg-strong);
+  pointer-events: none;
+  animation: appear var(--motion-duration-base) var(--motion-ease-standard);
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.list {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-5);
+  row-gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.line {
+  display: contents;
+}
+.char {
+  min-width: 1.5ch;
+  font: var(--size-xl) / 28px var(--font-code);
+  text-align: center;
+}
+/* Nothing to draw: an empty dashed box in its place. */
+.unseen {
+  height: 22px;
+  border: 1px dashed var(--color-odd-mark);
+  border-radius: var(--radius-xs);
+}
+.code {
+  color: var(--color-fg-muted);
+  font: var(--size-xs) var(--font-code);
+}
+.name {
+  font-size: var(--size-xs);
+  overflow-wrap: anywhere;
+}
+.more {
+  margin: var(--space-2) 0 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}

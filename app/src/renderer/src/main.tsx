@@ -5,6 +5,7 @@ import 'virtual:forja/tokens.css';
 import './ui/fonts.css';
 import './styles/base.css';
 import { App } from './App';
+import { OddTip } from './ui/OddTip';
 
 // The specimen page (every token, component and state) exists only in development: in a
 // build `import.meta.env.DEV` is false and the bundler drops it with its chunk.
@@ -25,7 +26,10 @@ createRoot(root).render(
           <Specimen />
         </Suspense>
       ) : (
-        <App />
+        <>
+          <App />
+          <OddTip />
+        </>
       )}
     </I18nProvider>
   </StrictMode>,

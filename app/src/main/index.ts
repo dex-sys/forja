@@ -14,6 +14,7 @@ import { fileFromArgv } from './project/cli';
 import { checkOpenable, OPENABLE_EXTENSIONS, parseOpenArgs } from './project/open-file';
 import { ProjectController } from './project/project-controller';
 import { RecentFiles } from './project/recents';
+import { characterNames, parseCharactersArgs } from './project/characters-service';
 import { CodeService } from './project/code-service';
 import {
   parseSearchNamesArgs,
@@ -215,6 +216,9 @@ handleFromApp(CodeChannels.searchText, appUrl, parseSearchTextArgs, (id, scope, 
 handleFromApp(CodeChannels.searchStop, appUrl, noArgs, () => {
   search.stop();
 });
+handleFromApp(CodeChannels.characters, appUrl, parseCharactersArgs, (points) =>
+  characterNames(engine, points),
+);
 handleFromApp(ProjectChannels.removeRecent, appUrl, parseOpenArgs, async (path) => {
   await recents.remove(path);
   broadcast(ProjectChannels.recentsChanged);

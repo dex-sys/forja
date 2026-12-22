@@ -2,6 +2,14 @@
 
 export const strings = {
   appName: 'Forja',
+  /** Names with non-ASCII characters (S2-21). */
+  odd: {
+    /** The indicator beside a name. */
+    tag: 'U+',
+    /** Added to the name of a row or a tab for screen readers. */
+    named: (name: string) => `${name}, has non-ASCII characters`,
+    more: (n: number) => `and ${n} more`,
+  },
   shell: {
     sidebar: 'Packages and classes',
     resizeSidebar: 'Resize sidebar',

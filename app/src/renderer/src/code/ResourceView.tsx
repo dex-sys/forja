@@ -9,6 +9,7 @@ import { formatBytes } from '../format';
 import { strings } from '../strings';
 import { cx } from '../ui/cx';
 import { FileGlyph, fileGlyphKind } from '../ui/FileGlyph';
+import { OddName } from '../ui/OddName';
 import styles from './ResourceView.module.css';
 
 /** A small image is enlarged up to this many pixels on its longer side… */
@@ -125,7 +126,9 @@ export function FileCard({
             <FileGlyph kind={kind} />
           </span>
           <div className={cx(styles.titles)}>
-            <h2 className={cx(styles.name, 'ident')}>{node.name}</h2>
+            <h2 className={cx(styles.name, 'ident')}>
+              <OddName text={node.name} />
+            </h2>
             <p className={cx(styles.kind)}>{strings.fileType[kind]}</p>
           </div>
         </header>
@@ -133,11 +136,15 @@ export function FileCard({
           <dt>{strings.resource.size}</dt>
           <dd>{resource.size < 0 ? strings.resource.unknownSize : formatBytes(resource.size)}</dd>
           <dt>{strings.resource.path}</dt>
-          <dd className="ident">{path}</dd>
+          <dd className="ident">
+            <OddName text={path} />
+          </dd>
           {resource.apkPath && (
             <>
               <dt>{strings.resource.apkPath}</dt>
-              <dd className="ident">{resource.apkPath}</dd>
+              <dd className="ident">
+                <OddName text={resource.apkPath} />
+              </dd>
             </>
           )}
         </dl>

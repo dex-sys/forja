@@ -98,6 +98,9 @@
   color: var(--color-fg-strong);
   text-decoration: underline var(--color-accent) 2px;
   text-underline-offset: 3px;
+  /* A box of its own takes no line from here: under a marked character (S2-21) only its wavy one
+     shows, not hidden by this. */
+  --odd-display: inline-block;
 }
 
 .count {
