@@ -4,7 +4,7 @@ import { strings } from '../strings';
 import { characterNames } from './character-names';
 import { cx } from './cx';
 import { codeLabel, isUnseen, placeTip, readPoints } from './odd-chars';
-import { hideTip, scheduleTip, scrolledTip, tipStore, type Tip } from './odd-tip';
+import { hideTip, overTip, scheduleTip, scrolledTip, tipStore, type Tip } from './odd-tip';
 import styles from './OddTip.module.css';
 
 /** More characters than these are counted, not listed. */
@@ -20,19 +20,7 @@ function source(event: Event): Element | null {
 function useTipTriggers() {
   useEffect(() => {
     const over = (e: PointerEvent) => {
-      const marked = source(e)?.closest<HTMLElement>('[data-odd]');
-      if (!marked) {
-        hideTip('pointer');
-        return;
-      }
-      scheduleTip('pointer', marked, () =>
-        marked.isConnected
-          ? {
-              points: readPoints(marked.dataset.odd ?? ''),
-              anchor: marked.getBoundingClientRect(),
-            }
-          : null,
-      );
+      overTip(source(e));
     };
     const out = (e: PointerEvent) => {
       if (e.relatedTarget === null) hideTip('pointer'); // out of the window

@@ -333,6 +333,8 @@ export interface UsagePlace {
   /** Where the name is in `text`. */
   readonly from: number;
   readonly to: number;
+  /** In a line of Java, the names with non-ASCII characters in `text` (S2-21). */
+  readonly oddNames?: readonly TextRange[];
 }
 
 /** Result of node/usagesIn: where the symbol is used in one top-level class. */

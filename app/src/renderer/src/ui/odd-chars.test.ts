@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   around,
+  EDITOR_SPECIALS,
   codeNames,
   hasOdd,
   isUnseen,
@@ -32,6 +33,18 @@ describe('odd characters', () => {
       expect(isUnseen(c), c.codePointAt(0)?.toString(16)).toBe(true);
     }
     for (const c of ['a', ' ', '\u0410', 'é', BOLD_A, '\u05d0']) expect(isUnseen(c)).toBe(false);
+  });
+
+  it('has the editor draw exactly the characters that cannot be seen', () => {
+    const differ: string[] = [];
+    for (let point = 0x80; point <= 0x10ffff; point++) {
+      const char = String.fromCodePoint(point);
+      EDITOR_SPECIALS.lastIndex = 0;
+      if (EDITOR_SPECIALS.test(char) !== isUnseen(char)) differ.push(point.toString(16));
+    }
+    expect(differ).toEqual([]);
+    for (const c of ['\u0000', '\u001b', '\u007f']) expect(c.match(EDITOR_SPECIALS)).toHaveLength(1);
+    expect('a b\t\n'.match(EDITOR_SPECIALS)).toBeNull();
   });
 
   it('cuts a name into ASCII, odd and matched runs', () => {

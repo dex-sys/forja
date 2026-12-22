@@ -54,7 +54,7 @@ const DIRECTIVE = /^\.(?:end|restart)[ \t]+[a-z-]+|^\.[a-z][a-z-]*/;
 const OPCODE = /^[a-z][a-z0-9-]*(?:\/[a-z0-9-]+)*(?![\w/-])(?!\s*=)/;
 const REGISTER = /^[vp]\d+\b/;
 const NUMBER = /^-?(?:0x[0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)[LlSsTtFfDd]?\b/;
-const LABEL = /^:[\w$-]+/;
+const LABEL = /^:[\p{L}\p{M}\p{N}_$-]+/u;
 /** A name: anything up to what ends one (`<init>`, `access$000`, Kotlin's `-$$Nest$m`). */
 const NAME = /^[^\s(),:;{}"'#=[\]]+/;
 

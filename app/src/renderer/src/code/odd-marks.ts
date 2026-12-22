@@ -2,7 +2,7 @@
 import type { Extension, Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { isUnseen, oddCodePoints, writePoints, type Span } from '../ui/odd-chars';
-import { hideTip, scheduleTip, scrolledTip } from '../ui/odd-tip';
+import { hideTip, overTip, scheduleTip, scrolledTip } from '../ui/odd-tip';
 import type { CodeDocument } from './code-editor';
 import { firstFrom, oddNamesOf } from './odd-names';
 
@@ -47,16 +47,22 @@ function caretTip(view: EditorView, names: readonly Span[]) {
   });
 }
 
+const over = (e: PointerEvent) => {
+  overTip(e.target instanceof Element ? e.target : null);
+};
+
 export function oddMarks(doc: CodeDocument): Extension {
   const names = oddNamesOf(doc);
   if (names.length === 0) return [];
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
-      // The editor is in a shadow root: its scroll does not reach the document.
+      // The editor is in a shadow root: neither its scroll nor the pointer moving inside it
+      // reaches the document.
       constructor(private readonly view: EditorView) {
         this.decorations = draw(view, names);
         view.scrollDOM.addEventListener('scroll', scrolledTip, { passive: true });
+        view.dom.addEventListener('pointerover', over, { passive: true });
       }
       update(u: ViewUpdate) {
         if (u.viewportChanged) this.decorations = draw(u.view, names);
@@ -72,6 +78,7 @@ export function oddMarks(doc: CodeDocument): Extension {
       }
       destroy() {
         this.view.scrollDOM.removeEventListener('scroll', scrolledTip);
+        this.view.dom.removeEventListener('pointerover', over);
         hideTip('caret');
         hideTip('pointer');
       }

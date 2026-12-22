@@ -159,8 +159,8 @@ final class ResourceTree {
         int visited;
 
         Walk(String query, int room, Runnable checkCancelled) {
-            this.needle = query.toLowerCase(Locale.ROOT);
-            this.folded = LookAlikes.fold(query).toLowerCase(Locale.ROOT);
+            this.needle = LookAlikes.lower(query);
+            this.folded = LookAlikes.lower(LookAlikes.fold(query));
             this.byPath = needle.indexOf('/') >= 0;
             this.room = room;
             this.checkCancelled = checkCancelled;
@@ -184,9 +184,9 @@ final class ResourceTree {
             if ((visited++ & 1023) == 0) checkCancelled.run();
             String name = nameOf(e.path);
             String hay = byPath ? e.path : name;
-            int at = hay.toLowerCase(Locale.ROOT).indexOf(needle);
+            int at = LookAlikes.lower(hay).indexOf(needle);
             String look = at < 0 ? LookAlikes.fold(hay) : hay;
-            if (look != hay) at = look.toLowerCase(Locale.ROOT).indexOf(folded); // S2-21
+            if (look != hay) at = LookAlikes.lower(look).indexOf(folded); // S2-21
             if (at < 0 || ++matches > room) return;
             // On the name: a path query marks what of it falls in the name.
             int nameStart = byPath ? e.path.length() - name.length() : 0;

@@ -1,6 +1,6 @@
 // The one tip that says which characters a marked name holds (S2-21): when it shows and goes.
 // Delegated: no row carries a tooltip of its own.
-import type { Box } from './odd-chars';
+import { readPoints, type Box } from './odd-chars';
 
 /** How long the pointer, the focus or the caret rests before the tip shows. */
 export const TIP_DELAY_MS = 500;
@@ -44,6 +44,23 @@ export function scheduleTip(source: TipSource, subject: unknown, find: () => Tip
     const tip = find();
     publish(tip && tip.points.length > 0 ? tip : null);
   }, TIP_DELAY_MS);
+}
+
+/**
+ * The pointer is over `target`. Heard on the document and, for what moves inside it, on the
+ * editor: between two elements of one shadow root, `pointerover` never leaves it.
+ */
+export function overTip(target: Element | null): void {
+  const marked = target?.closest<HTMLElement>('[data-odd]');
+  if (!marked) {
+    hideTip('pointer');
+    return;
+  }
+  scheduleTip('pointer', marked, () =>
+    marked.isConnected
+      ? { points: readPoints(marked.dataset.odd ?? ''), anchor: marked.getBoundingClientRect() }
+      : null,
+  );
 }
 
 /** Hides the tip and forgets the pending one; with `source`, only that source's. */

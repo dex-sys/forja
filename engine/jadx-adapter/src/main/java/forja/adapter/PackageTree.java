@@ -19,7 +19,6 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.ToIntFunction;
@@ -381,8 +380,8 @@ final class PackageTree {
 
         Filter(String query, int limit, Runnable checkCancelled) {
             String typed = query.replace('$', '.');
-            this.needle = typed.toLowerCase(Locale.ROOT);
-            this.folded = LookAlikes.fold(typed).toLowerCase(Locale.ROOT);
+            this.needle = LookAlikes.lower(typed);
+            this.folded = LookAlikes.lower(LookAlikes.fold(typed));
             this.qualified = needle.indexOf('.') >= 0;
             this.limit = limit;
             this.checkCancelled = checkCancelled;
@@ -418,10 +417,10 @@ final class PackageTree {
 
         /** Where the needle is in the name as written, or else as it looks; -1 if nowhere. */
         private int find(String name) {
-            int at = name.toLowerCase(Locale.ROOT).indexOf(needle);
+            int at = LookAlikes.lower(name).indexOf(needle);
             if (at >= 0) return at;
             String look = LookAlikes.fold(name);
-            return look == name ? -1 : look.toLowerCase(Locale.ROOT).indexOf(folded);
+            return look == name ? -1 : LookAlikes.lower(look).indexOf(folded);
         }
 
         private Range match(ClassNode cls) {

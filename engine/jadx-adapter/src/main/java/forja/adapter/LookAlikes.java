@@ -85,4 +85,22 @@ final class LookAlikes {
         }
         return text;
     }
+
+    /**
+     * Lower case, code point by code point, so that the positions found hold in the text as
+     * written: lowercasing the whole text makes U+0130 two chars. Answers {@code text} itself if
+     * unchanged.
+     */
+    static String lower(String text) {
+        int at = 0;
+        while (at < text.length()) {
+            int c = text.codePointAt(at);
+            if (Character.toLowerCase(c) != c) break;
+            at += Character.charCount(c);
+        }
+        if (at == text.length()) return text;
+        var out = new StringBuilder(text.length()).append(text, 0, at);
+        text.substring(at).codePoints().forEach(c -> out.appendCodePoint(Character.toLowerCase(c)));
+        return out.toString();
+    }
 }

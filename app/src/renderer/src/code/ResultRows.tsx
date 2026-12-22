@@ -3,7 +3,6 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import type { UsagePlace } from '@shared/protocol';
 import { cx } from '../ui/cx';
-import { codeNames } from '../ui/odd-chars';
 import { OddName } from '../ui/OddName';
 import { Twisty, twistyButtonClass } from '../ui/TreeRow';
 import styles from './ResultRows.module.css';
@@ -74,12 +73,9 @@ export function GroupContent({
 export function PlaceContent({
   level,
   place,
-  code = true,
 }: {
   readonly level: number;
   readonly place: UsagePlace;
-  /** A line of Java; a resource's is left unmarked. */
-  readonly code?: boolean;
 }) {
   return (
     <ResultRow level={level}>
@@ -89,7 +85,7 @@ export function PlaceContent({
           text={place.text}
           matches={[[place.from, place.to]]}
           matchClass={cx(styles.match)}
-          names={code ? codeNames(place.text, 'java') : []}
+          names={place.oddNames?.map((r) => [r.start, r.end] as const) ?? []}
         />
       </span>
     </ResultRow>

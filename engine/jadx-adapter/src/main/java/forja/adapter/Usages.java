@@ -2,6 +2,7 @@ package forja.adapter;
 
 import forja.protocol.CodeAnnotation;
 import forja.protocol.NodeIds;
+import forja.protocol.Range;
 import forja.protocol.UsagePlace;
 import jadx.core.dex.info.FieldInfo;
 import jadx.core.dex.nodes.ClassNode;
@@ -15,6 +16,8 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Find usages (S2-04). jadx records at load time which methods and classes use each symbol, so the
@@ -107,6 +110,7 @@ final class Usages {
         String newOf = constructorClass(nodeId);
         int[] lineStarts = lineStarts(code);
         List<UsagePlace> out = new ArrayList<>();
+        Supplier<List<Range>> odd = CodeNames.lazily(code);
         for (CodeAnnotation a : annotations) {
             if (a.declaration()) continue;
             boolean match =
@@ -115,7 +119,7 @@ final class Usages {
                                     && a.nodeId().equals(newOf)
                                     && afterNew(code, a.start())
                                     && callsWith(callArity(code, a.end()), arity));
-            if (match) out.add(place(code, lineStarts, a.start(), a.end()));
+            if (match) out.add(place(code, lineStarts, a.start(), a.end(), odd));
         }
         return out;
     }
@@ -219,10 +223,10 @@ final class Usages {
     /** Whether the class name that starts at {@code start} follows {@code new}. */
     private static boolean afterNew(String code, int start) {
         int at = start;
-        while (at > 0
-                && (Character.isJavaIdentifierPart(code.charAt(at - 1))
-                        || code.charAt(at - 1) == '.')) {
-            at--;
+        while (at > 0) {
+            int before = code.codePointBefore(at);
+            if (!Character.isJavaIdentifierPart(before) && before != '.') break;
+            at -= Character.charCount(before);
         }
         return code.startsWith("new ", at - 4);
     }
@@ -242,7 +246,16 @@ final class Usages {
         return starts.stream().mapToInt(Integer::intValue).toArray();
     }
 
-    static UsagePlace place(String code, int[] lineStarts, int start, int end) {
+    /**
+     * @param oddNames for a line of Java, the names of {@code code} that are not ASCII (see {@link
+     *     CodeNames}), asked for only if the line shown needs them; null for other text
+     */
+    static UsagePlace place(
+            String code,
+            int[] lineStarts,
+            int start,
+            int end,
+            @Nullable Supplier<List<Range>> oddNames) {
         int index = java.util.Arrays.binarySearch(lineStarts, start);
         int line = index >= 0 ? index : -index - 2; // the last line start at or before `start`
         int lineStart = lineStarts[line];
@@ -260,7 +273,25 @@ final class Usages {
         String text = code.substring(from, to);
         // A match longer than the line shown (a search's, S2-07) is marked to the end of it.
         return new UsagePlace(
-                start, end, line + 1, text, start - from, Math.min(end - from, text.length()));
+                start,
+                end,
+                line + 1,
+                text,
+                start - from,
+                Math.min(end - from, text.length()),
+                oddNames == null || CodeNames.ascii(text)
+                        ? null
+                        : within(oddNames.get(), from, to));
+    }
+
+    /** The names that fall in {@code from..to}, as offsets in it; null if none does. */
+    private static @Nullable List<Range> within(List<Range> names, int from, int to) {
+        var out = new ArrayList<Range>();
+        for (Range r : names) {
+            if (r.end() <= from || r.start() >= to) continue;
+            out.add(new Range(Math.max(r.start(), from) - from, Math.min(r.end(), to) - from));
+        }
+        return out.isEmpty() ? null : out;
     }
 
     /** Whether an id is something node/usages answers for (not a package, not a local). */

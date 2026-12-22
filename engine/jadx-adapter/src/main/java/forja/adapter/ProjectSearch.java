@@ -53,7 +53,7 @@ final class ProjectSearch {
     }
 
     /** One item's text, and the node shown for it; a null text is a file that is not text. */
-    private record Item(TreeNode node, @Nullable String text, boolean failed) {}
+    private record Item(TreeNode node, @Nullable String text, boolean failed, boolean java) {}
 
     SearchTextResult code(TextMatcher matcher, int from, int to, Runnable checkCancelled) {
         List<ClassNode> classes = order();
@@ -65,7 +65,7 @@ final class ProjectSearch {
                 i -> {
                     ClassNode cls = classes.get(i);
                     String code = codeOf(cls, checkCancelled);
-                    return new Item(tree.classNode(cls), code, code == null);
+                    return new Item(tree.classNode(cls), code, code == null, true);
                 },
                 checkCancelled);
     }
@@ -80,7 +80,7 @@ final class ProjectSearch {
                 i -> {
                     TreeNode node = nodes.get(i);
                     var file = resources.searchable(node.id());
-                    return new Item(node, file.code(), file.failed());
+                    return new Item(node, file.code(), file.failed(), false);
                 },
                 checkCancelled);
     }
@@ -124,9 +124,10 @@ final class ProjectSearch {
         TextMatcher.Matches found = matcher.find(text, MAX_PLACES, checkCancelled);
         if (found.count() == 0) return null;
         int[] lineStarts = Usages.lineStarts(text);
+        var oddNames = item.java() ? CodeNames.lazily(text) : null;
         List<UsagePlace> places =
                 found.ranges().stream()
-                        .map(r -> Usages.place(text, lineStarts, r[0], r[1]))
+                        .map(r -> Usages.place(text, lineStarts, r[0], r[1], oddNames))
                         .toList();
         return new SearchGroup(index, item.node(), places, found.count());
     }

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import forja.adapter.InputException;
 import forja.adapter.JadxProject;
 import forja.adapter.OpenListener;
+import forja.protocol.FilterNode;
+import forja.protocol.Range;
 import forja.protocol.SymbolHit;
 import forja.protocol.TreeNode;
 import java.io.IOException;
@@ -13,6 +15,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -82,6 +86,14 @@ class OddNamesContractTest {
         // An override: both get the same name.
         files.add(write("base", PKG + "Base", "run\u2066", "n"));
         files.add(write("sub", PKG + "Sub", PKG + "Base", "run\u2066", "n"));
+        // U+0130 is one char, and two once lowercased as a whole text.
+        files.add(write("dotted", PKG + "\u0130\u0130Zeta", "go", "n"));
+        Path apk = dir.resolve("assets.apk");
+        try (var zip = new ZipOutputStream(Files.newOutputStream(apk))) {
+            zip.putNextEntry(new ZipEntry("assets/\u0130\u0130kappa.txt"));
+            zip.closeEntry();
+        }
+        files.add(apk);
         project = JadxProject.open(files, JadxProject.Options.defaults(), OpenListener.NONE);
     }
 
@@ -133,6 +145,23 @@ class OddNamesContractTest {
 
     private static boolean ascii(String s) {
         return s.chars().allMatch(c -> c >= 32 && c <= 126);
+    }
+
+    @Test
+    void theFilterMarksTheLettersTypedWhateverTheirLowercaseLength() {
+        assertThat(matches(project.filter("zeta", 100, () -> {}).roots()))
+                .containsExactly(new Range(2, 6));
+        assertThat(matches(project.filter("kappa", 100, () -> {}).roots()))
+                .containsExactly(new Range(2, 7));
+    }
+
+    private static List<Range> matches(List<FilterNode> nodes) {
+        var out = new ArrayList<Range>();
+        for (FilterNode n : nodes) {
+            if (n.match() != null) out.add(n.match());
+            out.addAll(matches(n.children()));
+        }
+        return out;
     }
 
     @Test

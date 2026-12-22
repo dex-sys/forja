@@ -36,6 +36,7 @@ import {
   usageTargetOf,
 } from './code-model';
 import { oddMarks } from './odd-marks';
+import { EDITOR_SPECIALS } from '../ui/odd-chars';
 
 /** Deepest indentation level with its own guide class; deeper lines draw this many. */
 export const MAX_GUIDES = 24;
@@ -594,7 +595,7 @@ export function codeState(doc: CodeDocument, actions: CodeActions): EditorState 
       drawSelection(),
       // Characters that draw nothing or reorder the line, in a string or a comment too, show as a
       // dot with their code: what the code says is what is read.
-      highlightSpecialChars({ addSpecialChars: /[\u180e\u202a-\u202c\u2060-\u2064\u2068\u3164\uffa0]/g }),
+      highlightSpecialChars({ specialChars: EDITOR_SPECIALS }),
       oddMarks(doc),
       languageOf(doc.language),
       syntaxHighlighting(grammar),

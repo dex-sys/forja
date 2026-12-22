@@ -159,13 +159,7 @@ function Content({ row, onToggle }: { readonly row: Row; readonly onToggle: () =
       );
     }
     case 'place':
-      return (
-        <PlaceContent
-          level={level}
-          place={row.place}
-          code={!row.node.id.startsWith(RESOURCE_PREFIX)}
-        />
-      );
+      return <PlaceContent level={level} place={row.place} />;
     case 'more':
       return (
         <ResultRow level={level}>

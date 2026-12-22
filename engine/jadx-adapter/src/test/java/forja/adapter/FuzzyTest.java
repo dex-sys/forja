@@ -39,6 +39,12 @@ class FuzzyTest {
     }
 
     @Test
+    void aLetterOutsideTheBmpDoesNotStartAWordAfterIt() {
+        assertThat(Fuzzy.wordStart("x\uD835\uDC00b", 3)).isFalse();
+        assertThat(Fuzzy.wordStart("x\uD835\uDC00_b", 4)).isTrue();
+    }
+
+    @Test
     void theLettersInOrderNotNecessarilyTogether() {
         assertThat(match("BarAct", "BarcodeActivity")).isNotNull();
         assertThat(match("bact", "BarcodeActivity")).isNotNull();

@@ -9,9 +9,19 @@ const ODD = /[^\x00-\x7f]/;
 export const hasOdd = (text: string): boolean => ODD.test(text);
 
 /** Characters that draw nothing, or move what is around them: shown by their code instead. */
-const UNSEEN = /^[\p{Cc}\p{Cf}\p{Zs}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]$/u;
+const UNSEEN_CLASS = '[\\p{Cc}\\p{Cf}\\p{Zs}\\p{Zl}\\p{Zp}\\p{Cs}\\p{Co}\\p{Cn}\\p{Default_Ignorable_Code_Point}]';
+const UNSEEN = new RegExp(`^${UNSEEN_CLASS}$`, 'u');
 
 export const isUnseen = (char: string): boolean => hasOdd(char) && UNSEEN.test(char);
+
+/**
+ * What the editor draws as a dot (`highlightSpecialChars`): every character `isUnseen` covers,
+ * and the ASCII controls but tabs and line breaks.
+ */
+export const EDITOR_SPECIALS = new RegExp(
+  `[\\x00-\\x08\\x0b-\\x1f\\x7f]|(?![\\x00-\\x7f])${UNSEEN_CLASS}`,
+  'gu',
+);
 
 export const codeLabel = (codePoint: number): string =>
   `U+${codePoint.toString(16).toUpperCase().padStart(4, '0')}`;
@@ -97,7 +107,7 @@ export type CodeLanguage = 'java' | 'smali';
 
 // Comments and literals first, so nothing is looked for inside them; then names.
 const TOKENS: Readonly<Record<CodeLanguage, RegExp>> = {
-  java: /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|[\w$\u0080-\uffff]+/g,
+  java: /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"""(?:\\[\s\S]|[\s\S])*?(?:"""|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|[\w$\u0080-\uffff]+/g,
   smali: /#[^\n]*|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|[\w$\u0080-\uffff]+/g,
 };
 
