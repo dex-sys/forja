@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button as AriaButton,
   Collection,
@@ -16,13 +16,11 @@ import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
 import { isGlyphKind, KindGlyph, type GlyphKind } from '../ui/KindGlyph';
-import { treeClass, Twisty, twistyButtonClass } from '../ui/TreeRow';
+import { treeClass } from '../ui/TreeRow';
 import { countPlaces, type UsageGroup, type UsagesRequest } from './usages';
+import { GroupContent, PlaceContent, RESULT_LAYOUT } from './ResultRows';
 import styles from './UsagesPanel.module.css';
 import { useUsages } from './useUsages';
-
-const ROW_HEIGHT = 24;
-const LAYOUT = { rowHeight: ROW_HEIGHT, loaderHeight: ROW_HEIGHT, padding: 4 };
 
 interface UsagesPanelProps {
   readonly request: UsagesRequest;
@@ -183,7 +181,7 @@ export function UsagesPanel({
       {progress.kind === 'done' && total === 0 ? (
         !partial && <p className={cx(styles.hint)}>{strings.usages.noneHint}</p>
       ) : (
-        <Virtualizer layout={TreeLayout} layoutOptions={LAYOUT}>
+        <Virtualizer layout={TreeLayout} layoutOptions={RESULT_LAYOUT}>
           <Tree
             ref={list}
             aria-label={strings.usages.listLabel(target.name)}
@@ -216,20 +214,17 @@ function renderRow(row: Row) {
     const { classNode, places } = row.group;
     // Usages are in classes: any other kind would be the engine's mistake.
     const kind = isGlyphKind(classNode.kind) ? classNode.kind : 'class';
-    const pkg = packageName(classNode.id);
     return (
       <TreeItem id={row.id} textValue={classNode.name} hasChildItems className={treeClass.row}>
         <TreeItemContent>
           {({ level }) => (
-            <div className={cx(styles.row)} style={{ '--level': level } as CSSProperties}>
-              <AriaButton slot="chevron" className={twistyButtonClass}>
-                <Twisty />
-              </AriaButton>
-              <KindGlyph kind={kind} />
-              <span className={cx(styles.className, 'ident')}>{classNode.name}</span>
-              {pkg && <span className={cx(styles.package, 'ident')}>{pkg}</span>}
-              <span className={cx(styles.count)}>{formatCount(places.length)}</span>
-            </div>
+            <GroupContent
+              level={level}
+              glyph={<KindGlyph kind={kind} />}
+              name={classNode.name}
+              where={packageName(classNode.id)}
+              count={formatCount(places.length)}
+            />
           )}
         </TreeItemContent>
         <Collection items={row.children}>{renderRow}</Collection>
@@ -244,16 +239,7 @@ function renderRow(row: Row) {
       className={treeClass.row}
     >
       <TreeItemContent>
-        {({ level }) => (
-          <div className={cx(styles.row)} style={{ '--level': level } as CSSProperties}>
-            <span className={cx(styles.line)}>{place.line}</span>
-            <span className={cx(styles.text)}>
-              {place.text.slice(0, place.from)}
-              <mark className={cx(styles.match)}>{place.text.slice(place.from, place.to)}</mark>
-              {place.text.slice(place.to)}
-            </span>
-          </div>
-        )}
+        {({ level }) => <PlaceContent level={level} place={place} />}
       </TreeItemContent>
     </TreeItem>
   );

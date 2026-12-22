@@ -27,8 +27,11 @@ export function packageName(classId: string): string {
   return dot < 0 ? '' : name.slice(0, dot);
 }
 
+/** One for all: making a formatter costs far more than using it, and lists format by the row. */
+const COUNT = new Intl.NumberFormat('en');
+
 export function formatCount(n: number): string {
-  return new Intl.NumberFormat('en').format(n);
+  return COUNT.format(n);
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

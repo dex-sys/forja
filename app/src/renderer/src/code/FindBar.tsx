@@ -55,7 +55,7 @@ function countOf(spec: FindSpec, status: FindStatus | null): { text: string; err
 }
 
 /** One of the search's options, on or off, with its shortcut in the tooltip. */
-function Option({
+export function Option({
   label,
   keys,
   isSelected,

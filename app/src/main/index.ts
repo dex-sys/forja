@@ -15,6 +15,12 @@ import { checkOpenable, OPENABLE_EXTENSIONS, parseOpenArgs } from './project/ope
 import { ProjectController } from './project/project-controller';
 import { RecentFiles } from './project/recents';
 import { CodeService } from './project/code-service';
+import {
+  parseSearchNamesArgs,
+  parseSearchStartArgs,
+  parseSearchTextArgs,
+  SearchService,
+} from './project/search-service';
 import { parseSymbolArgs, SymbolsService } from './project/symbols-service';
 import { parseUsagesArgs, parseUsagesInArgs, UsagesService } from './project/usages-service';
 import { parseFilterArgs, parseNodeIdArgs, TreeService } from './project/tree-service';
@@ -86,6 +92,7 @@ const tree = new TreeService({ engine, state: () => project.state });
 const code = new CodeService({ engine, state: () => project.state });
 const usages = new UsagesService({ engine, state: () => project.state });
 const symbols = new SymbolsService({ engine, state: () => project.state });
+const search = new SearchService({ engine, state: () => project.state });
 
 let mainWindow: BrowserWindow | undefined;
 
@@ -198,6 +205,16 @@ handleFromApp(CodeChannels.stopUsages, appUrl, noArgs, () => {
   usages.stop();
 });
 handleFromApp(CodeChannels.symbols, appUrl, parseSymbolArgs, (query) => symbols.search(query));
+handleFromApp(CodeChannels.searchStart, appUrl, parseSearchStartArgs, (query) =>
+  search.start(query),
+);
+handleFromApp(CodeChannels.searchNames, appUrl, parseSearchNamesArgs, (id) => search.names(id));
+handleFromApp(CodeChannels.searchText, appUrl, parseSearchTextArgs, (id, scope, from, to) =>
+  search.text(id, scope, from, to),
+);
+handleFromApp(CodeChannels.searchStop, appUrl, noArgs, () => {
+  search.stop();
+});
 handleFromApp(ProjectChannels.removeRecent, appUrl, parseOpenArgs, async (path) => {
   await recents.remove(path);
   broadcast(ProjectChannels.recentsChanged);

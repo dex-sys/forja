@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 8 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 9 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -44,6 +44,8 @@ export const Methods = {
   nodeUsages: 'node/usages',
   nodeUsagesIn: 'node/usagesIn',
   symbolsSearch: 'symbols/search',
+  searchNames: 'search/names',
+  searchText: 'search/text',
 } as const;
 
 /** JSON-RPC error codes (forja.protocol.ErrorCodes). */
@@ -363,4 +365,49 @@ export interface SymbolSearchResult {
   readonly hits: readonly SymbolHit[];
   /** More names matched than were returned. */
   readonly more: boolean;
+}
+
+/** What global search looks for (S2-07): the same matcher for names and for text. */
+export interface SearchQuery {
+  /** Not stripped: spaces count. One line, at most MAX_SEARCH_QUERY characters. */
+  readonly query: string;
+  readonly matchCase: boolean;
+  readonly wholeWord: boolean;
+  readonly regex: boolean;
+}
+
+/** `search/names`: answered with a SymbolSearchResult, classes first. */
+export interface SearchNamesParams extends SearchQuery {
+  /** 1 to 2000; 500 if absent. */
+  readonly limit?: number;
+}
+
+export type TextScope = 'code' | 'resources';
+
+/** `search/text`: the items [from, to) of the scope's fixed order. */
+export interface SearchTextParams extends SearchQuery {
+  readonly scope: TextScope;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** The matches in one class or one file of resources. */
+export interface SearchGroup {
+  /** Its place in the scope's order. */
+  readonly index: number;
+  readonly node: TreeNode;
+  /** At most 100, offsets in the text of class/code or resource/content. */
+  readonly places: readonly UsagePlace[];
+  /** All its matches, counted up to 10,000. */
+  readonly count: number;
+}
+
+export interface SearchTextResult {
+  readonly groups: readonly SearchGroup[];
+  /** Where to go on from: the engine stops early after a while. */
+  readonly next: number;
+  /** The items in the scope. */
+  readonly total: number;
+  /** Items of this answer that could not be searched. */
+  readonly failed: number;
 }

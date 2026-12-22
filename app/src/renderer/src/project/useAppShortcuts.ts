@@ -103,3 +103,24 @@ export function useSwitchViewShortcut(on: { readonly current: (() => boolean) | 
     };
   }, [on]);
 }
+
+/**
+ * Ctrl+Shift+F opens global search or brings it to the front (S2-07), from anywhere but a dialog
+ * or a menu. Caught on the way down, so the find bar's Ctrl+F never sees it.
+ */
+export function useSearchShortcut(open: { readonly current: (() => void) | null }): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'f') return;
+      if (!open.current) return;
+      if (e.target instanceof Element && e.target.closest('[role=dialog], [role=menu]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      open.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+}

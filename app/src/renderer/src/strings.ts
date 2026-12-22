@@ -140,6 +140,45 @@ export const strings = {
     searchEverywhere: 'Search all classes',
     line: (n: number) => `Line ${String(n)}`,
   },
+  /** Global search (S2-07): Ctrl+Shift+F, in a tab of the editor. */
+  search: {
+    /** The tab's name. */
+    tab: 'Search',
+    region: 'Search the APK',
+    field: 'Search for',
+    placeholder: 'Text to find in names, code and resources',
+    scopes: 'Search in',
+    names: 'Names',
+    code: 'Code',
+    resources: 'Resources',
+    run: 'Search',
+    stop: 'Stop',
+    results: 'Search results',
+    starting: 'Searching…',
+    searchingNames: 'Searching names…',
+    searchingCode: (done: string, total: string) => `Searching code: ${done} of ${total} classes`,
+    searchingResources: (done: string, total: string) =>
+      `Searching resources: ${done} of ${total} files`,
+    firstCode:
+      'The first search in code decompiles the whole APK. The next ones are much faster.',
+    matches: (n: number, formatted: string) => `${formatted} ${n === 1 ? 'match' : 'matches'}`,
+    names_found: (n: number, formatted: string) => `${formatted} ${n === 1 ? 'name' : 'names'}`,
+    classes: (n: number, formatted: string) => `${formatted} ${n === 1 ? 'class' : 'classes'}`,
+    files: (n: number, formatted: string) => `${formatted} ${n === 1 ? 'file' : 'files'}`,
+    in: (matches: string, where: string) => `${matches} in ${where}`,
+    and: (a: string, b: string) => `${a} and ${b}`,
+    none: 'No results.',
+    stopped: 'Stopped.',
+    capped: (n: string) => `Stopped at ${n} results. Narrow the query to see the rest.`,
+    failedItems: (n: string) => `${n} could not be searched.`,
+    failed: (error: string) => `The search failed: ${error}`,
+    intro: 'Search the names, the code and the resources of this APK.',
+    introHint: 'Type what to look for and press Enter.',
+    noneHint:
+      'Check the spelling, turn off Match case or Whole word, or search in more places.',
+    moreInClass: (n: string) => `${n} more in this class`,
+    moreInFile: (n: string) => `${n} more in this file`,
+  },
   /** Go to class or symbol (S2-05): Ctrl+N or Ctrl+P. */
   goTo: {
     title: 'Go to class or symbol',

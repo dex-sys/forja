@@ -17,6 +17,7 @@ import {
   semanticMarks,
   smaliClassPath,
   viewOfTarget,
+  resolvePlace,
 } from './code-model';
 
 const CODE = [
@@ -426,5 +427,38 @@ describe('declaredClasses (S2-09)', () => {
     expect(declaredClasses('java', 'La/A;', annotations)).toEqual(['La/A;', 'La/A$In;']);
     const smali: CodeAnnotation[] = [...annotations, [6, 7, 'class', 'Lnv;', true]];
     expect(declaredClasses('smali', 'La/A;', smali)).toEqual(['La/A;']);
+  });
+});
+
+describe('resolvePlace', () => {
+  const code = 'class A {\n    int key;\n    void f() {\n        key = 1;\n    }\n}\n';
+  const place = { text: 'key = 1;', from: 0, to: 3 };
+  const at = code.indexOf('key = 1');
+
+  it('keeps the offset when the same line is there', () => {
+    expect(resolvePlace(code, at, place)).toBe(at);
+  });
+  it('finds the nearest line with that text when the code moved', () => {
+    const moved = `// a\n// b\n${code}${code}`;
+    expect(resolvePlace(moved, at, place)).toBe(moved.indexOf('key = 1'));
+    expect(resolvePlace(moved, moved.length, place)).toBe(moved.lastIndexOf('key = 1'));
+  });
+  it('does not take a longer line for the same one', () => {
+    const other = 'key = 1; // x\n  key = 1;\n';
+    expect(resolvePlace(other, 0, place)).toBe(other.lastIndexOf('key'));
+  });
+  it('takes a part of the line when the engine had cut it', () => {
+    const long = `key${'x'.repeat(237)}`;
+    const cut = { text: long, from: 0, to: 3 };
+    expect(resolvePlace(`head ${long} tail`, 0, cut)).toBe(5);
+  });
+  it('falls back to the nearest occurrence of the match', () => {
+    const changed = 'int key;\n\n\nreturn key;\n';
+    expect(resolvePlace(changed, 0, place)).toBe(4);
+    expect(resolvePlace(changed, changed.length, place)).toBe(changed.lastIndexOf('key'));
+  });
+  it('else keeps the offset, inside the code', () => {
+    expect(resolvePlace('abc', 2, place)).toBe(2);
+    expect(resolvePlace('abc', 99, place)).toBe(3);
   });
 });

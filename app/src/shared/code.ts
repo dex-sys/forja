@@ -13,7 +13,18 @@ export const CodeChannels = {
   stopUsages: 'code:usages-stop',
   /** Go to class or symbol (S2-05). */
   symbols: 'code:symbols',
+  /** Global search (S2-07): start one, ask for names, search a range of text, stop. */
+  searchStart: 'code:search-start',
+  searchNames: 'code:search-names',
+  searchText: 'code:search-text',
+  searchStop: 'code:search-stop',
 } as const;
+
+/** Longest query of global search, and the most items one request of text covers. */
+export const MAX_SEARCH_QUERY = 512;
+export const SEARCH_RANGE = 256;
+/** A search ends by itself once it has this many places. */
+export const MAX_PLACES = 10_000;
 
 /** Longest query symbols/search takes (ProjectService.MAX_SYMBOL_QUERY). */
 export const MAX_SYMBOL_QUERY = 64;

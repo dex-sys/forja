@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -18,6 +18,7 @@ import {
   Tabs,
   Text,
 } from 'react-aria-components';
+import { SEARCH_TAB, type TabKeyId } from '../search/tab-order';
 import { strings } from '../strings';
 import { cx, iconProps } from '../ui/cx';
 import { deepActiveElement } from '../ui/focus';
@@ -35,9 +36,17 @@ export interface ClassTabItem {
   readonly fixed: boolean;
 }
 
+/** One object for good: React Aria keeps a tab as drawn until its item changes. */
+const SEARCH_ITEM = { id: SEARCH_TAB } as const;
+
 interface ClassTabsProps {
   readonly tabs: readonly ClassTabItem[];
-  readonly active: number | null;
+  /** The tab in front. */
+  readonly active: TabKeyId | null;
+  /** Global search (S2-07) is open: its tab is pinned first. */
+  readonly search: boolean;
+  readonly onSelectSearch: () => void;
+  readonly onCloseSearch: () => void;
   /** A tab chosen with the pointer, or with Enter or Space in the bar. */
   readonly onSelect: (id: number) => void;
   readonly onClose: (id: number) => void;
@@ -54,7 +63,8 @@ interface ClassTabsProps {
 function dropIndex(list: HTMLElement, id: number, x: number): number {
   let index = 0;
   for (const el of list.querySelectorAll<HTMLElement>('[role=tab]')) {
-    if (el.dataset.key === String(id)) continue;
+    // Search stays first: a class cannot be dropped in front of it.
+    if (el.dataset.key === String(id) || el.dataset.key === SEARCH_TAB) continue;
     const r = el.getBoundingClientRect();
     if (r.left + r.width / 2 < x) index++;
   }
@@ -71,6 +81,9 @@ function dropIndex(list: HTMLElement, id: number, x: number): number {
 export function ClassTabs({
   tabs,
   active,
+  search,
+  onSelectSearch,
+  onCloseSearch,
   onSelect,
   onClose,
   onCloseOthers,
@@ -80,20 +93,20 @@ export function ClassTabs({
   className,
 }: ClassTabsProps) {
   const list = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ readonly id: number; readonly x: number; readonly y: number }>();
+  const [menu, setMenu] = useState<{ readonly id: TabKeyId; readonly x: number; readonly y: number }>();
   const menuFrom = useRef<HTMLElement | null>(null);
   const [drag, setDrag] = useState<{ readonly id: number; readonly index: number }>();
   const press = useRef<{ readonly id: number; readonly x: number; dragging: boolean } | null>(null);
   // React Aria keeps each tab as it was drawn until its item or `dependencies` change: the tabs
   // call the latest handlers through here, never the ones of the render that drew them.
-  const latest = useRef({ onClose, onFix, onMove });
+  const latest = useRef({ onClose, onFix, onMove, onCloseSearch });
   useEffect(() => {
-    latest.current = { onClose, onFix, onMove };
+    latest.current = { onClose, onFix, onMove, onCloseSearch };
   });
 
   // The active tab comes into sight, however many there are: once it is drawn, which for a new
   // tab is a render later (React Aria builds its collection first).
-  const inSight = useRef<number | null>(null);
+  const inSight = useRef<TabKeyId | null>(null);
   useEffect(() => {
     if (active === inSight.current) return;
     const tab = list.current?.querySelector(`[role=tab][data-key="${String(active)}"]`);
@@ -159,7 +172,7 @@ export function ClassTabs({
   // The names shared by two tabs: when they change, the tabs draw again (the package part).
   const twins = [...names].filter(([, n]) => n > 1).map(([name]) => name).sort().join('\n');
 
-  const openMenu = (id: number, e: ReactMouseEvent<HTMLElement>) => {
+  const openMenu = (id: TabKeyId, e: ReactMouseEvent<HTMLElement>) => {
     e.preventDefault();
     const tab = e.currentTarget.getBoundingClientRect();
     // The context-menu key or Shift+F10 have no pointer: the menu opens under the tab.
@@ -169,6 +182,7 @@ export function ClassTabs({
     setMenu({ id, x: atPointer ? e.clientX : tab.left, y: atPointer ? e.clientY : tab.bottom });
   };
   const menuTab = menu && tabs.find((t) => t.id === menu.id);
+  const items: (ClassTabItem | typeof SEARCH_ITEM)[] = search ? [SEARCH_ITEM, ...tabs] : [...tabs];
 
   // React Aria renders the children of <Tabs> twice, once out of sight to build its collection:
   // the tabs' handlers and state live here, outside, so they are the ones on screen.
@@ -180,17 +194,46 @@ export function ClassTabs({
         keyboardActivation="manual"
         onSelectionChange={(key) => {
           if (typeof key === 'number') onSelect(key);
+          else if (key === SEARCH_TAB) onSelectSearch();
         }}
       >
-        <div className={cx(styles.bar)} data-empty={tabs.length === 0 || undefined}>
+        <div className={cx(styles.bar)} data-empty={items.length === 0 || undefined}>
           <TabList
             ref={list}
             aria-label={strings.tabs.label}
             className={cx(styles.list)}
-            items={tabs}
+            items={items}
             dependencies={[drag, twins]}
           >
             {(tab) => {
+              if (tab.id === SEARCH_TAB) {
+                return (
+                  <Tab
+                    id={tab.id}
+                    aria-label={strings.search.tab}
+                    className={cx(styles.tab)}
+                    onMouseDown={(e: ReactMouseEvent) => {
+                      if (e.button === 1) e.preventDefault();
+                    }}
+                    onAuxClick={(e: ReactMouseEvent) => {
+                      if (e.button !== 1) return;
+                      e.preventDefault();
+                      latest.current.onCloseSearch();
+                    }}
+                    onContextMenu={(e: ReactMouseEvent<HTMLElement>) => {
+                      openMenu(tab.id, e);
+                    }}
+                  >
+                    <Search {...iconProps} size={14} />
+                    <span>{strings.search.tab}</span>
+                    <CloseMark
+                      onClose={() => {
+                        latest.current.onCloseSearch();
+                      }}
+                    />
+                  </Tab>
+                );
+              }
               const twin = (names.get(tab.name) ?? 0) > 1;
               const dropBefore = drag !== undefined && drag.id !== tab.id && dropSlot(tabs, drag) === tab.id;
               return (
@@ -222,26 +265,11 @@ export function ClassTabs({
                 >
                   <span className={cx(styles.name, 'ident')}>{tab.name}</span>
                   {twin && <span className={cx(styles.pkg, 'ident')}>{twinHint(tab.classId)}</span>}
-                  <span
-                    className={cx(styles.close)}
-                    aria-hidden
-                    title={strings.tabs.close}
-                    // Not a press on the tab: it neither selects nor starts a drag.
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                    }}
-                    onMouseDown={(e) => {
-                      // The focus stays where it was: the tab it would go to may be closing.
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
+                  <CloseMark
+                    onClose={() => {
                       latest.current.onClose(tab.id);
                     }}
-                  >
-                    <X {...iconProps} size={14} />
-                  </span>
+                  />
                 </Tab>
               );
             }}
@@ -250,16 +278,18 @@ export function ClassTabs({
         </div>
         {children}
       </Tabs>
-      {menu && menuTab && (
+      {menu && (menuTab !== undefined || (menu.id === SEARCH_TAB && search)) && (
         <TabMenu
           x={menu.x}
           y={menu.y}
-          fixed={menuTab.fixed}
-          alone={tabs.length < 2}
+          // Search is always kept, and has no others: only Close.
+          fixed={menuTab?.fixed ?? true}
+          alone={menuTab === undefined || tabs.length < 2}
           onAction={(action) => {
             setMenu(undefined);
             giveFocusBack();
-            if (action === 'fix') onFix(menuTab.id);
+            if (!menuTab) onCloseSearch();
+            else if (action === 'fix') onFix(menuTab.id);
             else if (action === 'close') onClose(menuTab.id);
             else onCloseOthers(menuTab.id);
           }}
@@ -270,6 +300,32 @@ export function ClassTabs({
         />
       )}
     </>
+  );
+}
+
+/** The × of a tab: for the pointer only, the keyboard closes with Ctrl+W. */
+function CloseMark({ onClose }: { readonly onClose: () => void }) {
+  return (
+    <span
+      className={cx(styles.close)}
+      aria-hidden
+      title={strings.tabs.close}
+      // Not a press on the tab: it neither selects nor starts a drag.
+      onPointerDown={(e) => {
+        e.stopPropagation();
+      }}
+      onMouseDown={(e) => {
+        // The focus stays where it was: the tab it would go to may be closing.
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <X {...iconProps} size={14} />
+    </span>
   );
 }
 

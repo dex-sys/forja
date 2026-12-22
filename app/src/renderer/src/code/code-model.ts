@@ -231,6 +231,49 @@ export interface CodeSpot {
   readonly scroll?: ScrollSpot;
   /** The view `at` is in (S2-09): an offset means nothing in the other one. Java if absent. */
   readonly view?: CodeViewKind;
+  /** What a search saw at `at` (S2-07): the code shown may differ, see resolvePlace. */
+  readonly expect?: ExpectedPlace;
+}
+
+/** A line as a search saw it (UsagePlace): its text without indentation and the match in it. */
+export interface ExpectedPlace {
+  readonly text: string;
+  readonly from: number;
+  readonly to: number;
+}
+
+/**
+ * Where a search's match is in `code`. Decompiling a class again can move or merge its
+ * declarations (about one class in ten), so the offset is only trusted if the same line is still
+ * there; else the nearest line with that text, else the nearest occurrence of the match, else the
+ * offset itself, kept inside the code.
+ */
+export function resolvePlace(code: string, at: number, expect: ExpectedPlace): number {
+  const { text, from } = expect;
+  const match = text.slice(from, expect.to);
+  const clamped = Math.max(0, Math.min(at, code.length));
+  if (match === '') return clamped;
+  // A line the engine cut around the match is only part of its line.
+  const cut = text.length >= MAX_PLACE_TEXT;
+  const isLine = (start: number) => {
+    if (cut) return true;
+    for (let i = start - 1; i >= 0 && code[i] !== '\n'; i--) if (!/\s/.test(code.charAt(i))) return false;
+    for (let i = start + text.length; i < code.length && code[i] !== '\n'; i++) {
+      if (!/\s/.test(code.charAt(i))) return false;
+    }
+    return true;
+  };
+  if (code.startsWith(match, at) && code.startsWith(text, at - from) && isLine(at - from)) return at;
+  const lines: number[] = [];
+  for (let i = code.indexOf(text); i >= 0; i = code.indexOf(text, i + 1)) {
+    if (isLine(i)) lines.push(i + from);
+  }
+  const found =
+    lines.length > 0
+      ? lines
+      : [code.indexOf(match, clamped), code.lastIndexOf(match, clamped)].filter((i) => i >= 0);
+  const nearer = (best: number, pos: number) => (Math.abs(pos - at) < Math.abs(best - at) ? pos : best);
+  return found.length > 0 ? found.reduce(nearer) : clamped;
 }
 
 export type CodeTarget = Definition | CodeSpot;

@@ -6,6 +6,9 @@ import {
   PROTOCOL_VERSION,
   type ClassCodeResult,
   type ResourceContentResult,
+  type SearchQuery,
+  type SearchTextResult,
+  type TextScope,
   type SymbolSearchResult,
   type UsagesInResult,
   type TreeFilterResult,
@@ -91,6 +94,27 @@ const api = {
     /** Go to class or symbol (S2-05); `null` if a newer search replaced this one. */
     symbols: (query: string): Promise<SymbolSearchResult | null> =>
       ipcRenderer.invoke(CodeChannels.symbols, query) as Promise<SymbolSearchResult | null>,
+    /** Global search (S2-07): starts one, replacing any other, and gives its number. */
+    searchStart: (query: SearchQuery): Promise<number> =>
+      ipcRenderer.invoke(CodeChannels.searchStart, query) as Promise<number>,
+    /** The names that match; `null` once the search is over. */
+    searchNames: (search: number): Promise<SymbolSearchResult | null> =>
+      ipcRenderer.invoke(CodeChannels.searchNames, search) as Promise<SymbolSearchResult | null>,
+    /** The matches in the items [from, to) of a scope; `null` once the search is over. */
+    searchText: (
+      search: number,
+      scope: TextScope,
+      from: number,
+      to: number,
+    ): Promise<SearchTextResult | null> =>
+      ipcRenderer.invoke(
+        CodeChannels.searchText,
+        search,
+        scope,
+        from,
+        to,
+      ) as Promise<SearchTextResult | null>,
+    searchStop: (): Promise<void> => ipcRenderer.invoke(CodeChannels.searchStop) as Promise<void>,
   },
   recents: {
     list: (): Promise<RecentFile[]> =>

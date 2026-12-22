@@ -9,7 +9,6 @@ import {
   learn,
   leaveTab,
   moveTab,
-  neighbourTab,
   noTabs,
   openTab,
   switchView,
@@ -35,7 +34,6 @@ describe('tabs', () => {
   it('starts with no tab', () => {
     expect(bar(empty)).toBe('');
     expect(activeTab(empty)).toBeNull();
-    expect(neighbourTab(empty, 1)).toBeNull();
   });
 
   it('reuses the preview tab, in its place', () => {
@@ -109,15 +107,6 @@ describe('tabs', () => {
     s = closeOtherTabs(s, s.tabs[1]?.id ?? -1);
     expect(bar(s)).toBe('*~B');
     expect(closeOtherTabs(s, 99)).toBe(s);
-  });
-
-  it('cycles through the tabs in the bar order, round the ends', () => {
-    let s = openTab(openTab(openTab(empty, A, null, true), B, null, true), C, null, true);
-    expect(neighbourTab(s, 1)?.name).toBe('A');
-    expect(neighbourTab(s, -1)?.name).toBe('B');
-    s = openTab(s, A, null);
-    expect(neighbourTab(s, -1)?.name).toBe('C');
-    expect(neighbourTab(openTab(empty, A, null), 1)).toBeNull();
   });
 
   it('moves a tab, clamped to the ends', () => {

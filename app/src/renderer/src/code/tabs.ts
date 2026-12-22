@@ -153,14 +153,6 @@ export function closeOtherTabs<T>(set: TabSet<T>, id: number): TabSet<T> {
   return tab ? { ...set, tabs: [tab], active: tab.id } : set;
 }
 
-/** The tab `by` places away from the active one, in the bar's order, round the ends. */
-export function neighbourTab<T>(set: TabSet<T>, by: -1 | 1): OpenTab<T> | null {
-  const n = set.tabs.length;
-  const at = set.tabs.findIndex((t) => t.id === set.active);
-  if (at < 0 || n < 2) return null;
-  return set.tabs[(at + by + n) % n] ?? null;
-}
-
 /** Moves a tab to `index` in the bar (clamped to its ends). */
 export function moveTab<T>(set: TabSet<T>, id: number, index: number): TabSet<T> {
   const at = set.tabs.findIndex((t) => t.id === id);

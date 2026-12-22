@@ -27,7 +27,9 @@ import {
   enclosingJava,
   enclosingSmali,
   placesOf,
+  resolvePlace,
   smaliClassPath,
+  type CodeSpot,
   type CodeTarget,
   type CodeViewKind,
   type Definition,
@@ -145,6 +147,12 @@ function FailureBox({
   );
 }
 
+/** Where to show a place in the code; a search's is looked for again (S2-07). */
+function revealSpot(code: string, spot: CodeSpot) {
+  const from = spot.expect ? resolvePlace(code, spot.at, spot.expect) : spot.at;
+  return { from, scroll: spot.scroll };
+}
+
 /**
  * The code of a class that arrived, ready for the editor, and where to show it: `target`'s
  * declaration when a definition opened it, else the class's own.
@@ -171,7 +179,7 @@ function useDocument(shown: ShownCode | null) {
     if (target && 'at' in target) {
       // A place in the other view means nothing in this one (S2-09): the class instead.
       const same = (target.view ?? 'java') === view;
-      const reveal = same ? { from: target.at, scroll: target.scroll } : ownReveal;
+      const reveal = same ? revealSpot(result.code, target) : ownReveal;
       return { node, result, view, names, doc, reveal, missing: null };
     }
     const targetReveal = target && declarationOf(result.annotations, target.nodeId);
@@ -201,7 +209,7 @@ function useFile(shown: ShownCode | null) {
             language: resource.language ?? 'plain',
           }
         : null;
-    const reveal = target && 'at' in target ? { from: target.at, scroll: target.scroll } : null;
+    const reveal = target && 'at' in target ? revealSpot(resource.code ?? '', target) : null;
     return { node, resource, doc, reveal };
   }, [shown]);
 }
@@ -256,6 +264,8 @@ export interface CodePaneHandle {
   here(): Visit<CodeTarget> | null;
   /** Java ↔ smali (S2-09): Ctrl+Shift+S. */
   switchView(): void;
+  /** The text selected in the code, '' if none (S2-07). */
+  selectedText(): string;
 }
 
 /**
@@ -327,6 +337,7 @@ export function CodePane({
       switchView: () => {
         switchRef.current();
       },
+      selectedText: () => editor.current?.selectedText() ?? '',
     }),
     [],
   );
