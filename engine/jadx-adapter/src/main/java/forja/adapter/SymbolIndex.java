@@ -9,8 +9,10 @@ import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.FieldNode;
 import jadx.core.dex.nodes.MethodNode;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.ToIntFunction;
 import java.util.stream.IntStream;
 
 /**
@@ -231,6 +233,89 @@ final class SymbolIndex {
         }
         if (classes.size() + members.size() > hits.size()) more = true;
         return new SymbolSearchResult(hits, more);
+    }
+
+    /** A name of {@link #grep} that takes longer than this counts against the budget. */
+    private static final long SLOW_NAME_NANOS = 1_000_000;
+
+    /** The time {@link #grep} may spend in slow names before it answers with what it has. */
+    private static final long SLOW_NAMES_BUDGET_NANOS = 2_000_000_000L;
+
+    /**
+     * The entries in the order of a text search, worked out on the first one; see {@link #grep}.
+     */
+    private volatile long[] searchOrder;
+
+    /**
+     * The classes and members whose name (or original name) matches {@code matcher} (S2-07):
+     * classes first, then members, each in the order of the classes a search goes through. Not
+     * fuzzy and not ranked. {@code limit} is shared as in {@link #search}.
+     *
+     * @param classRank where the class with an id comes in the search; the same on every call
+     * @param checkCancelled called now and then; throws to stop the search
+     */
+    SymbolSearchResult grep(
+            TextMatcher matcher,
+            int limit,
+            ToIntFunction<String> classRank,
+            Runnable checkCancelled) {
+        var classes = new ArrayList<Found>();
+        var members = new ArrayList<Found>();
+        boolean tooSlow = false;
+        // Time gone in slow names: an expression may be slow on each, just short of its limit,
+        // and there are hundreds of thousands. A plain one takes microseconds and never counts.
+        long slow = 0;
+        long[] order = searchOrder(classRank);
+        for (int k = 0; k < order.length; k++) {
+            if ((k & (CHECK_EVERY - 1)) == 0) checkCancelled.run();
+            if (classes.size() > limit && members.size() > limit) break;
+            if (slow > SLOW_NAMES_BUDGET_NANOS) {
+                tooSlow = true; // the rest is not searched
+                break;
+            }
+            int i = (int) order[k]; // the low half
+            var keep = isClass[i] ? classes : members;
+            if (keep.size() > limit) continue;
+            Entry e = entries[i];
+            long start = System.nanoTime();
+            try {
+                boolean byOriginal = false;
+                int[] at = matcher.first(e.name(), checkCancelled);
+                if (at == null && e.original() != null) {
+                    at = matcher.first(e.original(), checkCancelled);
+                    byOriginal = true;
+                }
+                if (at == null) continue;
+                int[] marks = IntStream.range(at[0], at[1]).toArray();
+                keep.add(new Found(i, 0, marks, byOriginal));
+            } catch (TextMatcher.TooSlowException ex) {
+                tooSlow = true;
+            } finally {
+                long took = System.nanoTime() - start;
+                if (took > SLOW_NAME_NANOS) slow += took;
+            }
+        }
+        int forClasses = classShare(limit, classes.size(), members.size());
+        var hits = new ArrayList<SymbolHit>();
+        for (Found f : classes.subList(0, forClasses)) hits.add(hit(f));
+        for (Found f : members.subList(0, Math.min(members.size(), limit - forClasses))) {
+            hits.add(hit(f));
+        }
+        boolean more = tooSlow || classes.size() + members.size() > hits.size();
+        return new SymbolSearchResult(hits, more);
+    }
+
+    /** Each entry's index, sorted by its class's rank and then as built. */
+    private long[] searchOrder(ToIntFunction<String> classRank) {
+        long[] order = searchOrder;
+        if (order != null) return order;
+        order = new long[entries.length];
+        for (int i = 0; i < order.length; i++) {
+            order[i] = ((long) classRank.applyAsInt(entries[i].classId()) << 32) | i;
+        }
+        Arrays.sort(order);
+        searchOrder = order;
+        return order;
     }
 
     /** What one part of the index holds for a query: its best classes and members. */

@@ -3,6 +3,7 @@ package forja.server;
 import forja.adapter.InputException;
 import forja.adapter.JadxProject;
 import forja.adapter.OpenListener;
+import forja.adapter.TextMatcher;
 import forja.adapter.UnknownNodeException;
 import forja.protocol.ClassCodeParams;
 import forja.protocol.ClassCodeResult;
@@ -14,6 +15,9 @@ import forja.protocol.OpenProjectResult;
 import forja.protocol.ProjectSummary;
 import forja.protocol.ResourceContentParams;
 import forja.protocol.ResourceContentResult;
+import forja.protocol.SearchNamesParams;
+import forja.protocol.SearchTextParams;
+import forja.protocol.SearchTextResult;
 import forja.protocol.SymbolSearchParams;
 import forja.protocol.SymbolSearchResult;
 import forja.protocol.TreeChildrenParams;
@@ -36,6 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Function;
+import java.util.regex.PatternSyntaxException;
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,7 +48,8 @@ import org.slf4j.LoggerFactory;
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
  * tree/filter}, {@code class/code}, {@code class/smali}, {@code resource/content}, {@code
- * node/usages}, {@code node/usagesIn} and {@code symbols/search}. One project at a time.
+ * node/usages}, {@code node/usagesIn}, {@code symbols/search}, {@code search/names} and {@code
+ * search/text}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -68,6 +74,10 @@ public final class ProjectService {
     static final int MAX_SYMBOL_QUERY = 64;
     static final int DEFAULT_SYMBOL_LIMIT = 50;
     static final int MAX_SYMBOL_LIMIT = 500;
+    static final int MAX_SEARCH_QUERY = 512;
+    static final int DEFAULT_NAMES_LIMIT = 500;
+    static final int MAX_NAMES_LIMIT = 2_000;
+    static final int MAX_SEARCH_SLICE = 256;
 
     private final Tasks tasks;
     private final JadxProject.Options options;
@@ -78,6 +88,10 @@ public final class ProjectService {
                 return t;
             });
     private final Executor decompilers;
+
+    /** Where the text searches run, apart: the class the user opens must not queue behind one. */
+    private final Executor searchers = newSearchers(Runtime.getRuntime().availableProcessors());
+
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
     private JadxProject current; // guarded by lock
     private volatile CompletableFuture<?> pendingOpen;
@@ -109,6 +123,21 @@ public final class ProjectService {
                 r -> {
                     var t = new Thread(r, "forja-decompiler-" + counter.incrementAndGet());
                     t.setDaemon(true);
+                    return t;
+                });
+    }
+
+    /**
+     * Threads for searching text: half the cores, from one to six, below the priority of the rest.
+     */
+    static ExecutorService newSearchers(int cores) {
+        var counter = new AtomicInteger();
+        return Executors.newFixedThreadPool(
+                Math.clamp(cores / 2, 1, 6),
+                r -> {
+                    var t = new Thread(r, "forja-searcher-" + counter.incrementAndGet());
+                    t.setDaemon(true);
+                    t.setPriority(Thread.NORM_PRIORITY - 1);
                     return t;
                 });
     }
@@ -226,6 +255,81 @@ public final class ProjectService {
                 ctx -> withProject(p -> p.searchSymbols(query, limit, ctx::checkCancelled)));
     }
 
+    /** The names that hold a text or match an expression (S2-07). */
+    @JsonRequest("search/names")
+    public CompletableFuture<SymbolSearchResult> searchNames(SearchNamesParams params) {
+        if (params == null) return invalidParams("search/names needs a query.");
+        String problem = queryProblem("search/names", params.query());
+        if (problem != null) return invalidParams(problem);
+        int limit = params.limit() == null ? DEFAULT_NAMES_LIMIT : params.limit();
+        if (limit < 1 || limit > MAX_NAMES_LIMIT) {
+            return invalidParams("search/names needs a limit from 1 to " + MAX_NAMES_LIMIT + ".");
+        }
+        TextMatcher matcher;
+        try {
+            matcher =
+                    TextMatcher.compile(
+                            params.query(), params.matchCase(), params.wholeWord(), params.regex());
+        } catch (PatternSyntaxException e) {
+            return invalidRegex(e);
+        }
+        return tasks.submit(
+                "Search names",
+                null,
+                ctx -> withProject(p -> p.searchNames(matcher, limit, ctx::checkCancelled)));
+    }
+
+    /** A slice of a search in the code or the resources (S2-07). */
+    @JsonRequest("search/text")
+    public CompletableFuture<SearchTextResult> searchText(SearchTextParams params) {
+        if (params == null) return invalidParams("search/text needs a query.");
+        String problem = queryProblem("search/text", params.query());
+        if (problem != null) return invalidParams(problem);
+        boolean resources = SearchTextParams.RESOURCES.equals(params.scope());
+        if (!resources && !SearchTextParams.CODE.equals(params.scope())) {
+            return invalidParams("search/text needs a scope: code or resources.");
+        }
+        int from = params.from();
+        int to = params.to();
+        if (from < 0 || to <= from || to - from > MAX_SEARCH_SLICE) {
+            return invalidParams(
+                    "search/text needs 0 <= from < to, at most " + MAX_SEARCH_SLICE + " apart.");
+        }
+        TextMatcher matcher;
+        try {
+            matcher =
+                    TextMatcher.compile(
+                            params.query(), params.matchCase(), params.wholeWord(), params.regex());
+        } catch (PatternSyntaxException e) {
+            return invalidRegex(e);
+        }
+        return tasks.submit(
+                "Search text",
+                null,
+                searchers,
+                ctx ->
+                        withProject(p ->
+                                p.searchText(matcher, resources, from, to, ctx::checkCancelled)));
+    }
+
+    /** What is wrong with a search's query, or null. Not stripped: spaces are searched too. */
+    private static String queryProblem(String method, String query) {
+        if (query == null || query.isBlank()) return method + " needs a query.";
+        if (query.indexOf('\n') >= 0 || query.indexOf('\r') >= 0) {
+            return method + " searches within a line: the query cannot hold a line break.";
+        }
+        if (query.length() > MAX_SEARCH_QUERY) {
+            return method + " takes at most " + MAX_SEARCH_QUERY + " characters.";
+        }
+        return null;
+    }
+
+    /** The first line of what is wrong, without the pattern and its caret. */
+    private static <T> CompletableFuture<T> invalidRegex(PatternSyntaxException e) {
+        return invalidParams(
+                "Not a valid regular expression: " + e.getMessage().lines().findFirst().orElse(""));
+    }
+
     @JsonRequest("class/code")
     public CompletableFuture<ClassCodeResult> classCode(ClassCodeParams params) {
         if (params == null || params.classId() == null) {
@@ -293,7 +397,7 @@ public final class ProjectService {
                 "Usages of " + id + " in " + classId,
                 null,
                 decompilers,
-                ctx -> withProject(p -> p.usagesIn(id, classId)));
+                ctx -> withProject(p -> p.usagesIn(id, classId, ctx::checkCancelled)));
     }
 
     private OpenProjectResult openNow(

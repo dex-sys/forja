@@ -55,4 +55,22 @@ class LruCodeCacheTest {
         cache.close();
         assertThat(cache.size()).isZero();
     }
+
+    @Test
+    void aSearchReadsTheCacheAndLeavesItAsItWas() {
+        var cache = new LruCodeCache(100);
+        cache.add("A", code(40));
+        cache.add("B", code(40));
+        cache.withoutCaching(() -> {
+            assertThat(cache.get("A").getCodeStr()).hasSize(40);
+            assertThat(cache.get("C")).isSameAs(ICodeInfo.EMPTY);
+            cache.add("C", code(90));
+            return null;
+        });
+        assertThat(cache.contains("C")).isFalse();
+        // A was read, not used: it is still the eldest.
+        cache.add("D", code(40));
+        assertThat(cache.contains("A")).isFalse();
+        assertThat(cache.contains("B")).isTrue();
+    }
 }

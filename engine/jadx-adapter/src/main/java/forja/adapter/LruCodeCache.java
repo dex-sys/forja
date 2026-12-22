@@ -5,6 +5,7 @@ import jadx.api.ICodeInfo;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * Keeps the most recently used decompiled classes, up to a size budget. jadx's default cache keeps
@@ -22,14 +23,32 @@ final class LruCodeCache implements ICodeCache {
     private final LinkedHashMap<String, Entry> entries = new LinkedHashMap<>(256, 0.75f, true);
     private long weight;
 
+    /** Set on the thread of a search while it decompiles (see {@link #withoutCaching}). */
+    private final ThreadLocal<Boolean> passing = new ThreadLocal<>();
+
     private record Entry(ICodeInfo info, long weight) {}
 
     LruCodeCache(long budget) {
         this.budget = budget;
     }
 
+    /**
+     * Runs {@code decompile} so that it leaves the cache as it is: a search goes through every
+     * class (S2-07), which would evict the ones the user has open. It still reads the cache,
+     * without counting that as a use.
+     */
+    <T> T withoutCaching(Supplier<T> decompile) {
+        passing.set(true);
+        try {
+            return decompile.get();
+        } finally {
+            passing.remove();
+        }
+    }
+
     @Override
     public synchronized void add(String clsFullName, ICodeInfo codeInfo) {
+        if (passing.get() != null) return;
         long w = weightOf(codeInfo);
         Entry old = entries.put(clsFullName, new Entry(codeInfo, w));
         weight += w - (old == null ? 0 : old.weight());
@@ -55,8 +74,17 @@ final class LruCodeCache implements ICodeCache {
      */
     @Override
     public synchronized ICodeInfo get(String clsFullName) {
-        Entry e = entries.get(clsFullName);
+        Entry e = passing.get() == null ? entries.get(clsFullName) : peek(clsFullName);
         return e == null ? ICodeInfo.EMPTY : e.info();
+    }
+
+    /** The entry without marking it as used: only iterating does not, in access order. */
+    private Entry peek(String clsFullName) {
+        if (!entries.containsKey(clsFullName)) return null;
+        for (var e : entries.entrySet()) {
+            if (e.getKey().equals(clsFullName)) return e.getValue();
+        }
+        return null;
     }
 
     @Override

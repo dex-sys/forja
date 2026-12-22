@@ -1,0 +1,51 @@
+/* The rows of a list of results in the code: the usages (S2-04) and the search (S2-07). */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-5) 0 calc(var(--space-4) + (var(--level, 1) - 1) * 14px);
+}
+.className {
+  white-space: nowrap;
+}
+.package {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-fg-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.count {
+  margin-left: auto;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  font-variant-numeric: tabular-nums;
+}
+/* A usage: its line number, then the line in the code font with the name marked. */
+.line {
+  flex: none;
+  min-width: 4ch;
+  color: var(--syntax-line-number);
+  font-family: var(--font-code);
+  font-size: var(--size-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--syntax-text);
+  font-family: var(--font-code);
+  font-size: var(--size-sm);
+  white-space: pre;
+  text-overflow: ellipsis;
+  font-feature-settings: var(--code-ligatures);
+}
+.match {
+  border-radius: var(--radius-xs);
+  background: var(--syntax-match-current);
+  color: var(--color-fg-strong);
+}

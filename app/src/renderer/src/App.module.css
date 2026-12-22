@@ -5,6 +5,7 @@
 
 /* The code and, under it, the usages panel (S2-04). */
 .work {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -31,4 +32,31 @@
   min-width: 0;
   min-height: 0;
   outline: none;
+}
+
+/*
+ * Global search (S2-07) lies over the code and the usages, under the tabs. What is behind is
+ * hidden with `visibility`, never removed: it keeps its size, so the editor and the virtualized
+ * lists keep their measures and scroll, and it takes no focus.
+ */
+.layer {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.below {
+  display: contents;
+}
+.search {
+  position: absolute;
+  inset: var(--size-tab) 0 0;
+  display: flex;
+  min-width: 0;
+  background: var(--color-bg-editor);
+}
+.layer[data-behind],
+.below[data-behind],
+.search[data-behind] {
+  visibility: hidden;
 }

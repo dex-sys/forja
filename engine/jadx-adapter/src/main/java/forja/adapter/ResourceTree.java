@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
@@ -191,6 +192,61 @@ final class ResourceTree {
         }
     }
 
+    /** The kinds of file a search looks into (S2-07). */
+    private static final Set<String> SEARCHED =
+            Set.of(
+                    ResourceType.MANIFEST,
+                    ResourceType.XML,
+                    ResourceType.TABLE,
+                    ResourceType.TEXT,
+                    ResourceType.JSON);
+
+    /** The files that may hold text, for a search (S2-07): the Manifest first, then by path. */
+    List<TreeNode> textFiles() {
+        return built().files.values().stream()
+                .filter(e -> SEARCHED.contains(e.type))
+                .sorted(
+                        Comparator.comparing((Entry e) -> !e.path.equals(MANIFEST))
+                                .thenComparing(e -> e.path, BY_NAME))
+                .map(ResourceTree::fileNode)
+                .toList();
+    }
+
+    /** What a search reads of a file: its text, if it has one, and whether it failed. */
+    record Searchable(@Nullable String code, boolean failed) {}
+
+    /**
+     * A file's text for a search (S2-07). It failed if it is too large, or if jadx could not decode
+     * it, which gives a stack trace for a text, or no table at all.
+     */
+    Searchable searchable(String nodeId) {
+        Entry e = built().files.get(NodeIds.resourcePath(nodeId));
+        if (e == null) throw new UnknownNodeException(nodeId);
+        if (e.type.equals(ResourceType.TABLE) && e.text == null) return new Searchable(null, true);
+        ResourceContentResult r = content(nodeId);
+        if (r.code() != null && isDecodeError(e, r.code())) return new Searchable(null, true);
+        return new Searchable(r.code(), r.tooLarge());
+    }
+
+    /** What jadx writes in place of a binary XML it could not decode. */
+    private static boolean isDecodeError(Entry e, String code) {
+        return e.file != null
+                && (e.type.equals(ResourceType.MANIFEST) || e.type.equals(ResourceType.XML))
+                && code.startsWith("Error decode " + e.file.getType().toString().toLowerCase());
+    }
+
+    /** The app's package in the Manifest; {@code ""} without one that can be read. */
+    String manifestPackage() {
+        if (!built().files.containsKey(MANIFEST)) return "";
+        try {
+            String code = content(NodeIds.ofResource(MANIFEST)).code();
+            return code == null ? "" : ManifestAnnotations.packageName(code);
+        } catch (RuntimeException | StackOverflowError e) {
+            log.warn("jadx could not decode the Manifest", e);
+            return "";
+        }
+    }
+
     /**
      * What a file holds, within the limits: its text, its image, or what it is.
      *
@@ -218,7 +274,7 @@ final class ResourceTree {
 
     private ResourceContentResult read(String nodeId, Entry e) {
         if (e.text != null) {
-            String code = e.text.getText().getCodeStr();
+            String code = unixLines(e.text.getText().getCodeStr());
             return text(nodeId, e.type, code.length(), "xml", code, List.of());
         }
         ResourceFile file = e.file;
@@ -237,7 +293,7 @@ final class ResourceTree {
         if (size > TEXT_LIMIT) return described(nodeId, e.type, size, true);
         ResContainer c = file.loadContent();
         if (c.getDataType() != ResContainer.DataType.TEXT) return maybeText(nodeId, e, file, size);
-        String code = c.getText().getCodeStr();
+        String code = unixLines(c.getText().getCodeStr());
         // Decoded, binary XML is several times its size in the APK: the limit is on the text.
         if (code.length() > TEXT_LIMIT) return described(nodeId, e.type, code.length(), true);
         List<CodeAnnotation> annotations =
@@ -274,9 +330,19 @@ final class ResourceTree {
         if (size > TEXT_LIMIT) return described(nodeId, e.type, size, true);
         byte[] bytes = read(file, TEXT_LIMIT);
         if (bytes == null) return described(nodeId, e.type, size, true);
-        String code = textOf(bytes);
-        if (code == null) return described(nodeId, e.type, bytes.length, false);
+        String decoded = textOf(bytes);
+        if (decoded == null) return described(nodeId, e.type, bytes.length, false);
+        String code = unixLines(decoded);
         return text(nodeId, e.type, bytes.length, languageOf(e.path), code, List.of());
+    }
+
+    /**
+     * With {@code \n} alone between lines: the editor counts a line break as one position, so
+     * offsets into a text with {@code \r\n} would drift by one a line.
+     */
+    private static String unixLines(String code) {
+        if (code.indexOf('\r') < 0) return code;
+        return code.replace("\r\n", "\n").replace('\r', '\n');
     }
 
     private static ResourceContentResult text(

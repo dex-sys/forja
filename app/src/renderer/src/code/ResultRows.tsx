@@ -1,0 +1,83 @@
+// The rows the usages (S2-04) and the search (S2-07) share.
+import type { CSSProperties, ReactNode } from 'react';
+import { Button as AriaButton } from 'react-aria-components';
+import type { UsagePlace } from '@shared/protocol';
+import { cx } from '../ui/cx';
+import { Twisty, twistyButtonClass } from '../ui/TreeRow';
+import styles from './ResultRows.module.css';
+
+const ROW_HEIGHT = 24;
+/** For the virtualized tree of results. */
+export const RESULT_LAYOUT = { rowHeight: ROW_HEIGHT, loaderHeight: ROW_HEIGHT, padding: 4 };
+
+/** A row of results, indented by its depth. */
+export function ResultRow({
+  level,
+  children,
+}: {
+  readonly level: number;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className={cx(styles.row)} style={{ '--level': level } as CSSProperties}>
+      {children}
+    </div>
+  );
+}
+
+/** The expand control of a row that holds others. */
+export function RowTwisty() {
+  return (
+    <AriaButton slot="chevron" className={twistyButtonClass}>
+      <Twisty />
+    </AriaButton>
+  );
+}
+
+/** A class or a file with results: its name, where it is and how many. */
+export function GroupContent({
+  level,
+  twisty = <RowTwisty />,
+  glyph,
+  name,
+  where,
+  count,
+}: {
+  readonly level: number;
+  /** The expand control; by default the one of a React Aria tree. */
+  readonly twisty?: ReactNode;
+  readonly glyph: ReactNode;
+  readonly name: string;
+  readonly where: string;
+  readonly count: string;
+}) {
+  return (
+    <ResultRow level={level}>
+      {twisty}
+      {glyph}
+      <span className={cx(styles.className, 'ident')}>{name}</span>
+      {where && <span className={cx(styles.package, 'ident')}>{where}</span>}
+      <span className={cx(styles.count)}>{count}</span>
+    </ResultRow>
+  );
+}
+
+/** A result in a line: its number, then the line with the match marked. */
+export function PlaceContent({
+  level,
+  place,
+}: {
+  readonly level: number;
+  readonly place: UsagePlace;
+}) {
+  return (
+    <ResultRow level={level}>
+      <span className={cx(styles.line)}>{place.line}</span>
+      <span className={cx(styles.text)}>
+        {place.text.slice(0, place.from)}
+        <mark className={cx(styles.match)}>{place.text.slice(place.from, place.to)}</mark>
+        {place.text.slice(place.to)}
+      </span>
+    </ResultRow>
+  );
+}

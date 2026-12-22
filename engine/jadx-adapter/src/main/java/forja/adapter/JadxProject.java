@@ -4,6 +4,7 @@ import forja.protocol.ClassCodeResult;
 import forja.protocol.NodeIds;
 import forja.protocol.OpenPhase;
 import forja.protocol.ResourceContentResult;
+import forja.protocol.SearchTextResult;
 import forja.protocol.SymbolSearchResult;
 import forja.protocol.TreeFilterResult;
 import forja.protocol.TreeNode;
@@ -14,6 +15,7 @@ import jadx.api.JadxArgs;
 import jadx.api.JadxDecompiler;
 import jadx.api.JavaClass;
 import jadx.core.dex.nodes.ClassNode;
+import jadx.core.dex.nodes.ProcessState;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -38,8 +40,14 @@ public final class JadxProject implements AutoCloseable {
      * @param threads jadx worker threads
      * @param codeCacheBudget size of the decompiled code cache, in chars of code (see {@link
      *     LruCodeCache})
+     * @param sweepEvery classes decompiled before a search frees what jadx keeps of them (see
+     *     {@link DecompileGate})
      */
-    public record Options(int threads, long codeCacheBudget) {
+    public record Options(int threads, long codeCacheBudget, int sweepEvery) {
+        public Options(int threads, long codeCacheBudget) {
+            this(threads, codeCacheBudget, DecompileGate.DEFAULT_SWEEP_EVERY);
+        }
+
         public static Options defaults() {
             int cores = Runtime.getRuntime().availableProcessors();
             return new Options(Math.max(1, cores - 1), 16_000_000L);
@@ -50,16 +58,20 @@ public final class JadxProject implements AutoCloseable {
     private final LruCodeCache cache;
     private final PackageTree tree;
     private final ResourceTree resources;
+    private final DecompileGate gate;
+    private final ProjectSearch search;
     private volatile SymbolIndex symbols; // built once, under symbolsBuild; see symbols()
     private final ReentrantLock symbolsBuild = new ReentrantLock();
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    private JadxProject(JadxDecompiler jadx, LruCodeCache cache) {
+    private JadxProject(JadxDecompiler jadx, LruCodeCache cache, int sweepEvery) {
         this.jadx = jadx;
         this.cache = cache;
         this.tree =
                 new PackageTree(jadx.getClasses().stream().map(JavaClass::getClassNode).toList());
         this.resources = new ResourceTree(jadx, id -> tree.find(id) != null);
+        this.gate = new DecompileGate(sweepEvery, this::unloadProcessed);
+        this.search = new ProjectSearch(tree, resources, cache, gate);
     }
 
     /**
@@ -93,7 +105,7 @@ public final class JadxProject implements AutoCloseable {
             jadx.load();
             listener.checkCancelled();
             listener.phase(OpenPhase.INDEXING);
-            var project = new JadxProject(jadx, cache);
+            var project = new JadxProject(jadx, cache, options.sweepEvery());
             if (project.classCount() == 0 && !hasResources(jadx, inputs)) {
                 throw new InputException(
                         nameOf(inputs)
@@ -178,8 +190,12 @@ public final class JadxProject implements AutoCloseable {
      */
     public ClassCodeResult classCode(String classId) {
         ClassNode top = tree.clazz(classId).getTopParentClass();
-        ICodeInfo info = top.getCode();
-        return new ClassCodeResult(Ids.of(top), info.getCodeStr(), Annotations.of(top, info));
+        return gate.reading(() -> {
+            boolean fresh = !cache.contains(top.getRawName());
+            ICodeInfo info = top.getCode();
+            if (fresh) gate.decompiled();
+            return new ClassCodeResult(Ids.of(top), info.getCodeStr(), Annotations.of(top, info));
+        });
     }
 
     /**
@@ -191,7 +207,8 @@ public final class JadxProject implements AutoCloseable {
      */
     public ClassCodeResult classSmali(String classId) {
         ClassNode top = tree.clazz(classId).getTopParentClass();
-        String code = top.getDisassembledCode();
+        // Behind the gate too: unloading a class drops the smali jadx keeps of it.
+        String code = gate.reading(top::getDisassembledCode);
         return new ClassCodeResult(Ids.of(top), code, SmaliAnnotations.of(code, tree::find));
     }
 
@@ -220,7 +237,17 @@ public final class JadxProject implements AutoCloseable {
      * @throws UnknownNodeException if the class is not one of the project
      */
     public UsagesInResult usagesIn(String nodeId, String classId) {
+        return usagesIn(nodeId, classId, () -> {});
+    }
+
+    /**
+     * As {@link #usagesIn(String, String)}. Asked for class after class, it is a search: it frees
+     * what jadx keeps of the classes decompiled, and can be cancelled while it waits to.
+     */
+    public UsagesInResult usagesIn(String nodeId, String classId, Runnable checkCancelled) {
+        gate.sweepIfDue(checkCancelled);
         ClassCodeResult code = classCode(classId);
+        gate.sweepIfDue(checkCancelled);
         return new UsagesInResult(
                 code.classId(),
                 Usages.places(code.code(), code.annotations(), nodeId, Usages.arity(tree, nodeId)));
@@ -234,6 +261,52 @@ public final class JadxProject implements AutoCloseable {
      */
     public SymbolSearchResult searchSymbols(String query, int limit, Runnable checkCancelled) {
         return symbols(checkCancelled).search(query, limit, checkCancelled);
+    }
+
+    /**
+     * The classes, methods and fields whose name matches (S2-07): see {@link SymbolIndex#grep}.
+     *
+     * @param checkCancelled called now and then during the search; throws to stop it
+     */
+    public SymbolSearchResult searchNames(TextMatcher matcher, int limit, Runnable checkCancelled) {
+        return symbols(checkCancelled).grep(matcher, limit, search.classRank(), checkCancelled);
+    }
+
+    /**
+     * A slice of a search in the code or the resources (S2-07): see {@link
+     * forja.protocol.SearchTextParams}. It decompiles the classes not searched before.
+     *
+     * @param resources whether to search the resources, not the code
+     * @param checkCancelled called between items and within them; throws to stop the search
+     */
+    public SearchTextResult searchText(
+            TextMatcher matcher, boolean resources, int from, int to, Runnable checkCancelled) {
+        return resources
+                ? search.resources(matcher, from, to, checkCancelled)
+                : search.code(matcher, from, to, checkCancelled);
+    }
+
+    /**
+     * Frees what jadx keeps of the classes it processed: the dependencies of every class decompiled
+     * stay loaded, about half a megabyte each. Called behind the gate, with nothing decompiling.
+     */
+    private void unloadProcessed() {
+        for (ClassNode cls : tree.topLevel()) {
+            if (cls.getState() == ProcessState.PROCESS_COMPLETE) cls.unload();
+        }
+    }
+
+    /** Top-level classes jadx keeps processed (for tests and diagnostics). */
+    public int processedClasses() {
+        return (int)
+                tree.topLevel().stream()
+                        .filter(c -> c.getState() == ProcessState.PROCESS_COMPLETE)
+                        .count();
+    }
+
+    /** Classes decompiled since the project opened (for tests and diagnostics). */
+    public long decompiledClasses() {
+        return gate.total();
     }
 
     /**
@@ -287,7 +360,10 @@ public final class JadxProject implements AutoCloseable {
     /** Frees jadx's memory. Idempotent. */
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) jadx.close();
+        if (closed.compareAndSet(false, true)) {
+            search.clear();
+            jadx.close();
+        }
     }
 
     /** jadx lists each input file among the resources: those do not count. */

@@ -1,0 +1,90 @@
+package forja.adapter;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The code a search decompiled (S2-07), compressed in memory: the next search reads it in
+ * milliseconds instead of decompiling the APK again. Nothing goes to disk. Past its budget a class
+ * is not kept, and is decompiled again the next time: dropping others for it would only move the
+ * cost, as every search goes through all of them.
+ *
+ * <p>Thread-safe.
+ */
+final class CodeTexts {
+
+    /** Compressed bytes kept: the code of 30,000 classes takes about 45 MB. */
+    private static final long DEFAULT_BUDGET = 128L << 20;
+
+    private record Stored(byte[] data, int length) {}
+
+    private final long budget;
+    private final ConcurrentHashMap<String, Stored> texts = new ConcurrentHashMap<>();
+    private final AtomicLong bytes = new AtomicLong();
+
+    CodeTexts() {
+        this(DEFAULT_BUDGET);
+    }
+
+    CodeTexts(long budget) {
+        this.budget = budget;
+    }
+
+    /** The text kept under {@code key}, or null. */
+    @Nullable
+    String get(String key) {
+        Stored s = texts.get(key);
+        if (s == null) return null;
+        var inflater = new Inflater();
+        try {
+            inflater.setInput(s.data);
+            byte[] out = new byte[s.length];
+            int at = 0;
+            while (at < out.length) {
+                int n = inflater.inflate(out, at, out.length - at);
+                if (n == 0) throw new IllegalStateException("Kept code is cut short");
+                at += n;
+            }
+            return new String(out, StandardCharsets.UTF_8);
+        } catch (DataFormatException e) {
+            throw new IllegalStateException("Kept code is damaged", e);
+        } finally {
+            inflater.end();
+        }
+    }
+
+    void put(String key, String text) {
+        if (bytes.get() >= budget || texts.containsKey(key)) return;
+        byte[] raw = text.getBytes(StandardCharsets.UTF_8);
+        var deflater = new Deflater(Deflater.BEST_SPEED);
+        var out = new ByteArrayOutputStream(raw.length / 4 + 64);
+        try {
+            deflater.setInput(raw);
+            deflater.finish();
+            byte[] chunk = new byte[8192];
+            while (!deflater.finished()) out.write(chunk, 0, deflater.deflate(chunk));
+        } finally {
+            deflater.end();
+        }
+        byte[] data = out.toByteArray();
+        if (bytes.addAndGet(data.length) > budget
+                || texts.putIfAbsent(key, new Stored(data, raw.length)) != null) {
+            bytes.addAndGet(-data.length);
+        }
+    }
+
+    int size() {
+        return texts.size();
+    }
+
+    void clear() {
+        texts.clear();
+        bytes.set(0);
+    }
+}

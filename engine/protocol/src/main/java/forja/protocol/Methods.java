@@ -43,4 +43,10 @@ public final class Methods {
 
     /** Classes, methods and fields whose name matches a query, fuzzily (S2-05). */
     public static final String SYMBOLS_SEARCH = "symbols/search";
+
+    /** Classes, methods and fields whose name holds a text or matches an expression (S2-07). */
+    public static final String SEARCH_NAMES = "search/names";
+
+    /** A text or expression in the code or the resources, a slice at a time (S2-07). */
+    public static final String SEARCH_TEXT = "search/text";
 }

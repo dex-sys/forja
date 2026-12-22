@@ -1,0 +1,136 @@
+/* Global search (S2-07): the chrome of the panels around the code, over the editor's surface. */
+.pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-bg-app);
+}
+.form {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-3);
+}
+.query {
+  flex: 0 1 560px;
+  min-width: 180px;
+}
+/* What is looked for comes from the APK, or is code: the code font. */
+.query input {
+  font-family: var(--font-code);
+  font-size: var(--size-sm);
+}
+.query input::placeholder {
+  font-family: var(--font-ui);
+}
+.flags {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding-top: 1px;
+}
+.second {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-5);
+  min-width: 0;
+  padding: 0 var(--space-5) var(--space-3);
+}
+.scopes {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+.scopesLabel {
+  margin-right: var(--space-2);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.scope {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 24px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: 1px solid var(--color-line-default);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.scope[data-hovered] {
+  background: var(--color-bg-hover);
+  color: var(--color-fg-default);
+}
+.scope[data-selected] {
+  border-color: var(--color-line-control);
+  background: var(--color-bg-selected);
+  color: var(--color-fg-strong);
+}
+.scope[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+/* The tick says on or off without the colour; its room stays, so nothing moves. */
+.check {
+  visibility: hidden;
+}
+/* Not `visibility: visible`: it would show through while the class is in front. */
+.scope[data-selected] .check {
+  visibility: inherit;
+}
+.status {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A hairline between the query and the results, which fills as the search goes. */
+.track {
+  flex: none;
+  height: 2px;
+  background: var(--color-line-subtle);
+}
+.track[data-running] {
+  background: var(--color-line-default);
+}
+.bar {
+  display: block;
+  height: 100%;
+  background: var(--color-focus-ring);
+}
+.note {
+  flex: none;
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-line-subtle);
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+}
+.empty {
+  padding: var(--space-6) var(--space-5);
+}
+.emptyTitle {
+  margin: 0 0 var(--space-2);
+  color: var(--color-fg-default);
+  font-size: var(--size-sm);
+}
+.hint {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+}

@@ -1,0 +1,229 @@
+package forja.adapter;
+
+import forja.protocol.SearchGroup;
+import forja.protocol.SearchTextResult;
+import forja.protocol.TreeNode;
+import forja.protocol.UsagePlace;
+import jadx.api.ICodeInfo;
+import jadx.api.impl.SimpleCodeInfo;
+import jadx.core.dex.nodes.ClassNode;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.TimeUnit;
+import java.util.function.IntFunction;
+import java.util.function.ToIntFunction;
+import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Search in the code and the resources (S2-07), a slice of a fixed order at a time: the app gets
+ * results as they are found, and stops by not asking for more.
+ */
+final class ProjectSearch {
+
+    private static final Logger log = LoggerFactory.getLogger(ProjectSearch.class);
+
+    /** Places sent for one class or file; all are counted. */
+    static final int MAX_PLACES = 100;
+
+    /** A slice is answered after about this long, with what it has searched. */
+    private static final long SLICE_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
+
+    private final PackageTree tree;
+    private final ResourceTree resources;
+    private final LruCodeCache cache;
+    private final DecompileGate gate;
+    private final CodeTexts texts = new CodeTexts();
+
+    private volatile @Nullable List<ClassNode> order;
+    private volatile @Nullable Map<ClassNode, Integer> ranks;
+    private volatile @Nullable List<TreeNode> files;
+
+    ProjectSearch(
+            PackageTree tree, ResourceTree resources, LruCodeCache cache, DecompileGate gate) {
+        this.tree = tree;
+        this.resources = resources;
+        this.cache = cache;
+        this.gate = gate;
+    }
+
+    /** One item's text, and the node shown for it; a null text is a file that is not text. */
+    private record Item(TreeNode node, @Nullable String text, boolean failed) {}
+
+    SearchTextResult code(TextMatcher matcher, int from, int to, Runnable checkCancelled) {
+        List<ClassNode> classes = order();
+        return slice(
+                matcher,
+                from,
+                to,
+                classes.size(),
+                i -> {
+                    ClassNode cls = classes.get(i);
+                    String code = codeOf(cls, checkCancelled);
+                    return new Item(tree.classNode(cls), code, code == null);
+                },
+                checkCancelled);
+    }
+
+    SearchTextResult resources(TextMatcher matcher, int from, int to, Runnable checkCancelled) {
+        List<TreeNode> nodes = files();
+        return slice(
+                matcher,
+                from,
+                to,
+                nodes.size(),
+                i -> {
+                    TreeNode node = nodes.get(i);
+                    var file = resources.searchable(node.id());
+                    return new Item(node, file.code(), file.failed());
+                },
+                checkCancelled);
+    }
+
+    private SearchTextResult slice(
+            TextMatcher matcher,
+            int from,
+            int to,
+            int total,
+            IntFunction<Item> read,
+            Runnable checkCancelled) {
+        int end = Math.min(to, total);
+        if (from >= end) return new SearchTextResult(List.of(), total, total, 0);
+        long start = System.nanoTime();
+        var groups = new ArrayList<SearchGroup>();
+        int failed = 0;
+        int i = from;
+        do {
+            checkCancelled.run();
+            try {
+                Item item = read.apply(i);
+                if (item.failed()) failed++;
+                if (item.text() != null) {
+                    SearchGroup group = match(matcher, i, item, checkCancelled);
+                    if (group != null) groups.add(group);
+                }
+            } catch (CancellationException e) {
+                throw e;
+            } catch (RuntimeException | StackOverflowError e) {
+                log.warn("Item {} could not be searched: {}", i, e.toString());
+                failed++;
+            }
+            i++;
+        } while (i < end && System.nanoTime() - start < SLICE_NANOS);
+        return new SearchTextResult(groups, i, total, failed);
+    }
+
+    private static @Nullable SearchGroup match(
+            TextMatcher matcher, int index, Item item, Runnable checkCancelled) {
+        String text = item.text();
+        TextMatcher.Matches found = matcher.find(text, MAX_PLACES, checkCancelled);
+        if (found.count() == 0) return null;
+        int[] lineStarts = Usages.lineStarts(text);
+        List<UsagePlace> places =
+                found.ranges().stream()
+                        .map(r -> Usages.place(text, lineStarts, r[0], r[1]))
+                        .toList();
+        return new SearchGroup(index, item.node(), places, found.count());
+    }
+
+    /**
+     * The code of a top-level class: what the user has open, else what an earlier search kept, else
+     * decompiled now, without entering the cache of the classes open. Null if jadx could not
+     * generate it: what it gives then is not kept.
+     */
+    private @Nullable String codeOf(ClassNode cls, Runnable checkCancelled) {
+        String key = cls.getRawName();
+        if (!cache.contains(key)) {
+            String kept = texts.get(key);
+            if (kept != null) return kept;
+        }
+        gate.sweepIfDue(checkCancelled);
+        ICodeInfo info =
+                gate.reading(() -> {
+                    boolean fresh = !cache.contains(key);
+                    ICodeInfo read = cache.withoutCaching(cls::getCode);
+                    if (fresh) gate.decompiled();
+                    return read;
+                });
+        String code = info.getCodeStr();
+        boolean failed = isFailure(info);
+        if (!failed) texts.put(key, code);
+        gate.sweepIfDue(checkCancelled);
+        return failed ? null : code;
+    }
+
+    /**
+     * Whether jadx gave the stack trace of a failed generation in place of the code (see {@code
+     * ClassNode.generateClassCode}): a plain info, where generated code carries its metadata. A
+     * class with methods that did not decompile is code, with comments, and does not count.
+     */
+    private static boolean isFailure(ICodeInfo info) {
+        return info instanceof SimpleCodeInfo && !info.getCodeStr().isEmpty();
+    }
+
+    /** Where each class comes in the search, by the id of the class or of one inside it. */
+    ToIntFunction<String> classRank() {
+        Map<ClassNode, Integer> map = ranks;
+        if (map == null) {
+            List<ClassNode> classes = order();
+            map = new HashMap<>();
+            for (int i = 0; i < classes.size(); i++) map.put(classes.get(i), i);
+            ranks = map;
+        }
+        Map<ClassNode, Integer> built = map;
+        return id -> {
+            ClassNode cls = tree.find(id);
+            Integer rank = cls == null ? null : built.get(cls.getTopParentClass());
+            return rank == null ? built.size() : rank;
+        };
+    }
+
+    /**
+     * The top-level classes, the app's own first: those of the Manifest's package, then those that
+     * share its first two names (its other modules), then the rest, mostly libraries.
+     */
+    private synchronized List<ClassNode> order() {
+        List<ClassNode> built = order;
+        if (built != null) return built;
+        String own = resources.isEmpty() ? "" : resources.manifestPackage();
+        int second = own.indexOf('.', own.indexOf('.') + 1);
+        String family = own.indexOf('.') < 0 ? "" : second < 0 ? own : own.substring(0, second);
+        ToIntFunction<ClassNode> group =
+                c -> {
+                    String pkg = c.getClassInfo().getPackage();
+                    if (within(pkg, own)) return 0;
+                    return within(pkg, family) ? 1 : 2;
+                };
+        built =
+                tree.topLevel().stream()
+                        .sorted(
+                                Comparator.comparingInt(group)
+                                        .thenComparing(c -> c.getClassInfo().getFullName())
+                                        .thenComparing(ClassNode::getRawName))
+                        .toList();
+        order = built;
+        return built;
+    }
+
+    private static boolean within(String pkg, String root) {
+        return !root.isEmpty() && (pkg.equals(root) || pkg.startsWith(root + "."));
+    }
+
+    private List<TreeNode> files() {
+        List<TreeNode> built = files;
+        if (built == null) {
+            built = resources.isEmpty() ? List.of() : resources.textFiles();
+            files = built;
+        }
+        return built;
+    }
+
+    void clear() {
+        texts.clear();
+    }
+}

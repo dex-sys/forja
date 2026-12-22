@@ -46,6 +46,13 @@ public interface EngineApi {
     @JsonRequest("symbols/search")
     CompletableFuture<SymbolSearchResult> searchSymbols(SymbolSearchParams params);
 
+    @JsonRequest("search/names")
+    CompletableFuture<SymbolSearchResult> searchNames(forja.protocol.SearchNamesParams params);
+
+    @JsonRequest("search/text")
+    CompletableFuture<forja.protocol.SearchTextResult> searchText(
+            forja.protocol.SearchTextParams params);
+
     @JsonRequest("class/code")
     CompletableFuture<ClassCodeResult> classCode(ClassCodeParams params);
 

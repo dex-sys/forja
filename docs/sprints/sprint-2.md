@@ -91,6 +91,10 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-21 | S2-10 | Hallazgo | jadx enlaza con sus clases las del Manifest binario de un APK, pero no las de un Manifest en texto. El adaptador lee él mismo los componentes (`ManifestAnnotations`), así que funciona en los dos casos y los tests no dependen de un APK binario. |
 | 2026-12-21 | S2-10 | Hallazgo | R8 acorta los nombres de los recursos: en Binary Eye, 632 de 926 ficheros se llaman como `res/-1.xml`. jadx recupera el nombre de verdad desde `resources.arsc`, y el árbol usa ese; la ficha dice la ruta real en el APK. |
 | 2026-12-21 | S2-10 | Hallazgo | Buscar usos no mira los recursos. De una activity que solo nombra el Manifest, el panel dice «No usages found». Queda como mejora posible: usos en el Manifest y en los layouts. |
+| 2026-12-22 | S2-10 | Hecho | PR #84 fusionado. Una pasada de revisión con 4 hallazgos, arreglados en el PR con su test y control negativo: texto decodificado sin límite, una imagen con el tamaño de la anterior, un tipo desconocido que tiraba la ficha y `->` en una ruta tomado por un miembro. |
+| 2026-12-22 | S2-07 | Decisión del PO | La búsqueda va en una pestaña del editor (Ctrl+Mayús+F), con nombres, código y recursos activados. El APK se decompila al buscar por primera vez y el texto queda en memoria, nada en disco. Las clases del paquete de la app se buscan primero. |
+| 2026-12-22 | S2-07 | Hallazgo | jadx conserva procesadas las dependencias de cada clase decompilada, medio MB por clase: recorrer Element agotaría el heap. Afectaba ya a «Search all classes» de S2-04. Se descargan cada 1000 clases. |
+| 2026-12-22 | S2-07 | Hallazgo | jadx no es determinista: al decompilar otra vez Binary Eye, 283 de 2899 clases cambian, casi siempre por declaraciones que se mueven. Los resultados se vuelven a localizar por el texto de su línea. |
 
 ## Review
 
