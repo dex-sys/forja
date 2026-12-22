@@ -218,8 +218,9 @@ final class Fuzzy {
     /** The start of a word: the first letter, a capital after a small letter, or after a sign. */
     static boolean wordStart(String name, int k) {
         if (k == 0) return true;
-        char c = name.charAt(k);
-        char before = name.charAt(k - 1);
+        // By code point: half a surrogate pair is no letter, and would end a word (S2-21).
+        int c = name.codePointAt(k);
+        int before = name.codePointBefore(k);
         if (Character.isUpperCase(c) && !Character.isUpperCase(before)) return true;
         if (Character.isDigit(c) && !Character.isDigit(before)) return true;
         return !Character.isLetterOrDigit(before) && Character.isLetterOrDigit(c);

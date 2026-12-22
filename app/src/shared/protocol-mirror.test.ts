@@ -13,7 +13,7 @@ import {
   PROTOCOL_VERSION,
   ResourceType,
 } from './protocol';
-import { MAX_SYMBOL_QUERY } from './code';
+import { MAX_CODE_POINTS, MAX_SYMBOL_QUERY } from './code';
 import { MAX_FILTER_QUERY } from './tree';
 
 const JAVA = resolve(__dirname, '../../../engine/protocol/src/main/java/forja/protocol');
@@ -59,6 +59,12 @@ describe('protocol mirror (TypeScript ↔ Java)', () => {
     const server = resolve(__dirname, '../../../engine/server/src/main/java/forja/server');
     const source = readFileSync(resolve(server, 'ProjectService.java'), 'utf8');
     expect(/MAX_SYMBOL_QUERY = (\d+);/.exec(source)?.[1]).toBe(String(MAX_SYMBOL_QUERY));
+  });
+
+  it('caps a request of character names like the engine', () => {
+    const server = resolve(__dirname, '../../../engine/server/src/main/java/forja/server');
+    const source = readFileSync(resolve(server, 'TextService.java'), 'utf8');
+    expect(/MAX_CODE_POINTS = (\d+);/.exec(source)?.[1]).toBe(String(MAX_CODE_POINTS));
   });
 
   it('caps the tree filter like the engine', () => {

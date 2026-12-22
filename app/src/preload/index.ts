@@ -9,6 +9,7 @@ import {
   type SearchQuery,
   type SearchTextResult,
   type TextScope,
+  type CharacterName,
   type SymbolSearchResult,
   type UsagesInResult,
   type TreeFilterResult,
@@ -115,6 +116,11 @@ const api = {
         to,
       ) as Promise<SearchTextResult | null>,
     searchStop: (): Promise<void> => ipcRenderer.invoke(CodeChannels.searchStop) as Promise<void>,
+  },
+  text: {
+    /** The Unicode names of some characters (S2-21). */
+    characters: (codePoints: readonly number[]): Promise<readonly CharacterName[]> =>
+      ipcRenderer.invoke(CodeChannels.characters, codePoints) as Promise<readonly CharacterName[]>,
   },
   recents: {
     list: (): Promise<RecentFile[]> =>

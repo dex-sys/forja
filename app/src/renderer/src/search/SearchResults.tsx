@@ -15,13 +15,14 @@ import {
 import type { TreeNode } from '@shared/protocol';
 import type { CodeTarget } from '../code/code-model';
 import { GroupContent, PlaceContent, ResultRow } from '../code/ResultRows';
-import { pieces } from '../code/symbol-search';
 import { formatCount, packageName } from '../format';
 import { RESOURCE_PREFIX } from '../project/tree/node-kinds';
 import { strings } from '../strings';
 import { cx } from '../ui/cx';
 import { FileGlyph, fileGlyphKind } from '../ui/FileGlyph';
 import { isGlyphKind, KindGlyph } from '../ui/KindGlyph';
+import { spansOf } from '../ui/odd-chars';
+import { OddName } from '../ui/OddName';
 import { treeClass, Twisty, twistyButtonClass } from '../ui/TreeRow';
 import { COUNT_CAP, type SectionKind } from './model';
 import { destinationOf, keyStep, rowsOf, typeTo, type Row } from './rows';
@@ -34,22 +35,6 @@ const PADDING = 4;
 const OVERSCAN = 8;
 /** Letters typed closer together than this go to one name. */
 const TYPING_MS = 1000;
-
-function Marked({ text, marks }: { readonly text: string; readonly marks: readonly number[] }) {
-  return (
-    <>
-      {pieces(text, marks).map((piece, i) =>
-        piece.marked ? (
-          <mark key={i} className={cx(styles.match)}>
-            {piece.text}
-          </mark>
-        ) : (
-          piece.text
-        ),
-      )}
-    </>
-  );
-}
 
 /** The folder of a file of the resources: `res:res/values/strings.xml` → `res/values`. */
 function folderOf(node: TreeNode): string {
@@ -144,18 +129,32 @@ function Content({ row, onToggle }: { readonly row: Row; readonly onToggle: () =
         <ResultRow level={level}>
           <KindGlyph kind={hit.kind} />
           <span className={cx(styles.name, 'ident')}>
-            <Marked text={hit.name} marks={hit.byOriginal ? [] : hit.marks} />
-            {hit.detail && <span className={cx(styles.detail)}>{hit.detail}</span>}
+            <OddName
+              text={hit.name}
+              matches={hit.byOriginal ? [] : spansOf(hit.marks)}
+              matchClass={cx(styles.match)}
+            />
+            {hit.detail && (
+              <span className={cx(styles.detail)}>
+                <OddName text={hit.detail} />
+              </span>
+            )}
           </span>
           {hit.original != null && (
             <span className={cx(styles.original)}>
               {strings.goTo.inApk}{' '}
               <span className="ident">
-                <Marked text={hit.original} marks={hit.byOriginal ? hit.marks : []} />
+                <OddName
+                  text={hit.original}
+                  matches={hit.byOriginal ? spansOf(hit.marks) : []}
+                  matchClass={cx(styles.match)}
+                />
               </span>
             </span>
           )}
-          <span className={cx(styles.owner, 'ident')}>{ownerOf(hit.owner)}</span>
+          <span className={cx(styles.owner, 'ident')}>
+            <OddName text={ownerOf(hit.owner)} />
+          </span>
         </ResultRow>
       );
     }

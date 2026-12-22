@@ -1,4 +1,5 @@
 import type { AnnotationKind, CodeAnnotation, UsagePlace } from '@shared/protocol';
+import { codeNames } from '../ui/odd-chars';
 
 /** A run of code and the classes that colour it. */
 export interface CodeMark {
@@ -53,7 +54,8 @@ export function jadxWarnings(code: string): CodeMark[] {
 }
 
 /** `package a.b;` and `import a.b.C;` lines: the qualified name after the keyword. */
-const HEADER_LINE = /^(?:package|import)[ \t]+(static[ \t]+)?([\w$]+(?:\.[\w$*]+)*)[ \t]*;/gm;
+const HEADER_LINE =
+  /^(?:package|import)[ \t]+(static[ \t]+)?([\p{L}\p{M}\p{N}_$]+(?:\.[\p{L}\p{M}\p{N}_$*]+)*)[ \t]*;/gmu;
 
 /**
  * The package and import lines, coloured as the tree is: packages grey, classes in straw. jadx
@@ -77,7 +79,7 @@ export function headerMarks(code: string): CodeMark[] {
           ? null
           : segment === '*'
             ? null
-            : last || /^[A-Z]/.test(segment)
+            : last || /^\p{Lu}/u.test(segment)
               ? 'tok-type'
               : 'tok-package';
       if (kind) out.push({ from: at, to: at + segment.length, className: kind });
@@ -315,6 +317,8 @@ export function placesOf(
   nodeId: string,
 ): UsagePlace[] {
   const out: UsagePlace[] = [];
+  // From the whole code, as the engine does: a line alone does not say it is in a comment.
+  const odd = codeNames(code, 'java');
   let line = 1;
   let counted = 0;
   for (const [start, end, , id, declaration] of annotations) {
@@ -333,7 +337,18 @@ export function placesOf(
       from = Math.max(from, start - Math.floor((MAX_PLACE_TEXT - (end - start)) / 3));
       to = Math.min(to, from + Math.max(MAX_PLACE_TEXT, end - from));
     }
-    out.push({ start, end, line, text: code.slice(from, to), from: start - from, to: end - from });
+    const oddNames = odd
+      .filter(([a, b]) => b > from && a < to)
+      .map(([a, b]) => ({ start: Math.max(a, from) - from, end: Math.min(b, to) - from }));
+    out.push({
+      start,
+      end,
+      line,
+      text: code.slice(from, to),
+      from: start - from,
+      to: end - from,
+      ...(oddNames.length > 0 && { oddNames }),
+    });
   }
   return out;
 }

@@ -22,7 +22,7 @@ export interface XmlState {
   reference: boolean;
 }
 
-const NAME = /^[A-Za-z_:][\w.:-]*/;
+const NAME = /^[\p{L}_:][\p{L}\p{M}\p{N}_.:·-]*/u;
 const ENTITY = /^&(?:#\d+|#x[0-9a-fA-F]+|\w+);/;
 
 /** Reads up to `end`, or the end of the line; true if `end` came. */
@@ -81,7 +81,7 @@ export const xmlParser: StreamParser<XmlState> = {
       if (until(stream, '>')) state.in = 'text';
       return 'meta';
     }
-    if (stream.match(/^<\/?(?=[A-Za-z_:])/)) {
+    if (stream.match(/^<\/?(?=[\p{L}_:])/u)) {
       state.in = 'tag';
       return 'angleBracket';
     }

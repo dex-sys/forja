@@ -18,6 +18,8 @@ export const CodeChannels = {
   searchNames: 'code:search-names',
   searchText: 'code:search-text',
   searchStop: 'code:search-stop',
+  /** The Unicode names of some characters (S2-21). */
+  characters: 'code:characters',
 } as const;
 
 /** Longest query of global search, and the most items one request of text covers. */
@@ -28,6 +30,9 @@ export const MAX_PLACES = 10_000;
 
 /** Longest query symbols/search takes (ProjectService.MAX_SYMBOL_QUERY). */
 export const MAX_SYMBOL_QUERY = 64;
+
+/** Most code points one request of names takes (TextService.MAX_CODE_POINTS). */
+export const MAX_CODE_POINTS = 64;
 
 /** A search for usages that started: its number, and the classes to search one by one. */
 export interface UsagesSearch {

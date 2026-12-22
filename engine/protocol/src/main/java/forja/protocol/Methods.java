@@ -49,4 +49,7 @@ public final class Methods {
 
     /** A text or expression in the code or the resources, a slice at a time (S2-07). */
     public static final String SEARCH_TEXT = "search/text";
+
+    /** The Unicode names of some characters, to tell the look-alikes apart (S2-21). */
+    public static final String TEXT_CHARACTERS = "text/characters";
 }

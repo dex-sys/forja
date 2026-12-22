@@ -9,6 +9,7 @@ import {
   EditorView,
   highlightActiveLine,
   highlightActiveLineGutter,
+  highlightSpecialChars,
   keymap,
   lineNumbers,
   ViewPlugin,
@@ -34,6 +35,8 @@ import {
   type UsageTarget,
   usageTargetOf,
 } from './code-model';
+import { oddMarks } from './odd-marks';
+import { EDITOR_SPECIALS } from '../ui/odd-chars';
 
 /** Deepest indentation level with its own guide class; deeper lines draw this many. */
 export const MAX_GUIDES = 24;
@@ -249,6 +252,14 @@ const theme = EditorView.theme(
       backgroundColor: 'var(--syntax-match-current)',
       boxShadow: '0 0 0 1px var(--syntax-type)',
     },
+
+    // Names with non-ASCII characters (S2-21): a wavy line under each of those characters.
+    '.cm-odd': {
+      textDecoration: 'underline wavy var(--color-odd-mark) 1px',
+      textDecorationSkipInk: 'none',
+      textUnderlineOffset: '3px',
+    },
+    '.cm-specialChar': { color: 'var(--color-odd-mark)' },
 
     // CodeMirror's own panels (go to line, Ctrl+Alt+G) on the app's surface.
     '.cm-panels': {
@@ -582,6 +593,10 @@ export function codeState(doc: CodeDocument, actions: CodeActions): EditorState 
       highlightActiveLine(),
       highlightActiveLineGutter(),
       drawSelection(),
+      // Characters that draw nothing or reorder the line, in a string or a comment too, show as a
+      // dot with their code: what the code says is what is read.
+      highlightSpecialChars({ specialChars: EDITOR_SPECIALS }),
+      oddMarks(doc),
       languageOf(doc.language),
       syntaxHighlighting(grammar),
       // Package and import lines, and jadx's warnings, are Java's.

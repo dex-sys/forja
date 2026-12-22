@@ -16,6 +16,7 @@ import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
 import { isGlyphKind, KindGlyph, type GlyphKind } from '../ui/KindGlyph';
+import { OddName } from '../ui/OddName';
 import { treeClass } from '../ui/TreeRow';
 import { countPlaces, type UsageGroup, type UsagesRequest } from './usages';
 import { GroupContent, PlaceContent, RESULT_LAYOUT } from './ResultRows';
@@ -152,7 +153,9 @@ export function UsagesPanel({
         <h2 className={cx(styles.title)}>
           {strings.usages.title}
           {glyph && <KindGlyph kind={glyph} />}
-          <span className={cx(styles.symbol, 'ident')}>{target.name}</span>
+          <span className={cx(styles.symbol, 'ident')}>
+            <OddName text={target.name} />
+          </span>
         </h2>
         <p className={cx(styles.status)} role="status">
           {status}

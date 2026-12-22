@@ -22,6 +22,8 @@ import { SEARCH_TAB, type TabKeyId } from '../search/tab-order';
 import { strings } from '../strings';
 import { cx, iconProps } from '../ui/cx';
 import { deepActiveElement } from '../ui/focus';
+import { hasOdd, oddCodePoints } from '../ui/odd-chars';
+import { OddName, OddTag } from '../ui/OddName';
 import menuStyles from './CodeMenu.module.css';
 import styles from './ClassTabs.module.css';
 import { twinHint } from './tabs';
@@ -239,7 +241,7 @@ export function ClassTabs({
               return (
                 <Tab
                   id={tab.id}
-                  aria-label={tab.fixed ? tab.name : strings.tabs.preview(tab.name)}
+                  aria-label={spokenTab(tab)}
                   className={cx(styles.tab)}
                   data-preview={tab.fixed ? undefined : true}
                   data-dragging={drag?.id === tab.id || undefined}
@@ -263,8 +265,15 @@ export function ClassTabs({
                     openMenu(tab.id, e);
                   }}
                 >
-                  <span className={cx(styles.name, 'ident')}>{tab.name}</span>
-                  {twin && <span className={cx(styles.pkg, 'ident')}>{twinHint(tab.classId)}</span>}
+                  <span className={cx(styles.name, 'ident')}>
+                    <OddName text={tab.name} />
+                  </span>
+                  <OddTag points={oddCodePoints(tab.name, twin ? twinHint(tab.classId) : undefined)} />
+                  {twin && (
+                    <span className={cx(styles.pkg, 'ident')}>
+                      <OddName text={twinHint(tab.classId)} />
+                    </span>
+                  )}
                   <CloseMark
                     onClose={() => {
                       latest.current.onClose(tab.id);
@@ -301,6 +310,12 @@ export function ClassTabs({
       )}
     </>
   );
+}
+
+/** A tab's name for screen readers. */
+function spokenTab(tab: ClassTabItem): string {
+  const name = tab.fixed ? tab.name : strings.tabs.preview(tab.name);
+  return hasOdd(tab.name) ? strings.odd.named(name) : name;
 }
 
 /** The × of a tab: for the pointer only, the keyboard closes with Ctrl+W. */

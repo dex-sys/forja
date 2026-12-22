@@ -103,6 +103,19 @@ describe('jadxWarnings', () => {
 });
 
 describe('headerMarks', () => {
+  it('colours lines that name packages and classes outside ASCII (S2-21)', () => {
+    const code = 'package com.p\u0430kg;\nimport com.\u00e9t\u00e9.\u0410pp.Math\u{1D400};\n';
+    const marks = headerMarks(code).map((m) => `${code.slice(m.from, m.to)}:${m.className.slice(4)}`);
+    expect(marks).toEqual([
+      'com:package',
+      'p\u0430kg:package',
+      'com:package',
+      '\u00e9t\u00e9:package',
+      '\u0410pp:type',
+      'Math\u{1D400}:type',
+    ]);
+  });
+
   it('colours packages grey and classes in straw on package and import lines', () => {
     const code = [
       'package com.a;',
@@ -259,6 +272,17 @@ describe('usageTargetOf', () => {
 });
 
 describe('placesOf', () => {
+  it('says where the odd names of a line are, whatever comes before it (S2-21)', () => {
+    const code = '/*\n x \u00e9 */ String s = "\u00e9"; caf\u00e9(x);\ny(x);';
+    const ann: CodeAnnotation[] = [
+      [code.indexOf('(x)') + 1, code.indexOf('(x)') + 2, 'local', 'local:1', false],
+      [code.lastIndexOf('x'), code.lastIndexOf('x') + 1, 'local', 'local:1', false],
+    ];
+    const [first, second] = placesOf(code, ann, 'local:1');
+    expect(first?.oddNames?.map((r) => first.text.slice(r.start, r.end))).toEqual(['caf\u00e9']);
+    expect(second && 'oddNames' in second).toBe(false);
+  });
+
   it('lists each use with its line, its text and the name in it, declarations left out', () => {
     const places = placesOf(CODE, ANNOTATIONS, 'Lcom/a/Outer;->count:I');
     expect(places).toHaveLength(1);

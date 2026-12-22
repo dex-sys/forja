@@ -32,6 +32,7 @@ import { strings } from '../../strings';
 import { IconButton } from '../../ui/Button';
 import { cx, iconProps } from '../../ui/cx';
 import { Kbd } from '../../ui/Kbd';
+import { hasOdd } from '../../ui/odd-chars';
 import { TextField } from '../../ui/TextField';
 import { treeClass, TreeRowContent } from '../../ui/TreeRow';
 import styles from './ClassTree.module.css';
@@ -72,6 +73,12 @@ const labelOf = (node: TreeNode) =>
   node.kind === 'resources'
     ? strings.tree.resources
     : node.name || strings.workbench.defaultPackage;
+
+/** A row's name for screen readers, when it must say more than its text (S2-21). */
+function spokenOf(node: TreeNode): { 'aria-label'?: string } {
+  const odd = [labelOf(node), node.params, node.type].some((t) => t !== undefined && hasOdd(t));
+  return odd ? { 'aria-label': strings.odd.named(labelOf(node)) } : {};
+}
 
 /**
  * The parts of a row that depend on its node: a file's type is its icon, not a type after its
@@ -128,6 +135,7 @@ function BrowseRow({ id, node }: { readonly id: string; readonly node: TreeNode 
     <TreeItem
       id={id}
       textValue={labelOf(node)}
+      {...spokenOf(node)}
       hasChildItems={node.hasChildren}
       className={treeClass.row}
       onAction={() => {
@@ -178,6 +186,7 @@ function FilterRow({ id, item }: { readonly id: string; readonly item: FilterNod
     <TreeItem
       id={id}
       textValue={labelOf(node)}
+      {...spokenOf(node)}
       hasChildItems={hasChildren}
       className={treeClass.row}
       onAction={() => {

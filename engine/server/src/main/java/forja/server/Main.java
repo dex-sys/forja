@@ -32,7 +32,10 @@ public final class Main {
         var server = new EngineServer(lifecycle, tasks, System::exit);
         var projects = new ProjectService(tasks, JadxProject.Options.defaults());
         var launcher =
-                launcher(List.of(server, projects), new FileInputStream(FileDescriptor.in), rpcOut);
+                launcher(
+                        List.of(server, projects, new TextService(tasks)),
+                        new FileInputStream(FileDescriptor.in),
+                        rpcOut);
         server.connect(launcher.getRemoteProxy());
 
         log.info("Engine {} listening on stdio", EngineServer.engineInfo().version());

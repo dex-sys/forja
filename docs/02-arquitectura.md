@@ -224,6 +224,19 @@ texto. `search/text(scope, from, to)` busca en un tramo del código o de los rec
   se cuenta y se dice.
 - **Hilos propios** (`forja-searcher`), con menos prioridad: abrir una clase no espera a la búsqueda.
 
+**Nombres con caracteres no ASCII, S2-21.** jadx renombra por defecto todo nombre que no sea ASCII, y
+así no habría nada que marcar. Forja apaga ese renombrado, y una pasada propia (`OddNamesPass`),
+justo antes del de jadx, decide:
+- **Se conservan** los nombres hechos de letras y dígitos visibles que se leen de izquierda a derecha.
+- **Se renombran como antes** los que llevan caracteres invisibles o de control, marcas combinantes o
+  letras de derecha a izquierda: ocultan o reordenan el código, y una marca no basta.
+- **Los nombres ASCII no cambian:** los de Binary Eye y NewPipe son idénticos antes y después.
+- **Los que imitan a letras latinas** (`LookAlikes`) solo cuentan para el filtro del árbol y
+  `symbols/search`, y solo si el nombre real no coincide. Cambian una letra por otra, sin mover
+  posiciones.
+- **`text/characters`** da el nombre Unicode de cada carácter; lo sabe el JRE, así que la app no
+  lleva la tabla.
+
 ## 3. Identificadores estables
 
 Los `nodeId` se construyen con los **nombres originales (raw)** de jadx: clase

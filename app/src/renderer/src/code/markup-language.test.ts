@@ -33,6 +33,15 @@ describe('XML grammar (S2-10)', () => {
     ]);
   });
 
+  it('reads element names outside ASCII whole (S2-21)', () => {
+    const name = 'com.forja.Main\u0410ctivity\u{1D400}';
+    expect(tokens(xmlParser, `<${name}></${name}><\u00e9/>`).filter(([, s]) => s === 'tagName')).toEqual([
+      [name, 'tagName'],
+      [name, 'tagName'],
+      ['\u00e9', 'tagName'],
+    ]);
+  });
+
   it('marks references to resources, and entities in the text', () => {
     expect(tokens(xmlParser, '<string name="a" value="@string/app">A &amp; B</string>')).toEqual([
       ['<', 'angleBracket'],

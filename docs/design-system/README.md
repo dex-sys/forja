@@ -148,6 +148,15 @@ las opciones y cada una tiene un tooltip con su atajo (Ctrl+Mayús+S).
 - **Foco:** la imagen y la ficha toman el foco como lo toma el código. Esc vuelve al árbol, y la
   barra de búsqueda se aparta mientras no hay texto.
 
+**Caracteres no ASCII (S2-21).** En los nombres del APK, cada carácter no ASCII lleva un subrayado
+ondulado en `odd-mark`, un color paja que no se usa para nada más y que no es el rojo de la
+selección. Nunca depende solo del color:
+- en el árbol y las pestañas, un indicador «U+» con borde, que no se corta aunque se corte el nombre;
+- con el ratón, con el foco o con el cursor encima, una ficha con el carácter en grande, su código y
+  su nombre. No toma el foco ni el ratón.
+
+En el código se marcan solo los identificadores: en las cadenas y los comentarios las tildes son texto.
+
 **Búsqueda global (S2-07).** Es una pestaña del editor, siempre la primera, con una lupa.
 - **Arriba**, el campo con los mismos interruptores que la barra de S2-08 y un botón primario
   «Search», que pasa a «Stop» mientras busca. Debajo, los ámbitos (Names, Code, Resources) y el

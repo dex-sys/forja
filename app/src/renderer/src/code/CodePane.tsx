@@ -15,6 +15,7 @@ import { packageName } from '../format';
 import { strings } from '../strings';
 import { Button, IconButton } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
+import { NamedIn, OddName } from '../ui/OddName';
 import { Segmented } from '../ui/Segmented';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import type { CodeDocument } from './code-editor';
@@ -69,7 +70,9 @@ function Crumbs({ node, names }: { readonly node: TreeNode; readonly names: read
         {parts.map((part, i) => (
           <li key={i} className={cx(styles.part, i === parts.length - 1 && styles.here)}>
             {i > 0 && <ChevronRight {...iconProps} size={12} className={cx(styles.sep)} />}
-            <span className={cx(styles.name)}>{part}</span>
+            <span className={cx(styles.name)}>
+              <OddName text={part} />
+            </span>
           </li>
         ))}
       </ol>
@@ -133,11 +136,16 @@ function FailureBox({
     <div ref={boxRef} className={cx(styles.status)} role="alert">
       <TriangleAlert {...iconProps} className={cx(styles.alertIcon)} />
       <p className={cx(styles.statusTitle)}>
-        {file
-          ? strings.code.failedFile(name)
-          : view === 'smali'
-            ? strings.code.failedSmali(name)
-            : strings.code.failed(name)}
+        <NamedIn
+          sentence={
+            file
+              ? strings.code.failedFile(name)
+              : view === 'smali'
+                ? strings.code.failedSmali(name)
+                : strings.code.failed(name)
+          }
+          name={name}
+        />
       </p>
       <p className={cx(styles.hint)}>{error}</p>
       <Button isDisabled={!canRetry} onPress={onRetry}>
@@ -482,11 +490,16 @@ export function CodePane({
     body = (
       <div className={cx(styles.status)} role="status">
         <p className={cx(styles.statusTitle)}>
-          {isFile
-            ? strings.code.reading(node.name)
-            : view === 'smali'
-              ? strings.code.disassembling(node.name)
-              : strings.code.decompiling(node.name)}
+          <NamedIn
+            sentence={
+              isFile
+                ? strings.code.reading(node.name)
+                : view === 'smali'
+                  ? strings.code.disassembling(node.name)
+                  : strings.code.decompiling(node.name)
+            }
+            name={node.name}
+          />
         </p>
         <p className={cx(styles.hint)}>{isFile ? strings.code.slowFileHint : strings.code.slowHint}</p>
       </div>
@@ -513,9 +526,14 @@ export function CodePane({
       <>
         {ready.missing && (
           <p className={cx(styles.note)} role="status">
-            {ready.view === 'smali'
-              ? strings.code.notInSmali(ready.missing.name)
-              : strings.code.notInCode(ready.missing.name)}
+            <NamedIn
+              sentence={
+                ready.view === 'smali'
+                  ? strings.code.notInSmali(ready.missing.name)
+                  : strings.code.notInCode(ready.missing.name)
+              }
+              name={ready.missing.name}
+            />
           </p>
         )}
         <CodeView

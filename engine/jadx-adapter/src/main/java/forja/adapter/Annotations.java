@@ -87,8 +87,7 @@ final class Annotations {
             if (start == end) continue; // blank
             if (start - line < depth) return; // the end of the enum
             if (start - line > depth) continue; // inside a value's body
-            int stop = start;
-            while (isIdentPart(code, stop)) stop++;
+            int stop = partsEnd(code, start);
             FieldNode fld = wanted.remove(code.substring(start, stop));
             if (fld != null) {
                 out.add(new CodeAnnotation(start, stop, fieldKind(fld), Ids.of(fld), true));
@@ -220,16 +219,21 @@ final class Annotations {
         return end > pos ? new CodeAnnotation(pos, end, kind, id, decl) : null;
     }
 
-    private static int identEnd(String code, int pos) {
-        if (pos >= code.length() || !Character.isJavaIdentifierStart(code.charAt(pos))) {
+    /** By code point: a name may hold letters outside the BMP, two chars each (S2-21). */
+    static int identEnd(String code, int pos) {
+        if (pos >= code.length() || !Character.isJavaIdentifierStart(code.codePointAt(pos))) {
             return pos;
         }
-        int end = pos + 1;
-        while (isIdentPart(code, end)) end++;
+        return partsEnd(code, pos + Character.charCount(code.codePointAt(pos)));
+    }
+
+    private static int partsEnd(String code, int pos) {
+        int end = pos;
+        while (isIdentPart(code, end)) end += Character.charCount(code.codePointAt(end));
         return end;
     }
 
     private static boolean isIdentPart(String code, int pos) {
-        return pos < code.length() && Character.isJavaIdentifierPart(code.charAt(pos));
+        return pos < code.length() && Character.isJavaIdentifierPart(code.codePointAt(pos));
     }
 }

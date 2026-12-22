@@ -44,17 +44,41 @@ final class SymbolIndex {
     private final long[] masks;
     private final long[] originalMasks;
 
+    /** Names with look-alikes, folded, and their masks (S2-21); null where there are none. */
+    private final Folded[] folded;
+
+    /** An entry's names with look-alikes, folded; null for the one that has none. */
+    private record Folded(String name, long mask, String original, long originalMask) {
+        static Folded of(Entry e) {
+            String name = look(e.name());
+            String original = e.original() == null ? null : look(e.original());
+            if (name == null && original == null) return null;
+            return new Folded(
+                    name,
+                    name == null ? 0 : Fuzzy.maskOf(name),
+                    original,
+                    original == null ? 0 : Fuzzy.maskOf(original));
+        }
+
+        private static String look(String name) {
+            String look = LookAlikes.fold(name);
+            return look == name ? null : look;
+        }
+    }
+
     SymbolIndex(List<Entry> list) {
         entries = list.toArray(Entry[]::new);
         int n = entries.length;
         isClass = new boolean[n];
         masks = new long[n];
         originalMasks = new long[n];
+        folded = new Folded[n];
         for (int i = 0; i < n; i++) {
             Entry e = entries[i];
             isClass[i] = !isMember(e.kind());
             masks[i] = Fuzzy.maskOf(e.name());
             originalMasks[i] = e.original() == null ? 0 : Fuzzy.maskOf(e.original());
+            folded[i] = Folded.of(e);
         }
     }
 
@@ -205,7 +229,7 @@ final class SymbolIndex {
             more |= !classes.offerAll(part.classes());
             more |= !members.offerAll(part.members());
         }
-        var matcher = new Fuzzy.Matcher(q);
+        var matcher = new Both(q);
         var hits = new ArrayList<SymbolHit>(Math.min(limit, classes.size() + members.size()));
         int forClasses = classShare(limit, classes.size(), members.size());
         for (TopK keep : List.of(classes, members)) {
@@ -216,7 +240,7 @@ final class SymbolIndex {
                 boolean byOriginal = found < 0;
                 int i = byOriginal ? ~found : found;
                 Entry e = entries[i];
-                int score = matcher.score(byOriginal ? e.original() : e.name());
+                int score = byOriginal ? matcher.original(i) : matcher.name(i);
                 kept.add(new Found(i, score, matcher.marks(), byOriginal));
             }
             // Which ones stay: the heap's own order (score, shorter name, earlier), then shown.
@@ -321,9 +345,73 @@ final class SymbolIndex {
     /** What one part of the index holds for a query: its best classes and members. */
     private record Part(TopK classes, TopK members, boolean more) {}
 
+    /**
+     * A query and its look-alike reading, for one thread. A name is read as written; only if that
+     * fails and it has look-alikes, as it looks, scoring one less: the exact one goes first.
+     */
+    private final class Both {
+        final Fuzzy.Query q;
+        final Fuzzy.Query qf;
+        private final Fuzzy.Matcher exact;
+        private final Fuzzy.Matcher alike;
+        private Fuzzy.Matcher last;
+
+        Both(Fuzzy.Query q) {
+            this.q = q;
+            String look = LookAlikes.fold(q.text());
+            this.qf = look == q.text() ? q : Fuzzy.query(look);
+            this.exact = new Fuzzy.Matcher(q);
+            this.alike = new Fuzzy.Matcher(qf);
+        }
+
+        int name(int i) {
+            int score = score(exact, entries[i].name());
+            Folded f = folded[i];
+            return score == Fuzzy.NO_MATCH && f != null && f.name() != null
+                    ? alike(f.name())
+                    : score;
+        }
+
+        int original(int i) {
+            int score = score(exact, entries[i].original());
+            Folded f = folded[i];
+            return score == Fuzzy.NO_MATCH && f != null && f.original() != null
+                    ? alike(f.original())
+                    : score;
+        }
+
+        private int score(Fuzzy.Matcher m, String name) {
+            last = m;
+            return m.score(name);
+        }
+
+        private int alike(String name) {
+            int score = score(alike, name);
+            return score == Fuzzy.NO_MATCH ? score : score - 1;
+        }
+
+        /** The positions matched in the last name scored: the same in the real one. */
+        int[] marks() {
+            return last.marks();
+        }
+
+        boolean mayName(int i) {
+            Folded f = folded[i];
+            return Fuzzy.mayMatch(q, masks[i])
+                    || (f != null && f.name() != null && Fuzzy.mayMatch(qf, f.mask()));
+        }
+
+        boolean mayOriginal(int i) {
+            if (entries[i].original() == null) return false;
+            Folded f = folded[i];
+            return Fuzzy.mayMatch(q, originalMasks[i])
+                    || (f != null && f.original() != null && Fuzzy.mayMatch(qf, f.originalMask()));
+        }
+    }
+
     /** One part of the walk of {@link #search}: entries {@code from} (included) to {@code to}. */
     private Part scan(Fuzzy.Query q, int from, int to, int limit, Runnable checkCancelled) {
-        var matcher = new Fuzzy.Matcher(q);
+        var matcher = new Both(q);
         var classes = new TopK(limit);
         var members = new TopK(limit);
         // Whether a name matched and was not kept: more than the hits.
@@ -332,23 +420,22 @@ final class SymbolIndex {
             if (((i - from) & (CHECK_EVERY - 1)) == 0) checkCancelled.run();
             Entry e = entries[i];
             TopK keep = isClass[i] ? classes : members;
-            boolean byName = Fuzzy.mayMatch(q, masks[i]);
-            boolean byOriginal = e.original() != null && Fuzzy.mayMatch(q, originalMasks[i]);
+            boolean byName = matcher.mayName(i);
+            boolean byOriginal = matcher.mayOriginal(i);
             if (!byName && !byOriginal) continue;
             if (keep.full() && !canBeat(q, keep, e, byName, byOriginal)) {
                 // Left out, but it may match: say there is more (scored until one does).
                 if (!more) {
                     more =
-                            (byName && matcher.score(e.name()) != Fuzzy.NO_MATCH)
-                                    || (byOriginal
-                                            && matcher.score(e.original()) != Fuzzy.NO_MATCH);
+                            (byName && matcher.name(i) != Fuzzy.NO_MATCH)
+                                    || (byOriginal && matcher.original(i) != Fuzzy.NO_MATCH);
                 }
                 continue;
             }
-            int score = byName ? matcher.score(e.name()) : Fuzzy.NO_MATCH;
+            int score = byName ? matcher.name(i) : Fuzzy.NO_MATCH;
             int found = i;
             if (score == Fuzzy.NO_MATCH && byOriginal) {
-                score = matcher.score(e.original());
+                score = matcher.original(i);
                 found = ~i; // by its original name
             }
             if (score == Fuzzy.NO_MATCH) continue;

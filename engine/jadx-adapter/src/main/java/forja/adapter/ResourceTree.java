@@ -143,7 +143,7 @@ final class ResourceTree {
     Filtered filter(String query, int room, Runnable checkCancelled) {
         if (isEmpty()) return new Filtered(null, 0);
         Built b = built();
-        var walk = new Walk(query.toLowerCase(Locale.ROOT), room, checkCancelled);
+        var walk = new Walk(query, room, checkCancelled);
         List<FilterNode> kids = walk.folder(b.root);
         return new Filtered(
                 kids.isEmpty() ? null : new FilterNode(rootNode(), null, kids), walk.matches);
@@ -151,14 +151,16 @@ final class ResourceTree {
 
     private final class Walk {
         final String needle;
+        final String folded;
         final boolean byPath;
         final int room;
         final Runnable checkCancelled;
         int matches;
         int visited;
 
-        Walk(String needle, int room, Runnable checkCancelled) {
-            this.needle = needle;
+        Walk(String query, int room, Runnable checkCancelled) {
+            this.needle = LookAlikes.lower(query);
+            this.folded = LookAlikes.lower(LookAlikes.fold(query));
             this.byPath = needle.indexOf('/') >= 0;
             this.room = room;
             this.checkCancelled = checkCancelled;
@@ -181,8 +183,10 @@ final class ResourceTree {
         void file(Entry e, List<FilterNode> out) {
             if ((visited++ & 1023) == 0) checkCancelled.run();
             String name = nameOf(e.path);
-            String hay = (byPath ? e.path : name).toLowerCase(Locale.ROOT);
-            int at = hay.indexOf(needle);
+            String hay = byPath ? e.path : name;
+            int at = LookAlikes.lower(hay).indexOf(needle);
+            String look = at < 0 ? LookAlikes.fold(hay) : hay;
+            if (look != hay) at = LookAlikes.lower(look).indexOf(folded); // S2-21
             if (at < 0 || ++matches > room) return;
             // On the name: a path query marks what of it falls in the name.
             int nameStart = byPath ? e.path.length() - name.length() : 0;

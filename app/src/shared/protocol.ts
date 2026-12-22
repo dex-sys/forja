@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 9 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 10 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -46,6 +46,7 @@ export const Methods = {
   symbolsSearch: 'symbols/search',
   searchNames: 'search/names',
   searchText: 'search/text',
+  textCharacters: 'text/characters',
 } as const;
 
 /** JSON-RPC error codes (forja.protocol.ErrorCodes). */
@@ -332,6 +333,8 @@ export interface UsagePlace {
   /** Where the name is in `text`. */
   readonly from: number;
   readonly to: number;
+  /** In a line of Java, the names with non-ASCII characters in `text` (S2-21). */
+  readonly oddNames?: readonly TextRange[];
 }
 
 /** Result of node/usagesIn: where the symbol is used in one top-level class. */
@@ -410,4 +413,15 @@ export interface SearchTextResult {
   readonly total: number;
   /** Items of this answer that could not be searched. */
   readonly failed: number;
+}
+
+/** The Unicode name of a character (`text/characters`, S2-21); `UNASSIGNED` for none. */
+export interface CharacterName {
+  readonly codePoint: number;
+  readonly name: string;
+}
+
+/** One name per code point asked, in the same order. */
+export interface CharactersResult {
+  readonly characters: readonly CharacterName[];
 }
