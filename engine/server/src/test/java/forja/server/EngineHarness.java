@@ -48,6 +48,7 @@ final class EngineHarness implements AutoCloseable {
                                         ? new ProjectService(tasks, JadxProject.Options.defaults())
                                         : new ProjectService(
                                                 tasks, JadxProject.Options.defaults(), decompilers),
+                                new TextService(tasks),
                                 new TestService(tasks)),
                         serverIn,
                         toClient);

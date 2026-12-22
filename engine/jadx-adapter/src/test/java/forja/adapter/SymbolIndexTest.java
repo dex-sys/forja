@@ -100,6 +100,38 @@ class SymbolIndexTest {
         assertThat(result.more()).isTrue();
     }
 
+    private static SymbolIndex.Entry named(String name, String original) {
+        String id = "Lp/" + name + ";";
+        return new SymbolIndex.Entry(id, NodeKind.CLASS, name, original, null, "p", id);
+    }
+
+    @Test
+    void findsLookAlikesByTypingLatinLettersAfterTheExactName() {
+        String cyrillic = "Main\u0410ctivity"; // Cyrillic capital A
+        var index = new SymbolIndex(List.of(named(cyrillic, null), named("MainActivity", null)));
+        for (String query : List.of("MainActivity", "mainact")) {
+            var hits = index.search(query, 50, () -> {}).hits();
+            assertThat(hits.stream().map(SymbolHit::name).toList())
+                    .as(query)
+                    .containsExactly("MainActivity", cyrillic);
+            assertThat(hits.get(1).marks()).isEqualTo(hits.get(0).marks());
+        }
+        // Typing the Cyrillic letter finds only the name that has it.
+        assertThat(index.search("n\u0410c", 50, () -> {}).hits())
+                .extracting(SymbolHit::name)
+                .containsExactly(cyrillic);
+        // With the other one kept, there is still more.
+        assertThat(index.search("MainActivity", 1, () -> {}).more()).isTrue();
+    }
+
+    @Test
+    void findsALookAlikeOriginalName() {
+        var index = new SymbolIndex(List.of(named("C0001a", "\u0410pp")));
+        var hit = index.search("App", 50, () -> {}).hits().getFirst();
+        assertThat(hit.byOriginal()).isTrue();
+        assertThat(hit.marks()).containsExactly(0, 1, 2);
+    }
+
     @Test
     void membersKeepUpToHalfTheLimit() {
         assertThat(SymbolIndex.classShare(50, 80, 1)).isEqualTo(49);

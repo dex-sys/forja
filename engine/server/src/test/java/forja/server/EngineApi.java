@@ -69,6 +69,10 @@ public interface EngineApi {
     @JsonRequest("node/usagesIn")
     CompletableFuture<UsagesInResult> usagesIn(UsagesInParams params);
 
+    @JsonRequest("text/characters")
+    CompletableFuture<forja.protocol.CharactersResult> characters(
+            forja.protocol.CharactersParams params);
+
     @JsonRequest("test/count")
     CompletableFuture<Integer> count(TestService.CountParams params);
 

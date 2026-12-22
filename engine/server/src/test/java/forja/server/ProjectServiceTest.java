@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.gson.GsonBuilder;
+import forja.protocol.CharacterName;
+import forja.protocol.CharactersParams;
 import forja.protocol.ClassCodeParams;
 import forja.protocol.ClientInfo;
 import forja.protocol.CodeAnnotation;
@@ -73,6 +75,35 @@ class ProjectServiceTest {
             return Path.of(ProjectServiceTest.class.getResource("/fixtures/Hello.smali").toURI());
         } catch (URISyntaxException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void namesCharactersWithNoProjectOpen() throws Exception {
+        var result =
+                h.engine
+                        .characters(new CharactersParams(List.of(0x410, 0x1D5A0, 0x378)))
+                        .get(5, SECONDS);
+        assertThat(result.characters())
+                .containsExactly(
+                        new CharacterName(0x410, "CYRILLIC CAPITAL LETTER A"),
+                        new CharacterName(0x1D5A0, "MATHEMATICAL SANS-SERIF CAPITAL A"),
+                        new CharacterName(0x378, "UNASSIGNED"));
+    }
+
+    @Test
+    void refusesBadCodePoints() {
+        var tooMany = java.util.Collections.nCopies(65, 65);
+        for (var points : List.of(List.<Integer>of(), tooMany, List.of(-1), List.of(0x110000))) {
+            assertThatThrownBy(
+                            () -> h.engine.characters(new CharactersParams(points)).get(5, SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .cause()
+                    .isInstanceOfSatisfying(
+                            ResponseErrorException.class,
+                            e ->
+                                    assertThat(e.getResponseError().getCode())
+                                            .isEqualTo(ErrorCodes.INVALID_PARAMS));
         }
     }
 

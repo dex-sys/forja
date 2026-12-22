@@ -369,6 +369,10 @@ final class PackageTree {
     /** One walk of {@link #filter}. */
     private final class Filter {
         private final String needle;
+
+        /** The needle with its look-alikes folded, for the names that have some (S2-21). */
+        private final String folded;
+
         private final boolean qualified;
         private final int limit;
         private final Runnable checkCancelled;
@@ -376,7 +380,9 @@ final class PackageTree {
         private int visited;
 
         Filter(String query, int limit, Runnable checkCancelled) {
-            this.needle = query.replace('$', '.').toLowerCase(Locale.ROOT);
+            String typed = query.replace('$', '.');
+            this.needle = typed.toLowerCase(Locale.ROOT);
+            this.folded = LookAlikes.fold(typed).toLowerCase(Locale.ROOT);
             this.qualified = needle.indexOf('.') >= 0;
             this.limit = limit;
             this.checkCancelled = checkCancelled;
@@ -410,15 +416,23 @@ final class PackageTree {
                     : new FilterNode(classNode(cls), match, kids);
         }
 
+        /** Where the needle is in the name as written, or else as it looks; -1 if nowhere. */
+        private int find(String name) {
+            int at = name.toLowerCase(Locale.ROOT).indexOf(needle);
+            if (at >= 0) return at;
+            String look = LookAlikes.fold(name);
+            return look == name ? -1 : look.toLowerCase(Locale.ROOT).indexOf(folded);
+        }
+
         private Range match(ClassNode cls) {
             String name = displayName(cls);
             if (!qualified) {
-                int at = name.toLowerCase(Locale.ROOT).indexOf(needle);
+                int at = find(name);
                 return at < 0 ? null : new Range(at, at + needle.length());
             }
             // Inner classes use dots too: com.a.Outer.Inner. The name is its last part.
             String full = shownFullName(cls);
-            int at = full.toLowerCase(Locale.ROOT).indexOf(needle);
+            int at = find(full);
             if (at < 0) return null;
             int nameStart = full.length() - name.length();
             int start = Math.max(at, nameStart) - nameStart;

@@ -98,7 +98,10 @@ public final class JadxProject implements AutoCloseable {
         args.setCodeCache(cache);
         // Like jadx-gui: show the best effort for methods jadx could not fully decompile.
         args.setShowInconsistentCode(true);
+        // Which non-ASCII names are renamed is Forja's choice (S2-21), not jadx's: see the pass.
+        args.setRenamePrintable(false);
         var jadx = new JadxDecompiler(args);
+        jadx.addCustomPass(new OddNamesPass());
         try {
             listener.checkCancelled();
             listener.phase(OpenPhase.LOADING);
