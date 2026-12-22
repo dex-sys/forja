@@ -68,6 +68,20 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   - El filtro del árbol también encuentra ficheros, por nombre o, con `/`, por ruta.
 - Motor: `resource/content`, y `tree/children` y `tree/filter` con los recursos; el protocolo pasa
   a la versión 0.8.
+- **Búsqueda global** (S2-07): Ctrl+Mayús+F abre la pestaña «Search», la primera de la barra, que
+  busca en los nombres de clases, métodos y campos, en el código y en los recursos.
+  - Se lanza con Intro. Tiene mayúsculas, palabra completa y regex, y se puede apagar cada ámbito.
+  - Los resultados llegan mientras busca, con su progreso; Stop la para y deja lo encontrado. Las
+    clases del paquete de la app van primero. Se detiene al llegar a 10 000 resultados.
+  - La primera búsqueda en el código decompila el APK entero y guarda el texto comprimido en
+    memoria; las siguientes no tienen que esperar. Nada se escribe en disco.
+  - Abrir un resultado lleva a su línea; al volver a la pestaña, todo sigue como estaba.
+- Motor: `search/names` y `search/text`; el protocolo pasa a la versión 0.9.
+
+### Corregido
+- Recorrer muchas clases («Search all classes» de los usos, y ahora la búsqueda global) ya no llena
+  la memoria: jadx conservaba procesadas las dependencias de cada clase decompilada, y ahora se
+  descargan cada 1000 clases (S2-07).
 
 ### Cambiado
 - El filtro del árbol dice «Filter classes and files» y cuenta «N matches», porque también

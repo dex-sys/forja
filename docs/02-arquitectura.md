@@ -203,6 +203,27 @@ lo despliega como un paquete, y `resource/content(nodeId)` devuelve lo que guard
   Busca por nombre, o por ruta si la consulta lleva `/`.
 - **La app usa su propia gramática para XML y JSON**, como hace con smali, sin dependencias nuevas.
 
+**Búsqueda global, S2-07.** `search/names` responde de una vez con los nombres que contienen el
+texto. `search/text(scope, from, to)` busca en un tramo del código o de los recursos:
+- **Por tramos, no por notificaciones.** Los elementos tienen un orden fijo. La respuesta trae lo
+  encontrado, el total y `next`, donde seguir: vuelve a los 250 ms aunque no haya acabado el tramo.
+  Así los resultados llegan poco a poco, y para cancelar basta con no pedir más.
+- **Orden:** primero las clases del paquete del Manifest, luego las que comparten sus dos primeros
+  segmentos y al final el resto, casi todo librerías.
+- **El texto se guarda, el código no.** Buscar decompila cada clase una vez y guarda su texto
+  comprimido (`CodeTexts`, hasta 128 MB). No pasa por la caché LRU, o echaría las clases que el
+  usuario tiene abiertas. Binary Eye (2899 clases): unos 15 s la primera vez y décimas después.
+- **Hay que descargar lo que jadx procesa.** Decompilar una clase deja procesadas sus dependencias:
+  medio MB por clase, que en Element agotaría el heap. `DecompileGate` deja decompilar a la vez, y
+  cada 1000 clases para un momento y llama a `ClassNode.unload()`. Quien abre una clase no espera
+  por ello más de un cuarto de segundo. Lo usa también buscar usos.
+- **Una posición no basta para volver a un resultado.** Al decompilar otra vez una clase, jadx
+  cambia declaraciones de sitio en una de cada diez, más o menos. El resultado lleva su línea, y
+  la app la busca en el código que enseña (`resolvePlace`).
+- **Una regex no puede bloquear un hilo:** cada clase o fichero tiene 2 s. Lo que no se pudo buscar
+  se cuenta y se dice.
+- **Hilos propios** (`forja-searcher`), con menos prioridad: abrir una clase no espera a la búsqueda.
+
 ## 3. Identificadores estables
 
 Los `nodeId` se construyen con los **nombres originales (raw)** de jadx: clase

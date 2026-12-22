@@ -148,6 +148,14 @@ las opciones y cada una tiene un tooltip con su atajo (Ctrl+Mayús+S).
 - **Foco:** la imagen y la ficha toman el foco como lo toma el código. Esc vuelve al árbol, y la
   barra de búsqueda se aparta mientras no hay texto.
 
+**Búsqueda global (S2-07).** Es una pestaña del editor, siempre la primera, con una lupa.
+- **Arriba**, el campo con los mismos interruptores que la barra de S2-08 y un botón primario
+  «Search», que pasa a «Stop» mientras busca. Debajo, los ámbitos (Names, Code, Resources) y el
+  estado, en cifras tabulares, sobre una línea fina de progreso.
+- **Los resultados** usan las filas del panel de usos: sección, clase o fichero con su cuenta, y
+  línea con la coincidencia en `syntax.match`. Un clic selecciona; doble clic o Intro abren.
+- **Para lectores de pantalla** se anuncian el comienzo y el final, no cada cambio del progreso.
+
 **Barra de búsqueda (S2-08).** Una fila sobre el código, en `bg-app` como los paneles, con:
 - el campo en la fuente del código (lo que se busca es código) y, dentro de su extremo derecho,
   el contador en cifras tabulares: «3 of 17», «17 matches» o «No matches»;
