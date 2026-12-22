@@ -235,14 +235,14 @@ final class Usages {
                 : null;
     }
 
-    private static int[] lineStarts(String code) {
+    static int[] lineStarts(String code) {
         var starts = new ArrayList<Integer>();
         starts.add(0);
         for (int i = code.indexOf('\n'); i >= 0; i = code.indexOf('\n', i + 1)) starts.add(i + 1);
         return starts.stream().mapToInt(Integer::intValue).toArray();
     }
 
-    private static UsagePlace place(String code, int[] lineStarts, int start, int end) {
+    static UsagePlace place(String code, int[] lineStarts, int start, int end) {
         int index = java.util.Arrays.binarySearch(lineStarts, start);
         int line = index >= 0 ? index : -index - 2; // the last line start at or before `start`
         int lineStart = lineStarts[line];
@@ -255,10 +255,12 @@ final class Usages {
         if (to - from > MAX_TEXT) {
             int before = Math.max(0, (MAX_TEXT - (end - start)) / 3);
             from = Math.max(from, start - before);
-            to = Math.min(to, from + Math.max(MAX_TEXT, end - from));
+            to = Math.min(to, from + MAX_TEXT);
         }
         String text = code.substring(from, to);
-        return new UsagePlace(start, end, line + 1, text, start - from, end - from);
+        // A match longer than the line shown (a search's, S2-07) is marked to the end of it.
+        return new UsagePlace(
+                start, end, line + 1, text, start - from, Math.min(end - from, text.length()));
     }
 
     /** Whether an id is something node/usages answers for (not a package, not a local). */

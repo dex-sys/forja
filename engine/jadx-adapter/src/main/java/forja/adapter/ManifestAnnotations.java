@@ -36,8 +36,7 @@ final class ManifestAnnotations {
      * @return the class names that lead somewhere, sorted by start
      */
     static List<CodeAnnotation> of(String code, Predicate<String> isClass) {
-        Matcher pkg = PACKAGE.matcher(code);
-        String packageName = pkg.find() ? pkg.group(1) : "";
+        String packageName = packageName(code);
         var out = new ArrayList<CodeAnnotation>();
         Matcher element = ELEMENT.matcher(code);
         while (element.find()) {
@@ -57,6 +56,12 @@ final class ManifestAnnotations {
             }
         }
         return out;
+    }
+
+    /** The app's package, as the Manifest declares it; {@code ""} if it does not. */
+    static String packageName(String code) {
+        Matcher pkg = PACKAGE.matcher(code);
+        return pkg.find() ? pkg.group(1) : "";
     }
 
     /**

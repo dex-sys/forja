@@ -16,6 +16,10 @@ import forja.protocol.OpenProjectParams;
 import forja.protocol.ProgressParams;
 import forja.protocol.ProtocolVersion;
 import forja.protocol.Range;
+import forja.protocol.SearchNamesParams;
+import forja.protocol.SearchTextParams;
+import forja.protocol.SearchTextResult;
+import forja.protocol.SymbolHit;
 import forja.protocol.SymbolSearchParams;
 import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeFilterParams;
@@ -391,6 +395,97 @@ class ProjectServiceTest {
                 }
             }
         }
+    }
+
+    private static SearchTextParams text(String query, String scope, int from, int to) {
+        return new SearchTextParams(query, false, false, false, scope, from, to);
+    }
+
+    private static SearchNamesParams names(String query, Integer limit) {
+        return new SearchNamesParams(query, false, false, false, limit);
+    }
+
+    @Test
+    void searchesNamesAndText() throws Exception {
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+
+        assertThat(h.engine.searchNames(names("gree", null)).get(30, SECONDS).hits())
+                .extracting(SymbolHit::name)
+                .containsExactly("greet");
+        var r = h.engine.searchText(text("greet", SearchTextParams.CODE, 0, 256)).get(30, SECONDS);
+        assertThat(r.total()).isEqualTo(1);
+        assertThat(r.next()).isEqualTo(1);
+        assertThat(r.failed()).isZero();
+        assertThat(r.groups()).hasSize(1);
+        assertThat(r.groups().getFirst().node().id()).isEqualTo(HELLO);
+        assertThat(r.groups().getFirst().places()).isNotEmpty();
+        var none =
+                h.engine
+                        .searchText(text("greet", SearchTextParams.RESOURCES, 0, 1))
+                        .get(30, SECONDS);
+        assertThat(none).isEqualTo(new SearchTextResult(List.of(), 0, 0, 0));
+        // Spaces are searched, not stripped.
+        assertThat(
+                        h.engine
+                                .searchText(text(" greet", SearchTextParams.CODE, 0, 1))
+                                .get(30, SECONDS)
+                                .groups()
+                                .getFirst()
+                                .places()
+                                .getFirst()
+                                .from())
+                .isPositive();
+    }
+
+    @Test
+    void searchRefusesBadParams() throws Exception {
+        String code = SearchTextParams.CODE;
+        for (String query : new String[] {null, "", "  ", "a\nb", "a\rb", "a".repeat(513)}) {
+            assertThat(errorCode(h.engine.searchNames(names(query, null))))
+                    .as("names %s", query)
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+            assertThat(errorCode(h.engine.searchText(text(query, code, 0, 1))))
+                    .as("text %s", query)
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
+        assertThat(errorCode(h.engine.searchNames(null))).isEqualTo(ErrorCodes.INVALID_PARAMS);
+        assertThat(errorCode(h.engine.searchText(null))).isEqualTo(ErrorCodes.INVALID_PARAMS);
+        for (int limit : new int[] {0, 2_001}) {
+            assertThat(errorCode(h.engine.searchNames(names("a", limit))))
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
+        for (String scope : new String[] {null, "", "names"}) {
+            assertThat(errorCode(h.engine.searchText(text("a", scope, 0, 1))))
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
+        int[][] slices = {{-1, 1}, {1, 1}, {2, 1}, {0, 257}, {0, 0}};
+        for (int[] s : slices) {
+            assertThat(errorCode(h.engine.searchText(text("a", code, s[0], s[1]))))
+                    .as("from %s to %s", s[0], s[1])
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
+        String message = "Not a valid regular expression: Unclosed group near index 2";
+        assertThat(
+                        error(
+                                        h.engine.searchNames(
+                                                new SearchNamesParams("(a", false, false, true, 1)))
+                                .getMessage())
+                .isEqualTo(message);
+        assertThat(
+                        error(
+                                        h.engine.searchText(
+                                                new SearchTextParams(
+                                                        "(a", false, false, true, code, 0, 1)))
+                                .getMessage())
+                .isEqualTo(message);
+    }
+
+    @Test
+    void searchNeedsAProject() {
+        assertThat(errorCode(h.engine.searchNames(names("a", null))))
+                .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+        assertThat(errorCode(h.engine.searchText(text("a", SearchTextParams.CODE, 0, 1))))
+                .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
     }
 
     /** A sparse file big enough to keep the reading phase busy for a while. */

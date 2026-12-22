@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
@@ -188,6 +189,38 @@ final class ResourceTree {
             int start = Math.max(at, nameStart) - nameStart;
             int end = Math.max(at + needle.length(), nameStart) - nameStart;
             out.add(new FilterNode(fileNode(e), new Range(start, Math.max(start, end)), List.of()));
+        }
+    }
+
+    /** The kinds of file a search looks into (S2-07). */
+    private static final Set<String> SEARCHED =
+            Set.of(
+                    ResourceType.MANIFEST,
+                    ResourceType.XML,
+                    ResourceType.TABLE,
+                    ResourceType.TEXT,
+                    ResourceType.JSON);
+
+    /** The files that may hold text, for a search (S2-07): the Manifest first, then by path. */
+    List<TreeNode> textFiles() {
+        return built().files.values().stream()
+                .filter(e -> SEARCHED.contains(e.type))
+                .sorted(
+                        Comparator.comparing((Entry e) -> !e.path.equals(MANIFEST))
+                                .thenComparing(e -> e.path, BY_NAME))
+                .map(ResourceTree::fileNode)
+                .toList();
+    }
+
+    /** The app's package in the Manifest; {@code ""} without one that can be read. */
+    String manifestPackage() {
+        if (!built().files.containsKey(MANIFEST)) return "";
+        try {
+            String code = content(NodeIds.ofResource(MANIFEST)).code();
+            return code == null ? "" : ManifestAnnotations.packageName(code);
+        } catch (RuntimeException | StackOverflowError e) {
+            log.warn("jadx could not decode the Manifest", e);
+            return "";
         }
     }
 

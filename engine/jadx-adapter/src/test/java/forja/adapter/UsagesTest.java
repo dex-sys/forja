@@ -20,4 +20,15 @@ class UsagesTest {
         assertThat(Usages.callArity("new Foo.Bar()", 7)).isEqualTo(Usages.NOT_A_CALL);
         assertThat(Usages.callArity("new Foo(", 7)).isEqualTo(Usages.UNKNOWN);
     }
+
+    @Test
+    void aMatchLongerThanTheLineShownKeepsItsOffsets() {
+        String code = "  x = " + "a".repeat(1_000) + ";";
+        var place = Usages.place(code, Usages.lineStarts(code), 6, 1_006);
+        assertThat(place.start()).isEqualTo(6);
+        assertThat(place.end()).isEqualTo(1_006);
+        assertThat(place.text()).isEqualTo("a".repeat(Usages.MAX_TEXT));
+        assertThat(place.from()).isZero();
+        assertThat(place.to()).isEqualTo(Usages.MAX_TEXT);
+    }
 }
