@@ -212,6 +212,9 @@ export function SearchPane({ store, focusRequest, onOpen, onLeave }: SearchPaneP
             store.setExpanded(open);
           }}
           onOpen={onOpen}
+          onFocusLost={() => {
+            input.current?.focus();
+          }}
         />
       ) : (
         !running &&

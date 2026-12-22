@@ -179,6 +179,8 @@ interface ItemProps {
   readonly onSelect: (row: Row) => void;
   readonly onActivate: (row: Row) => void;
   readonly onToggle: (row: Row) => void;
+  /** The row goes away holding the focus. */
+  readonly onFocusLost: () => void;
 }
 
 const Item = memo(function Item({
@@ -189,9 +191,20 @@ const Item = memo(function Item({
   onSelect,
   onActivate,
   onToggle,
+  onFocusLost,
 }: ItemProps) {
+  const element = useRef<HTMLDivElement>(null);
+  // A new search empties the list, and a row can close over another: the focus would drop to
+  // <body>, out of reach of the pane's keys. A layout cleanup still finds the row in the page.
+  useLayoutEffect(() => {
+    const row = element.current;
+    return () => {
+      if (row && row === document.activeElement) onFocusLost();
+    };
+  }, [onFocusLost]);
   return (
     <div
+      ref={element}
       role="row"
       className={cx(treeClass.row, styles.item)}
       style={{ top }}
@@ -238,6 +251,8 @@ interface SearchResultsProps {
   readonly expansion: ReadonlyMap<string, boolean>;
   readonly onExpandedChange: (open: ReadonlySet<unknown>) => void;
   readonly onOpen: (node: TreeNode, target: CodeTarget | null) => void;
+  /** The row with the focus is going away: it must go somewhere that stays. */
+  readonly onFocusLost: () => void;
   readonly ref?: Ref<SearchResultsHandle>;
 }
 
@@ -246,6 +261,7 @@ export function SearchResults({
   expansion,
   onExpandedChange,
   onOpen,
+  onFocusLost,
   ref,
 }: SearchResultsProps) {
   const { names, code, resources } = run;
@@ -311,9 +327,9 @@ export function SearchResults({
   }));
 
   // The rows' handlers never change, so a row is drawn again only when it does.
-  const latest = useRef({ rows, expansion, onExpandedChange, onOpen });
+  const latest = useRef({ rows, expansion, onExpandedChange, onOpen, onFocusLost });
   useLayoutEffect(() => {
-    latest.current = { rows, expansion, onExpandedChange, onOpen };
+    latest.current = { rows, expansion, onExpandedChange, onOpen, onFocusLost };
   });
   const [handlers] = useState(() => {
     const toggle = (row: Row) => {
@@ -324,6 +340,9 @@ export function SearchResults({
     };
     return {
       toggle,
+      focusLost: () => {
+        latest.current.onFocusLost();
+      },
       select: (row: Row) => {
         setCurrent(row.id);
       },
@@ -397,6 +416,7 @@ export function SearchResults({
                 onSelect={handlers.select}
                 onActivate={handlers.activate}
                 onToggle={handlers.toggle}
+                onFocusLost={handlers.focusLost}
               />
             )
           );
