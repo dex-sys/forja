@@ -235,6 +235,12 @@ final class SymbolIndex {
         return new SymbolSearchResult(hits, more);
     }
 
+    /** A name of {@link #grep} that takes longer than this counts against the budget. */
+    private static final long SLOW_NAME_NANOS = 1_000_000;
+
+    /** The time {@link #grep} may spend in slow names before it answers with what it has. */
+    private static final long SLOW_NAMES_BUDGET_NANOS = 2_000_000_000L;
+
     /**
      * The entries in the order of a text search, worked out on the first one; see {@link #grep}.
      */
@@ -256,14 +262,22 @@ final class SymbolIndex {
         var classes = new ArrayList<Found>();
         var members = new ArrayList<Found>();
         boolean tooSlow = false;
+        // Time gone in slow names: an expression may be slow on each, just short of its limit,
+        // and there are hundreds of thousands. A plain one takes microseconds and never counts.
+        long slow = 0;
         long[] order = searchOrder(classRank);
         for (int k = 0; k < order.length; k++) {
             if ((k & (CHECK_EVERY - 1)) == 0) checkCancelled.run();
             if (classes.size() > limit && members.size() > limit) break;
+            if (slow > SLOW_NAMES_BUDGET_NANOS) {
+                tooSlow = true; // the rest is not searched
+                break;
+            }
             int i = (int) order[k]; // the low half
             var keep = isClass[i] ? classes : members;
             if (keep.size() > limit) continue;
             Entry e = entries[i];
+            long start = System.nanoTime();
             try {
                 boolean byOriginal = false;
                 int[] at = matcher.first(e.name(), checkCancelled);
@@ -276,6 +290,9 @@ final class SymbolIndex {
                 keep.add(new Found(i, 0, marks, byOriginal));
             } catch (TextMatcher.TooSlowException ex) {
                 tooSlow = true;
+            } finally {
+                long took = System.nanoTime() - start;
+                if (took > SLOW_NAME_NANOS) slow += took;
             }
         }
         int forClasses = classShare(limit, classes.size(), members.size());

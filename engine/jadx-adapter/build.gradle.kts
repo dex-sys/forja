@@ -15,4 +15,5 @@ dependencies {
     // jadx-core is annotated with @Nullable but does not publish the dependency; without it
     // javac warns about the missing annotation class (and -Werror fails the build).
     compileOnly(libs.jetbrains.annotations)
+    testCompileOnly(libs.jetbrains.annotations)
 }

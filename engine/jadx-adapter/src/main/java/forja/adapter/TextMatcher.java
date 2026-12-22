@@ -21,6 +21,12 @@ public final class TextMatcher {
     /** The time one item (a class, a file, a name) gets. */
     private static final long ITEM_DEADLINE_NANOS = TimeUnit.SECONDS.toNanos(2);
 
+    /** The time one name gets: it is short, and there are hundreds of thousands. */
+    private static final long NAME_DEADLINE_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
+
+    /** A position that is not between two characters of a word: a whole word starts and ends so. */
+    private static final String EDGE = "(?!(?<=[\\p{L}\\p{Nd}_])(?=[\\p{L}\\p{Nd}_]))";
+
     /** Matches counted in one item; past it, counting stops. */
     static final int MAX_COUNT = 10_000;
 
@@ -77,12 +83,35 @@ public final class TextMatcher {
         int flags = matchCase ? 0 : Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
         Pattern pattern = null;
         try {
-            if (regex) pattern = Pattern.compile(query, flags);
-            else if (!matchCase) pattern = Pattern.compile(query, flags | Pattern.LITERAL);
+            if (regex) {
+                // Compiled as typed first: the message of a bad one speaks of the user's text,
+                // and one like `a)(b` does not become valid inside a group.
+                pattern = Pattern.compile(query, flags);
+                if (wholeWord) pattern = wholeWords(query, flags);
+            } else if (!matchCase) pattern = Pattern.compile(query, flags | Pattern.LITERAL);
         } catch (StackOverflowError e) {
             throw new PatternSyntaxException("Nested too deeply", query, -1);
         }
-        return new TextMatcher(query, pattern, regex, wholeWord, deadlineNanos);
+        // An expression has the word edges in it; a text is checked match by match.
+        return new TextMatcher(query, pattern, regex, wholeWord && !regex, deadlineNanos);
+    }
+
+    /**
+     * {@code query} between two word edges. They are part of the expression so that it goes on to
+     * another way to match when one splits a word: {@code get|getName} finds {@code getName}.
+     */
+    private static Pattern wholeWords(String query, int flags) {
+        PatternSyntaxException failure = null;
+        // A comment ({@code (?x)}) or a quote ({@code \Q}) left open would take in the
+        // parenthesis that closes the group: end them first.
+        for (String end : new String[] {"", "\n", "\\E"}) {
+            try {
+                return Pattern.compile(EDGE + "(?:" + query + end + ")" + EDGE, flags);
+            } catch (PatternSyntaxException e) {
+                failure = e;
+            }
+        }
+        throw failure;
     }
 
     /**
@@ -93,14 +122,14 @@ public final class TextMatcher {
      */
     Matches find(String text, int keep, Runnable checkCancelled) {
         var found = new Collector(text, keep, MAX_COUNT);
-        scan(found, checkCancelled);
+        scan(found, deadlineNanos, checkCancelled);
         return new Matches(found.ranges, found.count);
     }
 
     /** The first match in {@code text} as {@code {start, end}}, or null. */
     int @Nullable [] first(String text, Runnable checkCancelled) {
         var found = new Collector(text, 1, 1);
-        scan(found, checkCancelled);
+        scan(found, Math.min(deadlineNanos, NAME_DEADLINE_NANOS), checkCancelled);
         return found.ranges.isEmpty() ? null : found.ranges.getFirst();
     }
 
@@ -131,7 +160,7 @@ public final class TextMatcher {
         }
     }
 
-    private void scan(Collector found, Runnable checkCancelled) {
+    private void scan(Collector found, long budget, Runnable checkCancelled) {
         String text = found.text;
         if (pattern == null) {
             int at = text.indexOf(literal);
@@ -143,7 +172,7 @@ public final class TextMatcher {
             return;
         }
         try {
-            Matcher m = pattern.matcher(new Guarded(text, deadlineNanos, checkCancelled));
+            Matcher m = pattern.matcher(new Guarded(text, budget, checkCancelled));
             if (!byLine) {
                 boolean more = m.find();
                 while (more && !found.done()) {

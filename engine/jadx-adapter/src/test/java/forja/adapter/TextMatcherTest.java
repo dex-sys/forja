@@ -84,6 +84,34 @@ class TextMatcherTest {
                 .containsExactly("5:key");
     }
 
+    private static TextMatcher wholeRegex(String query) {
+        return TextMatcher.compile(query, true, true, true);
+    }
+
+    @Test
+    void aWholeWordExpressionTriesItsOtherWaysToMatch() {
+        assertThat(found(wholeRegex("get|getName"), "a.getName() get()"))
+                .containsExactly("2:getName", "12:get");
+        assertThat(found(wholeRegex("a\\w*?"), "abc a")).containsExactly("0:abc", "4:a");
+    }
+
+    @Test
+    void wordEdgesKeepTheExpressionAsTyped() {
+        assertThat(found(wholeRegex("(?i)KEY"), "monkey Key")).containsExactly("7:Key");
+        assertThat(found(wholeRegex("(a)b\\1"), "xaba aba")).containsExactly("5:aba");
+        assertThat(found(wholeRegex("(?x) k e y # a comment"), "keys key"))
+                .containsExactly("5:key");
+        assertThat(found(wholeRegex("\\Qa.b"), "xa.b a.b")).containsExactly("5:a.b");
+        // At the ends of a line, with what looks behind and ahead.
+        assertThat(found(wholeRegex("(?<!x)key"), "key\nkey")).containsExactly("0:key", "4:key");
+        // An edge that is not a word character may touch anything.
+        assertThat(found(wholeRegex("\\(key\\)"), "a(key)b")).containsExactly("1:(key)");
+        assertThatThrownBy(() -> wholeRegex("a)(b"))
+                .isInstanceOf(PatternSyntaxException.class)
+                .hasMessageStartingWith("Unmatched closing ')'")
+                .hasMessageNotContaining("?:");
+    }
+
     @Test
     void anchorsAreTheEndsOfALine() {
         String text = "int a;\r\nint b;\nx";

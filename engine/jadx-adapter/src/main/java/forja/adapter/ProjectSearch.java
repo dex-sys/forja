@@ -5,6 +5,7 @@ import forja.protocol.SearchTextResult;
 import forja.protocol.TreeNode;
 import forja.protocol.UsagePlace;
 import jadx.api.ICodeInfo;
+import jadx.api.impl.SimpleCodeInfo;
 import jadx.core.dex.nodes.ClassNode;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -63,7 +64,8 @@ final class ProjectSearch {
                 classes.size(),
                 i -> {
                     ClassNode cls = classes.get(i);
-                    return new Item(tree.classNode(cls), codeOf(cls, checkCancelled), false);
+                    String code = codeOf(cls, checkCancelled);
+                    return new Item(tree.classNode(cls), code, code == null);
                 },
                 checkCancelled);
     }
@@ -77,8 +79,8 @@ final class ProjectSearch {
                 nodes.size(),
                 i -> {
                     TreeNode node = nodes.get(i);
-                    var content = resources.content(node.id());
-                    return new Item(node, content.code(), content.tooLarge());
+                    var file = resources.searchable(node.id());
+                    return new Item(node, file.code(), file.failed());
                 },
                 checkCancelled);
     }
@@ -131,25 +133,37 @@ final class ProjectSearch {
 
     /**
      * The code of a top-level class: what the user has open, else what an earlier search kept, else
-     * decompiled now, without entering the cache of the classes open.
+     * decompiled now, without entering the cache of the classes open. Null if jadx could not
+     * generate it: what it gives then is not kept.
      */
-    private String codeOf(ClassNode cls, Runnable checkCancelled) {
+    private @Nullable String codeOf(ClassNode cls, Runnable checkCancelled) {
         String key = cls.getRawName();
         if (!cache.contains(key)) {
             String kept = texts.get(key);
             if (kept != null) return kept;
         }
         gate.sweepIfDue(checkCancelled);
-        String code =
+        ICodeInfo info =
                 gate.reading(() -> {
                     boolean fresh = !cache.contains(key);
-                    ICodeInfo info = cache.withoutCaching(cls::getCode);
+                    ICodeInfo read = cache.withoutCaching(cls::getCode);
                     if (fresh) gate.decompiled();
-                    return info.getCodeStr();
+                    return read;
                 });
-        texts.put(key, code);
+        String code = info.getCodeStr();
+        boolean failed = isFailure(info);
+        if (!failed) texts.put(key, code);
         gate.sweepIfDue(checkCancelled);
-        return code;
+        return failed ? null : code;
+    }
+
+    /**
+     * Whether jadx gave the stack trace of a failed generation in place of the code (see {@code
+     * ClassNode.generateClassCode}): a plain info, where generated code carries its metadata. A
+     * class with methods that did not decompile is code, with comments, and does not count.
+     */
+    private static boolean isFailure(ICodeInfo info) {
+        return info instanceof SimpleCodeInfo && !info.getCodeStr().isEmpty();
     }
 
     /** Where each class comes in the search, by the id of the class or of one inside it. */

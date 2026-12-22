@@ -44,7 +44,9 @@ class SearchContractTest {
             <?xml version="1.0" encoding="utf-8"?>
             <manifest xmlns:android="http://schemas.android.com/apk/res/android"
                 package="com.forja.other">
-                <application android:label="needle"/>
+                <application android:label="needle">
+                    <activity android:name=".Shape"/>
+                </application>
             </manifest>
             """;
 
@@ -61,9 +63,9 @@ class SearchContractTest {
         files.put("assets/z.json", "{\"needle\": 1}\n");
         files.put("res/layout/main.xml", "<LinearLayout needle=\"needle\"/>\n");
         files.put("assets/big.txt", "a".repeat(8_000_001));
-        files.put("assets/b.txt", "nothing\r\n  the needle here\r\n");
+        files.put("assets/b.txt", "nothing\r\n  the needle here\r\nold\rmac\r");
         files.put("assets/data.bin", "needle");
-        files.put("AndroidManifest.xml", MANIFEST);
+        files.put("AndroidManifest.xml", MANIFEST.replace("\n", "\r\n"));
         Path apk = tmp.resolve("search.apk");
         try (var zip = new ZipOutputStream(Files.newOutputStream(apk))) {
             for (Map.Entry<String, String> f : files.entrySet()) {
@@ -208,6 +210,48 @@ class SearchContractTest {
         assertThat(r.groups().get(1).places().getFirst())
                 .extracting(UsagePlace::line, UsagePlace::text)
                 .containsExactly(2, "the needle here");
+    }
+
+    @Test
+    void offsetsInResourcesCountALineBreakAsOne() {
+        String code = project.resourceContent("res:assets/b.txt").code();
+        assertThat(code).isEqualTo("nothing\n  the needle here\nold\nmac\n");
+        var r = project.searchText(literal("mac"), true, 0, 256, () -> {});
+        assertThat(r.groups()).hasSize(1);
+        assertThat(r.groups().getFirst().places().getFirst())
+                .extracting(UsagePlace::start, UsagePlace::line, UsagePlace::text)
+                .containsExactly(code.indexOf("mac"), 4, "mac");
+        var manifest = project.resourceContent("res:AndroidManifest.xml");
+        assertThat(manifest.code()).doesNotContain("\r");
+        assertThat(manifest.annotations())
+                .extracting(a -> manifest.code().substring(a.start(), a.end()))
+                .containsExactly(".Shape");
+    }
+
+    @Test
+    void whatJadxCannotDecodeIsFailedNotSearched(@TempDir Path dir) throws Exception {
+        // A binary XML with an element and no strings to name it, which is no table either.
+        byte[] bad = {
+            3, 0, 8, 0, 44, 0, 0, 0, // the XML header
+            2, 1, 16, 0, 36, 0, 0, 0, 1, 0, 0, 0, -1, -1, -1, -1, // start of an element
+            -1, -1, -1, -1, 0, 0, 0, 0, 20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        };
+        Path apk = dir.resolve("bad.apk");
+        try (var zip = new ZipOutputStream(Files.newOutputStream(apk))) {
+            for (String name : List.of("res/layout/bad.xml", "resources.arsc")) {
+                zip.putNextEntry(new ZipEntry(name));
+                zip.write(bad);
+                zip.closeEntry();
+            }
+        }
+        try (var p =
+                JadxProject.open(List.of(apk), JadxProject.Options.defaults(), OpenListener.NONE)) {
+            // "Error" and "jadx" are in the trace jadx gives for a text.
+            var r = p.searchText(regex("Error|jadx"), true, 0, 256, () -> {});
+            assertThat(r.total()).isEqualTo(2);
+            assertThat(r.failed()).isEqualTo(2);
+            assertThat(r.groups()).isEmpty();
+        }
     }
 
     private static List<String> names(String query, boolean regex, int limit) {
