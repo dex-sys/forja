@@ -29,9 +29,9 @@
 | RF-11 | **Historial de navegación** atrás y adelante (Alt+← / Alt+→ y botones del ratón 4/5). | M | 2 |
 | RF-12 | **Panel de usos (xrefs)** de una clase, método o campo: agrupados por clase, con la línea de contexto resaltada y navegables con teclado. | M | 2 |
 | RF-13 | **Ir a clase o símbolo** (Ctrl+P / Ctrl+N) con búsqueda difusa sobre nombres actuales y originales. | M | 2 |
-| RF-14 | **Paleta de comandos** (Ctrl+Shift+P) que da acceso a todas las acciones y muestra su atajo. | S | 3 *(movido desde el 2 el 2026-12-13)* |
+| RF-14 | **Paleta de comandos** (Ctrl+Shift+P) que da acceso a todas las acciones y muestra su atajo. | S | 4 |
 | RF-15 | **Buscar en la clase abierta** (Ctrl+F) con resaltado de coincidencias. | M | 2 |
-| RF-16 | **Información al pasar el ratón o con un atajo** sobre un símbolo: firma completa, y nombre original si se ha renombrado. | C | 3 *(movido desde el 2 el 2026-12-13)* |
+| RF-16 | **Información al pasar el ratón o con un atajo** sobre un símbolo: firma completa, y nombre original si se ha renombrado. | C | 4 |
 
 ### Lector Cómodo: buscar
 
@@ -46,37 +46,43 @@
 |---|---|---|---|
 | RF-30 | **Vista smali** de la clase con resaltado, con alternancia Java ↔ smali (atajo) que mantiene el método en foco cuando es posible. | M | 2 |
 | RF-31 | **Árbol de recursos** del APK con visor de XML decodificado (incluidos **AndroidManifest.xml** y los `res/values/*.xml`, como **strings.xml**, que jadx genera desde `resources.arsc`) y vista previa de imágenes. | M | 2 |
-| RF-32 | **Tabla de strings** (`resources.arsc` / `strings.xml`) filtrable por nombre y valor. | M | 3 *(movido desde el 2 el 2026-12-13)* |
-| RF-33 | 🟡 **Resumen del APK**: paquete, versión, min/target SDK, permisos y **componentes exportados** (activities, services, receivers, providers), cada uno enlazado a su clase. | C | 3 *(movido desde el 2 el 2026-12-13)* |
+| RF-32 | **Tabla de strings** (`resources.arsc` / `strings.xml`) filtrable por nombre y valor. | M | 4 |
+| RF-33 | 🟡 **Resumen del APK**: paquete, versión, min/target SDK, permisos y **componentes exportados** (activities, services, receivers, providers), cada uno enlazado a su clase. | C | 4 |
 
 ### Workbench RE
 
 | ID | Requisito | Prio | Sprint |
 |---|---|---|---|
-| RF-40 | **Renombrar** clases, métodos, campos y variables locales (y paquetes si jadx lo soporta sin fricción). El cambio se ve en todas las vistas abiertas y se puede deshacer. | M | 3 |
+| RF-40 | **Renombrar** clases, métodos, campos y variables locales (y paquetes si jadx lo soporta sin fricción). El cambio se ve en todas las vistas abiertas y se puede deshacer. | M | 4 |
 | RF-41 | **Proyecto**: guardar y abrir una sesión con la referencia al APK (ruta + SHA-256), renombres, notas, marcadores y estado de la UI (pestañas y posiciones). Autoguardado. Aviso si el APK ha cambiado. | M | 3 |
-| RF-42 | **Marcadores** en clase, método o línea: crear, listar, saltar y borrar, por teclado. | M | 3 |
+| RF-42 | **Marcadores** en clase, método o línea: crear, listar, saltar y borrar, por teclado. | M | 4 |
 | RF-43 | **Notas** sobre un símbolo o una línea, visibles en el código (como comentario de jadx) y en un panel de notas. | M | 3 |
-| RF-44 | **Copiar como hook de Frida** un método: genera un script `Java.perform` con los **nombres originales de runtime** (aunque se haya renombrado), la sobrecarga exacta (`.overload(...)`), soporte para constructores (`$init`), métodos estáticos y clases internas (`$`), y log de argumentos y valor de retorno. | M | 3 |
-| RF-45 | 🟡 Importar renombres y comentarios de un proyecto `.jadx` de jadx-gui. | C | 3 |
+| RF-44 | **Copiar como hook de Frida** un método: genera un script `Java.perform` con los **nombres originales de runtime** (aunque se haya renombrado), la sobrecarga exacta (`.overload(...)`), soporte para constructores (`$init`), métodos estáticos y clases internas (`$`), y log de argumentos y valor de retorno. | M | 4 |
+| RF-45 | 🟡 Importar renombres y comentarios de un proyecto `.jadx` de jadx-gui. | C | 4 |
 | RF-46 | Exportar o importar mappings (Tiny/Enigma) mediante el plugin `jadx-rename-mappings`. | C | backlog |
 
 ### Grafos (añadidos por el PO el 2026-12-13)
 
 | ID | Requisito | Prio | Sprint |
 |---|---|---|---|
-| RF-54 | **Grafo de flujo de un método** al estilo IDA y con el diseño de Forja: bloques básicos con sus instrucciones **smali** o con su **Java**, aristas de rama (sí/no), switch, excepción y bucle; zoom, minimapa, teclado y salto al código. | M | 2 |
-| RF-55 | **Grafo de una clase**: llamadas entre sus métodos y con los vecinos externos. | S | 2 |
-| RF-56 | **Grafo entre clases**: herencia, interfaces y llamadas alrededor de una clase, con profundidad configurable. | C | 2 |
+| RF-54 | **Grafo de flujo de un método** al estilo IDA y con el diseño de Forja: bloques básicos con sus instrucciones **smali** o con su **Java**, aristas de rama (sí/no), switch, excepción y bucle; zoom, minimapa, teclado y salto al código. | M | 3 |
+| RF-55 | **Grafo de una clase**: llamadas entre sus métodos y con los vecinos externos. | S | 3 |
+| RF-56 | **Grafo entre clases**: herencia, interfaces y llamadas alrededor de una clase, con profundidad configurable. | C | 3 |
+
+### Rastreo de un dato (añadido por el PO el 2026-12-23)
+
+| ID | Requisito | Prio | Sprint |
+|---|---|---|---|
+| RF-57 | **Rastreo de un dato**: elegir una variable, un parámetro, un campo o el valor de una llamada y ver en un grafo por qué funciones pasa, de dónde viene y a dónde va. Las aristas dicen el motivo (argumento, retorno o campo); lo seguro se distingue de lo posible, y donde el análisis se corta, se dice. Salto al código y vuelta al grafo, límite de nodos con expansión y exportación a un HTML sin red. | M | 3 |
 
 ### Transversales
 
 | ID | Requisito | Prio | Sprint |
 |---|---|---|---|
 | RF-50 | **Atajos de teclado** para todas las acciones del alcance y una **hoja de atajos** consultable (Ctrl+/). | M | 2 |
-| RF-51 | **Ajustes**: tamaño de fuente de código, ligaduras sí/no, interlineado y opciones de jadx más útiles (desofuscación, nivel de comentarios, mostrar código inconsistente). | S | 3 |
-| RF-52 | **Acerca de**: versión, atribución de jadx y licencias de terceros. | M | 3 |
-| RF-53 | Si el motor JVM falla, la app lo detecta, lo explica y permite **reiniciarlo** sin perder el proyecto. | M | 1 (básico) / 3 (completo) |
+| RF-51 | **Ajustes**: tamaño de fuente de código, ligaduras sí/no, interlineado y opciones de jadx más útiles (desofuscación, nivel de comentarios, mostrar código inconsistente). | S | 4 |
+| RF-52 | **Acerca de**: versión, atribución de jadx y licencias de terceros. | M | 4 |
+| RF-53 | Si el motor JVM falla, la app lo detecta, lo explica y permite **reiniciarlo** sin perder el proyecto. | M | 1 (básico) / 4 (completo) |
 
 ---
 
