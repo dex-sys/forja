@@ -1,62 +1,70 @@
-# Sprint 3: Anotar y seguir el flujo
+# Sprint 3: Seguir un dato
 
 ## Planning (2026-12-23)
 
-**Objetivo:** *"Hago una sesión de análisis completa: comento, renombro, sigo las llamadas en un gráfico,
-saco un hook de Frida, cierro y al día siguiente lo encuentro todo igual."*
+**Objetivo:** *"Selecciono un dato y veo en un grafo por qué funciones pasa; veo el flujo de un método y
+sus llamadas; y dejo notas que se guardan."*
 
-**Milestone:** [Sprint 3](https://github.com/dex-sys/forja/milestone/3) · **Compromiso:** 54 puntos ·
-**Release prevista:** `v0.3.0`.
+**Milestone:** [Sprint 3](https://github.com/dex-sys/forja/milestone/3) · **Compromiso:** 61 puntos, el
+tope de la velocidad real (55 a 61) · **Release prevista:** `v0.3.0`.
 
-**Decisiones del PO en la planning:**
-- **Entra su lista y la sesión de análisis.** Los comentarios van primero.
-- **Habrá un Sprint 4,** que publica la v1.0.0. Recoge el gráfico de un método al estilo IDA (S2-15 a S2-18),
-  el rendimiento (S3-08), los ajustes (S3-07), la paleta (S2-06), la información al pasar el ratón (S2-13), el
-  resumen del APK (S2-14), importar `.jadx` (S3-13) y la release (S3-12): 45 puntos.
-- **Los comentarios se añaden con `;`,** como en IDA, o con el clic derecho. Se ven en el código y en un
-  panel que los lista.
-- **Gráfico de llamadas (#52):** parte de un método y se abre a mano, también entre ficheros; se quitan
-  nodos, se salta al código y se exporta la imagen.
-- **React Native y Hermes (#96):** detectarlo y sacar sus textos y nombres de funciones, sin desensamblar.
+> La planning se hizo dos veces el mismo día. La primera ponía delante los comentarios y dejaba el grafo de un
+> método para el Sprint 4. Después, el PO pidió la épica **Rastreo de un dato** (E11) y puso los grafos por
+> delante de las notas. Lo que sigue es lo vigente.
+
+**Decisiones del PO:**
+- **El rastreo de un dato (#103) es la prioridad.** Se elige un dato en el código y un grafo enseña por qué
+  funciones pasa. No es el grafo de llamadas: una función que se llama pero no toca el dato no sale.
+- **Después, los grafos** (E10, #48 a #52, en su orden), que reutilizan la vista del rastreo.
+- **Las notas (#31) ceden el sitio** y van detrás.
+- **Trabajo sin supervisión** hasta la mañana del 2026-12-24, con el equipo como **PO delegado**. Sus
+  decisiones están en [su tabla](#decisiones-del-po-delegado). Publicar, cambiar permisos o relajar «cero red»
+  sigue reservado al PO.
 
 | Orden | Issue | Historia | Pts |
 |---|---|---|---|
 | 1 | #88 | La búsqueda global pasa a veces de 50 ms (acción de la retro del S2) | 2 |
-| 2 | #28 | S3-02 · Proyecto: guardar, abrir y autoguardado | 5 |
-| 3 | #31 | S3-05 · Comentarios en el código y panel | 5 |
-| 4 | #96 | S3-14 · Detectar React Native y Hermes, con sus textos y funciones | 5 (provisional) |
-| 5 | #52 | S2-19 · Gráfico de llamadas entre clases | 8 |
-| 6 | #29 | S3-03 · Recordar la sesión: pestañas, posiciones y árbol | 3 |
-| 7 | #27 | S3-01 · Renombrar símbolos | 8 |
-| 8 | #32 | S3-06 · Copiar como hook de Frida | 5 |
-| 9 | #23 | S2-11 · Tabla de strings | 3 |
-| 10 | #30 | S3-04 · Marcadores | 3 |
-| 11 | #37 | S3-11 · Recuperación completa si cae el motor | 2 |
-| 12 | #36 | S3-10 · "Acerca de" y licencias | 2 |
-| 13 | #35 | S3-09 · Paquete .deb | 3 |
+| 2 | #104 | S3-15 · Spike: flujo de un dato desde jadx y layout del grafo | 2 |
+| 3 | #105 | S3-16 · Rastreo: argumentos y retornos, en una pestaña | 8 |
+| 4 | #106 | S3-17 · Rastreo: campos, interfaces y certeza | 8 |
+| 5 | #107 | S3-18 · Rastreo: grafos grandes, minimapa y búsqueda | 5 |
+| 6 | #108 | S3-19 · Rastreo: exportar a HTML | 2 |
+| 7 | #48 | S2-15 · Spike: grafo de flujo desde jadx | 1 |
+| 8 | #49 | S2-16 · Motor: grafo de flujo de un método | 5 |
+| 9 | #50 | S2-17 · Vista de grafo de flujo de método | 5 |
+| 10 | #51 | S2-18 · Modo clase: llamadas entre métodos | 5 |
+| 11 | #52 | S2-19 · Modo entre clases: herencia y llamadas | 8 |
+| 12 | #28 | S3-02 · Proyecto: guardar, abrir y autoguardado | 5 |
+| 13 | #31 | S3-05 · Notas en el código y panel | 5 |
 
-**Por qué este orden:**
-- #88 va primero porque los gráficos también cargarán la ventana.
-- Los comentarios necesitan dónde guardarse: el proyecto (#28) va justo antes.
-- La prueba corta de Hermes va antes del gráfico, que marcará dónde el Java pasa a JavaScript.
-- Renombrar es la historia más grande de las que quedan y toca todas las vistas: va cuando el proyecto ya
-  guarda.
+**Pasan al Sprint 4,** con el motivo en cada issue: #23, #27, #29, #30, #32, #35, #36, #37 y #96. Con lo que ya
+tenía, suma 59 puntos y publica la `v1.0.0`.
 
-**Orden de recorte (propuesta del equipo, pendiente del PO):** primero #30 (marcadores), después #23 (tabla
-de strings). La lista del PO no se recorta.
+**Orden de recorte:** desde el final de la tabla hacia arriba. La épica E11 no se recorta.
 
-**Cómo trabajamos** (acciones de la retro del S2):
-- comprobar en el código o en jadx cada dato antes de usarlo en una pregunta al PO;
-- cada historia de interfaz añade su prueba a `app/e2e`, y mira lo que se pinta, no solo el estado;
-- al acabar cada historia, ningún proceso de prueba abierto;
-- una versión para que el PO la pruebe a mitad de sprint, tras el gráfico (#52).
+**Cómo trabajamos esta vez:**
+- las acciones de la retro del S2: comprobar cada dato en el código, una prueba en `app/e2e` por historia de
+  interfaz que mire lo que se pinta, y ningún proceso de prueba abierto al acabar;
+- cada PR demuestra su resultado: tabla de criterios con su prueba, un control negativo y capturas revisadas;
+- una sola tarea pesada a la vez en el equipo del PO.
 
 **Riesgos:**
-- **Hermes:** su formato cambia entre versiones. La estimación se revisa al acabar la prueba corta.
-- **El gráfico** necesita colocar los nodos, y eso puede pedir una dependencia nueva: se pregunta antes.
+- **R-12:** el flujo de datos sale de la representación interna de jadx. El spike (#104) decide antes de
+  comprometer la vista.
+- **R-13:** layout lento o ilegible con muchos nodos. Hay un límite visible y se dibuja fuera de la interfaz.
+- **R-15, nuevo:** que el grafo aparente ser completo cuando no lo es. Lo incierto y lo cortado se dicen
+  siempre, y se contrasta una muestra con el smali de un APK real.
+
+## Decisiones del PO delegado
+
+| Fecha | Decisión | Descartado y por qué | Cómo se revierte |
+|---|---|---|---|
+| 2026-12-23 | **Compromiso de 61 puntos,** con #28 (proyecto) dentro, porque sin él las notas no se guardarían | Dejar #28 fuera y guardar las notas aparte: habría que rehacerlo con el proyecto | Mover #28 y #31 al Sprint 4 |
+| 2026-12-23 | **#48 baja de 2 a 1 punto y #50 de 8 a 5:** el layout y la vista los hace antes el rastreo | Mantener los puntos y sacar #52: el PO pidió los cinco | Reestimar en la próxima planning |
+| 2026-12-23 | **Al Sprint 4 pasa también #96 (React Native y Hermes),** que era Must | Meterla y sacar las notas: el PO puso las notas en el orden de esta noche y #96 no | Cambiar su milestone |
 
 ## Seguimiento
 
 | Fecha | Historia | Estado | Nota |
 |---|---|---|---|
-| 2026-12-23 | Planning | Hecho | Compromiso de 54 puntos. Se crea el Sprint 4 con 45. |
+| 2026-12-23 | Planning | Hecho | Compromiso de 61 puntos. Se crean la épica E11 (#103) y sus cinco historias. |

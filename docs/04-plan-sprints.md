@@ -137,17 +137,17 @@ e2e sin red de los dos sprints (5 pts, movida desde el S1 el 2026-12-14). **Rele
 >
 > Detalle en [`sprints/sprint-2.md`](sprints/sprint-2.md).
 
-### Sprint 3: Anotar y seguir el flujo (54 pts)
+### Sprint 3: Seguir un dato (61 pts)
 
-**Objetivo:** *"Hago una sesión de análisis completa: comento, renombro, sigo las llamadas en un gráfico,
-saco un hook de Frida, cierro y al día siguiente lo encuentro todo igual."*
+**Objetivo:** *"Selecciono un dato y veo en un grafo por qué funciones pasa; veo el flujo de un método y sus
+llamadas; y dejo notas que se guardan."*
 
 **Release:** `v0.3.0`. Detalle y orden en [`sprints/sprint-3.md`](sprints/sprint-3.md).
 
-### Sprint 4: Gráfico de un método y v1.0.0 (45 pts)
+### Sprint 4: Sesión de análisis completa y v1.0.0 (59 pts)
 
-Añadido por el PO en la planning del Sprint 3 (2026-12-23), porque no cabía todo: S2-15 a S2-18 (gráfico de
-un método al estilo IDA), S3-07, S3-08, S3-12, S3-13, S2-06, S2-13 y S2-14. **Release:** `v1.0.0`.
+Añadido por el PO en la planning del Sprint 3 (2026-12-23), porque no cabía todo: S3-01, S3-03, S3-04, S3-06 a
+S3-14, S2-06, S2-11, S2-13 y S2-14. **Release:** `v1.0.0`.
 
 > **Aviso sobre la capacidad:** la velocidad del S1 es desconocida y 55 puntos es una carga
 > alta. Si a mitad del sprint vamos por detrás, las primeras en salir (de vuelta al backlog
@@ -175,6 +175,7 @@ un método al estilo IDA), S3-07, S3-08, S3-12, S3-13, S2-06, S2-13 y S2-14. **R
 | R-12 | **Grafos:** los bloques básicos y las regiones son API interna de jadx (`jadx.core`), no pública | Media | Alto | Spike S2-15 antes de comprometer la vista; todo dentro de `jadx-adapter` con tests de contrato (ADR-0005) |
 | R-13 | **Grafos:** layout lento o ilegible en métodos enormes (miles de bloques) o en grafos entre clases | Media | Medio | Límite de tamaño con respuesta parcial y aviso; plegado; layout fuera del hilo de UI; cifra objetivo en el spike |
 | R-14 | **Sprint 2 sobrecargado** (75 pts frente a ~55) tras añadir la épica E10 y S2-20 | Alta | Medio | Orden de recorte acordado (S2-19, S2-18); compromiso fijado en la planning con la velocidad real del S1 |
+| R-15 | **Rastreo de un dato:** el grafo aparenta ser completo y el investigador se fía de un camino que falta o que no ocurre | Alta | Alto | Certeza y cortes visibles en cada arista y nodo; tests con el conjunto exacto de nodos y aristas; 20 aristas de un APK real contrastadas con el smali en cada entrega |
 
 ## 6. Preguntas abiertas (no bloquean la aprobación)
 
