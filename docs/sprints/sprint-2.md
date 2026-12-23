@@ -160,12 +160,13 @@ Propuesta del equipo. El PO puede añadir puntos.
 - **Las pruebas de punta a punta llegaron al final.** Hasta S1-11, las de cada historia eran scripts
   locales, fuera del repositorio y del CI.
 - **El límite de 50 ms se mide solo en local** y con margen escaso: #88 apareció al cerrar el sprint.
-- **Quedaron procesos de prueba abiertos cinco días** tras la release v0.1.0.
+- **Quedaron procesos de prueba abiertos cinco días** tras la release v0.1.0: la comprobación sin red
+  cerraba su lanzador y no la app. Arreglado al cerrar el sprint.
 
 **Acciones para el Sprint 3**
 1. **Comprobar en el código o en jadx cada dato** antes de usarlo en una pregunta al PO.
 2. **Cada historia de interfaz añade su prueba a `app/e2e`** en el mismo PR, con el foco al abrir, al
    cerrar y al cargar despacio.
 3. **Arreglar #88 al empezar,** antes de los grafos, que también cargarán la ventana.
-4. **Las comprobaciones locales terminan sus procesos** y lo verifican al acabar.
+4. **Al acabar cada historia, comprobar que no quedan procesos de prueba abiertos.**
 5. **Recortar en la planning:** el Sprint 3 tiene 22 historias y 92 puntos, frente a una velocidad de 55.
