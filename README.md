@@ -41,6 +41,7 @@ chmod +x Forja-0.2.0-x86_64.AppImage
 
 `gh attestation` necesita GitHub CLI 2.49 o posterior, y Debian 13 trae la 2.46: instala la del
 [repositorio oficial de GitHub CLI](https://github.com/cli/cli/blob/trunk/docs/install_linux.md).
+Pide además haber iniciado sesión con cualquier cuenta de GitHub (`gh auth login`).
 `sha256sum` funciona con lo que trae el sistema.
 
 Forja no se conecta a nada. Antes de publicarse, cada release abre un APK en un Debian 13 sin
