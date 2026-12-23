@@ -8,8 +8,8 @@ sin telemetría.
 
 > **Estado:** segunda versión, [v0.2.0](https://github.com/dex-sys/forja/releases/tag/v0.2.0)
 > (Sprint 2): además de leer el código, se navega por él con definición, usos, búsqueda global,
-> pestañas, smali y recursos, todo con el teclado. Renombrar, los proyectos y los grafos llegan en
-> el Sprint 3. La imagen de arriba es la **maqueta aprobada** del design system, no una captura.
+> pestañas, smali y recursos, todo con el teclado. Los comentarios, los proyectos, renombrar y
+> el gráfico de llamadas llegan en el Sprint 3. La imagen de arriba es la **maqueta aprobada** del design system, no una captura.
 
 ## Qué es
 
@@ -41,6 +41,7 @@ chmod +x Forja-0.2.0-x86_64.AppImage
 
 `gh attestation` necesita GitHub CLI 2.49 o posterior, y Debian 13 trae la 2.46: instala la del
 [repositorio oficial de GitHub CLI](https://github.com/cli/cli/blob/trunk/docs/install_linux.md).
+Pide además haber iniciado sesión con cualquier cuenta de GitHub (`gh auth login`).
 `sha256sum` funciona con lo que trae el sistema.
 
 Forja no se conecta a nada. Antes de publicarse, cada release abre un APK en un Debian 13 sin
