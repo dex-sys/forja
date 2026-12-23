@@ -256,6 +256,9 @@ test('possible paths and library functions off and on, with the keyboard', async
   await expect.poll(() => drawn(page)).toEqual(['attach']);
   await expect(status.filter({ hasText: 'hidden' })).toHaveText('1 function. 3 hidden.');
   await expect(pane(page)).toContainText('The filters hide every other function.');
+  // The details do not say that there is no way on: it is hidden.
+  await expect(details(page)).toContainText('The filters hide 1 way here.');
+  await expect(details(page)).not.toContainText('No way on was found.');
 
   await page.keyboard.press('Tab');
   await page.keyboard.press('Space');

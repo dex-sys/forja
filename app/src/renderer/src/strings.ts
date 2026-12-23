@@ -386,6 +386,7 @@ export const strings = {
       noCallers: 'No calls to it in the app',
       outsideCaller: 'Called by Android or a library',
       reflection: 'Not followed: reflection',
+      dynamic: 'Not followed: linked when it runs',
       thrown: 'Not followed: thrown as an exception',
       outsideField: 'Not followed: field outside the APK',
       neverWritten: 'The app never writes the field',
@@ -398,6 +399,7 @@ export const strings = {
     goesOn: 'The value goes on',
     nothingIn: 'No way in was found.',
     nothingOut: 'No way on was found.',
+    hiddenWays: (n: number) => `The filters hide ${String(n)} ${n === 1 ? 'way' : 'ways'} here.`,
     as: (what: string) => `as ${what}`,
     /** One of several places of the same way. */
     place: (n: number, of: number) => `place ${String(n)} of ${String(of)}`,

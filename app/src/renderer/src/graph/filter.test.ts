@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL, filterGraph, type Direction, type Filter } from './filter';
+import { ALL, filterGraph, hiddenWays, type Direction, type Filter } from './filter';
 import { edge, node, result } from './fixtures';
 
 const back = { ahead: false, behind: true };
@@ -41,6 +41,18 @@ describe('the direction filter', () => {
   it('always keeps the start', () => {
     const alone = result([origin, node('a')], [edge(0, 1)]);
     expect(names(alone, { direction: 'from' }).nodes).toEqual(['o']);
+  });
+});
+
+describe('the ways a filter hides', () => {
+  it('are counted at both ends, and none while all is shown', () => {
+    const all = result([origin, node('sure'), node('a')], [edge(0, 1), edge(0, 2, maybe), edge(2, 0, maybe)]);
+    const of = (filter: Partial<Filter>) => hiddenWays(all, filterGraph(all, { ...ALL, ...filter }));
+    const o = all.nodes[0]?.id ?? '';
+    const sure = all.nodes[1]?.id ?? '';
+    expect(of({ possible: false }).get(o)).toEqual({ in: 1, out: 1 });
+    expect(of({ possible: false }).get(sure)).toEqual({ in: 0, out: 0 });
+    expect(of({}).get(o)).toEqual({ in: 0, out: 0 });
   });
 });
 

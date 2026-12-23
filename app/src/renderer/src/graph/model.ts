@@ -4,7 +4,7 @@ import type { TraceCut, TraceEdge, TraceNode, TracePoint, TraceResult } from '@s
 import { strings } from '../strings';
 import { codeLabel, isUnseen } from '../ui/odd-chars';
 import { columnsOf } from './columns';
-import { filterGraph, type Filter, type Graph } from './filter';
+import { filterGraph, hiddenWays, type Filter, type Graph, type HiddenWays } from './filter';
 import type { Layout, LayoutEdge, LayoutNode, LayoutOptions, Point } from './layout';
 
 export const BOX_WIDTH = { min: 120, max: 280 };
@@ -54,6 +54,8 @@ export interface Drawing {
   readonly filter: Filter;
   /** How many nodes the filter's toggles hid. */
   readonly hidden: number;
+  /** How many ways of each node the filter hid. */
+  readonly hiddenWays: HiddenWays;
   readonly boxes: readonly Box[];
   readonly edges: readonly TraceEdge[];
   readonly lines: readonly Line[];
@@ -224,7 +226,7 @@ function partsOf(pair: Pair, edges: readonly TraceEdge[], boxes: readonly Box[])
 
 /** The drawing of `graph`, its boxes where `layout` put them. */
 export function drawingFrom(
-  graph: Graph & { readonly hidden: number },
+  graph: Graph & { readonly hidden: number; readonly hiddenWays?: HiddenWays },
   pairs: readonly Pair[],
   layout: Layout,
   filter: Filter,
@@ -255,6 +257,7 @@ export function drawingFrom(
   return {
     filter,
     hidden: graph.hidden,
+    hiddenWays: graph.hiddenWays ?? new Map(),
     boxes,
     edges: graph.edges,
     lines,
@@ -278,7 +281,8 @@ export async function buildDrawing(
     pairs.map((p) => ({ from: String(p.a), to: String(p.b) })),
     GAPS,
   );
-  return drawingFrom(graph, pairs, placed, filter);
+  const ways = hiddenWays(result, graph);
+  return drawingFrom({ ...graph, hiddenWays: ways }, pairs, placed, filter);
 }
 
 /** The ways into box `i` (or out of it), each with the box at the other end. */

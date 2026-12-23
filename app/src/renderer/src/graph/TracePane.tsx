@@ -385,15 +385,12 @@ function Details({
     const list = waysOf(drawing, index, side).flatMap(({ edge, other }) =>
       edge.places.map((point, i) => ({ edge, other, point, i })),
     );
-    if (list.length === 0) {
-      return (
-        <p className={cx(styles.none)}>
-          {side === 'in' ? strings.trace.nothingIn : strings.trace.nothingOut}
-        </p>
-      );
-    }
+    const hidden = drawing.hiddenWays.get(node.id)?.[side] ?? 0;
+    const none = side === 'in' ? strings.trace.nothingIn : strings.trace.nothingOut;
+    const note = hidden > 0 ? strings.trace.hiddenWays(hidden) : list.length === 0 ? none : null;
     return (
-      <ul>
+      <>
+      {list.length > 0 && <ul>
         {list.map(({ edge, other, point, i }, key) => {
           const way = wayText(edge);
           return (
@@ -417,7 +414,9 @@ function Details({
             </li>
           );
         })}
-      </ul>
+      </ul>}
+      {note && <p className={cx(styles.none)}>{note}</p>}
+      </>
     );
   };
   return (

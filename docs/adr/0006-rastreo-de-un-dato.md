@@ -117,8 +117,12 @@ reconocen por su nombre. Por eso el motor sigue primero lo cierto, y la vista po
 Si una función de fuera recibe el dato y un objeto al que Android puede llamar (una interfaz como
 `View.OnClickListener`, o una clase cuyo nombre acaba en `Listener`, `Callback`, `Receiver`…), el dato puede
 acabar en las funciones de ese objeto que aceptan su tipo. Sale siempre como **posible**. Los tipos que
-guardan valores (`List`, `Map`, `CharSequence`) no cuentan como callback. Con ellos, los rastreos de Binary Eye que
-llegan al límite pasan de 491 a 503 de 1.571.
+guardan valores (`List`, `Map`, `CharSequence`) no cuentan como callback, ni las funciones que lo quitan
+(`removeOnClickListener`, `unregisterReceiver`). Con ellos, los rastreos de Binary Eye que llegan al límite pasan
+de 491 a 500 de 1.571.
+
+Una lambda que se enlaza al ejecutar (`invokedynamic`) se dice como corte: "linked when it runs". En un DEX es raro,
+porque D8 convierte las lambdas en clases.
 
 Una función que nadie llama en el APK, pero que responde a un método de Android o de una librería, dice
 "la llama Android o una librería" y no "nadie la llama".

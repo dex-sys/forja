@@ -54,6 +54,9 @@ class TraceContractTest {
         try (var files = Files.list(dir)) {
             List<Path> smali = new ArrayList<>(files.sorted().toList());
             smali.addAll(commands());
+            smali.addAll(tasks());
+            smali.addAll(subscribers());
+            smali.add(spans());
             project = JadxProject.open(smali, JadxProject.Options.defaults(), OpenListener.NONE);
         }
     }
@@ -94,6 +97,72 @@ class TraceContractTest {
                             ".end method"));
         }
         return out;
+    }
+
+    /** More classes that Android may run than a trace follows. */
+    private static List<Path> tasks() throws IOException {
+        List<Path> out = new ArrayList<>();
+        for (int i = 1; i <= 13; i++) {
+            out.add(
+                    smali(
+                            "Task" + i,
+                            ".class public " + PKG + "Task" + i + ";",
+                            ".super Ljava/lang/Object;",
+                            ".implements Ljava/lang/Runnable;",
+                            ".method public run()V",
+                            "    .registers 1",
+                            "    return-void",
+                            ".end method"));
+        }
+        return out;
+    }
+
+    /** A text of the app's own. */
+    private static Path spans() throws IOException {
+        return smali(
+                "Spans",
+                ".class public " + PKG + "Spans;",
+                ".super Ljava/lang/Object;",
+                ".implements Landroid/text/Spannable;",
+                ".method public setSpan(Ljava/lang/Object;III)V",
+                "    .registers 5",
+                "    return-void",
+                ".end method");
+    }
+
+    /** A library that comes with the app: its callback declares nothing, it inherits it. */
+    private static List<Path> subscribers() throws IOException {
+        String next = "onNext(Ljava/lang/Object;)V";
+        return List.of(
+                smali(
+                        "Subscriber",
+                        ".class public interface abstract Lio/reactivex/Subscriber;",
+                        ".super Ljava/lang/Object;",
+                        ".method public abstract " + next,
+                        ".end method"),
+                smali(
+                        "FlowSubscriber",
+                        ".class public interface abstract Lio/reactivex/FlowSubscriber;",
+                        ".super Ljava/lang/Object;",
+                        ".implements Lio/reactivex/Subscriber;"),
+                smali(
+                        "Flow",
+                        ".class public Lio/reactivex/Flow;",
+                        ".super Ljava/lang/Object;",
+                        ".method public static"
+                                + " give(Ljava/lang/String;Lio/reactivex/FlowSubscriber;)V",
+                        "    .registers 2",
+                        "    return-void",
+                        ".end method"),
+                smali(
+                        "Ours",
+                        ".class public " + PKG + "Ours;",
+                        ".super Ljava/lang/Object;",
+                        ".implements Lio/reactivex/FlowSubscriber;",
+                        ".method public " + next,
+                        "    .registers 2",
+                        "    return-void",
+                        ".end method"));
     }
 
     private static Path smali(String name, String... lines) throws IOException {
@@ -556,6 +625,77 @@ class TraceContractTest {
         TraceResult r = parameter("Callback", "later(Landroid/os/Handler;J)V", 2);
         assertThat(edges(r))
                 .containsExactlyInAnyOrder("> Callback.later -> Handler.postDelayed: argument 2");
+    }
+
+    @Test
+    void javasOwnCallbacksAreFollowed() {
+        TraceResult r =
+                parameter(
+                        "Listeners",
+                        "each(Ljava/util/Optional;Landroid/content/SharedPreferences;)V",
+                        1);
+        assertThat(edges(r))
+                .containsExactlyInAnyOrder(
+                        "> Listeners.each -> Optional.ifPresent: argument 0",
+                        "> Optional.ifPresent -> Listeners.accept: argument 1, possible");
+        r =
+                parameter(
+                        "Listeners",
+                        "each(Ljava/util/Optional;Landroid/content/SharedPreferences;)V",
+                        2);
+        assertThat(edges(r))
+                .containsExactlyInAnyOrder(
+                        "> Listeners.each ->"
+                                + " SharedPreferences.registerOnSharedPreferenceChangeListener:"
+                                + " argument 0",
+                        "> SharedPreferences.registerOnSharedPreferenceChangeListener ->"
+                                + " Listeners.onSharedPreferenceChanged: argument 1, possible");
+    }
+
+    @Test
+    void whatForgetsACallbackAndATextCallNothing() {
+        String forget = "forget(Landroid/content/SharedPreferences;Landroid/text/Spannable;I)V";
+        assertThat(edges(parameter("Listeners", forget, 1)))
+                .containsExactly(
+                        "> Listeners.forget ->"
+                                + " SharedPreferences.unregisterOnSharedPreferenceChangeListener:"
+                                + " argument 0");
+        assertThat(edges(parameter("Listeners", forget, 3)))
+                .containsExactly("> Listeners.forget -> Selection.setSelection: argument 2");
+    }
+
+    @Test
+    void aCallbackAnswersWhatItInherits() {
+        TraceResult r = parameter("Listeners", "give(Ljava/lang/String;)V", 1);
+        assertThat(edges(r))
+                .containsExactlyInAnyOrder(
+                        "> Listeners.give -> Flow.give: argument 1",
+                        "> Flow.give -> Ours.onNext: argument 1, possible");
+    }
+
+    @Test
+    void manyThatTakeNothingAreNoCut() {
+        // Click and Task1 to Task13: too many, but none is handed the delay.
+        TraceResult r =
+                parameter("Listeners", "wait(Landroid/os/Handler;Ljava/lang/Runnable;J)V", 3);
+        assertThat(nodes(r))
+                .containsExactlyInAnyOrder(
+                        "Listeners.wait, the start, noCallers 1", "Handler.postDelayed, library");
+        // The Runnable itself may be any of them.
+        r = parameter("Listeners", "wait(Landroid/os/Handler;Ljava/lang/Runnable;J)V", 2);
+        assertThat(nodes(r))
+                .containsExactlyInAnyOrder(
+                        "Listeners.wait, the start, noCallers 1",
+                        "Handler.postDelayed, library, manyTargets 14");
+    }
+
+    @Test
+    void aLambdaLinkedAtRunTimeIsNoOtherCallback() {
+        TraceResult r = parameter("Listeners", "lambda(Landroid/widget/Button;)V", 1);
+        assertThat(nodes(r))
+                .containsExactlyInAnyOrder(
+                        "Listeners.lambda, the start, noCallers 1",
+                        "Button.setOnClickListener, library, dynamic 1");
     }
 
     @Test

@@ -2,6 +2,7 @@ package forja.adapter;
 
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * What a trace supposes of the functions it does not look into (ADR-0006): those of Android and
@@ -243,6 +244,15 @@ final class LibraryModel {
         return false;
     }
 
+    /** The names of functions that take a callback for it not to be called any more. */
+    private static final Pattern FORGETS =
+            Pattern.compile("unregister.*|remove.*(Listener|Callbacks?|Observer|Receiver|Watcher)");
+
+    /** Whether {@code call} takes a callback only to forget it. */
+    static boolean forgets(MethodCode.Ref call) {
+        return FORGETS.matcher(call.name()).matches();
+    }
+
     private static boolean crypto(String type) {
         return type.startsWith("Ljavax/crypto/") || type.startsWith("Ljava/security/");
     }
@@ -253,8 +263,21 @@ final class LibraryModel {
         return false;
     }
 
+    /** Types to be called back among those that hold values, by the beginning of their names. */
+    private static final List<String> CALLED =
+            List.of(
+                    "Ljava/util/function/",
+                    "Ljava/util/Comparator;",
+                    "Ljava/util/EventListener;",
+                    "Ljava/util/Observer;",
+                    "Ljava/util/TimerTask;",
+                    "Ljava/util/concurrent/Callable;",
+                    "Ljava/util/concurrent/Flow$",
+                    "Landroid/content/SharedPreferences$On");
+
     /** Whether {@code type} is a value or holds them: a List is not there to be called back. */
     static boolean holds(String type) {
+        for (String p : CALLED) if (type.startsWith(p)) return false;
         return value(type);
     }
 

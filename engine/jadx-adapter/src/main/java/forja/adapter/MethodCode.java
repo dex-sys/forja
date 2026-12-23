@@ -120,6 +120,19 @@ final class MethodCode {
         }
     }
 
+    /** The types of the parameters in {@code name(args)ret}. */
+    static List<String> params(String shortId) {
+        List<String> out = new ArrayList<>();
+        int end = shortId.indexOf(')');
+        for (int i = shortId.indexOf('(') + 1; i < end; ) {
+            int from = i;
+            while (shortId.charAt(i) == '[') i++;
+            i = shortId.charAt(i) == 'L' ? shortId.indexOf(';', i) + 1 : i + 1;
+            out.add(shortId.substring(from, i));
+        }
+        return out;
+    }
+
     /** Instruction {@code insn} reads the value as its argument {@code arg}. */
     record Use(int insn, int arg) {}
 

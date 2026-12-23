@@ -274,6 +274,7 @@ final class Traces {
             case NO_CALLERS -> "noCallers";
             case OUTSIDE_CALLER -> "outsideCaller";
             case REFLECTION -> "reflection";
+            case DYNAMIC -> "dynamic";
             case THROWN -> "thrown";
             case OUTSIDE_FIELD -> "outsideField";
             case NEVER_WRITTEN -> "neverWritten";

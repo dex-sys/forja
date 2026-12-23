@@ -35,7 +35,8 @@ public record TraceNode(
     /**
      * @param why {@code limit}, {@code manyTargets}, {@code manyUsers}, {@code native}, {@code
      *     unreadable}, {@code noImplementation}, {@code noCallers}, {@code outsideCaller}, {@code
-     *     reflection}, {@code thrown}, {@code outsideField} or {@code neverWritten}
+     *     reflection}, {@code dynamic}, {@code thrown}, {@code outsideField} or {@code
+     *     neverWritten}
      * @param count how many were left out, where it can be counted; else 1
      */
     public record Cut(String why, int count) {}

@@ -470,6 +470,7 @@ export type TraceCutKind =
   | 'noCallers'
   | 'outsideCaller'
   | 'reflection'
+  | 'dynamic'
   | 'thrown'
   | 'outsideField'
   | 'neverWritten';

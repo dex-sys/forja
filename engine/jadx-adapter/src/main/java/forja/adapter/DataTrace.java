@@ -67,8 +67,10 @@ final class DataTrace {
         NO_CALLERS,
         /** Android or a library calls it, and nobody in the APK does: {@code onCreate}. */
         OUTSIDE_CALLER,
-        /** Decided at run time: reflection or invokedynamic. */
+        /** Decided at run time by its name: reflection. */
         REFLECTION,
+        /** Linked at run time by a bootstrap method, as some lambdas are: invokedynamic. */
+        DYNAMIC,
         /** Thrown as an exception. */
         THROWN,
         /** Kept in a field of a class outside the APK. */
@@ -301,7 +303,7 @@ final class DataTrace {
     private void pass(Fact f, int at, int arg) {
         Insn insn = f.scope.code.insns.get(at);
         if (insn.ref == null) {
-            cut(f.scope.node, Cut.REFLECTION, 1);
+            cut(f.scope.node, Cut.DYNAMIC, 1);
             return;
         }
         Targets targets = code.targets(f.scope.code, at);
@@ -356,6 +358,7 @@ final class DataTrace {
         String given = arg == back ? null : TraceCode.argument(scope.code.insns.get(at), arg);
         TraceCode.Callbacks callbacks = code.callbacks(scope.code, at, back, given);
         if (callbacks.many() > 0) cut(from, Cut.MANY_TARGETS, callbacks.many());
+        if (callbacks.dynamic()) cut(from, Cut.DYNAMIC, 1);
         for (TraceCode.Callback c : callbacks.found()) {
             Node to = follow(from, c.mth());
             if (to == null) continue;
@@ -478,7 +481,7 @@ final class DataTrace {
     private void returned(Fact f, int at) {
         Insn insn = f.scope.code.insns.get(at);
         if (insn.ref == null) {
-            cut(f.scope.node, Cut.REFLECTION, 1);
+            cut(f.scope.node, Cut.DYNAMIC, 1);
             return;
         }
         Targets targets = code.targets(f.scope.code, at);
