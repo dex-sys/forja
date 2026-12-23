@@ -101,6 +101,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   la memoria: jadx conservaba procesadas las dependencias de cada clase decompilada, y ahora se
   descargan cada 1000 clases (S2-07).
 - «Go to line» (Ctrl+Alt+G) devuelve el cursor al código al cerrarse, y usa el estilo de la app (S2-12).
+- «Find usages» de un método incluye las llamadas hechas a través de la interfaz que implementa o de la
+  clase padre. `super.metodo()` no cuenta, porque nunca ejecuta el que lo sobrescribe (#99).
 - La selección de texto se ve también en la línea del cursor, que la tapaba, y con un azul más claro de
   distinguir (#93).
 

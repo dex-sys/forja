@@ -4,10 +4,13 @@ import forja.protocol.CodeAnnotation;
 import forja.protocol.NodeIds;
 import forja.protocol.Range;
 import forja.protocol.UsagePlace;
+import jadx.core.dex.attributes.AType;
+import jadx.core.dex.attributes.nodes.MethodOverrideAttr;
 import jadx.core.dex.info.FieldInfo;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.FieldNode;
 import jadx.core.dex.nodes.IFieldInfoRef;
+import jadx.core.dex.nodes.IMethodDetails;
 import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.RootNode;
 import java.util.ArrayList;
@@ -35,8 +38,9 @@ final class Usages {
 
     /**
      * The top-level classes whose code may use {@code nodeId}, by full name: those jadx lists, and
-     * the class that declares it (a class often uses its own members). With {@code everywhere},
-     * every top-level class.
+     * the class that declares it (a class often uses its own members). A method's include those of
+     * the methods it overrides (see {@link #overridden}). With {@code everywhere}, every top-level
+     * class.
      *
      * @throws UnknownNodeException if the id is not a class, method or field of the project
      */
@@ -58,6 +62,11 @@ final class Usages {
             for (MethodNode m : mth != null ? mth.getUseIn() : fld.getUseIn()) {
                 users.add(m.getParentClass());
             }
+            if (mth != null) {
+                for (MethodNode parent : overridden(mth)) {
+                    for (MethodNode m : parent.getUseIn()) users.add(m.getParentClass());
+                }
+            }
             partial = fld != null && globalConstants(root).contains(fld.getFieldInfo());
         }
         Set<ClassNode> tops = new LinkedHashSet<>();
@@ -68,6 +77,38 @@ final class Usages {
                         .sorted(Comparator.comparing(c -> c.getClassInfo().getFullName()))
                         .toList();
         return new Found(sorted, partial && !everywhere);
+    }
+
+    /**
+     * The project's methods that {@code mth} implements or overrides: a call through the interface
+     * or the parent class names those, and may run {@code mth}.
+     */
+    private static List<MethodNode> overridden(MethodNode mth) {
+        MethodOverrideAttr attr = mth.get(AType.METHOD_OVERRIDE);
+        if (attr == null) return List.of();
+        List<MethodNode> out = new ArrayList<>();
+        for (IMethodDetails m : attr.getOverrideList()) {
+            if (m instanceof MethodNode node && node != mth) out.add(node);
+        }
+        return out;
+    }
+
+    /** The ids of the methods {@code nodeId} overrides; empty if it is not a method that does. */
+    static Set<String> overriddenIds(PackageTree tree, String nodeId) {
+        int arrow = nodeId.indexOf("->");
+        if (arrow < 0) return Set.of();
+        MethodNode mth;
+        try {
+            mth =
+                    tree.clazz(nodeId.substring(0, arrow))
+                            .searchMethodByShortId(nodeId.substring(arrow + 2));
+        } catch (UnknownNodeException e) {
+            return Set.of();
+        }
+        if (mth == null) return Set.of();
+        Set<String> out = new HashSet<>();
+        for (MethodNode m : overridden(mth)) out.add(Ids.of(m));
+        return out;
     }
 
     /**
@@ -104,9 +145,16 @@ final class Usages {
     /**
      * Where {@code nodeId} is named in {@code code}, declarations left out. A constructor is also
      * named by {@code new Foo(…)}, which the annotations give to the class (see Annotations).
+     *
+     * @param overridden the methods {@code nodeId} overrides: calls to them count too, but for
+     *     {@code super.foo()}, which never runs the one that overrides
      */
     static List<UsagePlace> places(
-            String code, List<CodeAnnotation> annotations, String nodeId, int arity) {
+            String code,
+            List<CodeAnnotation> annotations,
+            String nodeId,
+            int arity,
+            Set<String> overridden) {
         String newOf = constructorClass(nodeId);
         int[] lineStarts = lineStarts(code);
         List<UsagePlace> out = new ArrayList<>();
@@ -115,6 +163,7 @@ final class Usages {
             if (a.declaration()) continue;
             boolean match =
                     a.nodeId().equals(nodeId)
+                            || (overridden.contains(a.nodeId()) && !afterSuper(code, a.start()))
                             || (newOf != null
                                     && a.nodeId().equals(newOf)
                                     && afterNew(code, a.start())
@@ -218,6 +267,14 @@ final class Usages {
                         && !args.isEmpty()
                         && args.getFirst().equals(outer.getClassInfo().getType());
         return args.size() - (outerInstance ? 1 : 0);
+    }
+
+    /** Whether the method name at {@code start} is called on {@code super}. */
+    private static boolean afterSuper(String code, int start) {
+        String call = "super.";
+        int at = start - call.length();
+        return code.startsWith(call, at)
+                && (at == 0 || !Character.isJavaIdentifierPart(code.codePointBefore(at)));
     }
 
     /** Whether the class name that starts at {@code start} follows {@code new}. */

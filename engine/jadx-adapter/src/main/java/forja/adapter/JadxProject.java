@@ -253,7 +253,12 @@ public final class JadxProject implements AutoCloseable {
         gate.sweepIfDue(checkCancelled);
         return new UsagesInResult(
                 code.classId(),
-                Usages.places(code.code(), code.annotations(), nodeId, Usages.arity(tree, nodeId)));
+                Usages.places(
+                        code.code(),
+                        code.annotations(),
+                        nodeId,
+                        Usages.arity(tree, nodeId),
+                        Usages.overriddenIds(tree, nodeId)));
     }
 
     /**
