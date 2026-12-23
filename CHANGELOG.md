@@ -97,11 +97,14 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   la memoria: jadx conservaba procesadas las dependencias de cada clase decompilada, y ahora se
   descargan cada 1000 clases (S2-07).
 - «Go to line» (Ctrl+Alt+G) devuelve el cursor al código al cerrarse, y usa el estilo de la app (S2-12).
+- La selección de texto se ve también en la línea del cursor, que la tapaba, y con un azul más claro de
+  distinguir (#93).
 
 ### Cambiado
 - Los nombres con letras de otros alfabetos salen como en el APK. Antes jadx los renombraba
   (`MainАctivity` → `Mainctivity`). Los que llevan caracteres invisibles o de derecha a izquierda se
   siguen renombrando, porque ocultan o reordenan el código (S2-21).
+- El árbol usa DejaVu Sans Mono, una fuente mono más estándar; el código sigue en JetBrains Mono (S2-22).
 - Con una ventana o un menú abiertos, ningún atajo actúa sobre lo que hay detrás (S2-12).
 - El filtro del árbol dice «Filter classes and files» y cuenta «N matches», porque también
   encuentra ficheros (S2-10).

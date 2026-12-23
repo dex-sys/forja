@@ -185,6 +185,14 @@ function guideRules(): Record<string, Record<string, string>> {
   return rules;
 }
 
+/**
+ * The selection is drawn under the text, so the active line's background, on top of it, would hide
+ * a selection inside that line: the editor says it has one, and the line is not marked then.
+ */
+const selectionClass = EditorView.editorAttributes.of((view) =>
+  view.state.selection.ranges.some((r) => !r.empty) ? { class: 'cm-has-selection' } : null,
+);
+
 /** The look of the code (design system §2): everything from the tokens. */
 const theme = EditorView.theme(
   {
@@ -222,6 +230,7 @@ const theme = EditorView.theme(
       fontVariantNumeric: 'tabular-nums',
     },
     '.cm-activeLine': { backgroundColor: 'var(--syntax-active-line)' },
+    '&.cm-has-selection .cm-activeLine': { backgroundColor: 'transparent' },
     '.cm-activeLineGutter': {
       backgroundColor: 'transparent',
       color: 'var(--syntax-line-number-active)',
@@ -631,6 +640,7 @@ export function codeState(doc: CodeDocument, actions: CodeActions): EditorState 
       highlightActiveLine(),
       highlightActiveLineGutter(),
       drawSelection(),
+      selectionClass,
       // Characters that draw nothing or reorder the line, in a string or a comment too, show as a
       // dot with their code: what the code says is what is read.
       highlightSpecialChars({ specialChars: EDITOR_SPECIALS }),

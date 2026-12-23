@@ -46,6 +46,7 @@ describe('served files', () => {
     expect(contentType('/x/index.html')).toBe('text/html; charset=utf-8');
     expect(contentType('/x/a.JS')).toBe('text/javascript; charset=utf-8');
     expect(contentType('/x/f.woff2')).toBe('font/woff2');
+    expect(contentType('/x/f.ttf')).toBe('font/ttf');
     expect(contentType('/x/README')).toBeNull();
     expect(contentType('/x/a.exe')).toBeNull();
   });

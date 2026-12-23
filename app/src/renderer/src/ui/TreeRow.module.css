@@ -84,6 +84,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The tree's own face for names from the APK, instead of the code's (S2-22, asked by the PO). */
+.content :global(.ident) {
+  font-family: var(--font-tree);
+}
 .package {
   color: var(--color-fg-muted);
 }

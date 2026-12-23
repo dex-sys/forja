@@ -97,7 +97,7 @@ export default function Specimen() {
 
         <Section
           title="Type"
-          lead="IBM Plex Sans is Forja speaking; JetBrains Mono is data from the APK. Code ligatures are off by default."
+          lead="IBM Plex Sans is Forja speaking; JetBrains Mono is data from the APK, and DejaVu Sans Mono sets it in the tree. Code ligatures are off by default."
         >
           <TypeScale />
           <CodeSample />
@@ -553,6 +553,12 @@ function TypeScale() {
           <span style={{ fontSize: `var(--${key})` }} className={styles.typeSample}>
             Open an APK to start reading its code
           </span>
+        </div>
+      ))}
+      {['font-code', 'font-tree'].map((key) => (
+        <div key={key} className={styles.typeRow}>
+          <span className={styles.tokenName}>{key}</span>
+          <span style={{ fontFamily: `var(--${key})` }}>KeyStoreHelper.decrypt(byte[]) 0O 1lI</span>
         </div>
       ))}
       <div className={styles.typeRow}>

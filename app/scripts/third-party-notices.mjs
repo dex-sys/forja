@@ -21,9 +21,11 @@ const WITHOUT_LICENCE_FILE = {
   'client-only': 'a marker package: its index.js, the only file bundled, is empty',
 };
 
+const OFL = 'SIL Open Font License 1.1';
 const FONTS = [
-  ['JetBrains Mono', 'OFL-JetBrains-Mono.txt'],
-  ['IBM Plex Sans', 'OFL-IBM-Plex.txt'],
+  ['JetBrains Mono', OFL, 'OFL-JetBrains-Mono.txt'],
+  ['IBM Plex Sans', OFL, 'OFL-IBM-Plex.txt'],
+  ['DejaVu Sans Mono', 'Bitstream Vera licence; DejaVu changes in the public domain', 'LICENSE-DejaVu.txt'],
 ];
 
 const rule = `\n${'-'.repeat(78)}\n\n`;
@@ -54,9 +56,9 @@ function packageNotice(dir) {
 }
 
 const packages = bundledPackages();
-const fonts = FONTS.map(([name, file]) => {
+const fonts = FONTS.map(([name, licence, file]) => {
   const text = readFileSync(join(app, 'src/renderer/src/assets/fonts', file), 'utf8').trim();
-  return `${name} (SIL Open Font License 1.1)\n\n${text}\n`;
+  return `${name} (${licence})\n\n${text}\n`;
 });
 
 rmSync(out, { recursive: true, force: true });
