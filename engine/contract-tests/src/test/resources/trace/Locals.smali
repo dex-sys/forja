@@ -69,6 +69,39 @@
     return-void
 .end method
 
+# if ((i & 1) == 0 || (s = text()) == null) s = name(); the register of s holds i & 1 first.
+.method public static within(I)V
+    .registers 3
+    and-int/lit8 v0, p0, 0x1
+    if-eqz v0, :no
+    invoke-static {}, Lcom/forja/trace/Locals;->text()Ljava/lang/String;
+    move-result-object v0
+    if-nez v0, :end
+    :no
+    invoke-static {}, Lcom/forja/trace/Locals;->name()Ljava/lang/String;
+    move-result-object v0
+    :end
+    invoke-static {v0}, Lcom/forja/trace/Locals;->show(Ljava/lang/String;)V
+    return-void
+.end method
+
+.method public static text()Ljava/lang/String;
+    .registers 1
+    const-string v0, "text"
+    return-object v0
+.end method
+
+.method public static name()Ljava/lang/String;
+    .registers 1
+    const-string v0, "name"
+    return-object v0
+.end method
+
+.method public static show(Ljava/lang/String;)V
+    .registers 1
+    return-void
+.end method
+
 # i += j: both go to sink().
 .method public static sum(II)V
     .registers 2

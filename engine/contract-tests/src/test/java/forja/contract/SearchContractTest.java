@@ -97,6 +97,22 @@ class SearchContractTest {
         return TextMatcher.compile(query, true, false, true);
     }
 
+    /** All the files, in one: an answer may stop before the end for having taken long. */
+    private static SearchTextResult resources(JadxProject p, TextMatcher matcher) {
+        var groups = new ArrayList<SearchGroup>();
+        int failed = 0;
+        SearchTextResult r;
+        int from = 0;
+        do {
+            r = p.searchText(matcher, true, from, from + 256, () -> {});
+            assertThat(r.next()).isGreaterThan(from);
+            from = r.next();
+            groups.addAll(r.groups());
+            failed += r.failed();
+        } while (from < r.total());
+        return new SearchTextResult(groups, r.next(), r.total(), failed);
+    }
+
     /** The whole of a scope, asked for as the app does: {@code slice} items, then from next. */
     private static List<SearchGroup> all(
             JadxProject p, TextMatcher matcher, boolean resources, int slice) {
@@ -189,7 +205,7 @@ class SearchContractTest {
 
     @Test
     void theResourcesAreSearchedManifestFirstThenByPath() {
-        var r = project.searchText(literal("needle"), true, 0, 256, () -> {});
+        var r = resources(project, literal("needle"));
         assertThat(r.total()).isEqualTo(5); // data.bin is of no kind that holds text
         assertThat(r.next()).isEqualTo(5);
         assertThat(r.failed()).isEqualTo(1); // big.txt is over the limit
@@ -216,7 +232,7 @@ class SearchContractTest {
     void offsetsInResourcesCountALineBreakAsOne() {
         String code = project.resourceContent("res:assets/b.txt").code();
         assertThat(code).isEqualTo("nothing\n  the needle here\nold\nmac\n");
-        var r = project.searchText(literal("mac"), true, 0, 256, () -> {});
+        var r = resources(project, literal("mac"));
         assertThat(r.groups()).hasSize(1);
         assertThat(r.groups().getFirst().places().getFirst())
                 .extracting(UsagePlace::start, UsagePlace::line, UsagePlace::text)
@@ -247,7 +263,7 @@ class SearchContractTest {
         try (var p =
                 JadxProject.open(List.of(apk), JadxProject.Options.defaults(), OpenListener.NONE)) {
             // "Error" and "jadx" are in the trace jadx gives for a text.
-            var r = p.searchText(regex("Error|jadx"), true, 0, 256, () -> {});
+            var r = resources(p, regex("Error|jadx"));
             assertThat(r.total()).isEqualTo(2);
             assertThat(r.failed()).isEqualTo(2);
             assertThat(r.groups()).isEmpty();

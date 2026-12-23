@@ -10,6 +10,7 @@ import jadx.api.metadata.annotations.NodeDeclareRef;
 import jadx.api.metadata.annotations.NodeEnd;
 import jadx.api.metadata.annotations.VarNode;
 import jadx.api.metadata.annotations.VarRef;
+import jadx.core.dex.instructions.args.ArgType;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.FieldNode;
 import jadx.core.dex.nodes.MethodNode;
@@ -170,7 +171,7 @@ final class TracePlaces {
                 continue;
             }
             // The value may be given by several instructions of the statement: a conditional.
-            Set<Integer> within = given(body, s, v.getReg(), in);
+            Set<Integer> within = given(body, s, v, in);
             out.addAll(within);
             lost |=
                     how == Assignment.UPDATE
@@ -181,16 +182,41 @@ final class TracePlaces {
         return out;
     }
 
-    /** The instructions of a statement that write register {@code reg}. */
-    private static Set<Integer> given(Body body, int statement, int reg, MethodCode in) {
+    /**
+     * The instructions of a statement that give variable {@code v} its value. Its register may hold
+     * other things on the way: in {@code (i & 1) == 0 || (x = this.f) == null}, first {@code i &
+     * 1}.
+     */
+    private static Set<Integer> given(Body body, int statement, VarNode v, MethodCode in) {
         var out = new TreeSet<Integer>();
         int before = body.before(statement);
         int after = body.after(statement);
         for (int i = 0; i < in.insns.size(); i++) {
             Insn insn = in.insns.get(i);
-            if (insn.result == reg && insn.offset > before && insn.offset < after) out.add(i);
+            if (insn.offset <= before || insn.offset >= after) continue;
+            if (insn.result == v.getReg() && mayGive(insn, v.getType())) out.add(i);
         }
-        return out;
+        var read = new TreeSet<Integer>(); // by the statements that follow
+        for (int d : out) {
+            for (MethodCode.Use use : in.uses(d)) {
+                int at = in.insns.get(use.insn()).offset;
+                if (at <= before || at >= after) read.add(d);
+            }
+        }
+        return read.isEmpty() ? out : read;
+    }
+
+    /** Whether the result of {@code insn} may be of {@code type}, as far as it says. */
+    private static boolean mayGive(Insn insn, ArgType type) {
+        String result =
+                switch (insn.op) {
+                    case COMPUTE -> "I";
+                    case INVOKE, FIELD_GET -> insn.ref == null ? null : insn.ref.type();
+                    case NEW, ARRAY_OF, CAUGHT -> "Ljava/lang/Object;";
+                    default -> null;
+                };
+        if (result == null || !type.isTypeKnown()) return true;
+        return type.isPrimitive() == (result.length() == 1);
     }
 
     /**

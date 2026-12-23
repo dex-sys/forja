@@ -357,6 +357,17 @@ class TraceContractTest {
     }
 
     @Test
+    void aVariableGivenItsValueInAConditionIsNotWhatItsRegisterHeldBefore() {
+        TraceResult r = variable("Locals", "within(I)V", "str");
+        assertThat(edges(r))
+                .containsExactlyInAnyOrder(
+                        "< Locals.text -> Locals.within: return",
+                        "< Locals.name -> Locals.within: return",
+                        "> Locals.within -> Locals.show: argument 1");
+        assertThat(nodes(r)).contains("Locals.within, the start");
+    }
+
+    @Test
     void whatIsAddedToAVariableIsItsValueToo() {
         for (String method : List.of("adds", "steps")) {
             assertThat(edges(variable("Locals", method + "()V", "i")))
