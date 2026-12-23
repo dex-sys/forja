@@ -31,6 +31,12 @@ final class ProjectSearch {
     /** Places sent for one class or file; all are counted. */
     static final int MAX_PLACES = 100;
 
+    /**
+     * A slice is answered once it holds this many places, even if it has time left: thousands of
+     * lines at once take the app longer to receive than it may stop for (RNF-01).
+     */
+    static final int MAX_SLICE_PLACES = 1_000;
+
     /** A slice is answered after about this long, with what it has searched. */
     private static final long SLICE_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
 
@@ -97,6 +103,7 @@ final class ProjectSearch {
         long start = System.nanoTime();
         var groups = new ArrayList<SearchGroup>();
         int failed = 0;
+        int places = 0;
         int i = from;
         do {
             checkCancelled.run();
@@ -105,7 +112,10 @@ final class ProjectSearch {
                 if (item.failed()) failed++;
                 if (item.text() != null) {
                     SearchGroup group = match(matcher, i, item, checkCancelled);
-                    if (group != null) groups.add(group);
+                    if (group != null) {
+                        groups.add(group);
+                        places += group.places().size();
+                    }
                 }
             } catch (CancellationException e) {
                 throw e;
@@ -114,7 +124,7 @@ final class ProjectSearch {
                 failed++;
             }
             i++;
-        } while (i < end && System.nanoTime() - start < SLICE_NANOS);
+        } while (i < end && places < MAX_SLICE_PLACES && System.nanoTime() - start < SLICE_NANOS);
         return new SearchTextResult(groups, i, total, failed);
     }
 
