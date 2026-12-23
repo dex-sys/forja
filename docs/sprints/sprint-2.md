@@ -138,7 +138,7 @@ están fusionadas, y también lo que el PO pidió al probar la primera candidata
 - **Velocidad:** los 55 puntos del compromiso, sin recortes, y 6 más de dos historias añadidas al final
   (S2-22 y S2-23): 61 puntos y 16 historias. El Sprint 1 dio 55.
 - **Calidad al cierre:**
-  - la app tiene 389 tests, el motor 281 y hay 27 pruebas de punta a punta, todos en verde;
+  - la app tiene 389 tests, el motor 281 y hay 28 pruebas de punta a punta, todos en verde;
   - cinco checks son obligatorios en `main`; dos de ellos vigilan que Forja no se conecte a nada;
   - la revisión de cada PR encontró 55 defectos en total; 54 se arreglaron en su mismo PR.
 - **Rendimiento con Element** (31 420 clases, 4 GB de heap): la primera búsqueda en el código tarda
