@@ -112,8 +112,24 @@ El 30 % llega al límite de 100, y es por los pasos posibles: en los 312 rastreo
 el 92 % de las aristas lo son. El 76 % de sus funciones no tiene paquete: son librerías ofuscadas, que no se
 reconocen por su nombre. Por eso el motor sigue primero lo cierto, y la vista podrá ocultar lo posible (#106). Con un límite de 2.000, el más lento de 100 rastreos al azar tardó 839 ms.
 
+## Callbacks (#106)
+
+Si una función de fuera recibe el dato y un objeto al que Android puede llamar (una interfaz como
+`View.OnClickListener`, o una clase cuyo nombre acaba en `Listener`, `Callback`, `Receiver`…), el dato puede
+acabar en las funciones de ese objeto que aceptan su tipo. Sale siempre como **posible**. Los tipos que
+guardan valores (`List`, `Map`, `CharSequence`) no cuentan como callback, ni las funciones que lo quitan
+(`removeOnClickListener`, `unregisterReceiver`). Con ellos, los rastreos de Binary Eye que llegan al límite pasan
+de 491 a 500 de 1.571.
+
+Una lambda que se enlaza al ejecutar (`invokedynamic`) se dice como corte: "linked when it runs". En un DEX es raro,
+porque D8 convierte las lambdas en clases.
+
+Una función que nadie llama en el APK, pero que responde a un método de Android o de una librería, dice
+"la llama Android o una librería" y no "nadie la llama".
+
 ## Lo que se pierde (y se dice)
 
+- Lo que devuelve una función que solo llama Android o una librería.
 - Lo que una función mete en una colección que recibió como parámetro.
 - Las constantes que el compilador copió en cada uso.
 - Lo que viaja dentro de una excepción, por reflexión, por código nativo o por un `Intent`.
@@ -127,4 +143,4 @@ reconocen por su nombre. Por eso el motor sigue primero lo cierto, y la vista po
 - (+) Es rápido: se puede calcular al momento, sin índice en disco.
 - (−) Mantenemos un lector de instrucciones propio. Lo cubren tests de contrato con el grafo exacto.
 - (−) Mantenemos un layout propio. Lo cubren tests: sin solapes, repetible y con ciclos.
-- (−) Un 3 % de las variables y llamadas no se puede elegir. La acción lo dice.
+- (−) Un 2 % de las variables y llamadas no se puede elegir. La acción lo dice.

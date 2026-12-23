@@ -68,6 +68,8 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-23 | **Maqueta de la vista** ([`trace.html`](../design-system/mockups/trace.html)). El trazo discontinuo y la palabra *possible* marcan lo que no es seguro | Colores para lo seguro y lo posible: no los distingue todo el mundo | Cambiar la vista, que solo depende del protocolo |
 | 2026-12-24 | **"Trace this value" con Ctrl+Mayús+T** | Ctrl+Alt+T, el de la maqueta: abre el terminal en Ubuntu. Alt+F12, junto a los otros F12: XFCE lo usa | Una línea en `shortcuts.ts` y otra en `code-editor.ts` |
 | 2026-12-24 | **Un grafo nuevo se abre a un tamaño que se lea (75 % como poco),** centrado en el origen, aunque no quepa entero | Encajarlo siempre: con cinco funciones el texto ya era demasiado pequeño. El botón "Fit" lo sigue haciendo | `READABLE` en `graph/view-math.ts` |
+| 2026-12-24 | **Al ocultar lo posible se va también lo que colgaba de ello,** y una librería se queda si es el único camino a una función de la app. El pie dice cuántas hay ocultas | Quitar solo las líneas: quedarían funciones sueltas, sin decir cómo llegó el dato | `graph/filter.ts` |
+| 2026-12-24 | **Los callbacks se siguen, siempre como posibles** | Cortar ahí: en Android casi toda la interfaz pasa por ellos, y el grafo parecería completo | La llamada a `callBack` en `DataTrace.java` |
 
 ## Seguimiento
 
@@ -77,3 +79,4 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-23 | #88 Búsqueda global | Hecho | El motor baja a `nice 10` al estar listo y cada respuesta lleva 1.000 sitios como mucho. La comprobación de S2-07 pasa 10 de 10. |
 | 2026-12-23 | #104 Spike del rastreo | Hecho | [ADR-0006](../adr/0006-rastreo-de-un-dato.md) y maqueta. El prototipo sigue como código de #105. |
 | 2026-12-24 | #105 Rastrear un dato | Hecho | "Trace this value" en el menú contextual, en Go y con Ctrl+Mayús+T abre un grafo en una pestaña ([captura](screens/sprint-3/s3-16-trace.png)). 36 tests de contrato con el grafo exacto; 20 aristas al azar de Binary Eye contrastadas con el smali, las 20 correctas; ninguna tarea de más de 50 ms con un grafo de 100 funciones y 417 líneas. |
+| 2026-12-24 | #106 Campos, interfaces y certeza | Hecho | Filtros para ocultar lo posible y las librerías ([captura](screens/sprint-3/s3-17-trace-filters.png)); reflexión, código nativo, arrays y callbacks con su test. 48 tests de contrato. Dos muestras de 20 aristas de Binary Eye contra el smali: en la primera salió una mal (una variable confundida con otro valor de su registro), que se arregló en #105; en la segunda, las 20 bien. |

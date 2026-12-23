@@ -31,6 +31,22 @@ async function drawn(page: Page): Promise<string[]> {
   return names.sort();
 }
 
+/** The controls of the toolbar that lie on the next one, or past its end. */
+const overlaps = (page: Page) =>
+  pane(page)
+    .locator('p', { hasText: 'Trace of' })
+    .evaluate((title) => {
+      const bar = title.parentElement;
+      if (!bar) return ['no toolbar'];
+      const end = bar.getBoundingClientRect().right;
+      const parts = [...bar.children].map((el) => [el, el.getBoundingClientRect()] as const);
+      return parts.flatMap(([el, box], i) => {
+        const next = parts[i + 1]?.[1].left ?? end;
+        const spills = el.scrollWidth > el.clientWidth && el !== title;
+        return box.right > next + 0.5 || spills ? [el.textContent] : [];
+      });
+    });
+
 /** Where the graph is: the pan and the zoom. */
 const view = (page: Page) =>
   graph(page).evaluate((el) => (el.firstElementChild as HTMLElement).style.transform);
@@ -191,6 +207,9 @@ test('from the menu bar; off where there is no value, and in smali', async ({ la
     '→ argument 1, possible, ← returned, possible',
   ]);
   await screen(page, '43-trace-possible');
+  await pane(page).getByRole('button', { name: 'Possible paths' }).press('Space');
+  await expect.poll(() => drawn(page)).toEqual(['byParent']);
+  await expect(pane(page)).toContainText('The filters hide every other function.');
 
   await page.keyboard.press('Control+w');
   await expect(editor).toBeVisible();
@@ -199,4 +218,61 @@ test('from the menu bar; off where there is no value, and in smali', async ({ la
   await expect(smali).toBeFocused();
   await go.click();
   await expect(trace).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('possible paths and library functions off and on, with the keyboard', async ({ launch }) => {
+  const { app, page } = await launch({ from: TRACE_APK });
+  await projectOpen(page);
+  await openFromFilter(page, 'Callback', id('Callback'));
+  const editor = code(page, 'Callback.java');
+  // Its declaration: attach(Button button)
+  await caretIn(editor, 'button');
+  await editor.press('Control+Shift+t');
+  await expect(box(page, 'attach')).toBeFocused();
+  const all = ['Button.setOnClickListener', 'attach', 'onClick', 'sink'];
+  await expect.poll(() => drawn(page)).toEqual(all);
+  await screen(page, '44-trace-callback');
+
+  const filters = pane(page).getByRole('group', { name: 'Show' });
+  const possible = filters.getByRole('button', { name: 'Possible paths' });
+  const libraries = filters.getByRole('button', { name: 'Library functions' });
+  const status = pane(page).getByRole('status');
+  // Back from the graph: the zoom buttons, then the toggles.
+  for (let i = 0; i < 10; i++) {
+    if (await libraries.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press('Shift+Tab');
+  }
+  await expect(libraries).toBeFocused();
+
+  // The library is the only way to onClick: it stays.
+  await page.keyboard.press('Space');
+  await expect(libraries).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => drawn(page)).toEqual(all);
+  await expect(status).toHaveText('4 functions.');
+
+  await page.keyboard.press('Shift+Tab');
+  await expect(possible).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect.poll(() => drawn(page)).toEqual(['attach']);
+  await expect(status.filter({ hasText: 'hidden' })).toHaveText('1 function. 3 hidden.');
+  await expect(pane(page)).toContainText('The filters hide every other function.');
+  // The details do not say that there is no way on: it is hidden.
+  await expect(details(page)).toContainText('The filters hide 1 way here.');
+  await expect(details(page)).not.toContainText('No way on was found.');
+
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await expect.poll(() => drawn(page)).toEqual(['Button.setOnClickListener', 'attach']);
+  await expect(status).toHaveText('2 functions. 2 hidden.');
+  await screen(page, '45-trace-filters');
+
+  // The narrowest window: nothing in the toolbar lies on anything else.
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setContentSize(900, 600);
+  });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(900);
+  await expect(possible).toBeVisible();
+  await expect(libraries).toBeVisible();
+  await screen(page, '46-trace-filters-narrow');
+  expect(await overlaps(page)).toEqual([]);
 });

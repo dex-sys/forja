@@ -1,9 +1,9 @@
 // The state of one trace (S3-16), outside React, like the search's: it outlives its tab, so coming
-// back finds the graph as it was (zoom, pan, selection and direction).
+// back finds the graph as it was (zoom, pan, selection and filters).
 import type { TracePlaceResult, TracePoint, TraceResult } from '@shared/protocol';
 import type { TraceAnswer } from '@shared/trace';
 import { ipcErrorMessage } from '../ipc';
-import type { Direction } from './direction';
+import { ALL, sameFilter, type Filter } from './filter';
 import { buildDrawing, type Drawing, type LayoutRunner } from './model';
 import type { View } from './view-math';
 
@@ -29,7 +29,7 @@ export interface TraceSnapshot {
   readonly error: string | null;
   /** The graph on screen; it stays while the trace is made again. */
   readonly drawing: Drawing | null;
-  readonly direction: Direction;
+  readonly filter: Filter;
   /** The id of the selected node. */
   readonly selected: string | null;
   /** Null until the drawing is fitted to the canvas. */
@@ -49,12 +49,12 @@ export class TraceStore {
   #trace: number | null = null;
   #result: TraceResult | null = null;
   /** What the drawing, made or on its way, is of. */
-  #drawn: { readonly result: TraceResult; readonly direction: Direction } | null = null;
+  #drawn: { readonly result: TraceResult; readonly filter: Filter } | null = null;
   #state: TraceSnapshot = {
     status: 'tracing',
     error: null,
     drawing: null,
-    direction: 'both',
+    filter: ALL,
     selected: null,
     view: null,
   };
@@ -140,9 +140,10 @@ export class TraceStore {
     this.#trace = null;
   }
 
-  setDirection(direction: Direction): void {
-    if (direction === this.#state.direction) return;
-    this.#set({ direction });
+  setFilter(change: Partial<Filter>): void {
+    const filter = { ...this.#state.filter, ...change };
+    if (sameFilter(filter, this.#state.filter)) return;
+    this.#set({ filter });
     void this.#draw();
   }
 
@@ -170,12 +171,12 @@ export class TraceStore {
   async #draw(): Promise<void> {
     const result = this.#result ?? this.#drawn?.result;
     if (!result) return;
-    const { direction } = this.#state;
-    if (this.#drawn?.result === result && this.#drawn.direction === direction) return;
-    this.#drawn = { result, direction };
+    const { filter } = this.#state;
+    if (this.#drawn?.result === result && sameFilter(this.#drawn.filter, filter)) return;
+    this.#drawn = { result, filter };
     const asked = ++this.#layouts;
     try {
-      const drawing = await buildDrawing(result, direction, this.#layout);
+      const drawing = await buildDrawing(result, filter, this.#layout);
       if (asked !== this.#layouts) return;
       const { selected } = this.#state;
       const stays = drawing.boxes.some((b) => b.node.id === selected);

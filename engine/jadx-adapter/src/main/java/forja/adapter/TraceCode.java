@@ -4,6 +4,8 @@ import forja.adapter.MethodCode.Call;
 import forja.adapter.MethodCode.Insn;
 import forja.adapter.MethodCode.Op;
 import forja.adapter.MethodCode.Ref;
+import jadx.core.clsp.ClspClass;
+import jadx.core.codegen.TypeGen;
 import jadx.core.dex.instructions.args.ArgType;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.FieldNode;
@@ -18,7 +20,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -35,9 +39,11 @@ final class TraceCode {
         private final Map<String, List<ClassNode>> children = new HashMap<>();
         private final Map<String, ClassNode> classes = new HashMap<>();
         private final List<ClassNode> all;
+        private final RootNode root;
 
         /** Of every class, the anonymous ones too: the tree leaves out those jadx inlines. */
         Hierarchy(RootNode root) {
+            this.root = root;
             all = List.copyOf(root.getClasses());
             for (ClassNode c : all) classes.put(Ids.of(c), c);
             for (ClassNode c : all) add(c);
@@ -313,6 +319,187 @@ final class TraceCode {
             }
         }
         return out;
+    }
+
+    // --- Callbacks -------------------------------------------------------------------------------
+
+    /** A function of the project that a library may call, with the value as {@code param}. */
+    record Callback(MethodNode mth, int param) {}
+
+    /**
+     * Those found, how many objects could be behind the argument if they were too many, and whether
+     * it may be a lambda linked at run time, whose function is not known.
+     */
+    record Callbacks(List<Callback> found, int many, boolean dynamic) {
+        static final Callbacks NONE = new Callbacks(List.of(), 0, false);
+    }
+
+    /** Classes meant to be called back that are not interfaces. */
+    private static final Pattern CALLED_BACK =
+            Pattern.compile(".*(Listener|Callbacks?|Receiver|Observer|Runnable);");
+
+    /**
+     * What a library may run of the object it is given as argument {@code arg} of {@code at}, a
+     * listener or a lambda, and be handed the value: a parameter of the type the value goes in
+     * with, {@code given}, or an Object. With {@code given} null the value is that object itself.
+     */
+    Callbacks callbacks(MethodCode code, int at, int arg, @Nullable String given) {
+        if (LibraryModel.forgets(code.insns.get(at).ref)) return Callbacks.NONE;
+        String face = argument(code.insns.get(at), arg);
+        Set<String> called = calledBack(face);
+        if (given != null) called.removeIf(id -> !takes(id, given));
+        if (called.isEmpty()) return Callbacks.NONE;
+        boolean dynamic = false;
+        for (int d : roots(code, at, arg)) {
+            if (MethodCode.isParam(d)) continue;
+            Insn insn = code.insns.get(d);
+            dynamic |= insn.op == Op.INVOKE && insn.ref == null;
+        }
+        Set<ClassNode> objects = objects(code, at, arg, face);
+        if (objects.size() > MAX_TARGETS) return new Callbacks(List.of(), objects.size(), dynamic);
+        Set<Callback> out = new LinkedHashSet<>();
+        for (ClassNode c : objects) {
+            for (String shortId : called) {
+                MethodNode m = method(c, shortId, new HashSet<>());
+                if (m == null || m.getAccessFlags().isAbstract()) continue;
+                if (given == null) {
+                    out.add(new Callback(real(m), 0));
+                    continue;
+                }
+                List<ArgType> params = m.getMethodInfo().getArgumentsTypes();
+                for (int p = 0; p < params.size(); p++) {
+                    if (fits(TypeGen.signature(params.get(p)), given)) {
+                        out.add(new Callback(real(m), p + 1));
+                    }
+                }
+            }
+        }
+        return new Callbacks(List.copyOf(out), 0, dynamic);
+    }
+
+    /** The type argument {@code arg} of a call goes in with. */
+    static String argument(Insn call, int arg) {
+        if (call.isStatic) return call.ref.args().get(arg);
+        return arg == 0 ? call.ref.owner() : call.ref.args().get(arg - 1);
+    }
+
+    /**
+     * The functions of {@code type} its object is there to answer, its own and those of the
+     * interfaces it extends; none if it is not for that.
+     */
+    private Set<String> calledBack(String type) {
+        Set<String> out = new TreeSet<>(); // what it finds is always in the same order
+        if (!type.startsWith("L") || LibraryModel.holds(type)) return out;
+        if (!isInterface(type) && !CALLED_BACK.matcher(type).matches()) return out;
+        if (under(type, "Ljava/lang/CharSequence;")) return out; // a text, as Spannable
+        answers(type, out);
+        for (String above : hierarchy.root.getClsp().getSuperTypes(name(type))) {
+            String t = "L" + above.replace('.', '/') + ";";
+            if (isInterface(t)) answers(t, out);
+        }
+        out.removeIf(id -> id.startsWith("<"));
+        return out;
+    }
+
+    private boolean isInterface(String type) {
+        ClassNode own = classOf(type);
+        if (own != null) return own.getAccessFlags().isInterface();
+        ClspClass known = known(type);
+        return known != null && known.isInterface();
+    }
+
+    /** Adds the functions that {@code type} itself declares and another class may answer. */
+    private void answers(String type, Set<String> out) {
+        ClassNode own = classOf(type);
+        if (own == null) {
+            ClspClass known = known(type);
+            if (known != null) out.addAll(known.getMethodsMap().keySet());
+            return;
+        }
+        for (MethodNode m : own.getMethods()) {
+            if (m.getAccessFlags().isAbstract() || Usages.canOverride(m)) {
+                out.add(m.getMethodInfo().getShortId());
+            }
+        }
+    }
+
+    /** Whether a function may be handed what is of type {@code given}, from its short id. */
+    private boolean takes(String shortId, String given) {
+        for (String p : MethodCode.params(shortId)) if (fits(p, given)) return true;
+        return false;
+    }
+
+    /** The classes of the project the object given as argument {@code arg} may be of. */
+    private Set<ClassNode> objects(MethodCode code, int at, int arg, String face) {
+        Set<ClassNode> out = new LinkedHashSet<>();
+        for (int d : roots(code, at, arg)) {
+            Insn insn = MethodCode.isParam(d) ? null : code.insns.get(d);
+            if (insn != null && insn.op == Op.CONST) continue; // null
+            // A lambda linked at run time: none of the classes there are.
+            if (insn != null && insn.op == Op.INVOKE && insn.ref == null) continue;
+            if (insn != null && insn.op == Op.NEW) {
+                ClassNode c = classOf(insn.type);
+                if (c != null) out.add(c);
+                continue;
+            }
+            String type = face;
+            if (insn == null) type = code.paramTypes.get(MethodCode.paramOf(d));
+            else if (insn.ref != null) type = insn.ref.type();
+            ClassNode c = classOf(type);
+            // What is known of it says less than where it goes.
+            if (c == null && !under(type, face)) type = face;
+            if (c != null && !c.getAccessFlags().isInterface()) {
+                if (!c.getAccessFlags().isAbstract()) out.add(c);
+            }
+            for (ClassNode u : hierarchy.under(type)) {
+                var flags = u.getAccessFlags();
+                if (!flags.isInterface() && !flags.isAbstract()) out.add(u);
+            }
+        }
+        return out;
+    }
+
+    /** Whether a parameter of type {@code param} may be handed what is of type {@code given}. */
+    private boolean fits(String param, String given) {
+        if (param.equals(given)) return true;
+        if (!param.startsWith("L") || given.length() == 1) return false;
+        return param.equals("Ljava/lang/Object;") || under(given, param);
+    }
+
+    /** Whether {@code type} is a kind of {@code above}. */
+    private boolean under(String type, String above) {
+        return type.startsWith("L")
+                && hierarchy.root.getClsp().getSuperTypes(name(type)).contains(name(above));
+    }
+
+    private static String name(String type) {
+        return type.substring(1, type.length() - 1).replace('/', '.');
+    }
+
+    /** What jadx knows of a class outside the project: Android's and Java's. */
+    private @Nullable ClspClass known(String type) {
+        return hierarchy.root.getClsp().getClsDetails(ArgType.object(name(type)));
+    }
+
+    /**
+     * Whether {@code mth} answers calls from outside the project: {@code onCreate}, {@code run}.
+     */
+    boolean answersOutside(MethodNode mth) {
+        if (!Usages.canOverride(mth)) return false;
+        ClassNode cls = mth.getParentClass();
+        Set<String> names = new HashSet<>();
+        for (MethodNode m : cls.getMethods()) {
+            if (m == mth || (m.getName().equals(mth.getName()) && real(m) == mth)) {
+                names.add(m.getMethodInfo().getShortId());
+            }
+        }
+        for (String above : hierarchy.root.getClsp().getSuperTypes(name(Ids.of(cls)))) {
+            String type = "L" + above.replace('.', '/') + ";";
+            ClspClass known = classOf(type) == null ? known(type) : null;
+            if (known == null) continue;
+            for (String n : names) if (known.getMethodsMap().containsKey(n)) return true;
+        }
+        return false;
     }
 
     /** See {@link Bridges}. */

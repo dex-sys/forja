@@ -1,6 +1,6 @@
 // The column of each node of a trace (S3-16): how many steps it is from the start, before it
 // (negative) or after it (positive).
-import type { Graph } from './direction';
+import type { Graph } from './filter';
 
 /** Breadth first from `start`, over the steps `next` gives. */
 function steps(start: number, next: ReadonlyMap<number, readonly number[]>): Map<number, number> {

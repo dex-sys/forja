@@ -11,6 +11,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   pasa, de dónde viene y a dónde va. Cada línea dice por qué: argumento, devuelto o campo. Lo que solo es
   posible va con trazo discontinuo y lo dice, y donde el análisis se corta también. Un clic o Intro lleva a
   la línea, y Atrás vuelve al grafo como estaba.
+- **Filtros del rastreo** (S3-17): "Possible paths" y "Library functions" quitan del grafo lo que solo es
+  posible y las funciones de librería, y el pie dice cuántas hay ocultas. El rastreo sigue también a los
+  callbacks: lo que se le da a Android con un `OnClickListener` puede acabar en su `onClick`.
 
 ### Corregido
 - La ventana ya no se detiene más de 50 ms durante una búsqueda global (#88): el motor cede la CPU a la

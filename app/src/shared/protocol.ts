@@ -468,7 +468,9 @@ export type TraceCutKind =
   | 'unreadable'
   | 'noImplementation'
   | 'noCallers'
+  | 'outsideCaller'
   | 'reflection'
+  | 'dynamic'
   | 'thrown'
   | 'outsideField'
   | 'neverWritten';
