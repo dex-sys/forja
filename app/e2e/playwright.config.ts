@@ -13,6 +13,8 @@ export default defineConfig({
   // A flaky test is a bug.
   retries: 0,
   forbidOnly: !!process.env.CI,
+  // On a pull request Playwright would run `git fetch` for its report, which is a connection.
+  captureGitInfo: { commit: false, diff: false },
   timeout: 90_000,
   expect: { timeout: 20_000 },
   reporter: [['list'], ['html', { outputFolder: 'out/report', open: 'never' }]],
