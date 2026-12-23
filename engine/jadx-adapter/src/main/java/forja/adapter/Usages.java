@@ -4,13 +4,11 @@ import forja.protocol.CodeAnnotation;
 import forja.protocol.NodeIds;
 import forja.protocol.Range;
 import forja.protocol.UsagePlace;
-import jadx.core.dex.attributes.AType;
-import jadx.core.dex.attributes.nodes.MethodOverrideAttr;
 import jadx.core.dex.info.FieldInfo;
+import jadx.core.dex.instructions.args.ArgType;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.FieldNode;
 import jadx.core.dex.nodes.IFieldInfoRef;
-import jadx.core.dex.nodes.IMethodDetails;
 import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.RootNode;
 import java.util.ArrayList;
@@ -81,16 +79,49 @@ final class Usages {
 
     /**
      * The project's methods that {@code mth} implements or overrides: a call through the interface
-     * or the parent class names those, and may run {@code mth}.
+     * or the parent class names those, and may run {@code mth}. Walked here: jadx's own list
+     * (MethodOverrideAttr) stops at the first parent that has one, and mixes interfaces that have
+     * nothing to do with each other.
      */
-    private static List<MethodNode> overridden(MethodNode mth) {
-        MethodOverrideAttr attr = mth.get(AType.METHOD_OVERRIDE);
-        if (attr == null) return List.of();
-        List<MethodNode> out = new ArrayList<>();
-        for (IMethodDetails m : attr.getOverrideList()) {
-            if (m instanceof MethodNode node && node != mth) out.add(node);
+    private static Set<MethodNode> overridden(MethodNode mth) {
+        Set<MethodNode> out = new LinkedHashSet<>();
+        if (!canOverride(mth)) return out;
+        addOverridden(out, mth, mth.getParentClass(), new HashSet<>());
+        // Handler<Foo>.handle(Foo) overrides handle(Object) by a bridge the compiler adds.
+        for (MethodNode m : mth.getUseIn()) {
+            if (isBridgeTo(m, mth)) {
+                out.add(m);
+                addOverridden(out, m, m.getParentClass(), new HashSet<>());
+            }
         }
         return out;
+    }
+
+    private static void addOverridden(
+            Set<MethodNode> out, MethodNode mth, ClassNode cls, Set<ClassNode> seen) {
+        List<ArgType> parents = new ArrayList<>(cls.getInterfaces());
+        if (cls.getSuperClass() != null) parents.add(cls.getSuperClass());
+        for (ArgType type : parents) {
+            ClassNode parent = cls.root().resolveClass(type);
+            if (parent == null || !seen.add(parent)) continue;
+            MethodNode m = parent.searchMethodByShortId(mth.getMethodInfo().getShortId());
+            if (m != null && canOverride(m)) out.add(m);
+            addOverridden(out, mth, parent, seen);
+        }
+    }
+
+    /** Private methods, static ones and constructors neither override nor are overridden. */
+    private static boolean canOverride(MethodNode mth) {
+        var flags = mth.getAccessFlags();
+        return !flags.isPrivate() && !flags.isStatic() && !mth.getMethodInfo().isConstructor();
+    }
+
+    private static boolean isBridgeTo(MethodNode bridge, MethodNode mth) {
+        return bridge != mth
+                && bridge.getParentClass() == mth.getParentClass()
+                && bridge.getAccessFlags().isBridge()
+                && bridge.getName().equals(mth.getName())
+                && bridge.getMethodInfo().getArgsCount() == mth.getMethodInfo().getArgsCount();
     }
 
     /** The ids of the methods {@code nodeId} overrides; empty if it is not a method that does. */

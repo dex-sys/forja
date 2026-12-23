@@ -23,7 +23,17 @@ class OverrideUsagesContractTest {
     @BeforeAll
     static void open() throws URISyntaxException, InputException {
         List<Path> files = new ArrayList<>();
-        for (String name : List.of("Player", "Base", "Loud", "Quiet", "Stage")) {
+        for (String name :
+                List.of(
+                        "Player",
+                        "Base",
+                        "Loud",
+                        "Quiet",
+                        "Stage",
+                        "Skippable",
+                        "Encore",
+                        "Handler",
+                        "FooHandler")) {
             var url = OverrideUsagesContractTest.class.getResource("/overrides/" + name + ".smali");
             files.add(Path.of(url.toURI()));
         }
@@ -62,5 +72,22 @@ class OverrideUsagesContractTest {
     @Test
     void callsToAnOverridingMethodAreNotUsagesOfTheParents() {
         assertThat(usages("Player")).containsExactly("Stage 1");
+    }
+
+    @Test
+    void everyInterfaceCountsForTheClassAndNoneForAnother() {
+        // Encore extends Base (a Player) and is a Skippable too: Stage calls play() on all three.
+        assertThat(usages("Encore")).containsExactly("Stage 3");
+        // Player and Skippable have nothing to do with each other.
+        assertThat(usages("Skippable")).containsExactly("Stage 1");
+        assertThat(usages("Player")).containsExactly("Stage 1");
+        assertThat(usages("Base")).doesNotContain("Stage 3");
+    }
+
+    @Test
+    void aCallThroughAGenericInterfaceIsAUsage() {
+        String id = PKG + "FooHandler;->handle(Ljava/lang/String;)V";
+        assertThat(project.usages(id).classes()).extracting(TreeNode::name).contains("Stage");
+        assertThat(project.usagesIn(id, PKG + "Stage;").places()).hasSize(1);
     }
 }
