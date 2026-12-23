@@ -94,8 +94,9 @@ escribe siempre como texto.
 
 ### 6. Protocolo
 
-Sesión con `trace/start`, `trace/more` y `trace/close`, como la búsqueda global: cada respuesta
-trae los nodos y aristas nuevos y dice si ha terminado. `trace/place` da la línea de un paso.
+Sesión con `trace/start`, `trace/more` y `trace/close`. Cada respuesta trae **el grafo entero hasta ese
+momento** y dice si ha terminado: una función ya enviada puede cambiar después (otro corte, una arista que
+pasa a ser cierta). `trace/place` da la línea de un paso.
 
 ## Rendimiento medido
 
