@@ -24,7 +24,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
@@ -43,12 +45,18 @@ final class Traces {
     /** An answer comes after about this long, with what it has found. */
     private static final long SLICE_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
 
+    /**
+     * The number of the next trace, of whatever project. The first is any, too: the app may still
+     * have, and close, the ones of a project it opened before, or of an engine that died.
+     */
+    private static final AtomicInteger NEXT =
+            new AtomicInteger(ThreadLocalRandom.current().nextInt(1, 1 << 30));
+
     private final RootNode root;
     private final Function<ClassNode, ICodeInfo> codeOf;
     private final Function<ClassNode, String> smaliOf;
 
     private @Nullable TraceCode code; // guarded by this, like the traces
-    private int next = 1;
     private final Map<Integer, DataTrace> traces =
             new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
@@ -83,7 +91,7 @@ final class Traces {
         synchronized (this) {
             TraceCode in = code();
             DataTrace trace = trace(in, info, nodeId, start, limit);
-            int id = next++;
+            int id = NEXT.getAndIncrement();
             traces.put(id, trace);
             return follow(id, trace, checkCancelled);
         }
@@ -261,6 +269,7 @@ final class Traces {
             case MANY_TARGETS -> "manyTargets";
             case MANY_USERS -> "manyUsers";
             case NATIVE -> "native";
+            case UNREADABLE -> "unreadable";
             case NO_IMPLEMENTATION -> "noImplementation";
             case NO_CALLERS -> "noCallers";
             case REFLECTION -> "reflection";

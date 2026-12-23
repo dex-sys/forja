@@ -124,6 +124,13 @@ export function GraphCanvas({
     box.focus({ preventScroll: true });
   });
 
+  const focusCurrent = () => {
+    const box = boxElement(current);
+    // Not drawn yet: it takes the focus when it is.
+    if (box) box.focus({ preventScroll: true });
+    else awaited.current = current;
+  };
+
   useImperativeHandle(ref, () => ({
     zoom: (by) => {
       if (view) zoomAround(view.scale * ZOOM_STEP ** by);
@@ -131,12 +138,7 @@ export function GraphCanvas({
     fit: () => {
       fit();
     },
-    focus: () => {
-      const box = boxElement(current);
-      // Not drawn yet: it takes the focus when it is.
-      if (box) box.focus({ preventScroll: true });
-      else awaited.current = current;
-    },
+    focus: focusCurrent,
   }));
 
   // The same object while it is the same region: panning draws the transform alone.
@@ -243,6 +245,12 @@ export function GraphCanvas({
       role="group"
       aria-label={strings.trace.graph}
       onPointerDown={onPointerDown}
+      // The background takes no focus: without this a click there would leave the graph's keys dead.
+      onMouseDown={(e) => {
+        if (e.target instanceof Element && e.target.closest('button')) return;
+        e.preventDefault();
+        focusCurrent();
+      }}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
       onPointerCancel={onPointerEnd}

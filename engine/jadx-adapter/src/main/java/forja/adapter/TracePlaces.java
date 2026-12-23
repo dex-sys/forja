@@ -15,6 +15,7 @@ import jadx.core.dex.nodes.FieldNode;
 import jadx.core.dex.nodes.MethodNode;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,8 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -38,6 +41,10 @@ final class TracePlaces {
     /** What the code of a class holds of one method. */
     private static final class Body {
         final int declaration;
+
+        /** Where its parameters end: `int i;` may come before any statement. */
+        final int signatureEnd;
+
         int end = Integer.MAX_VALUE;
         final Map<Integer, VarNode> variables = new TreeMap<>(); // by the place of declaration
         final List<Statement> statements = new ArrayList<>();
@@ -45,8 +52,9 @@ final class TracePlaces {
         /** The places that name a symbol or a variable, by offset. */
         final TreeMap<Integer, ICodeAnnotation> names = new TreeMap<>();
 
-        Body(int declaration) {
+        Body(int declaration, int signatureEnd) {
             this.declaration = declaration;
+            this.signatureEnd = signatureEnd;
         }
 
         /** The statement {@code pos} is in; -1 for the signature. */
@@ -89,7 +97,7 @@ final class TracePlaces {
             Body body = in == null ? null : bodies.get(in);
             switch (e.getValue()) {
                 case NodeDeclareRef d when d.getNode() instanceof MethodNode m -> {
-                    bodies.put(m, new Body(pos));
+                    bodies.put(m, new Body(pos, signatureEnd(pos)));
                     open.push(m);
                     owners.put(pos, m);
                 }
@@ -136,7 +144,7 @@ final class TracePlaces {
 
     private Set<Integer> definitions(Body body, int declaration, VarNode v, MethodCode in) {
         var out = new TreeSet<Integer>();
-        if (body.statementAt(declaration) < 0) { // a parameter
+        if (declaration < body.signatureEnd) { // a parameter
             for (int p = 0; p < in.paramRegs.length; p++) {
                 if (in.paramRegs[p] == v.getReg()) out.add(MethodCode.param(p));
             }
@@ -149,24 +157,61 @@ final class TracePlaces {
                 places.add(n.getKey());
             }
         }
+        boolean lost = false;
         for (int pos : places) {
-            if (!assigned(pos)) continue;
-            int at = in.at(body.statements.get(body.statementAt(pos)).offset);
-            if (at >= 0 && in.insns.get(at).result >= 0) out.add(at);
+            Assignment how = assignment(pos);
+            int s = body.statementAt(pos);
+            if (how == Assignment.NONE || s < 0) continue;
+            int at = in.at(body.statements.get(s).offset);
+            int result = at < 0 ? -1 : in.insns.get(at).result;
+            // `y = f(x++)` ends with what y gets.
+            if (how == Assignment.PLAIN ? result >= 0 : result == v.getReg()) {
+                out.add(at);
+                continue;
+            }
+            // The value may be given by several instructions of the statement: a conditional.
+            Set<Integer> within = given(body, s, v.getReg(), in);
+            out.addAll(within);
+            lost |=
+                    how == Assignment.UPDATE
+                            && within.stream().noneMatch(i -> in.insns.get(i).op == Op.COMPUTE);
         }
-        // The value may be given by several instructions of the statement: a conditional.
-        if (out.isEmpty()) {
-            for (int pos : places) {
-                if (!assigned(pos)) continue;
-                int s = body.statementAt(pos);
-                for (int i = 0; i < in.insns.size(); i++) {
-                    Insn insn = in.insns.get(i);
-                    if (insn.result != v.getReg()) continue;
-                    if (insn.offset > body.before(s) && insn.offset < body.after(s)) out.add(i);
+        if (out.isEmpty()) out.addAll(read(body, places, v.getReg(), in));
+        if (lost) out.addAll(updates(out, v.getReg(), in));
+        return out;
+    }
+
+    /** The instructions of a statement that write register {@code reg}. */
+    private static Set<Integer> given(Body body, int statement, int reg, MethodCode in) {
+        var out = new TreeSet<Integer>();
+        int before = body.before(statement);
+        int after = body.after(statement);
+        for (int i = 0; i < in.insns.size(); i++) {
+            Insn insn = in.insns.get(i);
+            if (insn.result == reg && insn.offset > before && insn.offset < after) out.add(i);
+        }
+        return out;
+    }
+
+    /**
+     * The calculations that leave in {@code reg} what they make of its value, from those {@code
+     * known}: the {@code i++} of a {@code for} runs far from where it is written.
+     */
+    private static Set<Integer> updates(Set<Integer> known, int reg, MethodCode in) {
+        var out = new TreeSet<>(known);
+        for (boolean more = true; more; ) {
+            more = false;
+            for (int i = 0; i < in.insns.size(); i++) {
+                Insn insn = in.insns.get(i);
+                if (insn.op != Op.COMPUTE || insn.result != reg || out.contains(i)) continue;
+                for (int a = 0; a < insn.args.length; a++) {
+                    if (insn.args[a] != reg) continue;
+                    if (Arrays.stream(in.definitions(i, a)).anyMatch(out::contains)) {
+                        more |= out.add(i);
+                    }
                 }
             }
         }
-        if (out.isEmpty()) out.addAll(read(body, places, v.getReg(), in));
         return out;
     }
 
@@ -175,7 +220,7 @@ final class TracePlaces {
         var out = new TreeSet<Integer>();
         for (int pos : places) {
             int s = body.statementAt(pos);
-            int at = in.at(body.statements.get(s).offset);
+            int at = s < 0 ? -1 : in.at(body.statements.get(s).offset);
             if (at < 0) continue;
             Insn insn = in.insns.get(at);
             for (int a = 0; a < insn.args.length; a++) {
@@ -185,11 +230,26 @@ final class TracePlaces {
         return out;
     }
 
-    /** Whether the name at {@code pos} is what the statement gives a value to. */
-    private boolean assigned(int pos) {
-        int i = Annotations.identEnd(code, pos);
-        while (i < code.length() && code.charAt(i) == ' ') i++;
-        return i + 1 < code.length() && code.charAt(i) == '=' && code.charAt(i + 1) != '=';
+    /** What a statement does to a variable it names. */
+    private enum Assignment {
+        NONE,
+        /** {@code x = …} */
+        PLAIN,
+        /** {@code x += …}, {@code x++} */
+        UPDATE
+    }
+
+    private static final Pattern UPDATE = Pattern.compile(" ?(\\+\\+|--|([-+*/%&|^]|<<|>>>?)=)");
+    private static final Pattern PLAIN = Pattern.compile(" ?=[^=]");
+
+    private Assignment assignment(int pos) {
+        int end = Annotations.identEnd(code, pos);
+        Matcher after = PLAIN.matcher(code).region(end, code.length());
+        if (after.lookingAt()) return Assignment.PLAIN;
+        if (after.usePattern(UPDATE).lookingAt()) return Assignment.UPDATE;
+        boolean before =
+                pos >= 2 && (code.startsWith("++", pos - 2) || code.startsWith("--", pos - 2));
+        return before ? Assignment.UPDATE : Assignment.NONE;
     }
 
     /**
@@ -262,6 +322,12 @@ final class TracePlaces {
         return List.copyOf(byEnd.values());
     }
 
+    /** A static initializer has no parameters. */
+    private int signatureEnd(int declaration) {
+        int open = Annotations.identEnd(code, declaration);
+        return code.startsWith("(", open) ? closing(open, code.length()) : declaration;
+    }
+
     /** Where the parenthesis open at {@code open} closes. */
     private int closing(int open, int to) {
         int depth = 0;
@@ -286,7 +352,7 @@ final class TracePlaces {
         if (place.offset() < 0) {
             int reg = in.paramRegs[MethodCode.paramOf(place.offset())];
             for (var v : body.variables.entrySet()) {
-                if (v.getValue().getReg() == reg && body.statementAt(v.getKey()) < 0) {
+                if (v.getValue().getReg() == reg && v.getKey() < body.signatureEnd) {
                     return v.getKey();
                 }
             }

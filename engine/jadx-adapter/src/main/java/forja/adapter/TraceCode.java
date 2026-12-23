@@ -38,7 +38,7 @@ final class TraceCode {
 
         /** Of every class, the anonymous ones too: the tree leaves out those jadx inlines. */
         Hierarchy(RootNode root) {
-            all = root.getClasses();
+            all = List.copyOf(root.getClasses());
             for (ClassNode c : all) classes.put(Ids.of(c), c);
             for (ClassNode c : all) add(c);
         }
@@ -87,21 +87,32 @@ final class TraceCode {
     /**
      * Who calls functions of classes that are not in the APK, by the function's name and types: a
      * call to {@code Runnable.run()} may run any of the project's. It takes one pass over all the
-     * code, made the first time it is asked for.
+     * code, made the first time it is needed, a stretch at a time.
      */
     static final class OutsideCalls {
         private final Hierarchy hierarchy;
-        private Map<String, List<MethodNode>> callers;
+        private final Map<String, List<MethodNode>> callers = new HashMap<>();
+        private int read; // the classes read so far
 
         OutsideCalls(Hierarchy hierarchy) {
             this.hierarchy = hierarchy;
         }
 
-        synchronized List<MethodNode> of(String shortId) {
-            if (callers == null) {
-                callers = new HashMap<>();
-                for (ClassNode c : hierarchy.all) read(c);
+        /**
+         * Goes on with the pass until {@code until}, in {@link System#nanoTime}; whether it is
+         * done. A cancelled one goes on later from where it was.
+         */
+        synchronized boolean read(long until, Runnable checkCancelled) {
+            while (read < hierarchy.all.size()) {
+                checkCancelled.run();
+                read(hierarchy.all.get(read++));
+                if (System.nanoTime() - until >= 0) break;
             }
+            return read == hierarchy.all.size();
+        }
+
+        synchronized List<MethodNode> of(String shortId) {
+            if (read < hierarchy.all.size()) throw new IllegalStateException("Not read yet");
             return callers.getOrDefault(shortId, List.of());
         }
 
@@ -152,20 +163,30 @@ final class TraceCode {
      *
      * @param methods the functions of the project
      * @param outside the function outside the project it may run too, or null
-     * @param many how many of the project's it could run, when they are too many to follow
+     * @param among the project's it could run, when they are too many to follow; else none
      */
-    record Targets(List<MethodNode> methods, @Nullable Ref outside, int many) {
+    record Targets(List<MethodNode> methods, @Nullable Ref outside, Set<MethodNode> among) {
+        int many() {
+            return among.size();
+        }
+
         /** Whether it runs one function, and that one is known. */
         boolean one() {
-            return many == 0 && methods.size() + (outside == null ? 0 : 1) == 1;
+            return among.isEmpty() && methods.size() + (outside == null ? 0 : 1) == 1;
         }
     }
 
     /** Instruction {@code insn} of {@code mth}; {@code one}, whether it can be no other. */
     record Site(MethodNode mth, int insn, boolean one) {}
 
-    /** Sites found, and whether there were more than could be read. */
-    record Sites(List<Site> sites, boolean partial) {}
+    /**
+     * Sites found.
+     *
+     * @param partial whether there were more than could be read
+     * @param many of the calls left out for having too many {@link Targets}, one of them the
+     *     function asked for: how many the one with most has. 0 if there are none.
+     */
+    record Sites(List<Site> sites, boolean partial, int many) {}
 
     /** More functions than these behind one call are not followed. */
     static final int MAX_TARGETS = 12;
@@ -208,7 +229,7 @@ final class TraceCode {
     Targets targets(MethodCode code, int at) {
         Insn insn = code.insns.get(at);
         Ref ref = insn.ref;
-        if (ref == null) return new Targets(List.of(), null, 0);
+        if (ref == null) return new Targets(List.of(), null, Set.of());
         String owner = ref.owner();
         ClassNode named = classOf(owner);
         if (insn.call == Call.DIRECT) {
@@ -241,13 +262,14 @@ final class TraceCode {
         Set<MethodNode> real = new LinkedHashSet<>();
         for (MethodNode m : found) real.add(real(m));
         Ref out = declared == null ? outside(ref, named).outside() : null;
-        if (real.isEmpty() && declared != null) return new Targets(List.of(declared), null, 0);
-        if (real.size() > MAX_TARGETS) return new Targets(List.of(), out, real.size());
-        return new Targets(List.copyOf(real), out, 0);
+        if (real.isEmpty() && declared != null)
+            return new Targets(List.of(declared), null, Set.of());
+        if (real.size() > MAX_TARGETS) return new Targets(List.of(), out, real);
+        return new Targets(List.copyOf(real), out, Set.of());
     }
 
     private Targets one(MethodNode m) {
-        return new Targets(List.of(real(m)), null, 0);
+        return new Targets(List.of(real(m)), null, Set.of());
     }
 
     /**
@@ -260,7 +282,7 @@ final class TraceCode {
             if (c.getSuperClass() == null) break;
             owner = Hierarchy.type(c.getSuperClass());
         }
-        return new Targets(List.of(), new Ref(owner, ref.name(), ref.args(), ref.type()), 0);
+        return new Targets(List.of(), new Ref(owner, ref.name(), ref.args(), ref.type()), Set.of());
     }
 
     /** The class of the object {@code at} is called on, if it is made in this same function. */
@@ -298,19 +320,34 @@ final class TraceCode {
         return bridges.real(m);
     }
 
-    /** Where {@code mth} may be called. */
+    /**
+     * Whether {@link #callers} can answer for {@code mth}: it may need {@link OutsideCalls}, which
+     * this reads until {@code until}.
+     */
+    boolean ready(MethodNode mth, long until, Runnable checkCancelled) {
+        return callers.containsKey(mth)
+                || names(mth).stream().noneMatch(Usages::canOverride)
+                || outsideCalls.read(until, checkCancelled);
+    }
+
+    /** Where {@code mth} may be called, once {@link #ready}. */
     Sites callers(MethodNode mth) {
         return callers.computeIfAbsent(mth, this::findCallers);
     }
 
-    private Sites findCallers(MethodNode mth) {
-        // It answers to its own name and to its bridges', and to those of what it overrides.
-        Set<MethodNode> names = new LinkedHashSet<>();
+    /** {@code mth} and its bridges: it answers to all their names. */
+    private Set<MethodNode> names(MethodNode mth) {
+        Set<MethodNode> out = new LinkedHashSet<>();
         for (MethodNode m : mth.getParentClass().getMethods()) {
-            if (m == mth || (m.getName().equals(mth.getName()) && real(m) == mth)) names.add(m);
+            if (m == mth || (m.getName().equals(mth.getName()) && real(m) == mth)) out.add(m);
         }
+        return out;
+    }
+
+    private Sites findCallers(MethodNode mth) {
         Set<MethodNode> in = new LinkedHashSet<>();
-        for (MethodNode m : names) {
+        for (MethodNode m : names(mth)) {
+            // And to the names of what it overrides.
             Set<MethodNode> all = Usages.overridden(m);
             all.add(m);
             for (MethodNode o : all) {
@@ -323,16 +360,20 @@ final class TraceCode {
             if (Usages.canOverride(m)) in.addAll(outsideCalls.of(m.getMethodInfo().getShortId()));
         }
         String name = mth.getName();
-        return find(
-                in,
-                (code, i) -> {
-                    Insn insn = code.insns.get(i);
-                    if (insn.op != Op.INVOKE || insn.ref == null) return null;
-                    if (!insn.ref.name().equals(name)) return null;
-                    if (real(code.mth) == mth && code.mth != mth) return null; // its bridge
-                    Targets t = targets(code, i);
-                    return t.methods().contains(mth) ? t.one() : null;
-                });
+        int[] many = {0};
+        Sites found =
+                find(
+                        in,
+                        (code, i) -> {
+                            Insn insn = code.insns.get(i);
+                            if (insn.op != Op.INVOKE || insn.ref == null) return null;
+                            if (!insn.ref.name().equals(name)) return null;
+                            if (real(code.mth) == mth && code.mth != mth) return null; // its bridge
+                            Targets t = targets(code, i);
+                            if (t.among().contains(mth)) many[0] = Math.max(many[0], t.many());
+                            return t.methods().contains(mth) ? t.one() : null;
+                        });
+        return new Sites(found.sites(), found.partial(), many[0]);
     }
 
     /** The callers of the interface methods {@code mth} answers for a class that inherits it. */
@@ -383,7 +424,8 @@ final class TraceCode {
                                         }));
         return new Sites(
                 all.sites().stream().filter(s -> of(s.mth).insns.get(s.insn).op == op).toList(),
-                all.partial());
+                all.partial(),
+                0);
     }
 
     private interface Match {
@@ -396,14 +438,14 @@ final class TraceCode {
         List<Site> out = new ArrayList<>();
         int read = 0;
         for (MethodNode m : in) {
-            if (read++ == MAX_READ) return new Sites(out, true);
+            if (read++ == MAX_READ) return new Sites(out, true, 0);
             MethodCode code = of(m);
             for (int i = 0; i < code.insns.size(); i++) {
                 Boolean one = match.at(code, i);
                 if (one != null) out.add(new Site(m, i, one));
             }
         }
-        return new Sites(out, false);
+        return new Sites(out, false, 0);
     }
 
     // --- Names -----------------------------------------------------------------------------------

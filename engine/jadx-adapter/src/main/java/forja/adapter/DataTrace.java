@@ -15,10 +15,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -57,6 +59,8 @@ final class DataTrace {
         MANY_USERS,
         /** Written in native code. */
         NATIVE,
+        /** Its bytecode is broken. */
+        UNREADABLE,
         /** Called through an interface or abstract class nobody implements in the APK. */
         NO_IMPLEMENTATION,
         /** Nobody in the APK calls it: Android does, or reflection, or nobody. */
@@ -87,6 +91,7 @@ final class DataTrace {
         @Nullable Place enter;
 
         final Map<Cut, Integer> cuts = new EnumMap<>(Cut.class);
+        final Set<String> left = new HashSet<>(); // the functions left out: Cut.LIMIT
 
         private Node(
                 String id,
@@ -165,7 +170,12 @@ final class DataTrace {
     /** Who entered a scope: the call {@code insn}, in {@code scope}. */
     private record Caller(Scope scope, int insn) {}
 
-    private record Fact(Scope scope, int definition, boolean certain) {}
+    private sealed interface Step {}
+
+    private record Fact(Scope scope, int definition, boolean certain) implements Step {}
+
+    /** The value leaves an {@link #OPEN} scope to all who call its function: see {@link #exit}. */
+    private record Leaving(Scope scope, int port, boolean certain) implements Step {}
 
     private final TraceCode code;
     private final int limit;
@@ -176,9 +186,9 @@ final class DataTrace {
     private final Map<FieldNode, Boolean> fieldsBehind = new HashMap<>();
 
     /** What is certain is followed first: at the limit, it is what the graph must hold. */
-    private final ArrayDeque<Fact> sure = new ArrayDeque<>();
+    private final ArrayDeque<Step> sure = new ArrayDeque<>();
 
-    private final ArrayDeque<Fact> possible = new ArrayDeque<>();
+    private final ArrayDeque<Step> possible = new ArrayDeque<>();
 
     private DataTrace(TraceCode code, int limit) {
         this.code = code;
@@ -236,12 +246,23 @@ final class DataTrace {
      * @param checkCancelled called between steps; throws to stop. The trace may go on later.
      */
     void run(long nanos, Runnable checkCancelled) {
-        long start = System.nanoTime();
-        while (!done() && System.nanoTime() - start < nanos) {
+        long until = System.nanoTime() + nanos;
+        while (!done() && System.nanoTime() - until < 0) {
             checkCancelled.run();
-            Fact f = sure.isEmpty() ? possible.poll() : sure.poll();
-            if (f.scope.ahead) ahead(f);
-            else behind(f);
+            var steps = sure.isEmpty() ? possible : sure;
+            switch (steps.element()) {
+                case Fact f -> {
+                    steps.remove();
+                    if (f.scope.ahead) ahead(f);
+                    else behind(f);
+                }
+                case Leaving l -> {
+                    if (!code.ready(l.scope.code.mth, until, checkCancelled)) return;
+                    steps.remove();
+                    if (l.scope.ahead) returnToAll(l.scope, l.certain);
+                    else takeFromAll(l.scope, l.port, l.certain);
+                }
+            }
         }
     }
 
@@ -358,9 +379,7 @@ final class DataTrace {
     }
 
     private void returnToAll(Scope scope, boolean certain) {
-        Sites callers = code.callers(scope.code.mth);
-        if (callers.sites().isEmpty()) cut(scope.node, Cut.NO_CALLERS, 1);
-        if (callers.partial()) cut(scope.node, Cut.MANY_USERS, callers.sites().size());
+        Sites callers = callers(scope);
         for (Site s : callers.sites()) {
             if (code.of(s.mth()).insns.get(s.insn()).result < 0) continue; // nobody keeps it
             Node to = follow(scope.node, s.mth());
@@ -522,9 +541,7 @@ final class DataTrace {
     }
 
     private void takeFromAll(Scope scope, int param, boolean certain) {
-        Sites callers = code.callers(scope.code.mth);
-        if (callers.sites().isEmpty()) cut(scope.node, Cut.NO_CALLERS, 1);
-        if (callers.partial()) cut(scope.node, Cut.MANY_USERS, callers.sites().size());
+        Sites callers = callers(scope);
         for (Site s : callers.sites()) {
             Node from = follow(scope.node, s.mth());
             if (from == null) continue;
@@ -533,6 +550,14 @@ final class DataTrace {
             edge(from, scope.node, Way.ARGUMENT, param, null, sure, false, place(caller, s.insn()));
             source(caller, s.insn(), param, sure);
         }
+    }
+
+    private Sites callers(Scope scope) {
+        Sites callers = code.callers(scope.code.mth);
+        if (callers.partial()) cut(scope.node, Cut.MANY_USERS, callers.sites().size());
+        if (callers.many() > 0) cut(scope.node, Cut.MANY_TARGETS, callers.many());
+        else if (callers.sites().isEmpty()) cut(scope.node, Cut.NO_CALLERS, 1);
+        return callers;
     }
 
     // --- Scopes ----------------------------------------------------------------------------------
@@ -557,10 +582,7 @@ final class DataTrace {
         Boolean had = scope.exits.get(port);
         if (had != null && (had || !certain)) return;
         scope.exits.put(port, certain);
-        if (scope.port == OPEN) {
-            if (scope.ahead) returnToAll(scope, certain);
-            else takeFromAll(scope, port, certain);
-        }
+        if (scope.port == OPEN) (certain ? sure : possible).add(new Leaving(scope, port, certain));
         for (Caller c : List.copyOf(scope.callers.keySet())) deliver(scope, c, port, certain);
     }
 
@@ -601,7 +623,7 @@ final class DataTrace {
     /** The node of {@code mth}, new or not; null, and a cut in {@code from}, over the limit. */
     private @Nullable Node follow(Node from, MethodNode mth) {
         Node to = node(mth);
-        if (to == null) cut(from, Cut.LIMIT, 1);
+        if (to == null) leave(from, Ids.of(mth));
         return to;
     }
 
@@ -640,7 +662,7 @@ final class DataTrace {
         Node had = nodes.get(ref.id());
         if (had != null) return had;
         if (nodes.size() >= limit) {
-            cut(from, Cut.LIMIT, 1);
+            leave(from, ref.id());
             return null;
         }
         var node = new Node(ref.id(), ref, null, null, isStatic, true);
@@ -655,12 +677,18 @@ final class DataTrace {
         var flags = node.mth.getAccessFlags();
         if (flags.isNative()) cut(node, Cut.NATIVE, 1);
         else if (flags.isAbstract()) cut(node, Cut.NO_IMPLEMENTATION, 1);
+        else if (code.of(node.mth).unreadable) cut(node, Cut.UNREADABLE, 1);
         else return true;
         return false;
     }
 
     private static void cut(Node node, Cut why, int count) {
-        node.cuts.merge(why, count, why == Cut.LIMIT ? Integer::sum : Math::max);
+        node.cuts.merge(why, count, Math::max);
+    }
+
+    /** There is no room for the function {@code id}, where the value goes on from {@code from}. */
+    private static void leave(Node from, String id) {
+        if (from.left.add(id)) cut(from, Cut.LIMIT, from.left.size());
     }
 
     private void edge(

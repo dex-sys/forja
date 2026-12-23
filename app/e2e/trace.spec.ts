@@ -138,6 +138,14 @@ test('the context menu, the mouse on the graph, and a library', async ({ launch 
   await pane(page).getByRole('button', { name: 'Fit the graph' }).click();
   await expect.poll(() => view(page)).not.toBe(dragged);
 
+  // A click on nothing leaves the graph with its keys.
+  const fitted = await view(page);
+  await graph(page).click({ position: { x: 4, y: 4 } });
+  await expect(box(page, 'show')).toBeFocused();
+  await page.keyboard.press('+');
+  await expect.poll(() => view(page)).not.toBe(fitted);
+  await page.keyboard.press('0');
+
   // A click on a box, and one on a way of the side panel, go to the code.
   await box(page, 'show').click();
   await expect(editor.locator('.cm-activeLine')).toContainText('sink(this.list.get(0));');

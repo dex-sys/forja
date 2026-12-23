@@ -4,6 +4,8 @@ plugins { id("forja.java-conventions") }
 
 dependencies {
     testImplementation(project(":jadx-adapter"))
+    // To break the bytecode of a method on purpose (TraceContractTest).
+    testImplementation(libs.smali)
     // Compiles the .smali fixtures to dex inside the test: no Android SDK needed.
     testRuntimeOnly(libs.jadx.smali.input)
     testRuntimeOnly(libs.slf4j.simple)

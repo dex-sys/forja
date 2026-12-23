@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The bytecode of a method as a trace reads it (ADR-0006): which instruction gives each register
@@ -33,6 +35,8 @@ import org.jetbrains.annotations.Nullable;
  * <p>Not thread-safe: a trace runs in one thread.
  */
 final class MethodCode {
+
+    private static final Logger log = LoggerFactory.getLogger(MethodCode.class);
 
     enum Op {
         /** The result is the argument: a move, a cast. */
@@ -130,6 +134,9 @@ final class MethodCode {
     /** The types of the parameters, {@code this} first. */
     final List<String> paramTypes = new ArrayList<>();
 
+    /** Its bytecode is broken, so there are no {@link #insns}: jadx reads the rest of the APK. */
+    final boolean unreadable;
+
     private int[][] next; // where each instruction goes on
     private int[][] handlers; // where each one goes if it throws
     private int[][] previous;
@@ -149,7 +156,10 @@ final class MethodCode {
         }
         paramRegs = new int[paramTypes.size()];
         ICodeReader reader = mth.getCodeReader();
-        if (reader == null) return;
+        if (reader == null) {
+            unreadable = false;
+            return;
+        }
         int reg = reader.getArgsStartReg();
         if (reg < 0) { // a dex's come in the last registers
             reg = reader.getRegistersCount();
@@ -159,7 +169,18 @@ final class MethodCode {
             paramRegs[i] = reg;
             reg += width(paramTypes.get(i));
         }
-        new Reader(reader.copy()).read();
+        unreadable = !read(reader.copy());
+    }
+
+    private boolean read(ICodeReader reader) {
+        try {
+            new Reader(reader).read();
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("Cannot read the bytecode of {}", mth, e);
+            insns.clear();
+            return false;
+        }
     }
 
     /** The definition that stands for parameter {@code i}. */
@@ -246,16 +267,20 @@ final class MethodCode {
 
     /** The index of the instruction at {@code offset}; -1 if there is none. */
     int at(int offset) {
+        int i = from(offset);
+        return i >= 0 && insns.get(i).offset == offset ? i : -1;
+    }
+
+    /** The first instruction at {@code offset} or after it: a jump may land on a nop. */
+    private int from(int offset) {
         int lo = 0;
-        int hi = insns.size() - 1;
-        while (lo <= hi) {
+        int hi = insns.size();
+        while (lo < hi) {
             int mid = (lo + hi) >>> 1;
-            int o = insns.get(mid).offset;
-            if (o == offset) return mid;
-            if (o < offset) lo = mid + 1;
-            else hi = mid - 1;
+            if (insns.get(mid).offset < offset) lo = mid + 1;
+            else hi = mid;
         }
-        return -1;
+        return lo < insns.size() ? lo : -1;
     }
 
     /** Reads the instructions and how they follow each other. */
@@ -299,7 +324,7 @@ final class MethodCode {
                 to = Arrays.stream(payloads.get(payload)).map(t -> t + base).toArray();
             }
             for (int t : to) {
-                int at = at(t);
+                int at = from(t);
                 if (at >= 0) out.add(at);
             }
             if (falls.get(i) && i + 1 < insns.size()) out.add(i + 1);
@@ -309,8 +334,8 @@ final class MethodCode {
         private void addTry(ITry t, List<List<Integer>> beforeThrow) {
             var to = new TreeSet<Integer>();
             ICatch c = t.getCatch();
-            for (int h : c.getHandlers()) to.add(at(h));
-            if (c.getCatchAllHandler() >= 0) to.add(at(c.getCatchAllHandler()));
+            for (int h : c.getHandlers()) to.add(from(h));
+            if (c.getCatchAllHandler() >= 0) to.add(from(c.getCatchAllHandler()));
             to.remove(-1);
             int[] all = to.stream().mapToInt(Integer::intValue).toArray();
             for (int i = 0; i < insns.size(); i++) {
@@ -527,13 +552,18 @@ final class MethodCode {
                 case MONITOR_ENTER, MONITOR_EXIT, FILL_ARRAY_DATA ->
                         simple(d, Op.OTHER, -1, regs(d, 0));
                 default -> {
-                    // Arithmetic and conversions: the result, then what it is made from. The
-                    // two-address forms name the result only once.
+                    // Arithmetic and conversions: the result, then what it is made from.
                     if (d.getRegsCount() == 0) simple(d, Op.OTHER, -1);
                     else if (d.getRegsCount() == 1) simple(d, Op.COMPUTE, d.getReg(0), d.getReg(0));
-                    else simple(d, Op.COMPUTE, d.getReg(0), regs(d, 1));
+                    else simple(d, Op.COMPUTE, d.getReg(0), regs(d, twoAddress(d) ? 0 : 1));
                 }
             }
+        }
+
+        /** {@code add-int/2addr a, b}, and the rest of its kind: the first is an operand too. */
+        private static boolean twoAddress(InsnData d) {
+            int opcode = d.getRawOpcodeUnit() & 0xff;
+            return d.getRegsCount() == 2 && opcode >= 0xb0 && opcode <= 0xcf;
         }
 
         private void field(InsnData d, Op op, int result, boolean isStatic, int... args) {

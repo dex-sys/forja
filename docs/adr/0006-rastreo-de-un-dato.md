@@ -52,7 +52,7 @@ Medido en 1 de cada 40 clases de Binary Eye, empezando en todo lo que se puede e
 
 | Relación | Resultado |
 |---|---|
-| De una variable a su definición | 901 de 930 (97 %) |
+| De una variable a su definición | 916 de 930 (98 %) |
 | De una llamada a una función del APK a su instrucción | 272 de 279 (97 %) |
 | De una llamada a una función de fuera (`getDeviceId()`) a su instrucción | 383 de 391 (98 %) |
 | De un paso del grafo a su línea | 1.201 de 1.201 dan una línea: 1.087 (91 %) nombran la función o el campo |

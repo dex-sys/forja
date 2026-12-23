@@ -377,6 +377,7 @@ export const strings = {
       manyTargets: 'Not followed: too many implementations',
       manyUsers: 'Not followed: used in too many places',
       native: 'Not followed: native code',
+      unreadable: 'Not followed: broken bytecode',
       noImplementation: 'No implementation in the app',
       noCallers: 'No calls to it in the app',
       reflection: 'Not followed: reflection',

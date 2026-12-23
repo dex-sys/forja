@@ -3,6 +3,8 @@ package forja.contract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.android.tools.smali.smali.Smali;
+import com.android.tools.smali.smali.SmaliOptions;
 import forja.adapter.InputException;
 import forja.adapter.JadxProject;
 import forja.adapter.OpenListener;
@@ -16,15 +18,22 @@ import forja.protocol.TraceNode;
 import forja.protocol.TracePlaceResult;
 import forja.protocol.TraceResult;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URISyntaxException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
+import java.util.zip.Adler32;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The trace of a value (S3-16): the graph of each fixture of {@code resources/trace}, whole. The
@@ -37,13 +46,58 @@ class TraceContractTest {
     private static final int LIMIT = 100;
     private static JadxProject project;
 
+    @TempDir static Path made;
+
     @BeforeAll
     static void open() throws IOException, URISyntaxException, InputException {
         Path dir = Path.of(TraceContractTest.class.getResource("/trace").toURI());
         try (var files = Files.list(dir)) {
-            List<Path> smali = files.sorted().toList();
+            List<Path> smali = new ArrayList<>(files.sorted().toList());
+            smali.addAll(commands());
             project = JadxProject.open(smali, JadxProject.Options.defaults(), OpenListener.NONE);
         }
+    }
+
+    /** An interface with more implementations than a trace follows, and who calls it. */
+    private static List<Path> commands() throws IOException {
+        String type = PKG + "Command;";
+        String run = "run(Ljava/lang/String;)V";
+        List<Path> out = new ArrayList<>();
+        out.add(
+                smali(
+                        "Command",
+                        ".class public interface abstract " + type,
+                        ".super Ljava/lang/Object;",
+                        ".method public abstract " + run,
+                        ".end method"));
+        out.add(
+                smali(
+                        "Shell",
+                        ".class public " + PKG + "Shell;",
+                        ".super Ljava/lang/Object;",
+                        ".method public static type(" + type + "Ljava/lang/String;)V",
+                        "    .registers 2",
+                        "    invoke-interface {p0, p1}, " + type + "->" + run,
+                        "    return-void",
+                        ".end method"));
+        for (int i = 1; i <= 13; i++) {
+            String name = "Command" + i;
+            out.add(
+                    smali(
+                            name,
+                            ".class public " + PKG + name + ";",
+                            ".super Ljava/lang/Object;",
+                            ".implements " + type,
+                            ".method public " + run,
+                            "    .registers 2",
+                            "    return-void",
+                            ".end method"));
+        }
+        return out;
+    }
+
+    private static Path smali(String name, String... lines) throws IOException {
+        return Files.write(made.resolve(name + ".smali"), List.of(lines));
     }
 
     @AfterAll
@@ -70,13 +124,16 @@ class TraceContractTest {
     /** Parameter {@code n}, from 1, of {@code method}, as the user would pick it. */
     private static TraceResult parameter(String cls, String method, int n) {
         ClassCodeResult code = code(cls);
-        int left = n;
-        for (int i = declaration(code, method) + 1; ; i++) {
-            CodeAnnotation a = code.annotations().get(i);
-            if (a.declaration() && a.kind().equals(NodeKind.LOCAL) && --left == 0) {
-                return start(code, a, LIMIT);
-            }
-        }
+        return start(code, declared(code, method, n), LIMIT);
+    }
+
+    private static CodeAnnotation declared(ClassCodeResult code, String method, int n) {
+        return code.annotations().stream()
+                .skip(declaration(code, method))
+                .filter(a -> a.declaration() && a.kind().equals(NodeKind.LOCAL))
+                .skip(n - 1)
+                .findFirst()
+                .orElseThrow();
     }
 
     /** What the call to {@code called} in {@code method} returns. */
@@ -97,6 +154,19 @@ class TraceContractTest {
 
     private static TraceResult start(ClassCodeResult code, CodeAnnotation at, int limit) {
         return whole(project.startTrace(code.classId(), at.nodeId(), at.start(), limit, NEVER));
+    }
+
+    /** The first variable of {@code method} whose name begins so: jadx makes them up. */
+    private static TraceResult variable(String cls, String method, String name) {
+        ClassCodeResult code = code(cls);
+        for (int i = declaration(code, method) + 1; ; i++) {
+            CodeAnnotation a = code.annotations().get(i);
+            if (a.declaration()
+                    && a.kind().equals(NodeKind.LOCAL)
+                    && code.code().startsWith(name, a.start())) {
+                return start(code, a, LIMIT);
+            }
+        }
     }
 
     /** What the function named at {@code at}, with no annotation, returns. */
@@ -274,6 +344,42 @@ class TraceContractTest {
                 .containsExactlyInAnyOrder(
                         "> Registers.start -> Registers.first: argument 1",
                         "> Registers.start -> Registers.second: argument 1");
+    }
+
+    @Test
+    void aVariableDeclaredApartIsNotTheParameter() {
+        TraceResult r = variable("Locals", "apart(Ljava/lang/String;)V", "i");
+        assertThat(edges(r))
+                .containsExactlyInAnyOrder(
+                        "< Locals.amount -> Locals.apart: return",
+                        "< String.hashCode -> Locals.apart: return",
+                        "> Locals.apart -> Locals.sink: argument 1");
+    }
+
+    @Test
+    void whatIsAddedToAVariableIsItsValueToo() {
+        for (String method : List.of("adds", "steps")) {
+            assertThat(edges(variable("Locals", method + "()V", "i")))
+                    .containsExactlyInAnyOrder(
+                            "< Locals.amount -> Locals." + method + ": return",
+                            "> Locals." + method + " -> Locals.other: argument 1");
+        }
+    }
+
+    @Test
+    void bothOperandsOfASumGoOn() {
+        for (int n : new int[] {1, 2}) {
+            assertThat(edges(parameter("Locals", "sum(II)V", n)))
+                    .containsExactly("> Locals.sum -> Locals.sink: argument 1");
+        }
+    }
+
+    @Test
+    void aJumpMayLandWhereNothingIsDone() {
+        TraceResult sink = parameter("Locals", "sink(I)V", 1);
+        assertThat(edges(sink))
+                .contains("< String.length -> Locals.nops: return")
+                .contains("< Locals.nops -> Locals.sink: argument 1");
     }
 
     @Test
@@ -491,12 +597,7 @@ class TraceContractTest {
     // --- Sessions --------------------------------------------------------------------------------
 
     private static CodeAnnotation second(ClassCodeResult code) {
-        int i = declaration(code, "start(Ljava/lang/String;Ljava/lang/String;)V");
-        return code.annotations().stream()
-                .skip(i)
-                .filter(a -> a.declaration() && a.kind().equals(NodeKind.LOCAL))
-                .toList()
-                .get(1);
+        return declared(code, "start(Ljava/lang/String;Ljava/lang/String;)V", 2);
     }
 
     @Test
@@ -509,6 +610,20 @@ class TraceContractTest {
                 .allMatch(c -> c.why().equals("limit"));
         // Every edge joins two functions of the graph.
         assertThat(r.edges()).allMatch(e -> e.from() < 2 && e.to() < 2);
+    }
+
+    @Test
+    void aFunctionLeftOutCountsOnce() {
+        ClassCodeResult code = code("Locals");
+        // pair(i, i): two ways to one function.
+        assertThat(nodes(start(code, declared(code, "twice(I)V", 1), 1)))
+                .containsExactly("Locals.twice, the start, limit 1, noCallers 1");
+    }
+
+    @Test
+    void oneOfTooManyImplementationsHasCallers() {
+        TraceResult r = parameter("Command7", "run(Ljava/lang/String;)V", 1);
+        assertThat(nodes(r)).containsExactly("Command7.run, the start, manyTargets 13");
     }
 
     @Test
@@ -530,6 +645,151 @@ class TraceContractTest {
         TraceResult r = project.continueTrace(started.trace() + 1, NEVER);
         assertThat(edges(r)).containsExactlyInAnyOrderElementsOf(edges(started));
         project.closeTrace(r.trace());
+    }
+
+    // --- The pass over all the code, which finds who calls a function through a Consumer
+    // ----------
+
+    private static final int FILLING = 40;
+    private static final String CONSUMER = "Ljava/util/function/Consumer;";
+    private static final String TO_TASK = "< Pool.go -> Task.accept: argument 1, possible";
+
+    /** A project of its own, so nothing of it is read yet; the bytecode of a function, broken. */
+    private static JadxProject pool(Path dir, boolean broken) throws IOException, InputException {
+        List<String> files = new ArrayList<>();
+        Files.createDirectories(dir);
+        BiConsumer<String, List<String>> add =
+                (name, body) -> {
+                    var lines = new ArrayList<String>();
+                    lines.add(".class public " + PKG + name + ";");
+                    lines.add(".super Ljava/lang/Object;");
+                    lines.addAll(body);
+                    try {
+                        files.add(Files.write(dir.resolve(name + ".smali"), lines).toString());
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                };
+        add.accept(
+                "Task",
+                List.of(
+                        ".implements " + CONSUMER,
+                        ".method public accept(Ljava/lang/Object;)V",
+                        "    .registers 2",
+                        "    return-void",
+                        ".end method"));
+        for (int i = 0; i < FILLING; i++) add.accept("Filling" + i, List.of());
+        add.accept(
+                "Broken",
+                List.of(
+                        ".method public static take(Ljava/lang/Object;)V",
+                        "    .registers 2",
+                        "    const v0, 0x0badf00d",
+                        "    invoke-static {p0}, " + PKG + "Broken;->take(Ljava/lang/Object;)V",
+                        "    return-void",
+                        ".end method"));
+        add.accept(
+                "Pool",
+                List.of(
+                        ".method public static go(" + CONSUMER + "Ljava/lang/Object;)V",
+                        "    .registers 2",
+                        "    invoke-interface {p0, p1}, "
+                                + CONSUMER
+                                + "->accept(Ljava/lang/Object;)V",
+                        "    invoke-static {p1}, " + PKG + "Broken;->take(Ljava/lang/Object;)V",
+                        "    return-void",
+                        ".end method"));
+        Path dex = dir.resolve("classes.dex");
+        var options = new SmaliOptions();
+        options.outputDexFile = dex.toString();
+        assertThat(Smali.assemble(options, files)).isTrue();
+        if (broken) breakCallAfter(dex, 0x0badf00d);
+        return JadxProject.open(List.of(dex), JadxProject.Options.defaults(), OpenListener.NONE);
+    }
+
+    /** The call that comes after {@code const v0, mark} names a method that is not in the dex. */
+    private static void breakCallAfter(Path dex, int mark) throws IOException {
+        ByteBuffer bytes = ByteBuffer.wrap(Files.readAllBytes(dex)).order(ByteOrder.LITTLE_ENDIAN);
+        int at = 0;
+        while (bytes.getShort(at) != 0x14 || bytes.getInt(at + 2) != mark) at += 2;
+        bytes.putShort(at + 8, (short) 0xffff);
+        var sum = new Adler32();
+        sum.update(bytes.array(), 12, bytes.capacity() - 12);
+        bytes.putInt(8, (int) sum.getValue());
+        Files.write(dex, bytes.array());
+    }
+
+    /** Of the object that {@code Task.accept} gets. */
+    private static TraceResult task(JadxProject in, Runnable check) {
+        return start(in, "Task", "accept(Ljava/lang/Object;)V", 1, check);
+    }
+
+    /** Of the one that {@code Pool.go} gives it. */
+    private static TraceResult go(JadxProject in, Runnable check) {
+        return start(in, "Pool", "go(" + CONSUMER + "Ljava/lang/Object;)V", 2, check);
+    }
+
+    private static TraceResult start(
+            JadxProject in, String cls, String method, int n, Runnable check) {
+        ClassCodeResult code = in.classCode(PKG + cls + ";");
+        CodeAnnotation at = declared(code, method, n);
+        return in.startTrace(code.classId(), at.nodeId(), at.start(), LIMIT, check);
+    }
+
+    private static TraceResult whole(JadxProject in, TraceResult first) {
+        TraceResult r = first;
+        while (!r.done()) r = in.continueTrace(r.trace(), NEVER);
+        return r;
+    }
+
+    @Test
+    void theReadingOfAllTheCodeStopsAndGoesOn(@TempDir Path dir) throws Exception {
+        int[] steps = {0};
+        Runnable everyThird =
+                () -> {
+                    if (++steps[0] % 3 == 0) throw new CancellationException();
+                };
+        try (var in = pool(dir, false)) {
+            // It takes the number after this one's, which does not need the reading.
+            int id = go(in, NEVER).trace() + 1;
+            assertThatThrownBy(() -> task(in, everyThird))
+                    .isInstanceOf(CancellationException.class);
+            TraceResult r = null;
+            while (r == null || !r.done()) {
+                try {
+                    r = in.continueTrace(id, everyThird);
+                } catch (CancellationException e) {
+                    // Once more, from there.
+                }
+            }
+            assertThat(edges(r)).containsExactly(TO_TASK);
+        }
+        // At each class, not only between functions.
+        assertThat(steps[0]).isGreaterThan(FILLING);
+    }
+
+    @Test
+    void brokenBytecodeIsACutAndTheRestIsRead(@TempDir Path dir) throws Exception {
+        try (var in = pool(dir, true)) {
+            // The second must not find it read by halves.
+            assertThat(edges(whole(in, task(in, NEVER)))).containsExactly(TO_TASK);
+            assertThat(edges(whole(in, task(in, NEVER)))).containsExactly(TO_TASK);
+            assertThat(nodes(whole(in, go(in, NEVER))))
+                    .containsExactlyInAnyOrder(
+                            "Pool.go, the start, noCallers 1",
+                            "Task.accept",
+                            "Consumer.accept, library",
+                            "Broken.take, unreadable 1");
+        }
+    }
+
+    @Test
+    void aTraceHasANumberOfItsOwnInAnyProject(@TempDir Path one, @TempDir Path other)
+            throws Exception {
+        try (var a = pool(one, false);
+                var b = pool(other, false)) {
+            assertThat(task(a, NEVER).trace()).isNotEqualTo(task(b, NEVER).trace());
+        }
     }
 
     @Test

@@ -465,6 +465,7 @@ export type TraceCutKind =
   | 'manyTargets'
   | 'manyUsers'
   | 'native'
+  | 'unreadable'
   | 'noImplementation'
   | 'noCallers'
   | 'reflection'
