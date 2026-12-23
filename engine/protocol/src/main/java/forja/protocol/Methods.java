@@ -56,6 +56,9 @@ public final class Methods {
     /** Goes on with a trace, a slice at a time. */
     public static final String TRACE_MORE = "trace/more";
 
+    /** Follows what a trace left out for lack of room (S3-18). */
+    public static final String TRACE_EXPAND = "trace/expand";
+
     /** Forgets a trace. */
     public static final String TRACE_CLOSE = "trace/close";
 

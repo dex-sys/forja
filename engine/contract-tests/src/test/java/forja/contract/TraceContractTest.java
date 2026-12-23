@@ -842,6 +842,77 @@ class TraceContractTest {
         assertThat(r.edges()).allMatch(e -> e.from() < 2 && e.to() < 2);
     }
 
+    private static TraceResult rest(TraceResult first) {
+        TraceResult r = first;
+        while (!r.done()) r = project.continueTrace(r.trace(), NEVER);
+        return r;
+    }
+
+    private static boolean cut(TraceNode n) {
+        return n.cuts().stream().anyMatch(c -> c.why().equals("limit"));
+    }
+
+    @Test
+    void whatTheLimitLeftOutCanBeFollowed() {
+        ClassCodeResult code = code("Direct");
+        CodeAnnotation at = second(code);
+        TraceResult whole = start(code, at, LIMIT);
+        assertThat(whole.nodes()).hasSizeGreaterThan(4);
+        // From any size, and one function more each time, the graph ends up the same.
+        for (int limit = 1; limit < whole.nodes().size(); limit++) {
+            TraceResult r =
+                    rest(project.startTrace(code.classId(), at.nodeId(), at.start(), limit, NEVER));
+            assertThat(r.limit()).isEqualTo(limit);
+            int times = 0;
+            while (r.nodes().stream().anyMatch(TraceContractTest::cut)) {
+                assertThat(times++).isLessThan(LIMIT);
+                r = rest(project.expandTrace(r.trace(), null, 1, LIMIT, NEVER));
+            }
+            project.closeTrace(r.trace());
+            assertThat(nodes(r)).containsExactlyInAnyOrderElementsOf(nodes(whole));
+            assertThat(edges(r)).containsExactlyInAnyOrderElementsOf(edges(whole));
+        }
+    }
+
+    @Test
+    void oneFunctionIsFollowedAndNoOther() {
+        ClassCodeResult code = code("Direct");
+        CodeAnnotation at = second(code);
+        int seen = 0;
+        for (int limit = 2; limit < 8; limit++) {
+            TraceResult r =
+                    rest(project.startTrace(code.classId(), at.nodeId(), at.start(), limit, NEVER));
+            List<TraceNode> before = r.nodes();
+            List<TraceNode> stopped = before.stream().filter(TraceContractTest::cut).toList();
+            if (stopped.size() > 1) {
+                seen++;
+                TraceNode one = stopped.getLast();
+                TraceResult more = rest(project.expandTrace(r.trace(), one.id(), 50, LIMIT, NEVER));
+                // The first new one hangs from it, and the others are as they were.
+                assertThat(more.nodes()).hasSizeGreaterThan(before.size());
+                assertThat(more.nodes().subList(0, before.size()))
+                        .filteredOn(n -> !n.id().equals(one.id()))
+                        .isEqualTo(before.stream().filter(n -> n != one).toList());
+                assertThat(cut(more.nodes().get(before.indexOf(one)))).isFalse();
+                assertThat(more.edges())
+                        .anyMatch(e ->
+                                Math.min(e.from(), e.to()) == before.indexOf(one)
+                                        && Math.max(e.from(), e.to()) == before.size());
+                // Nothing left there: nothing changes.
+                assertThat(project.expandTrace(r.trace(), one.id(), 50, LIMIT, NEVER))
+                        .isEqualTo(more);
+                // Never above the most it may have.
+                int most = more.nodes().size() + 1;
+                assertThat(rest(project.expandTrace(r.trace(), null, 50, most, NEVER)).nodes())
+                        .hasSizeLessThanOrEqualTo(most);
+            }
+            project.closeTrace(r.trace());
+            assertThatThrownBy(() -> project.expandTrace(r.trace(), null, 1, LIMIT, NEVER))
+                    .isInstanceOf(UnknownTraceException.class);
+        }
+        assertThat(seen).isPositive();
+    }
+
     @Test
     void aFunctionLeftOutCountsOnce() {
         ClassCodeResult code = code("Locals");

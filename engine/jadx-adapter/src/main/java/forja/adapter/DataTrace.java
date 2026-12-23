@@ -17,6 +17,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,6 +97,7 @@ final class DataTrace {
 
         final Map<Cut, Integer> cuts = new EnumMap<>(Cut.class);
         final Set<String> left = new HashSet<>(); // the functions left out: Cut.LIMIT
+        final Set<Step> stopped = new LinkedHashSet<>(); // what they were left out of
 
         private Node(
                 String id,
@@ -181,8 +183,11 @@ final class DataTrace {
     /** The value leaves an {@link #OPEN} scope to all who call its function: see {@link #exit}. */
     private record Leaving(Scope scope, int port, boolean certain) implements Step {}
 
+    /** What a field holds, where a trace starts. */
+    private record Start(FieldNode fld, Node node) implements Step {}
+
     private final TraceCode code;
-    private final int limit;
+    private int limit;
     private final Map<String, Node> nodes = new LinkedHashMap<>();
     private final Map<EdgeKey, Edge> edges = new LinkedHashMap<>();
     private final Map<ScopeKey, Scope> scopes = new HashMap<>();
@@ -193,6 +198,9 @@ final class DataTrace {
     private final ArrayDeque<Step> sure = new ArrayDeque<>();
 
     private final ArrayDeque<Step> possible = new ArrayDeque<>();
+
+    /** The step under way. All may run again: what they find is only added once. */
+    private Step now;
 
     private DataTrace(TraceCode code, int limit) {
         this.code = code;
@@ -226,8 +234,7 @@ final class DataTrace {
         var origin = new Node(id, ref, null, fld, fld.isStatic(), false);
         origin.origin = true;
         trace.nodes.put(id, origin);
-        trace.read(fld, origin, true);
-        trace.written(fld, origin, true);
+        trace.sure.add(new Start(fld, origin));
         return trace;
     }
 
@@ -237,6 +244,41 @@ final class DataTrace {
 
     Collection<Edge> edges() {
         return edges.values();
+    }
+
+    /**
+     * Makes room for {@code more} functions, for what {@link Cut#LIMIT} stopped at the node {@code
+     * id}, or at all of them if it is null. Nothing is followed until {@link #run}.
+     *
+     * @return whether there is something to follow there
+     */
+    boolean expand(@Nullable String id, int more, int most) {
+        List<Node> from = new ArrayList<>();
+        for (Node n : nodes.values()) {
+            if (!n.stopped.isEmpty() && (id == null || n.id.equals(id))) from.add(n);
+        }
+        if (from.isEmpty() || nodes.size() >= most) return false;
+        limit = Math.min(most, nodes.size() + more);
+        for (Node n : from) {
+            for (Step s : n.stopped) (certain(s) ? sure : possible).add(s);
+            n.stopped.clear();
+            n.left.clear();
+            n.cuts.remove(Cut.LIMIT);
+        }
+        return true;
+    }
+
+    private static boolean certain(Step step) {
+        return switch (step) {
+            case Fact f -> f.certain;
+            case Leaving l -> l.certain;
+            case Start s -> true;
+        };
+    }
+
+    /** How many functions it may have. */
+    int limit() {
+        return limit;
     }
 
     /** Whether there is nothing left to follow. */
@@ -254,7 +296,13 @@ final class DataTrace {
         while (!done() && System.nanoTime() - until < 0) {
             checkCancelled.run();
             var steps = sure.isEmpty() ? possible : sure;
-            switch (steps.element()) {
+            now = steps.element();
+            switch (now) {
+                case Start s -> {
+                    steps.remove();
+                    read(s.fld, s.node, true);
+                    written(s.fld, s.node, true);
+                }
                 case Fact f -> {
                     steps.remove();
                     if (f.scope.ahead) ahead(f);
@@ -719,7 +767,8 @@ final class DataTrace {
     }
 
     /** There is no room for the function {@code id}, where the value goes on from {@code from}. */
-    private static void leave(Node from, String id) {
+    private void leave(Node from, String id) {
+        from.stopped.add(now);
         if (from.left.add(id)) cut(from, Cut.LIMIT, from.left.size());
     }
 

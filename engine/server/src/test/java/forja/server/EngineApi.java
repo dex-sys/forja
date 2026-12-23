@@ -76,6 +76,10 @@ public interface EngineApi {
     @JsonRequest("trace/more")
     CompletableFuture<forja.protocol.TraceResult> continueTrace(forja.protocol.TraceParams params);
 
+    @JsonRequest("trace/expand")
+    CompletableFuture<forja.protocol.TraceResult> expandTrace(
+            forja.protocol.TraceExpandParams params);
+
     @JsonRequest("trace/close")
     CompletableFuture<Void> closeTrace(forja.protocol.TraceParams params);
 
