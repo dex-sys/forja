@@ -282,7 +282,7 @@ en los hooks de Frida, que necesitan precisamente los nombres de runtime.
 |---|---|
 | `engine` | `./gradlew build`: compila, Spotless, tests unitarios, ArchUnit (regla de que solo `jadx-adapter` importe `jadx.*`) y tests de contrato |
 | `app` | `npm ci`, ESLint, `tsc --noEmit`, Vitest y build |
-| `e2e` | Playwright para Electron bajo `xvfb-run` **y sin red** (`unshare -rn`): arranca la app, abre un fixture, ve una clase y guarda capturas como artefactos |
+| `e2e` | Playwright para Electron en *headless* **y sin red** (`unshare -rn`): recorre los flujos principales con un APK propio, audita la accesibilidad con axe-core, falla si algo intenta conectarse y guarda capturas como artefactos |
 | `licenses` | Inventario de licencias npm y Gradle; falla ante licencias no permitidas |
 | `release` (al etiquetar) | electron-builder → AppImage (+ .deb desde el S3), JRE con jlink y GitHub Release |
 
