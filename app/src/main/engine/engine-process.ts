@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { setPriority } from 'node:os';
 import { createInterface } from 'node:readline';
 import {
   CancellationTokenSource,
@@ -46,6 +47,12 @@ export class EngineUnavailableError extends Error {}
 
 /** Oldest Java that runs the engine (it is compiled for release 25). */
 export const MIN_JAVA = 25;
+
+/**
+ * How far the engine steps back (its `nice`): decompiling takes every core, and the window has to
+ * draw meanwhile (RNF-01). With nobody else asking for the CPU, it runs as fast as ever.
+ */
+export const ENGINE_NICE = 10;
 
 interface Run {
   readonly child: ChildProcessWithoutNullStreams;
@@ -183,6 +190,8 @@ export class EngineProcess {
       stdio: 'pipe',
       env: command.env ?? process.env,
     });
+    // At once: in Linux it is each thread's, and those the JVM has not started yet inherit it.
+    stepBack(child.pid);
     const spawnError = await new Promise<Error | undefined>((resolve) => {
       child.once('spawn', () => {
         resolve(undefined);
@@ -296,6 +305,16 @@ export class EngineProcess {
     this.#status = status;
     for (const l of this.#statusListeners) l(status);
     return status;
+  }
+}
+
+/** Lowers a process's priority; one that is gone, or never was, does not matter here. */
+function stepBack(pid: number | undefined): void {
+  if (pid === undefined) return;
+  try {
+    setPriority(pid, ENGINE_NICE);
+  } catch {
+    // It works all the same.
   }
 }
 
