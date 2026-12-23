@@ -17,6 +17,7 @@ import {
 } from '@shared/protocol';
 import { CodeChannels, type UsagesSearch } from '@shared/code';
 import { TreeChannels } from '@shared/tree';
+import { WindowChannels, type WindowState, type ZoomCommand } from '@shared/window';
 
 /** IPC payloads arrive untyped: each caller states what its channel carries. */
 function subscribe(channel: string, listener: (value: unknown) => void): () => void {
@@ -116,6 +117,15 @@ const api = {
         to,
       ) as Promise<SearchTextResult | null>,
     searchStop: (): Promise<void> => ipcRenderer.invoke(CodeChannels.searchStop) as Promise<void>,
+  },
+  window: {
+    state: (): Promise<WindowState | null> =>
+      ipcRenderer.invoke(WindowChannels.state) as Promise<WindowState | null>,
+    zoom: (command: ZoomCommand): Promise<void> =>
+      ipcRenderer.invoke(WindowChannels.zoom, command) as Promise<void>,
+    toggleFullScreen: (): Promise<void> =>
+      ipcRenderer.invoke(WindowChannels.toggleFullScreen) as Promise<void>,
+    close: (): Promise<void> => ipcRenderer.invoke(WindowChannels.close) as Promise<void>,
   },
   text: {
     /** The Unicode names of some characters (S2-21). */

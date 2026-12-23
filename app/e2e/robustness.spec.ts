@@ -1,20 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { answerOpenDialog, expect, projectOpen, screen, test } from './helpers';
-
-/** The engine this app started: a child of its main process. */
-async function engineOf(app: ElectronApplication): Promise<number> {
-  const main = String(await app.evaluate(() => process.pid));
-  for (const thread of readdirSync(`/proc/${main}/task`)) {
-    const children = readFileSync(`/proc/${main}/task/${thread}/children`, 'utf8');
-    for (const pid of children.split(' ').filter(Boolean)) {
-      if (readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('forja.server.Main')) {
-        return Number(pid);
-      }
-    }
-  }
-  throw new Error('The app has no engine process');
-}
+import type { Page } from '@playwright/test';
+import { answerOpenDialog, engineOf, expect, projectOpen, screen, test } from './helpers';
 
 test('the engine killed leaves a notice, and Restart brings it back', async ({ launch }) => {
   const { app, page, apk } = await launch();

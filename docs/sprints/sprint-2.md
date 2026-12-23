@@ -104,13 +104,16 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-23 | S1-11 | Decisión del PO | Playwright y axe-core como dependencias de desarrollo; un APK propio ampliado en vez de uno real; la auditoría de accesibilidad entra ya. El check será obligatorio en `main` tras 10 pasadas seguidas sin fallos. Los grafos quedan fuera, porque pasaron al Sprint 3. |
 | 2026-12-23 | S1-11 | Hallazgo | axe encuentra cuatro defectos no críticos: la pestaña activa apunta a un panel que no existe (#89) y tres textos de Ctrl+N no llegan al contraste mínimo (#90). La prueba los admite con su issue y falla si aparece otro. |
 | 2026-12-23 | S1-11 | Hecho | PR #91 fusionado. Una pasada de revisión con 1 hallazgo, que la guarda de red cazó también en el primer CI: Playwright lanzaba un `git fetch` en los PR. Tras 10 pasadas seguidas en verde, `e2e` es un check obligatorio de `main`. |
+| 2026-12-23 | #93, #94, #95 | Decisión del PO | Tras probar la candidata 0.2.0, pide ver la selección de texto, una fuente más estándar en el árbol (elige DejaVu Sans Mono) y una barra de menús clásica. Entran en la 0.2.0. Los comentarios, el gráfico de llamadas entre clases (#52) y React Native con Hermes (#96) van al Sprint 3, los comentarios (#31) los primeros. |
+| 2026-12-23 | #93, #94 | Hecho | PR #97. La línea del cursor tapaba la selección. Revisión sin hallazgos importantes. |
+| 2026-12-23 | #95 | Hecho | PR #98. Revisión: tres hallazgos, corregidos con sus pruebas. |
 
 ## Review
 
 *Pendiente de la prueba del PO.*
 
 **Objetivo:** seguir el rastro de cualquier símbolo sin tocar el ratón. Las 14 historias del compromiso
-están fusionadas.
+están fusionadas, y también lo que el PO pidió al probar la primera candidata.
 
 | Qué se puede hacer ahora | Atajo | Captura |
 |---|---|---|
@@ -126,18 +129,23 @@ están fusionadas.
 | Leer el Manifest y los recursos | | [Manifest](screens/sprint-2/s2-10-manifest.png) |
 | Descubrir nombres que imitan a otros | | [ficha del carácter](screens/sprint-2/s2-21-tip.png) |
 | Consultar los atajos | F1, Ctrl+/ | [hoja de atajos](screens/sprint-2/s2-12-sheet.png) |
+| Usar los menús clásicos | Alt, F10 | [barra de menús](screens/sprint-2/s2-23-edit.png) |
+| Ver el texto seleccionado | Mayús+flechas | [selección](screens/sprint-2/s2-22-selection.png) |
+| Leer el árbol en DejaVu Sans Mono | | [árbol](screens/sprint-2/s2-22-tree.png) |
 
-- **Velocidad:** 55 de 55 puntos, 14 historias, sin recortes. El Sprint 1 dio los mismos 55.
+- **Velocidad:** los 55 puntos del compromiso, sin recortes, y 6 más de dos historias añadidas al final
+  (S2-22 y S2-23): 61 puntos y 16 historias. El Sprint 1 dio 55.
 - **Calidad al cierre:**
-  - la app tiene 377 tests, el motor 276 y hay 18 pruebas de punta a punta, todos en verde;
+  - la app tiene 389 tests, el motor 276 y hay 27 pruebas de punta a punta, todos en verde;
   - cinco checks son obligatorios en `main`; dos de ellos vigilan que Forja no se conecte a nada;
-  - la revisión de cada PR encontró 49 defectos en total; 48 se arreglaron en su mismo PR.
+  - la revisión de cada PR encontró 52 defectos en total; 51 se arreglaron en su mismo PR.
 - **Rendimiento con Element** (31 420 clases, 4 GB de heap): la primera búsqueda en el código tarda
   3 min 7 s, porque decompila todo el APK; las siguientes, 1,1 s.
 - **Deuda conocida**, en mantenimiento y sin sprint: #69 (Esc y un paquete plegado), #71 (se cierra al
   comprobar el README con esta release), #88 (la búsqueda pasa a veces de 50 ms), #89 y #90
   (accesibilidad).
-- **Sin comprobar:** un lector de pantalla real y un teclado español físico.
+- **Sin comprobar:** un lector de pantalla real, un teclado español físico (AltGr y la barra de menús), y en
+  Hyprland la pantalla completa y Alt+arrastrar.
 
 ## Retrospectiva
 
@@ -162,6 +170,8 @@ Propuesta del equipo. El PO puede añadir puntos.
 - **El límite de 50 ms se mide solo en local** y con margen escaso: #88 apareció al cerrar el sprint.
 - **Quedaron procesos de prueba abiertos cinco días** tras la release v0.1.0: la comprobación sin red
   cerraba su lanzador y no la app. Arreglado al cerrar el sprint.
+- **La selección de texto no se veía y nadie del equipo lo notó.** Las pruebas miraban qué estaba
+  seleccionado, no qué se pintaba. Lo encontró el PO al usar la app.
 
 **Acciones para el Sprint 3**
 1. **Comprobar en el código o en jadx cada dato** antes de usarlo en una pregunta al PO.
@@ -169,4 +179,6 @@ Propuesta del equipo. El PO puede añadir puntos.
    cerrar y al cargar despacio.
 3. **Arreglar #88 al empezar,** antes de los grafos, que también cargarán la ventana.
 4. **Al acabar cada historia, comprobar que no quedan procesos de prueba abiertos.**
-5. **Recortar en la planning:** el Sprint 3 tiene 22 historias y 92 puntos, frente a una velocidad de 55.
+5. **Recortar en la planning:** el Sprint 3 pasa de 92 puntos, y #96 está sin estimar, frente a una velocidad de
+   55 a 61.
+6. **Dar al PO una versión para probar a mitad de sprint,** no solo al cierre.

@@ -34,6 +34,7 @@ function entry(
 
 export const SHORTCUTS: readonly Shortcut[] = [
   entry('open', 'file', [['Ctrl', 'O']]),
+  entry('exit', 'file', [['Ctrl', 'Q']]),
   entry('cancelOpen', 'file', [['Esc']], WHERE.opening),
 
   entry('goTo', 'navigate', [['Ctrl', 'N'], ['Ctrl', 'P']]),
@@ -69,8 +70,11 @@ export const SHORTCUTS: readonly Shortcut[] = [
 
   entry('switchView', 'code', [['Ctrl', 'Shift', 'S']]),
   entry('copy', 'code', [['Ctrl', 'C']], WHERE.code),
+  entry('selectAll', 'code', [['Ctrl', 'A']], WHERE.code),
   entry('contextMenu', 'code', [['Shift', 'F10'], ['Menu']], WHERE.codeAndTabs),
 
+  // Alt alone is followed by the bar itself (menu/alt-key.ts): no combination matches it.
+  entry('menuBar', 'areas', [['F10'], ['Alt']]),
   entry('nextArea', 'areas', [['F6']]),
   entry('previousArea', 'areas', [['Shift', 'F6']]),
   entry('closeUsages', 'areas', [['Shift', 'Esc']]),
@@ -84,6 +88,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('zoomIn', 'view', [['Ctrl', '+'], ['Ctrl', 'Wheel']]),
   entry('zoomOut', 'view', [['Ctrl', '-'], ['Ctrl', 'Wheel']]),
   entry('zoomReset', 'view', [['Ctrl', '0']]),
+  entry('fullScreen', 'view', [['F11']]),
   entry('shortcuts', 'view', [['F1'], ['Ctrl', '/']]),
 ];
 

@@ -324,6 +324,8 @@ export interface ClassTreeHandle {
    * Nothing waits, so nothing pulls the focus back later.
    */
   focus(classId?: string | null): void;
+  /** The filter, its text selected: what "/" does. */
+  focusFilter(): void;
   /**
    * Selects the class the code shows and opens the tree down to it, scrolled into view, without
    * taking the focus (S2-03, decision of the PO: the tree follows the navigation).
@@ -416,6 +418,9 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
     () => ({
       focus: (classId) => {
         setFocusRequest({ id: selectedRef.current ?? classId ?? null, waitForRow: false });
+      },
+      focusFilter: () => {
+        focusField(inputRef.current);
       },
       show: (classId) => {
         const count = ++showCount.current;
@@ -724,6 +729,11 @@ function FilterStatus({ filter }: { readonly filter: ReturnType<typeof useTreeFi
 }
 
 /** The "/" key focuses the filter, unless the user is typing in a field. */
+function focusField(input: HTMLInputElement | null) {
+  input?.focus();
+  input?.select();
+}
+
 function useFilterKey(inputRef: RefObject<HTMLInputElement | null>) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -738,8 +748,7 @@ function useFilterKey(inputRef: RefObject<HTMLInputElement | null>) {
       if (typing) return;
       e.preventDefault();
       e.stopPropagation();
-      inputRef.current?.focus();
-      inputRef.current?.select();
+      focusField(inputRef.current);
     };
     window.addEventListener('keydown', onKey, true);
     return () => {

@@ -37,12 +37,14 @@ test('the sheet filters, gives the focus back, and F6 goes round the areas', asy
   await expect(sheet).toBeHidden();
   await expect(editor).toBeFocused();
 
-  // F6: code, status bar, tree, tabs, and round again; Shift+F6 back.
+  // F6: code, status bar, menu bar, tree, tabs, and round again; Shift+F6 back.
   const status = page.getByRole('button', { name: 'Keyboard shortcuts' });
   const row = treeRow(page, id('Greeter'));
   const tab = tabs(page).filter({ hasText: 'Greeter' });
   await page.keyboard.press('F6');
   await expect(status).toBeFocused();
+  await page.keyboard.press('F6');
+  await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeFocused();
   await page.keyboard.press('F6');
   await expect(row).toBeFocused();
   await page.keyboard.press('F6');

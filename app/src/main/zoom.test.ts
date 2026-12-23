@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextZoomFactor, zoomCommand, ZOOM_STEPS, type KeyInput } from './zoom';
+import { nextZoomFactor, zoomCommand, ZOOM_STEPS, type KeyInput, parseZoomArgs, windowState } from './zoom';
 
 const key = (k: string, extra: Partial<KeyInput> = {}): KeyInput => ({
   type: 'keyDown',
@@ -51,5 +51,21 @@ describe('zoom factor', () => {
     expect(nextZoomFactor(0.5, 'in')).toBe(0.8);
     expect(ZOOM_STEPS[0]).toBe(0.8);
     expect(ZOOM_STEPS.at(-1)).toBe(2);
+  });
+});
+
+describe('the menu bar\'s zoom (S2-23)', () => {
+  it('takes one of the three commands, and nothing else', () => {
+    expect(parseZoomArgs(['in'])).toEqual(['in']);
+    expect(parseZoomArgs(['reset'])).toEqual(['reset']);
+    for (const args of [[], ['max'], [2], ['in', 'out']]) {
+      expect(() => parseZoomArgs(args)).toThrow();
+    }
+  });
+
+  it('says when there is no further step either way', () => {
+    expect(windowState(1, false)).toEqual({ fullScreen: false, canZoomIn: true, canZoomOut: true });
+    expect(windowState(2, true)).toEqual({ fullScreen: true, canZoomIn: false, canZoomOut: true });
+    expect(windowState(0.8, false).canZoomOut).toBe(false);
   });
 });

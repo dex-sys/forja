@@ -1,6 +1,13 @@
 // What the specs share: a fresh app per launch, the checks every test ends with, and the locators
 // of the parts of the window, by role and name as a user finds them.
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -199,6 +206,20 @@ export async function answerOpenDialog(app: ElectronApplication, path: string): 
   await app.evaluate(({ dialog }, chosen) => {
     dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [chosen] });
   }, path);
+}
+
+/** The engine this app started: a child of its main process. */
+export async function engineOf(app: ElectronApplication): Promise<number> {
+  const main = String(await app.evaluate(() => process.pid));
+  for (const thread of readdirSync(`/proc/${main}/task`)) {
+    const children = readFileSync(`/proc/${main}/task/${thread}/children`, 'utf8');
+    for (const pid of children.split(' ').filter(Boolean)) {
+      if (readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('forja.server.Main')) {
+        return Number(pid);
+      }
+    }
+  }
+  throw new Error('The app has no engine process');
 }
 
 // --- Accessibility ---------------------------------------------------------------------------

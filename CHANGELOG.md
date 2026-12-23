@@ -11,6 +11,10 @@ Segunda versión (Sprint 2): seguir el rastro de cualquier símbolo con el tecla
 búsqueda, smali y recursos.
 
 ### Añadido
+- **Barra de menús** (S2-23): File, Edit, View, Go, Tabs y Help en la cabecera, con todas las acciones
+  y su atajo; lo que no se puede usar sale desactivado. Se abre con el ratón, con Alt o con F10, y al
+  cerrarla el cursor vuelve a su sitio. Son nuevos abrir un reciente desde el menú, salir con Ctrl+Q y
+  la pantalla completa con F11.
 - **Ir a definición** (S2-02): Ctrl+clic o F12 sobre una clase, un método, un campo o una variable
   local lleva a su declaración, en la clase que la declara y con la línea centrada. Ctrl subraya los
   símbolos que llevan a algún sitio. Si jadx no escribe el miembro, se abre su clase con una nota.
@@ -108,11 +112,14 @@ búsqueda, smali y recursos.
   `main` (#73, acción de la retro del Sprint 1).
 - El README dice qué versión de `gh` hace falta para comprobar la atestación: la de Debian 13 no la
   trae (#71).
+- La selección de texto se ve también en la línea del cursor, que la tapaba, y con un azul más claro de
+  distinguir (#93).
 
 ### Cambiado
 - Los nombres con letras de otros alfabetos salen como en el APK. Antes jadx los renombraba
   (`MainАctivity` → `Mainctivity`). Los que llevan caracteres invisibles o de derecha a izquierda se
   siguen renombrando, porque ocultan o reordenan el código (S2-21).
+- El árbol usa DejaVu Sans Mono, una fuente mono más estándar; el código sigue en JetBrains Mono (S2-22).
 - Con una ventana o un menú abiertos, ningún atajo actúa sobre lo que hay detrás (S2-12).
 - El filtro del árbol dice «Filter classes and files» y cuenta «N matches», porque también
   encuentra ficheros (S2-10).
