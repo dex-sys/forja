@@ -65,9 +65,15 @@
 
 | ID | Requisito | Prio | Sprint |
 |---|---|---|---|
-| RF-54 | **Grafo de flujo de un método** al estilo IDA y con el diseño de Forja: bloques básicos con sus instrucciones **smali** o con su **Java**, aristas de rama (sí/no), switch, excepción y bucle; zoom, minimapa, teclado y salto al código. | M | 2 |
-| RF-55 | **Grafo de una clase**: llamadas entre sus métodos y con los vecinos externos. | S | 2 |
-| RF-56 | **Grafo entre clases**: herencia, interfaces y llamadas alrededor de una clase, con profundidad configurable. | C | 2 |
+| RF-54 | **Grafo de flujo de un método** al estilo IDA y con el diseño de Forja: bloques básicos con sus instrucciones **smali** o con su **Java**, aristas de rama (sí/no), switch, excepción y bucle; zoom, minimapa, teclado y salto al código. | M | 3 |
+| RF-55 | **Grafo de una clase**: llamadas entre sus métodos y con los vecinos externos. | S | 3 |
+| RF-56 | **Grafo entre clases**: herencia, interfaces y llamadas alrededor de una clase, con profundidad configurable. | C | 3 |
+
+### Rastreo de un dato (añadido por el PO el 2026-12-23)
+
+| ID | Requisito | Prio | Sprint |
+|---|---|---|---|
+| RF-57 | **Rastreo de un dato**: elegir una variable, un parámetro, un campo o el valor de una llamada y ver en un grafo por qué funciones pasa, de dónde viene y a dónde va. Las aristas dicen el motivo (argumento, retorno o campo); lo seguro se distingue de lo posible, y donde el análisis se corta, se dice. Salto al código y vuelta al grafo, límite de nodos con expansión y exportación a un HTML sin red. | M | 3 |
 
 ### Transversales
 

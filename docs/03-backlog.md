@@ -29,6 +29,7 @@
 | **E8 · Empaquetado y release** | AppImage, .deb, licencias, "Acerca de" y v1.0 | 1, 3 |
 | **E9 · Calidad transversal** | Rendimiento, accesibilidad y privacidad (habilitadores) | 1–3 |
 | **E10 · Grafos** | Grafos al estilo IDA con el diseño de Forja: flujo de un método (bloques smali o Java), llamadas dentro de una clase y relaciones entre clases. Absorbe la antigua F3 | 2 |
+| **E11 · Rastreo de un dato** | Seguir un dato concreto por las funciones que recorre, en un grafo dentro de una pestaña | 3 |
 | *F1, F2, F4 · Ambicioso* | *Futuro: no se implementa en estos 3 sprints* | — |
 
 ---
@@ -259,9 +260,9 @@ mismas interacciones; el diseño se aprueba con una maqueta antes de implementar
 
 ## Sprint 3: Workbench RE (en borrador)
 
-> **Planning del Sprint 3 (2026-12-23), decisión del PO:** habrá un Sprint 4 (v1.0.0). Pasan a él S2-06, S2-13
-> a S2-18, S3-07, S3-08, S3-12 y S3-13. Entran en el Sprint 3 S2-19 (ahora Must, abierto a mano) y S3-14
-> (React Native y Hermes, #96). Lo vigente está en [`sprints/sprint-3.md`](sprints/sprint-3.md).
+> **Planning del Sprint 3 (2026-12-23), decisión del PO:** habrá un Sprint 4 (v1.0.0). El Sprint 3 es la
+> épica E11 (rastreo de un dato, #103 a #108), la E10 (S2-15 a S2-19), S3-02 y S3-05. El resto de esta tabla
+> pasa al Sprint 4. Los criterios están en cada issue y el orden, en [`sprints/sprint-3.md`](sprints/sprint-3.md).
 
 | ID | Historia (resumen) | Épica | Pts | Prio | Criterios clave |
 |---|---|---|---|---|---|
