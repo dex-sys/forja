@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { cx } from '../ui/cx';
+import { deepActiveElement } from '../ui/focus';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import {
   codeState,
@@ -116,6 +117,15 @@ export function CodeView({
     // would skip the search and the selection): the focus goes on to the text.
     created.scrollDOM.addEventListener('focus', () => {
       created.focus();
+    });
+    // CodeMirror's dialog (go to line) gives the focus back only if `document.activeElement` is
+    // inside it, which in a shadow root it never is: the caret takes it here.
+    created.dom.addEventListener('focusout', (e) => {
+      const left = e.target;
+      if (!(left instanceof Element) || !left.closest('.cm-dialog') || e.relatedTarget) return;
+      setTimeout(() => {
+        if (!left.isConnected && !deepActiveElement()) created.focus();
+      }, 0);
     });
     view.current = created;
     return () => {

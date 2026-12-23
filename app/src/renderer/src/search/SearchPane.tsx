@@ -107,6 +107,7 @@ export function SearchPane({ store, focusRequest, onOpen, onLeave }: SearchPaneP
     <section
       ref={pane}
       className={cx(styles.pane)}
+      data-area="main"
       aria-label={strings.search.region}
       onKeyDown={onKeyDown}
       onFocus={(e) => {

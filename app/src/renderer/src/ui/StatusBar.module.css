@@ -21,6 +21,30 @@
 .spacer {
   flex: 1;
 }
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--color-line-subtle);
+  background: transparent;
+  color: var(--color-fg-muted);
+  cursor: pointer;
+  outline: none;
+}
+.button[data-hovered] {
+  background: var(--color-bg-hover);
+  color: var(--color-fg-strong);
+}
+.button[data-pressed] {
+  background: var(--color-bg-selected);
+}
+.button[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
 .spacer + .item {
   border-left: 0;
 }

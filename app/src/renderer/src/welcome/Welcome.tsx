@@ -4,6 +4,7 @@ import { Button as AriaButton, GridList, GridListItem } from 'react-aria-compone
 import type { OpenFailure, RecentFile } from '@shared/project';
 import { formatBytes, formatCount, formatWhen } from '../format';
 import { FailureNotice } from '../project/FailureNotice';
+import { keysOf } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { IconButton } from '../ui/Button';
 import { cx } from '../ui/cx';
@@ -21,7 +22,7 @@ export function Welcome({ recents, failure }: WelcomeProps) {
   // Read once: the relative dates do not need to tick while the screen is shown.
   const [now] = useState(() => Date.now());
   return (
-    <div className={styles.welcome}>
+    <div className={styles.welcome} data-area="main">
       <section className={styles.intro} aria-labelledby="welcome-title">
         <Mark large />
         <h1 id="welcome-title" className={styles.title}>
@@ -37,7 +38,7 @@ export function Welcome({ recents, failure }: WelcomeProps) {
         >
           <FolderOpen size={16} strokeWidth={1.6} aria-hidden="true" />
           <span className={styles.openLabel}>{strings.welcome.open}</span>
-          <Shortcut keys={['Ctrl', 'O']} />
+          <Shortcut keys={keysOf('open')} />
         </AriaButton>
         <p className={styles.dropHint}>{strings.welcome.dropHint}</p>
         {failure && (

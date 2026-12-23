@@ -14,6 +14,7 @@ import {
 } from 'react-aria-components';
 import type { SymbolHit } from '@shared/protocol';
 import { MAX_SYMBOL_QUERY } from '@shared/code';
+import { keysOf, shortcut } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { cx, iconProps } from '../ui/cx';
 import { Shortcut } from '../ui/Kbd';
@@ -144,13 +145,13 @@ function GoToBox({ onPick }: { readonly onPick: (hit: SymbolHit) => void }) {
       <Note search={search} />
       <div className={cx(styles.keys)} aria-hidden="true">
         <span>
-          <Shortcut keys={['↑', '↓']} /> {strings.goTo.choose}
+          <Shortcut keys={shortcut('goToChoose').keys.flat()} /> {strings.goTo.choose}
         </span>
         <span>
-          <Shortcut keys={['Enter']} /> {strings.goTo.open}
+          <Shortcut keys={keysOf('goToOpen')} /> {strings.goTo.open}
         </span>
         <span>
-          <Shortcut keys={['Esc']} /> {strings.goTo.close}
+          <Shortcut keys={keysOf('goToClose')} /> {strings.goTo.close}
         </span>
       </div>
     </Dialog>
