@@ -23,6 +23,9 @@ import forja.protocol.SearchTextParams;
 import forja.protocol.SearchTextResult;
 import forja.protocol.SymbolHit;
 import forja.protocol.SymbolSearchParams;
+import forja.protocol.TraceParams;
+import forja.protocol.TracePoint;
+import forja.protocol.TraceStartParams;
 import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeFilterParams;
 import forja.protocol.TreeNode;
@@ -517,6 +520,65 @@ class ProjectServiceTest {
                 .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
         assertThat(errorCode(h.engine.searchText(text("a", SearchTextParams.CODE, 0, 1))))
                 .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+    }
+
+    @Test
+    void tracesAValueAndFindsItInTheCode() throws Exception {
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+        var code = h.engine.classCode(new ClassCodeParams(HELLO)).get(30, SECONDS);
+        CodeAnnotation param =
+                code.annotations().stream()
+                        .filter(a -> a.declaration() && a.kind().equals(NodeKind.LOCAL))
+                        .findFirst()
+                        .orElseThrow();
+        var started =
+                h.engine
+                        .startTrace(
+                                new TraceStartParams(HELLO, param.nodeId(), param.start(), null))
+                        .get(30, SECONDS);
+        assertThat(started.done()).isTrue();
+        var origin = started.nodes().getFirst();
+        assertThat(origin.origin()).isTrue();
+        var place = h.engine.tracePlace(origin.enter()).get(30, SECONDS);
+        assertThat(place.classId()).isEqualTo(HELLO);
+        assertThat(place.view()).isEqualTo("java");
+        assertThat(place.place().start()).isEqualTo(param.start());
+
+        var trace = new TraceParams(started.trace());
+        assertThat(h.engine.continueTrace(trace).get(30, SECONDS)).isEqualTo(started);
+        h.engine.closeTrace(trace).get(30, SECONDS);
+        assertThat(errorCode(h.engine.continueTrace(trace))).isEqualTo(ErrorCodes.TRACE_NOT_FOUND);
+    }
+
+    @Test
+    void traceRefusesBadParams() throws Exception {
+        assertThat(errorCode(h.engine.startTrace(new TraceStartParams(HELLO, "local:1", 1, null))))
+                .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+        for (var params :
+                new TraceStartParams[] {
+                    null,
+                    new TraceStartParams(null, "local:1", 1, null),
+                    new TraceStartParams(HELLO, "local:1", -1, null),
+                    new TraceStartParams(HELLO, "local:1", 1, 0),
+                    new TraceStartParams(HELLO, "local:1", 1, 2_001)
+                }) {
+            assertThat(errorCode(h.engine.startTrace(params)))
+                    .as("%s", params)
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
+        assertThat(errorCode(h.engine.startTrace(new TraceStartParams(HELLO, "local:1", 1, null))))
+                .isEqualTo(ErrorCodes.TRACE_NOT_FOUND);
+        assertThat(errorCode(h.engine.startTrace(new TraceStartParams(HELLO, null, 1, null))))
+                .isEqualTo(ErrorCodes.TRACE_NOT_FOUND);
+        assertThat(errorCode(h.engine.startTrace(new TraceStartParams("La/B;", "local:1", 1, 5))))
+                .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
+        assertThat(errorCode(h.engine.continueTrace(null))).isEqualTo(ErrorCodes.INVALID_PARAMS);
+        assertThat(errorCode(h.engine.closeTrace(null))).isEqualTo(ErrorCodes.INVALID_PARAMS);
+        assertThat(errorCode(h.engine.tracePlace(new TracePoint(null, 0))))
+                .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        assertThat(errorCode(h.engine.tracePlace(new TracePoint("La/B;->c()V", 0))))
+                .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
     }
 
     /** A sparse file big enough to keep the reading phase busy for a while. */

@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 10 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 11 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -46,6 +46,10 @@ export const Methods = {
   symbolsSearch: 'symbols/search',
   searchNames: 'search/names',
   searchText: 'search/text',
+  traceStart: 'trace/start',
+  traceMore: 'trace/more',
+  traceClose: 'trace/close',
+  tracePlace: 'trace/place',
   textCharacters: 'text/characters',
 } as const;
 
@@ -60,6 +64,7 @@ export const ErrorCodes = {
   ProjectNotOpen: -32011,
   NodeNotFound: -32012,
   InputUnreadable: -32013,
+  TraceNotFound: -32014,
   RequestCancelled: -32800,
 } as const;
 
@@ -424,4 +429,110 @@ export interface CharacterName {
 /** One name per code point asked, in the same order. */
 export interface CharactersResult {
   readonly characters: readonly CharacterName[];
+}
+
+/** `trace/start` (S3-16): the value to follow, as the code shows it. */
+export interface TraceStartParams {
+  /** The class whose Java it is in. */
+  readonly classId: string;
+  /**
+   * What the annotation there names: a local, a method called or a field. Absent for a call the
+   * code does not annotate: a function outside the APK.
+   */
+  readonly nodeId?: string;
+  /** Where that annotation, or the call's name, starts in the code of class/code. */
+  readonly start: number;
+  /** The most functions the graph may hold; the engine's choice if absent. */
+  readonly limit?: number;
+}
+
+/** `trace/more` and `trace/close`: a trace that `trace/start` gave. */
+export interface TraceParams {
+  readonly trace: number;
+}
+
+/** A place in the bytecode, to ask `trace/place` for. */
+export interface TracePoint {
+  readonly methodId: string;
+  /** The address of an instruction, or `-1 - n` for the parameter `n`. */
+  readonly offset: number;
+}
+
+export type TraceNodeKind = 'method' | 'constructor' | 'initializer' | 'field';
+
+export type TraceCutKind =
+  | 'limit'
+  | 'manyTargets'
+  | 'manyUsers'
+  | 'native'
+  | 'noImplementation'
+  | 'noCallers'
+  | 'reflection'
+  | 'thrown'
+  | 'outsideField'
+  | 'neverWritten';
+
+/** Why the value is not followed further from a node. */
+export interface TraceCut {
+  readonly why: TraceCutKind;
+  /** How many were left out, where it can be counted; else 1. */
+  readonly count: number;
+}
+
+/** A function the value goes through, or the field the trace started in. */
+export interface TraceNode {
+  readonly id: string;
+  readonly kind: TraceNodeKind;
+  /** As the code writes it; a constructor's is its class's. */
+  readonly name: string;
+  /** Its class, with the ones around it: `Outer.Inner`. */
+  readonly owner: string;
+  readonly packageName: string;
+  /** The types of a function's parameters, `(Bundle, int)`. */
+  readonly params?: string;
+  /** Not looked into: Android, Java or a library known by its name. */
+  readonly library: boolean;
+  /** Where the trace started. */
+  readonly origin: boolean;
+  /** Where the value comes into it; absent for one not looked into. */
+  readonly enter?: TracePoint | null;
+  readonly cuts: readonly TraceCut[];
+}
+
+/** A way the value goes from one node to another. */
+export interface TraceEdge {
+  /** Its index in the nodes of the answer. */
+  readonly from: number;
+  readonly to: number;
+  readonly way: 'argument' | 'return' | 'field';
+  /** Which argument, from 1; 0 is the object the function is called on, -1 no argument. */
+  readonly arg: number;
+  /** For `field`, its name. */
+  readonly field?: string | null;
+  /** The bytecode says so; if not, it may go this way. */
+  readonly certain: boolean;
+  /** Found following where the value goes. */
+  readonly ahead: boolean;
+  /** Found following where it comes from. */
+  readonly behind: boolean;
+  /** Where it happens, some of them if there are many. */
+  readonly places: readonly TracePoint[];
+}
+
+/** Answer of `trace/start` and `trace/more`: the whole graph so far. */
+export interface TraceResult {
+  /** The number to go on with. */
+  readonly trace: number;
+  readonly nodes: readonly TraceNode[];
+  readonly edges: readonly TraceEdge[];
+  readonly done: boolean;
+}
+
+/** Answer of `trace/place`. */
+export interface TracePlaceResult {
+  /** The top-level class whose code shows it. */
+  readonly classId: string;
+  /** `smali` if the Java leaves that function out. */
+  readonly view: 'java' | 'smali';
+  readonly place: UsagePlace;
 }

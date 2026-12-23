@@ -50,6 +50,18 @@ public final class Methods {
     /** A text or expression in the code or the resources, a slice at a time (S2-07). */
     public static final String SEARCH_TEXT = "search/text";
 
+    /** Follows a value through the functions of the project (S3-16): the first slice. */
+    public static final String TRACE_START = "trace/start";
+
+    /** Goes on with a trace, a slice at a time. */
+    public static final String TRACE_MORE = "trace/more";
+
+    /** Forgets a trace. */
+    public static final String TRACE_CLOSE = "trace/close";
+
+    /** Where the code shows a place of a trace. */
+    public static final String TRACE_PLACE = "trace/place";
+
     /** The Unicode names of some characters, to tell the look-alikes apart (S2-21). */
     public static final String TEXT_CHARACTERS = "text/characters";
 }

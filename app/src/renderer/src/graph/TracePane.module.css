@@ -1,0 +1,322 @@
+/* The trace of a value (S3-16): toolbar, graph and details, legend. */
+.pane {
+  display: grid;
+  grid-template-rows: 40px minmax(0, 1fr) 28px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-bg-editor);
+  outline: var(--size-focus-width) solid transparent;
+  outline-offset: calc(-1 * var(--size-focus-width));
+}
+/* It holds the focus while there is no graph to hold it. */
+.pane:focus-visible {
+  outline-color: var(--color-focus-ring);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  min-width: 0;
+  padding: 0 var(--space-4) 0 var(--space-2);
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+.what {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-fg-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.value {
+  color: var(--color-fg-strong);
+}
+.zoom {
+  display: flex;
+  flex: none;
+}
+
+.main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.stageBox {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  /* Not a scroll container: focusing a box must not scroll it, the pan moves it. */
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.canvas:active {
+  cursor: grabbing;
+}
+.stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.edge {
+  fill: none;
+  stroke: var(--color-fg-subtle);
+  stroke-width: 1.5;
+}
+.possible {
+  stroke-dasharray: 6 5;
+}
+.on .edge {
+  stroke: var(--color-focus-ring);
+  stroke-width: 2;
+}
+.head {
+  fill: var(--color-fg-subtle);
+}
+.on .head {
+  fill: var(--color-focus-ring);
+}
+
+.label {
+  position: absolute;
+  max-width: 136px;
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  border: none;
+  background: var(--color-bg-editor);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+.label .row::before {
+  content: '';
+  display: block;
+}
+.label:hover {
+  color: var(--color-fg-strong);
+}
+.field {
+  color: var(--syntax-field);
+}
+
+/* Its height is model.ts's boxSize: the lines here add up to it. */
+.node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 7px 10px;
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-overlay);
+  text-align: left;
+  cursor: pointer;
+}
+.node:hover {
+  border-color: var(--color-fg-subtle);
+}
+.title,
+.owner,
+.cut {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.title {
+  color: var(--syntax-method);
+  font-family: var(--font-code);
+  font-size: var(--size-sm);
+  line-height: 18px;
+}
+.owner {
+  color: var(--color-fg-muted);
+  font-family: var(--font-code);
+  font-size: var(--size-xs);
+  line-height: 15px;
+}
+.cuts {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--color-line-strong);
+}
+.cut {
+  margin: 0;
+  color: var(--color-warning);
+  font-size: var(--size-xs);
+  line-height: 15px;
+}
+/* The start: accent and its tag. A library: no fill and its tag. Never colour alone. */
+.start,
+.start:hover {
+  border-color: var(--color-accent);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+.library {
+  border-color: var(--color-line-strong);
+  background: var(--color-bg-editor);
+}
+.library .title {
+  color: var(--color-fg-default);
+}
+.selected {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.tag {
+  position: absolute;
+  top: -9px;
+  right: 8px;
+  padding: 0 var(--space-2);
+  background: var(--color-bg-editor);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  font-weight: var(--weight-medium);
+  line-height: 16px;
+}
+.start .tag {
+  color: var(--color-accent-text);
+}
+
+.notice {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-4);
+  flex: 1;
+  padding: var(--space-6);
+  text-align: center;
+}
+.notice p {
+  max-width: 52ch;
+  margin: 0;
+  color: var(--color-fg-strong);
+}
+.notice .hint {
+  color: var(--color-fg-muted);
+}
+/* With a graph under it, a card at the top that leaves it in sight. */
+.over {
+  position: absolute;
+  top: var(--space-4);
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--space-4));
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-line-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-overlay);
+  transform: translateX(-50%);
+}
+
+.side {
+  flex: none;
+  width: 300px;
+  padding: var(--space-5);
+  overflow: auto;
+  border-left: 1px solid var(--color-line-default);
+  background: var(--color-bg-app);
+}
+.side h2 {
+  margin: 0;
+  color: var(--syntax-method);
+  font-size: var(--size-sm);
+  font-weight: var(--weight-regular);
+  overflow-wrap: anywhere;
+}
+.side h3 {
+  margin: var(--space-6) 0 var(--space-3);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  font-weight: var(--weight-medium);
+}
+.side ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.where {
+  margin: var(--space-1) 0 var(--space-4);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  overflow-wrap: anywhere;
+}
+.side .cut {
+  margin-bottom: var(--space-3);
+  white-space: normal;
+}
+.way {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.way:hover {
+  background: var(--color-bg-hover);
+}
+.way small {
+  display: block;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.none {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  padding: 0 var(--space-5);
+  overflow: hidden;
+  border-top: 1px solid var(--color-line-subtle);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  white-space: nowrap;
+}
+.grow {
+  flex: 1;
+}
+.problem {
+  color: var(--color-danger);
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.legend svg {
+  width: 30px;
+  height: 8px;
+}

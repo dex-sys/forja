@@ -69,6 +69,19 @@ public interface EngineApi {
     @JsonRequest("node/usagesIn")
     CompletableFuture<UsagesInResult> usagesIn(UsagesInParams params);
 
+    @JsonRequest("trace/start")
+    CompletableFuture<forja.protocol.TraceResult> startTrace(
+            forja.protocol.TraceStartParams params);
+
+    @JsonRequest("trace/more")
+    CompletableFuture<forja.protocol.TraceResult> continueTrace(forja.protocol.TraceParams params);
+
+    @JsonRequest("trace/close")
+    CompletableFuture<Void> closeTrace(forja.protocol.TraceParams params);
+
+    @JsonRequest("trace/place")
+    CompletableFuture<forja.protocol.TracePlaceResult> tracePlace(forja.protocol.TracePoint params);
+
     @JsonRequest("text/characters")
     CompletableFuture<forja.protocol.CharactersResult> characters(
             forja.protocol.CharactersParams params);

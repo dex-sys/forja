@@ -27,13 +27,15 @@ import { hasOdd, oddCodePoints } from '../ui/odd-chars';
 import { OddName, OddTag } from '../ui/OddName';
 import menuStyles from './CodeMenu.module.css';
 import styles from './ClassTabs.module.css';
-import { twinHint } from './tabs';
+import { isCodeNode, twinHint, type TabNode } from './tabs';
 
 /** A pointer that moves this far with the button down drags the tab. */
 const DRAG_START_PX = 4;
 
 export interface ClassTabItem {
   readonly id: number;
+  /** What it shows: a graph (S3-16) is labelled as one. */
+  readonly node: TabNode;
   readonly classId: string;
   readonly name: string;
   readonly fixed: boolean;
@@ -171,7 +173,10 @@ export function ClassTabs({
   };
 
   const names = new Map<string, number>();
-  for (const t of tabs) names.set(t.name, (names.get(t.name) ?? 0) + 1);
+  // A graph is told apart by its label, and has no package to tell it apart by.
+  for (const t of tabs) {
+    if (isCodeNode(t.node)) names.set(t.name, (names.get(t.name) ?? 0) + 1);
+  }
   // The names shared by two tabs: when they change, the tabs draw again (the package part).
   const twins = [...names].filter(([, n]) => n > 1).map(([name]) => name).sort().join('\n');
 
@@ -241,7 +246,8 @@ export function ClassTabs({
                   </Tab>
                 );
               }
-              const twin = (names.get(tab.name) ?? 0) > 1;
+              const graph = !isCodeNode(tab.node);
+              const twin = !graph && (names.get(tab.name) ?? 0) > 1;
               const dropBefore = drag !== undefined && drag.id !== tab.id && dropSlot(tabs, drag) === tab.id;
               return (
                 <Tab
@@ -270,6 +276,7 @@ export function ClassTabs({
                     openMenu(tab.id, e);
                   }}
                 >
+                  {graph && <span>{strings.trace.tab}</span>}
                   <span className={cx(styles.name, 'ident')}>
                     <OddName text={tab.name} />
                   </span>
@@ -319,7 +326,8 @@ export function ClassTabs({
 
 /** A tab's name for screen readers. */
 function spokenTab(tab: ClassTabItem): string {
-  const name = tab.fixed ? tab.name : strings.tabs.preview(tab.name);
+  const label = isCodeNode(tab.node) ? tab.name : strings.trace.spokenTab(tab.name);
+  const name = tab.fixed ? label : strings.tabs.preview(label);
   return hasOdd(tab.name) ? strings.odd.named(name) : name;
 }
 

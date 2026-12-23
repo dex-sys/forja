@@ -1,0 +1,14 @@
+.class public Lcom/forja/trace/OnlyPort;
+.super Ljava/lang/Object;
+.implements Lcom/forja/trace/Port;
+
+.method public constructor <init>()V
+    .registers 1
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+    return-void
+.end method
+
+.method public send(Ljava/lang/String;)V
+    .registers 2
+    return-void
+.end method

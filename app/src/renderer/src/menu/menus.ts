@@ -68,6 +68,7 @@ export const MENUS: readonly MenuSpec[] = [
       'separator',
       item('definition'),
       item('usages'),
+      item('trace'),
       'separator',
       item('filter'),
       item('nextArea'),

@@ -27,8 +27,23 @@ dependencies {
     "fixtureImplementation"(libs.smali)
 }
 
+val traceApk = tasks.register<JavaExec>("traceApk") {
+    description = "Builds build/fixture/forja-trace.apk from the smali of the trace (S3-16)."
+    val smali = layout.projectDirectory.dir("src/test/resources/trace")
+    val resources = layout.projectDirectory.dir("src/fixture/apk")
+    val out = layout.buildDirectory.file("fixture/forja-trace.apk")
+    inputs.dir(smali)
+    inputs.dir(resources)
+    outputs.file(out)
+    classpath = fixture.runtimeClasspath
+    mainClass = "forja.fixture.FixtureApk"
+    jvmArgs("-Djava.awt.headless=true")
+    args(out.get().asFile.path, resources.asFile.path, smali.asFile.path)
+}
+
 tasks.register<JavaExec>("fixtureApk") {
     description = "Builds build/fixture/forja-fixtures.apk from the smali fixtures and resources."
+    dependsOn(traceApk) // the end-to-end tests need both
     val contract = layout.projectDirectory.dir("src/test/resources/fixtures")
     val demo = layout.projectDirectory.dir("src/fixture/smali")
     val resources = layout.projectDirectory.dir("src/fixture/apk")

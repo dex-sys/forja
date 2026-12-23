@@ -35,7 +35,8 @@
 }
 
 /*
- * Global search (S2-07) lies over the code and the usages, under the tabs. What is behind is
+ * Global search (S2-07), and the graph of a trace (S3-16), lie over the code and the usages, under
+ * the tabs. What is behind is
  * hidden with `visibility`, never removed: it keeps its size, so the editor and the virtualized
  * lists keep their measures and scroll, and it takes no focus.
  */

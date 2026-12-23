@@ -1,11 +1,11 @@
-import type { TreeNode } from '@shared/protocol';
+import type { TabNode } from './tabs';
 
 /** Visits kept: past this, the oldest go. */
 export const HISTORY_LIMIT = 100;
 
-/** A class the user jumped to, and where in it: the target it opened at, then where they left it. */
+/** A class (or a graph, S3-16) the user jumped to, and where in it: the target it opened at, then where they left it. */
 export interface Visit<T> {
-  readonly node: TreeNode;
+  readonly node: TabNode;
   readonly target: T | null;
 }
 

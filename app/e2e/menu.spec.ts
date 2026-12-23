@@ -112,7 +112,16 @@ test('without a project the menus list everything and disable what cannot be don
       'Search the whole APK',
     ],
     View: ['Java', 'Smali', 'Close usages panel'],
-    Go: ['Back', 'Forward', 'Class or symbol…', 'Line…', 'Definition', 'Find usages', 'Filter classes and files'],
+    Go: [
+      'Back',
+      'Forward',
+      'Class or symbol…',
+      'Line…',
+      'Definition',
+      'Find usages',
+      'Trace this value',
+      'Filter classes and files',
+    ],
     Tabs: ['Next', 'Previous', 'Move left', 'Move right', 'Keep open', 'Close', 'Close others'],
     Help: [],
   });
@@ -225,7 +234,7 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
     File: [],
     Edit: ['Copy'],
     View: ['Close usages panel'],
-    Go: ['Back', 'Forward', 'Definition', 'Find usages'],
+    Go: ['Back', 'Forward', 'Definition', 'Find usages', 'Trace this value'],
     Tabs: ['Next', 'Previous', 'Move left', 'Move right', 'Close others'],
     Help: [],
   });

@@ -85,7 +85,7 @@ final class Usages {
      * (MethodOverrideAttr) stops at the first parent that has one, and mixes interfaces that have
      * nothing to do with each other.
      */
-    private static Set<MethodNode> overridden(MethodNode mth) {
+    static Set<MethodNode> overridden(MethodNode mth) {
         Set<MethodNode> out = new LinkedHashSet<>();
         if (!canOverride(mth)) return out;
         addOverridden(out, mth, mth.getParentClass(), new HashSet<>());
@@ -113,12 +113,12 @@ final class Usages {
     }
 
     /** Private methods, static ones and constructors neither override nor are overridden. */
-    private static boolean canOverride(MethodNode mth) {
+    static boolean canOverride(MethodNode mth) {
         var flags = mth.getAccessFlags();
         return !flags.isPrivate() && !flags.isStatic() && !mth.getMethodInfo().isConstructor();
     }
 
-    private static boolean isBridgeTo(MethodNode bridge, MethodNode mth) {
+    static boolean isBridgeTo(MethodNode bridge, MethodNode mth) {
         return bridge != mth
                 && bridge.getParentClass() == mth.getParentClass()
                 && bridge.getAccessFlags().isBridge()
@@ -267,7 +267,7 @@ final class Usages {
     }
 
     /** The index of the quote that closes the string or char literal opened at {@code open}. */
-    private static int literalEnd(String code, int open) {
+    static int literalEnd(String code, int open) {
         char quote = code.charAt(open);
         for (int i = open + 1; i < code.length(); i++) {
             char c = code.charAt(i);

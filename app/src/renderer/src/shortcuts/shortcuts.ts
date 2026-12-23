@@ -2,7 +2,16 @@
 // keys from here and the handlers match them, so none can say something else.
 import { strings } from '../strings';
 
-export const GROUPS = ['file', 'navigate', 'search', 'tabs', 'code', 'areas', 'view'] as const;
+export const GROUPS = [
+  'file',
+  'navigate',
+  'search',
+  'tabs',
+  'code',
+  'trace',
+  'areas',
+  'view',
+] as const;
 
 export type ShortcutGroup = (typeof GROUPS)[number];
 
@@ -43,6 +52,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('goToClose', 'navigate', [['Esc']], WHERE.goTo),
   entry('definition', 'navigate', [['F12'], ['Ctrl', 'Click']], WHERE.code),
   entry('usages', 'navigate', [['Shift', 'F12']], WHERE.code),
+  entry('trace', 'navigate', [['Ctrl', 'Shift', 'T']], WHERE.code),
   entry('back', 'navigate', [['Alt', '←'], ['Mouse back']]),
   entry('forward', 'navigate', [['Alt', '→'], ['Mouse forward']]),
   entry('goToLine', 'navigate', [['Ctrl', 'Alt', 'G']], WHERE.code),
@@ -72,6 +82,14 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('copy', 'code', [['Ctrl', 'C']], WHERE.code),
   entry('selectAll', 'code', [['Ctrl', 'A']], WHERE.code),
   entry('contextMenu', 'code', [['Shift', 'F10'], ['Menu']], WHERE.codeAndTabs),
+
+  entry('traceMove', 'trace', [['↑'], ['↓'], ['←'], ['→']], WHERE.trace),
+  entry('traceStart', 'trace', [['Home']], WHERE.trace),
+  entry('traceOpen', 'trace', [['Enter']], WHERE.trace),
+  entry('traceZoomIn', 'trace', [['+'], ['Ctrl', 'Wheel']], WHERE.trace),
+  entry('traceZoomOut', 'trace', [['-'], ['Ctrl', 'Wheel']], WHERE.trace),
+  entry('traceFit', 'trace', [['0']], WHERE.trace),
+  entry('traceFull', 'trace', [['1']], WHERE.trace),
 
   // Alt alone is followed by the bar itself (menu/alt-key.ts): no combination matches it.
   entry('menuBar', 'areas', [['F10'], ['Alt']]),

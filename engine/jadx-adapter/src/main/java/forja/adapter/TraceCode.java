@@ -1,0 +1,439 @@
+package forja.adapter;
+
+import forja.adapter.MethodCode.Call;
+import forja.adapter.MethodCode.Insn;
+import forja.adapter.MethodCode.Op;
+import forja.adapter.MethodCode.Ref;
+import jadx.core.dex.instructions.args.ArgType;
+import jadx.core.dex.nodes.ClassNode;
+import jadx.core.dex.nodes.FieldNode;
+import jadx.core.dex.nodes.MethodNode;
+import jadx.core.dex.nodes.RootNode;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * How the functions of a project call each other and share their fields, as a trace asks for it:
+ * which functions a call may run, who calls a function, and who writes and reads a field. Read from
+ * the bytecode on demand; jadx says which methods to look in (its lists of uses).
+ *
+ * <p>Not thread-safe, but for {@link Hierarchy}, which the traces of a project share.
+ */
+final class TraceCode {
+
+    /** The classes under each class or interface, the ones outside the APK too. */
+    static final class Hierarchy {
+        private final Map<String, List<ClassNode>> children = new HashMap<>();
+        private final Map<String, ClassNode> classes = new HashMap<>();
+        private final List<ClassNode> all;
+
+        /** Of every class, the anonymous ones too: the tree leaves out those jadx inlines. */
+        Hierarchy(RootNode root) {
+            all = root.getClasses();
+            for (ClassNode c : all) classes.put(Ids.of(c), c);
+            for (ClassNode c : all) add(c);
+        }
+
+        private void add(ClassNode cls) {
+            for (String parent : parents(cls)) {
+                children.computeIfAbsent(parent, k -> new ArrayList<>(2)).add(cls);
+                // jadx knows Android's classes: a List is a Collection too.
+                if (classes.get(parent) != null) continue;
+                String name = parent.substring(1, parent.length() - 1).replace('/', '.');
+                for (String above : cls.root().getClsp().getSuperTypes(name)) {
+                    List<ClassNode> under =
+                            children.computeIfAbsent(
+                                    "L" + above.replace('.', '/') + ";", k -> new ArrayList<>(2));
+                    if (!under.contains(cls)) under.add(cls);
+                }
+            }
+        }
+
+        /** Its superclass, first, and its interfaces. */
+        static List<String> parents(ClassNode cls) {
+            List<String> out = new ArrayList<>();
+            if (cls.getSuperClass() != null) out.add(type(cls.getSuperClass()));
+            for (ArgType i : cls.getInterfaces()) out.add(type(i));
+            return out;
+        }
+
+        private static String type(ArgType t) {
+            return "L" + t.getObject().replace('.', '/') + ";";
+        }
+
+        /** Every class of the project under {@code type}, itself left out. */
+        Set<ClassNode> under(String type) {
+            Set<ClassNode> out = new LinkedHashSet<>();
+            var todo = new ArrayDeque<String>();
+            todo.add(type);
+            while (!todo.isEmpty()) {
+                for (ClassNode c : children.getOrDefault(todo.poll(), List.of())) {
+                    if (out.add(c)) todo.add(Ids.of(c));
+                }
+            }
+            return out;
+        }
+    }
+
+    /**
+     * Who calls functions of classes that are not in the APK, by the function's name and types: a
+     * call to {@code Runnable.run()} may run any of the project's. It takes one pass over all the
+     * code, made the first time it is asked for.
+     */
+    static final class OutsideCalls {
+        private final Hierarchy hierarchy;
+        private Map<String, List<MethodNode>> callers;
+
+        OutsideCalls(Hierarchy hierarchy) {
+            this.hierarchy = hierarchy;
+        }
+
+        synchronized List<MethodNode> of(String shortId) {
+            if (callers == null) {
+                callers = new HashMap<>();
+                for (ClassNode c : hierarchy.all) read(c);
+            }
+            return callers.getOrDefault(shortId, List.of());
+        }
+
+        private void read(ClassNode cls) {
+            for (MethodNode m : cls.getMethods()) {
+                for (Insn i : new MethodCode(m).insns) {
+                    if (i.op != Op.INVOKE || i.call != Call.VIRTUAL || i.ref == null) continue;
+                    // Only what a class of the project may answer.
+                    if (hierarchy.classes.get(i.ref.owner()) != null) continue;
+                    if (!hierarchy.children.containsKey(i.ref.owner())) continue;
+                    List<MethodNode> in =
+                            callers.computeIfAbsent(i.ref.shortId(), k -> new ArrayList<>(2));
+                    if (in.isEmpty() || in.getLast() != m) in.add(m);
+                }
+            }
+        }
+    }
+
+    /**
+     * The methods the compiler adds: {@code compareTo(Object)}, which only calls {@code
+     * compareTo(Foo)}. Nobody wrote them and jadx does not print them.
+     */
+    static final class Bridges {
+        private final Function<MethodNode, MethodCode> codes;
+
+        Bridges(Function<MethodNode, MethodCode> codes) {
+            this.codes = codes;
+        }
+
+        /** The method a bridge calls; any other, itself. */
+        MethodNode real(MethodNode m) {
+            if (!m.getAccessFlags().isBridge()) return m;
+            for (MethodNode o : m.getParentClass().getMethods()) {
+                if (o.getAccessFlags().isBridge() || !Usages.isBridgeTo(m, o)) continue;
+                String shortId = o.getMethodInfo().getShortId();
+                for (Insn i : codes.apply(m).insns) {
+                    if (i.op == Op.INVOKE && i.ref != null && i.ref.shortId().equals(shortId)) {
+                        return o;
+                    }
+                }
+            }
+            return m;
+        }
+    }
+
+    /**
+     * What a call may run.
+     *
+     * @param methods the functions of the project
+     * @param outside the function outside the project it may run too, or null
+     * @param many how many of the project's it could run, when they are too many to follow
+     */
+    record Targets(List<MethodNode> methods, @Nullable Ref outside, int many) {
+        /** Whether it runs one function, and that one is known. */
+        boolean one() {
+            return many == 0 && methods.size() + (outside == null ? 0 : 1) == 1;
+        }
+    }
+
+    /** Instruction {@code insn} of {@code mth}; {@code one}, whether it can be no other. */
+    record Site(MethodNode mth, int insn, boolean one) {}
+
+    /** Sites found, and whether there were more than could be read. */
+    record Sites(List<Site> sites, boolean partial) {}
+
+    /** More functions than these behind one call are not followed. */
+    static final int MAX_TARGETS = 12;
+
+    /** Functions read to find who calls another or uses a field. */
+    static final int MAX_READ = 2_000;
+
+    private static final int KEPT = 4_000;
+
+    private final Hierarchy hierarchy;
+    private final OutsideCalls outsideCalls;
+    private final Bridges bridges = new Bridges(this::of);
+    private final Map<MethodNode, MethodCode> codes =
+            new LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<MethodNode, MethodCode> eldest) {
+                    return size() > KEPT;
+                }
+            };
+    private final Map<String, Targets> answers = new HashMap<>();
+    private final Map<MethodNode, Sites> callers = new HashMap<>();
+    private final Map<FieldNode, Sites> uses = new HashMap<>();
+
+    TraceCode(Hierarchy hierarchy, OutsideCalls outsideCalls) {
+        this.hierarchy = hierarchy;
+        this.outsideCalls = outsideCalls;
+    }
+
+    MethodCode of(MethodNode mth) {
+        return codes.computeIfAbsent(mth, MethodCode::new);
+    }
+
+    @Nullable
+    ClassNode classOf(String type) {
+        return hierarchy.classes.get(type);
+    }
+
+    // --- Calls -----------------------------------------------------------------------------------
+
+    Targets targets(MethodCode code, int at) {
+        Insn insn = code.insns.get(at);
+        Ref ref = insn.ref;
+        if (ref == null) return new Targets(List.of(), null, 0);
+        String owner = ref.owner();
+        ClassNode named = classOf(owner);
+        if (insn.call == Call.DIRECT) {
+            MethodNode m = named == null ? null : method(named, ref.shortId(), new HashSet<>());
+            return m == null ? outside(ref, named) : one(m);
+        }
+        // An object made here is of the class it was made with, not of one under it.
+        ClassNode exact = made(code, at);
+        if (exact != null) {
+            MethodNode m = method(exact, ref.shortId(), new HashSet<>());
+            return m == null ? outside(ref, exact) : one(m);
+        }
+        return answers.computeIfAbsent(ref.id(), k -> answering(ref, named));
+    }
+
+    /** What a call to {@code ref} may run, on any object: it is the same wherever it is. */
+    private Targets answering(Ref ref, @Nullable ClassNode named) {
+        MethodNode declared = named == null ? null : method(named, ref.shortId(), new HashSet<>());
+        if (declared != null && !Usages.canOverride(declared)) return one(declared);
+        Set<MethodNode> found = new LinkedHashSet<>();
+        if (declared != null && !declared.getAccessFlags().isAbstract()) found.add(declared);
+        for (ClassNode c : hierarchy.under(ref.owner())) {
+            if (c.getAccessFlags().isInterface() || c.getAccessFlags().isAbstract()) {
+                // Its own classes come too; a default method is found through them.
+                continue;
+            }
+            MethodNode m = method(c, ref.shortId(), new HashSet<>());
+            if (m != null && !m.getAccessFlags().isAbstract()) found.add(m);
+        }
+        Set<MethodNode> real = new LinkedHashSet<>();
+        for (MethodNode m : found) real.add(real(m));
+        Ref out = declared == null ? outside(ref, named).outside() : null;
+        if (real.isEmpty() && declared != null) return new Targets(List.of(declared), null, 0);
+        if (real.size() > MAX_TARGETS) return new Targets(List.of(), out, real.size());
+        return new Targets(List.copyOf(real), out, 0);
+    }
+
+    private Targets one(MethodNode m) {
+        return new Targets(List.of(real(m)), null, 0);
+    }
+
+    /**
+     * A function outside the project, named by the class that is: {@code this.getString(…)} in an
+     * activity is Activity's.
+     */
+    private Targets outside(Ref ref, @Nullable ClassNode from) {
+        String owner = ref.owner();
+        for (ClassNode c = from; c != null; c = classOf(owner)) {
+            if (c.getSuperClass() == null) break;
+            owner = Hierarchy.type(c.getSuperClass());
+        }
+        return new Targets(List.of(), new Ref(owner, ref.name(), ref.args(), ref.type()), 0);
+    }
+
+    /** The class of the object {@code at} is called on, if it is made in this same function. */
+    private @Nullable ClassNode made(MethodCode code, int at) {
+        String type = null;
+        for (int d : roots(code, at, 0)) {
+            if (MethodCode.isParam(d) || code.insns.get(d).op != Op.NEW) return null;
+            String t = code.insns.get(d).type;
+            if (type != null && !type.equals(t)) return null;
+            type = t;
+        }
+        return type == null ? null : classOf(type);
+    }
+
+    /** The definitions behind an argument, followed through the moves and casts. */
+    static Set<Integer> roots(MethodCode code, int insn, int arg) {
+        Set<Integer> out = new LinkedHashSet<>();
+        Set<Integer> seen = new HashSet<>();
+        var todo = new ArrayDeque<Integer>();
+        for (int d : code.definitions(insn, arg)) todo.add(d);
+        while (!todo.isEmpty()) {
+            int d = todo.poll();
+            if (!seen.add(d)) continue;
+            if (!MethodCode.isParam(d) && code.insns.get(d).op == Op.MOVE) {
+                for (int s : code.definitions(d, 0)) todo.add(s);
+            } else {
+                out.add(d);
+            }
+        }
+        return out;
+    }
+
+    /** See {@link Bridges}. */
+    MethodNode real(MethodNode m) {
+        return bridges.real(m);
+    }
+
+    /** Where {@code mth} may be called. */
+    Sites callers(MethodNode mth) {
+        return callers.computeIfAbsent(mth, this::findCallers);
+    }
+
+    private Sites findCallers(MethodNode mth) {
+        // It answers to its own name and to its bridges', and to those of what it overrides.
+        Set<MethodNode> names = new LinkedHashSet<>();
+        for (MethodNode m : mth.getParentClass().getMethods()) {
+            if (m == mth || (m.getName().equals(mth.getName()) && real(m) == mth)) names.add(m);
+        }
+        Set<MethodNode> in = new LinkedHashSet<>();
+        for (MethodNode m : names) {
+            Set<MethodNode> all = Usages.overridden(m);
+            all.add(m);
+            for (MethodNode o : all) {
+                in.addAll(o.getUseIn());
+                in.add(o); // jadx does not list the calls of a method to itself
+            }
+            // A class under this one may answer with it to an interface of its own.
+            if (Usages.canOverride(m)) in.addAll(lentTo(m));
+            // Through Runnable, List and the like: jadx keeps no list of who uses those.
+            if (Usages.canOverride(m)) in.addAll(outsideCalls.of(m.getMethodInfo().getShortId()));
+        }
+        String name = mth.getName();
+        return find(
+                in,
+                (code, i) -> {
+                    Insn insn = code.insns.get(i);
+                    if (insn.op != Op.INVOKE || insn.ref == null) return null;
+                    if (!insn.ref.name().equals(name)) return null;
+                    if (real(code.mth) == mth && code.mth != mth) return null; // its bridge
+                    Targets t = targets(code, i);
+                    return t.methods().contains(mth) ? t.one() : null;
+                });
+    }
+
+    /** The callers of the interface methods {@code mth} answers for a class that inherits it. */
+    private Set<MethodNode> lentTo(MethodNode mth) {
+        Set<MethodNode> out = new LinkedHashSet<>();
+        String shortId = mth.getMethodInfo().getShortId();
+        for (ClassNode c : hierarchy.under(Ids.of(mth.getParentClass()))) {
+            for (ArgType i : c.getInterfaces()) {
+                ClassNode face = classOf(Hierarchy.type(i));
+                MethodNode m = face == null ? null : method(face, shortId, new HashSet<>());
+                if (m != null) out.addAll(m.getUseIn());
+            }
+        }
+        return out;
+    }
+
+    // --- Fields ----------------------------------------------------------------------------------
+
+    @Nullable
+    FieldNode field(Ref ref) {
+        ClassNode cls = classOf(ref.owner());
+        return cls == null ? null : field(cls, ref.shortId(), new HashSet<>());
+    }
+
+    /** Where {@code fld} is written. */
+    Sites writes(FieldNode fld) {
+        return only(fld, Op.FIELD_PUT);
+    }
+
+    /** Where {@code fld} is read. */
+    Sites reads(FieldNode fld) {
+        return only(fld, Op.FIELD_GET);
+    }
+
+    private Sites only(FieldNode fld, Op op) {
+        Sites all =
+                uses.computeIfAbsent(
+                        fld,
+                        f ->
+                                find(
+                                        new LinkedHashSet<>(f.getUseIn()),
+                                        (code, i) -> {
+                                            Insn insn = code.insns.get(i);
+                                            if (insn.op != Op.FIELD_GET && insn.op != Op.FIELD_PUT)
+                                                return null;
+                                            if (!insn.ref.name().equals(f.getName())) return null;
+                                            return field(insn.ref) == f ? true : null;
+                                        }));
+        return new Sites(
+                all.sites().stream().filter(s -> of(s.mth).insns.get(s.insn).op == op).toList(),
+                all.partial());
+    }
+
+    private interface Match {
+        /** Null if the instruction is not one looked for; else {@link Site#one}. */
+        @Nullable
+        Boolean at(MethodCode code, int insn);
+    }
+
+    private Sites find(Set<MethodNode> in, Match match) {
+        List<Site> out = new ArrayList<>();
+        int read = 0;
+        for (MethodNode m : in) {
+            if (read++ == MAX_READ) return new Sites(out, true);
+            MethodCode code = of(m);
+            for (int i = 0; i < code.insns.size(); i++) {
+                Boolean one = match.at(code, i);
+                if (one != null) out.add(new Site(m, i, one));
+            }
+        }
+        return new Sites(out, false);
+    }
+
+    // --- Names -----------------------------------------------------------------------------------
+
+    /** The method {@code cls} answers a call with: its own, or the first above it. */
+    @Nullable
+    MethodNode method(ClassNode cls, String shortId, Set<ClassNode> seen) {
+        if (!seen.add(cls)) return null;
+        MethodNode own = cls.searchMethodByShortId(shortId);
+        if (own != null) return own;
+        MethodNode inherited = null;
+        for (String type : Hierarchy.parents(cls)) {
+            ClassNode parent = classOf(type);
+            MethodNode m = parent == null ? null : method(parent, shortId, seen);
+            if (m == null) continue;
+            if (!m.getAccessFlags().isAbstract()) return m;
+            if (inherited == null) inherited = m; // unless an interface has it written
+        }
+        return inherited;
+    }
+
+    private @Nullable FieldNode field(ClassNode cls, String shortId, Set<ClassNode> seen) {
+        if (!seen.add(cls)) return null;
+        FieldNode own = cls.searchFieldByShortId(shortId);
+        if (own != null) return own;
+        for (String type : Hierarchy.parents(cls)) {
+            ClassNode parent = classOf(type);
+            FieldNode f = parent == null ? null : field(parent, shortId, seen);
+            if (f != null) return f;
+        }
+        return null;
+    }
+}

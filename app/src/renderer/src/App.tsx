@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TabPanel } from 'react-aria-components';
-import type { UsagePlace } from '@shared/protocol';
+import type { TracePlaceResult, UsagePlace } from '@shared/protocol';
 import type { OpenFailure } from '@shared/project';
 import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
 import { describeEngine } from './engine/engine-view';
 import { useEngineStatus } from './engine/useEngineStatus';
-import { viewOfTarget, type CodeTarget } from './code/code-model';
+import { viewOfTarget, type CodeTarget, type TraceSymbol } from './code/code-model';
 import { classNodeOf, memberVisit } from './code/visits';
 import { ClassTabs } from './code/ClassTabs';
 import { CodePane, type CodePaneHandle } from './code/CodePane';
@@ -25,19 +25,26 @@ import {
   activeTab,
   closeOtherTabs,
   closeTab,
+  codeTabOf,
   fixTab,
+  isCodeNode,
   learn,
   leaveTab,
   moveTab,
   noTabs,
   openTab,
   switchView,
+  type GraphNode,
   type OpenTab,
+  type TabNode,
   type TabSet,
 } from './code/tabs';
 import type { UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
+import { layoutInWorker } from './graph/layout-client';
+import { TracePane } from './graph/TracePane';
+import { TraceStore } from './graph/trace-store';
 import { DropZone } from './project/DropZone';
 import { FailureNotice } from './project/FailureNotice';
 import { Opening } from './project/Opening';
@@ -119,6 +126,11 @@ function newSearchStore(): SearchStore {
   });
 }
 
+/** The traces of one project (S3-16), by the id of their tab's node. */
+function newTraces(project: string | null) {
+  return { project, stores: new Map<GraphNode['id'], TraceStore>() };
+}
+
 export function App() {
   const engine = describeEngine(useEngineStatus());
   const project = useProjectState();
@@ -165,7 +177,11 @@ export function App() {
     main: (area) => {
       // Search and the screens without a project: their first field or button.
       if (area.hasAttribute('data-code')) codePane.current?.focus();
-      else area.querySelector<HTMLElement>('input, button')?.focus();
+      // A graph's box before the buttons of its toolbar.
+      else {
+        const box = area.querySelector<HTMLElement>('[data-box][tabindex="0"]');
+        (box ?? area.querySelector<HTMLElement>('input, button'))?.focus();
+      }
     },
     usages: (area) => {
       (
@@ -200,6 +216,26 @@ export function App() {
     },
     [searchStore, openProject],
   );
+
+  // The traces (S3-16): each keeps its graph while its tab, or the history, may bring it back.
+  const [traced, setTraced] = useState(() => newTraces(null));
+  if (openProject !== null && openProject !== traced.project) setTraced(newTraces(openProject));
+  const traceCount = useRef(0);
+  useEffect(
+    () => () => {
+      for (const store of traced.stores.values()) store.close();
+    },
+    [traced],
+  );
+  // A graph whose tab is gone, however it went: its trace goes too.
+  useEffect(() => {
+    const open = new Set(tabs?.set.tabs.map((t) => t.node.id));
+    for (const [id, store] of traced.stores) if (!open.has(id)) store.close();
+  }, [tabs, traced]);
+  // The last code tab in front: its code stays behind a graph.
+  const [lastCode, setLastCode] = useState<number | null>(null);
+  const front = tabs ? activeTab(tabs.set) : null;
+  if (front && isCodeNode(front.node) && front.id !== lastCode) setLastCode(front.id);
 
   const engineAlert = engine.alert && <EngineBanner alert={engine.alert} />;
   const statusBar = (
@@ -237,6 +273,15 @@ export function App() {
       // `active` stays the class under the Search tab: its code stays mounted behind it.
       const searchHere = searchTab?.project === projectKey ? searchTab : CLOSED_SEARCH;
       const searching = isSearchInFront(searchHere, tabsHere.tabs.length);
+      // A graph (S3-16) covers the code, as Search does: what is behind takes no keys.
+      const graph = active && !isCodeNode(active.node) ? active.node : null;
+      const graphStore = graph ? traced.stores.get(graph.id) : undefined;
+      const covered = searching || graph !== null;
+      const coded = codeTabOf(tabsHere, lastCode);
+      /** The tree knows nothing of graphs. */
+      const showInTree = (node: TabNode) => {
+        if (isCodeNode(node)) tree.current?.show(node.id);
+      };
       const putSearch = (next: SearchTab) => {
         setSearchTab({ project: projectKey, ...next });
       };
@@ -285,7 +330,7 @@ export function App() {
         record(visit(historyHere, here, to));
         changeTabs((set) => openTab(keep(set), to.node, to.target, fixed, viewOfTarget(to.target)));
         if (focus) focusCode();
-        if (!fromTree) tree.current?.show(to.node.id);
+        if (!fromTree) showInTree(to.node);
       };
       // The class under the Search tab comes back as it was; after closing tabs behind Search, it
       // may be one the history has not seen.
@@ -294,7 +339,7 @@ export function App() {
           record(visit(historyHere, null, { node: tab.node, target: tab.target }));
         }
         focusCode();
-        tree.current?.show(tab.node.id);
+        showInTree(tab.node);
       };
       // Another tab comes to the front: a jump to where it was left.
       const showTab = (tab: OpenTab<CodeTarget>) => {
@@ -327,7 +372,7 @@ export function App() {
         }
         record(visit(historyHere, here, { node: next.node, target: next.target }));
         focusCode();
-        tree.current?.show(next.node.id);
+        showInTree(next.node);
       };
       const closeOthers = (id: number) => {
         const keepOpen = tabsHere.tabs.find((t) => t.id === id);
@@ -369,18 +414,31 @@ export function App() {
       const openAt = (classId: string, target: CodeTarget) => {
         go({ node: classNodeOf(classId), target });
       };
+      // A trace (S3-16): a graph tab of its own, which the history can come back to.
+      const startTrace = (symbol: TraceSymbol & { readonly classId: string }) => {
+        const id = `graph:${String(++traceCount.current)}` as GraphNode['id'];
+        const store = new TraceStore(symbol, window.forja.trace, layoutInWorker);
+        traced.stores.set(id, store);
+        go({ node: { id, kind: 'graph', name: symbol.name, hasChildren: false }, target: null });
+        void store.run();
+      };
+      // From a graph to the code: a jump to the place, marked as a search's is.
+      const openPlaced = ({ classId, view, place }: TracePlaceResult) => {
+        const { start: at, text, from, to } = place;
+        openAt(classId, { at, view, expect: { text, from, to } });
+      };
       actions = {
         goTo: () => {
           goTo.current?.open();
           return true;
         },
         search: () => {
-          if (!searching) searchStore.seed(codePane.current?.selectedText() ?? '');
+          if (!covered) searchStore.seed(codePane.current?.selectedText() ?? '');
           showSearch('query');
           return true;
         },
         switchView: () => {
-          if (!active || searching) return false;
+          if (!active || covered) return false;
           codePane.current?.switchView();
           return true;
         },
@@ -400,7 +458,7 @@ export function App() {
           return true;
         },
         closeUsages: () => {
-          if (!usagesHere || searching) return false;
+          if (!usagesHere || covered) return false;
           const inPanel = document.activeElement?.closest('[data-usages]') != null;
           setUsages(undefined);
           if (inPanel) codePane.current?.focus();
@@ -417,7 +475,7 @@ export function App() {
         const { node, target } = moved.to;
         changeTabs((set) => openTab(keep(set), { ...node }, target, false, viewOfTarget(target)));
         focusCode();
-        tree.current?.show(moved.to.node.id);
+        showInTree(moved.to.node);
       };
       projectMenu = () => {
         const run: MenuBarState['run'] = {
@@ -425,11 +483,11 @@ export function App() {
           search: actions.search,
           filter: () => tree.current?.focusFilter(),
         };
-        // The code behind Search is out of reach, as its keys are.
-        const onCode = active !== null && !searching;
-        if (onCode) Object.assign(run, codePane.current?.commands());
+        // The code behind Search or a graph is out of reach, as its keys are.
+        const onTab = active !== null && !searching;
+        if (!covered && active) Object.assign(run, codePane.current?.commands());
         // A file of the APK has one view (S2-10).
-        const view = onCode && active.node.kind !== 'file' ? active.view : null;
+        const view = !covered && active && active.node.kind !== 'file' ? active.view : null;
         if (view !== null) {
           const to = (wanted: typeof view) => () => {
             if (wanted !== view) actions.switchView?.();
@@ -437,7 +495,7 @@ export function App() {
           run.java = to('java');
           run.smali = to('smali');
         }
-        if (usagesHere && !searching) run.closeUsages = actions.closeUsages;
+        if (usagesHere && !covered) run.closeUsages = actions.closeUsages;
         if (canGoBack(historyHere)) run.back = () => travel?.(-1);
         if (canGoForward(historyHere)) run.forward = () => travel?.(1);
         const tab = (key: TabKey) => () => onTabKey?.(key);
@@ -448,7 +506,7 @@ export function App() {
           run.previousTab = tab('previous');
         }
         if (searching) run.closeTab = tab('close');
-        if (onCode) {
+        if (onTab) {
           const at = tabsHere.tabs.indexOf(active);
           run.closeTab = tab('close');
           if (at > 0) run.moveTabLeft = tab('moveLeft');
@@ -529,15 +587,15 @@ export function App() {
                 className={cx(styles.panel)}
               >
                 {/* Behind Search the code is hidden, not removed: it keeps its size and scroll. */}
-                <div className={styles.layer} data-behind={searching || undefined}>
+                <div className={styles.layer} data-behind={covered || undefined}>
                   <CodePane
                     ref={codePane}
-                    node={active?.node ?? null}
-                    view={active?.view ?? 'java'}
+                    node={coded?.node ?? null}
+                    view={coded?.view ?? 'java'}
                     onSwitchView={(view, target) => {
-                      if (active) changeTabs((set) => switchView(set, active.id, view, target));
+                      if (coded) changeTabs((set) => switchView(set, coded.id, view, target));
                     }}
-                    target={active?.target ?? null}
+                    target={coded?.target ?? null}
                     onDefinition={(definition) => {
                       // The class that declares it (a new object: asked for again, the cache answers).
                       if (definition.classId !== null) openAt(definition.classId, definition);
@@ -547,8 +605,9 @@ export function App() {
                     }}
                     opening={openings}
                     onLeave={() => {
-                      tree.current?.focus(active?.node.id);
+                      tree.current?.focus(coded?.node.id);
                     }}
+                    onTrace={startTrace}
                     onJump={(to) => {
                       record(visit(historyHere, codePane.current?.here() ?? null, to));
                     }}
@@ -563,6 +622,27 @@ export function App() {
                     }}
                   />
                 </div>
+                {graph && graphStore && (
+                  <div className={styles.search} data-behind={searching || undefined}>
+                    <TracePane
+                      key={graph.id}
+                      store={graphStore}
+                      name={graph.name}
+                      behind={searching}
+                      focusRequest={openings}
+                      history={{
+                        canGoBack: canGoBack(historyHere),
+                        canGoForward: canGoForward(historyHere),
+                        onBack: () => travel?.(-1),
+                        onForward: () => travel?.(1),
+                      }}
+                      onOpen={openPlaced}
+                      onLeave={() => {
+                        tree.current?.focus(undefined);
+                      }}
+                    />
+                  </div>
+                )}
                 {searchHere.open && (
                   <div className={styles.search} data-behind={!searching || undefined}>
                     <SearchPane
@@ -581,7 +661,7 @@ export function App() {
               </TabPanel>
             </ClassTabs>
             {usagesHere && (
-              <div className={styles.below} data-behind={searching || undefined} data-usages>
+              <div className={styles.below} data-behind={covered || undefined} data-usages>
                 <PanelSplitter
                   orientation="horizontal"
                   reversed

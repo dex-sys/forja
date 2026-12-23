@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, Menu, session } from 'electron';
 import { IpcChannels } from '@shared/engine-status';
 import { ProjectChannels } from '@shared/project';
 import { CodeChannels } from '@shared/code';
+import { TraceChannels } from '@shared/trace';
 import { TreeChannels } from '@shared/tree';
 import { WindowChannels, type ZoomCommand } from '@shared/window';
 import { APP_ENTRY } from './app-files';
@@ -24,6 +25,12 @@ import {
   SearchService,
 } from './project/search-service';
 import { parseSymbolArgs, SymbolsService } from './project/symbols-service';
+import {
+  parseTraceArgs,
+  parseTracePlaceArgs,
+  parseTraceStartArgs,
+  TraceService,
+} from './project/trace-service';
 import { parseUsagesArgs, parseUsagesInArgs, UsagesService } from './project/usages-service';
 import { parseFilterArgs, parseNodeIdArgs, TreeService } from './project/tree-service';
 import { NO_SANDBOX_MESSAGE, NO_SANDBOX_TITLE, refusesToRun } from './sandbox';
@@ -95,6 +102,7 @@ const code = new CodeService({ engine, state: () => project.state });
 const usages = new UsagesService({ engine, state: () => project.state });
 const symbols = new SymbolsService({ engine, state: () => project.state });
 const search = new SearchService({ engine, state: () => project.state });
+const trace = new TraceService({ engine, state: () => project.state });
 
 let mainWindow: BrowserWindow | undefined;
 
@@ -233,6 +241,12 @@ handleFromApp(CodeChannels.searchText, appUrl, parseSearchTextArgs, (id, scope, 
 handleFromApp(CodeChannels.searchStop, appUrl, noArgs, () => {
   search.stop();
 });
+handleFromApp(TraceChannels.start, appUrl, parseTraceStartArgs, (classId, nodeId, start) =>
+  trace.start(classId, nodeId, start),
+);
+handleFromApp(TraceChannels.more, appUrl, parseTraceArgs, (id) => trace.more(id));
+handleFromApp(TraceChannels.close, appUrl, parseTraceArgs, (id) => trace.close(id));
+handleFromApp(TraceChannels.place, appUrl, parseTracePlaceArgs, (point) => trace.place(point));
 handleFromApp(CodeChannels.characters, appUrl, parseCharactersArgs, (points) =>
   characterNames(engine, points),
 );
