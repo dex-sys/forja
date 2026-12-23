@@ -62,6 +62,10 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-23 | **Compromiso de 61 puntos,** con #28 (proyecto) dentro, porque sin él las notas no se guardarían | Dejar #28 fuera y guardar las notas aparte: habría que rehacerlo con el proyecto | Mover #28 y #31 al Sprint 4 |
 | 2026-12-23 | **#48 baja de 2 a 1 punto y #50 de 8 a 5:** el layout y la vista los hace antes el rastreo | Mantener los puntos y sacar #52: el PO pidió los cinco | Reestimar en la próxima planning |
 | 2026-12-23 | **Al Sprint 4 pasa también #96 (React Native y Hermes),** que era Must | Meterla y sacar las notas: el PO puso las notas en el orden de esta noche y #96 no | Cambiar su milestone |
+| 2026-12-23 | **ADR-0006:** el flujo sale del bytecode por la API de entrada de jadx | El SSA de jadx: es API interna, obliga a decompilar (10 a 15 s frente a 0,65 s) y no ve lo que jadx simplifica | Cambiar `MethodCode`, la única pieza que lee instrucciones |
+| 2026-12-23 | **Layout propio, sin dependencias nuevas** | dagre y elkjs: 7,7 y 3,2 s con 1.000 nodos, y no saben dónde está el origen | Sustituir `graph/layout.ts` por una de las dos |
+| 2026-12-23 | **Solo se empieza desde Java;** en smali la acción sale desactivada | Empezar desde un registro de smali: jadx no dice qué registro hay en cada sitio | Añadir esas anotaciones y habilitar la acción |
+| 2026-12-23 | **Maqueta de la vista** ([`trace.html`](../design-system/mockups/trace.html)). El trazo discontinuo y la palabra *possible* marcan lo que no es seguro | Colores para lo seguro y lo posible: no los distingue todo el mundo | Cambiar la vista, que solo depende del protocolo |
 
 ## Seguimiento
 
@@ -69,3 +73,4 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 |---|---|---|---|
 | 2026-12-23 | Planning | Hecho | Compromiso de 61 puntos. Se crean la épica E11 (#103) y sus cinco historias. |
 | 2026-12-23 | #88 Búsqueda global | Hecho | El motor baja a `nice 10` al estar listo y cada respuesta lleva 1.000 sitios como mucho. La comprobación de S2-07 pasa 10 de 10. |
+| 2026-12-23 | #104 Spike del rastreo | Hecho | [ADR-0006](../adr/0006-rastreo-de-un-dato.md) y maqueta. El prototipo sigue como código de #105. |

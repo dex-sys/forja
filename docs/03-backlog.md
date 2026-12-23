@@ -226,7 +226,7 @@ mismas interacciones; el diseño se aprueba con una maqueta antes de implementar
   qué límites.
 - [ ] Layout: elkjs (layered) frente a dagre con el método más grande del corpus; tiempo y
   legibilidad. Sin módulos nativos (R-11).
-- [ ] Informe y ADR-0006 (extracción y layout del grafo).
+- [ ] Informe y ADR-0007 (extracción del grafo; el layout lo decide el ADR-0006, del rastreo).
 
 **S2-16 · Motor: grafo de flujo de un método** (E10 · 5 pts · Must · RF-54)
 - [ ] `method/cfg(methodId, mode)`: bloques con instrucciones smali (`smali`) o con su Java
