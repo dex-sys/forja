@@ -19,6 +19,25 @@ npm run lint && npm run typecheck && npm test && npm run build
 - Los tokens salen de `docs/design-system/tokens.json` al compilar, y el build falla si un
   contraste no llega a AA. Ver [el design system](../docs/design-system/README.md#11-en-la-app-s1-06).
 
+## Pruebas de punta a punta (S1-11)
+
+Playwright maneja la app construida, en *headless*, con el motor instalado y el APK de fixtures.
+No descarga ningún navegador.
+
+```sh
+(cd ../engine && ./gradlew :server:installDist :contract-tests:fixtureApk)
+npm run build
+npm run e2e            # la suite
+npm run e2e:offline    # la suite sin red: falla si algo intenta conectarse (util-linux, iproute2, nft)
+FORJA_E2E_CONTROL=1 npm run e2e:offline -- controls   # control: esta pasada tiene que fallar
+```
+
+- Las capturas quedan en `e2e/out/screens/`, el informe en `e2e/out/report/`.
+- Cada arranque usa un `HOME` nuevo. La caché (`e2e/out/cache`) se comparte, porque sin ella
+  fontconfig indexa las fuentes en cada arranque.
+- Las violaciones de axe conocidas van en `e2e/axe-allowed.json`, cada una con su issue. Falla una
+  nueva y también una que ya no ocurre.
+
 ## Vista de código (S1-10)
 
 - **Editor:** CodeMirror 6 de solo lectura (`code/`), con el tema sacado de los tokens:

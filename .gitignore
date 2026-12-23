@@ -11,6 +11,7 @@ build/
 # Tests y cobertura
 coverage/
 playwright-report/
+/app/e2e/out/
 test-results/
 
 # IDE y sistema
