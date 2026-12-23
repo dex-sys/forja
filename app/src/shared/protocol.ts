@@ -468,6 +468,7 @@ export type TraceCutKind =
   | 'unreadable'
   | 'noImplementation'
   | 'noCallers'
+  | 'outsideCaller'
   | 'reflection'
   | 'thrown'
   | 'outsideField'

@@ -272,6 +272,7 @@ final class Traces {
             case UNREADABLE -> "unreadable";
             case NO_IMPLEMENTATION -> "noImplementation";
             case NO_CALLERS -> "noCallers";
+            case OUTSIDE_CALLER -> "outsideCaller";
             case REFLECTION -> "reflection";
             case THROWN -> "thrown";
             case OUTSIDE_FIELD -> "outsideField";

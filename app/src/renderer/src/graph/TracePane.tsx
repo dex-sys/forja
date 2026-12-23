@@ -1,6 +1,6 @@
 // The tab of a traced value (S3-16): a toolbar, the graph, the details of one function and a
 // legend. Its state is the store's, so it can go away and come back as it was.
-import { Maximize, Minus, Plus } from 'lucide-react';
+import { Check, Maximize, Minus, Plus } from 'lucide-react';
 import {
   useEffect,
   useLayoutEffect,
@@ -10,6 +10,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
+import { ToggleButton } from 'react-aria-components';
 import type { TracePlaceResult, TracePoint } from '@shared/protocol';
 import { HistoryNav, type HistoryButtons } from '../code/CodePane';
 import { ipcErrorMessage } from '../ipc';
@@ -137,11 +138,27 @@ export function TracePane({
         <Segmented
           label={strings.trace.direction}
           options={DIRECTIONS}
-          selected={state.direction}
+          selected={state.filter.direction}
           onChange={(direction) => {
-            store.setDirection(direction);
+            store.setFilter({ direction });
           }}
         />
+        <div className={cx(styles.filters)} role="group" aria-label={strings.trace.filters}>
+          <FilterToggle
+            label={strings.trace.possiblePaths}
+            isSelected={state.filter.possible}
+            onChange={(possible) => {
+              store.setFilter({ possible });
+            }}
+          />
+          <FilterToggle
+            label={strings.trace.libraryFunctions}
+            isSelected={state.filter.libraries}
+            onChange={(libraries) => {
+              store.setFilter({ libraries });
+            }}
+          />
+        </div>
         <div className={cx(styles.zoom)}>
           <IconButton
             label={strings.trace.zoomOut}
@@ -234,6 +251,26 @@ export function TracePane({
   );
 }
 
+/** On or off, like a scope of the search. Its name stays whole where its label is cut short. */
+function FilterToggle({
+  label: [short, rest],
+  isSelected,
+  onChange,
+}: {
+  readonly label: readonly [string, string];
+  readonly isSelected: boolean;
+  readonly onChange: (selected: boolean) => void;
+}) {
+  return (
+    <ToggleButton className={cx(styles.filter)} isSelected={isSelected} onChange={onChange}>
+      <Check {...iconProps} size={12} className={cx(styles.check)} />
+      <span>
+        {short} <span className={cx(styles.rest)}>{rest}</span>
+      </span>
+    </ToggleButton>
+  );
+}
+
 /** The selected box, or the start. */
 function currentOf(drawing: Drawing, selected: string | null): number {
   const at = drawing.boxes.findIndex((b) => b.node.id === selected);
@@ -243,8 +280,11 @@ function currentOf(drawing: Drawing, selected: string | null): number {
 function summary(drawing: Drawing): string {
   const functions = drawing.boxes.filter((b) => b.node.kind !== 'field').length;
   const cuts = drawing.boxes.reduce((n, b) => n + b.node.cuts.filter(isCut).length, 0);
-  const text = strings.trace.functions(functions);
-  return cuts > 0 ? `${text} ${strings.trace.cutPaths(cuts)}` : text;
+  return [
+    strings.trace.functions(functions),
+    ...(drawing.hidden > 0 ? [strings.trace.hidden(drawing.hidden)] : []),
+    ...(cuts > 0 ? [strings.trace.cutPaths(cuts)] : []),
+  ].join(' ');
 }
 
 /** Whether `running` has lasted TRACING_AFTER_MS. */
@@ -285,7 +325,12 @@ function Notice({
       break;
     case 'done':
       // Only the start: say so in words.
-      if (drawing?.edges.length === 0) text = strings.trace.noOthers[drawing.direction];
+      if (drawing?.edges.length === 0) {
+        text =
+          drawing.hidden > 0
+            ? strings.trace.allHidden
+            : strings.trace.noOthers[drawing.filter.direction];
+      }
       break;
     case 'stopped':
       [text, action] = [drawing ? strings.trace.stopped : strings.trace.stoppedEmpty, 'again'];

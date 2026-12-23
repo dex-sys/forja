@@ -253,6 +253,11 @@ final class LibraryModel {
         return false;
     }
 
+    /** Whether {@code type} is a value or holds them: a List is not there to be called back. */
+    static boolean holds(String type) {
+        return value(type);
+    }
+
     private static boolean value(String type) {
         if (type.equals("V") || type.equals("Z")) return false;
         if (type.length() == 1 || type.startsWith("[")) return true;

@@ -4,7 +4,7 @@ import type { TraceCut, TraceEdge, TraceNode, TracePoint, TraceResult } from '@s
 import { strings } from '../strings';
 import { codeLabel, isUnseen } from '../ui/odd-chars';
 import { columnsOf } from './columns';
-import { filterDirection, type Direction, type Graph } from './direction';
+import { filterGraph, type Filter, type Graph } from './filter';
 import type { Layout, LayoutEdge, LayoutNode, LayoutOptions, Point } from './layout';
 
 export const BOX_WIDTH = { min: 120, max: 280 };
@@ -51,7 +51,9 @@ export interface Line {
 }
 
 export interface Drawing {
-  readonly direction: Direction;
+  readonly filter: Filter;
+  /** How many nodes the filter's toggles hid. */
+  readonly hidden: number;
   readonly boxes: readonly Box[];
   readonly edges: readonly TraceEdge[];
   readonly lines: readonly Line[];
@@ -90,7 +92,8 @@ export function fullName(node: TraceNode): string {
 
 /** Where the value goes on, or comes from, and was not followed. The rest are its true ends. */
 export function isCut({ why }: TraceCut): boolean {
-  return !['noCallers', 'neverWritten', 'noImplementation'].includes(why);
+  const ends = ['noCallers', 'outsideCaller', 'neverWritten', 'noImplementation'];
+  return !ends.includes(why);
 }
 
 export function cutText({ why, count }: TraceCut): string {
@@ -221,10 +224,10 @@ function partsOf(pair: Pair, edges: readonly TraceEdge[], boxes: readonly Box[])
 
 /** The drawing of `graph`, its boxes where `layout` put them. */
 export function drawingFrom(
-  graph: Graph,
+  graph: Graph & { readonly hidden: number },
   pairs: readonly Pair[],
   layout: Layout,
-  direction: Direction,
+  filter: Filter,
 ): Drawing {
   const boxes: Box[] = graph.nodes.map((node, i) => ({
     node,
@@ -250,7 +253,8 @@ export function drawingFrom(
     };
   });
   return {
-    direction,
+    filter,
+    hidden: graph.hidden,
     boxes,
     edges: graph.edges,
     lines,
@@ -263,10 +267,10 @@ export function drawingFrom(
 
 export async function buildDrawing(
   result: TraceResult,
-  direction: Direction,
+  filter: Filter,
   layout: LayoutRunner,
 ): Promise<Drawing> {
-  const graph = filterDirection(result, direction);
+  const graph = filterGraph(result, filter);
   const columns = columnsOf(graph);
   const pairs = pairsOf(graph, columns);
   const placed = await layout(
@@ -274,7 +278,7 @@ export async function buildDrawing(
     pairs.map((p) => ({ from: String(p.a), to: String(p.b) })),
     GAPS,
   );
-  return drawingFrom(graph, pairs, placed, direction);
+  return drawingFrom(graph, pairs, placed, filter);
 }
 
 /** The ways into box `i` (or out of it), each with the box at the other end. */

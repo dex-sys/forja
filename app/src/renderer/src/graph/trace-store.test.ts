@@ -92,18 +92,45 @@ describe('the trace store', () => {
     expect(boxes(run.store)).toEqual(['o', 'a']);
   });
 
-  it('lays out again only for another graph or direction, fitting it anew', async () => {
+  it('lays out again only for another graph or filter, fitting it anew', async () => {
     const run = fake();
     void run.store.run();
     await reply(run, 0, whole);
     const drawn = run.store.snapshot().drawing;
     run.store.setView({ x: 1, y: 1, scale: 1 });
-    run.store.setDirection('both');
+    run.store.setFilter({ direction: 'both', possible: true });
     expect(run.store.snapshot().drawing).toBe(drawn);
-    run.store.setDirection('from');
+    run.store.setFilter({ direction: 'from' });
     await settle();
     expect(boxes(run.store)).toEqual(['o']);
     expect(run.store.snapshot().view).toBeNull();
+  });
+
+  it('redraws with a toggle off, keeping the selection while its box stays', async () => {
+    const run = fake();
+    void run.store.run();
+    const paths = result(
+      [origin, node('a'), node('b')],
+      [edge(0, 1), edge(0, 2, { certain: false })],
+    );
+    await reply(run, 0, paths);
+    run.store.select(node('a').id);
+    run.store.setFilter({ possible: false });
+    await settle();
+    expect(boxes(run.store)).toEqual(['o', 'a']);
+    expect(run.store.snapshot()).toMatchObject({ selected: node('a').id, drawing: { hidden: 1 } });
+    run.store.setFilter({ possible: true });
+    await settle();
+    run.store.select(node('b').id);
+    run.store.setFilter({ possible: false });
+    await settle();
+    expect(run.store.snapshot().selected).toBeNull();
+    // The other toggle and the direction stay as they were.
+    expect(run.store.snapshot().filter).toEqual({
+      direction: 'both',
+      possible: false,
+      libraries: true,
+    });
   });
 
   it('keeps the graph when the engine has lost the trace, and traces again', async () => {

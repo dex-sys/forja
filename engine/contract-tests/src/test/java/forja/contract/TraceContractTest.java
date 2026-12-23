@@ -526,6 +526,85 @@ class TraceContractTest {
     }
 
     @Test
+    void whatALibraryHandsToACallbackIsPossible() {
+        TraceResult r = parameter("Callback", "attach(Landroid/widget/Button;)V", 1);
+        assertThat(nodes(r))
+                .containsExactlyInAnyOrder(
+                        "Callback.attach, the start, noCallers 1",
+                        "Button.setOnClickListener, library",
+                        "Click.onClick",
+                        "Click.sink");
+        assertThat(edges(r))
+                .containsExactlyInAnyOrder(
+                        "> Callback.attach -> Button.setOnClickListener: argument 0",
+                        "> Button.setOnClickListener -> Click.onClick: argument 1, possible",
+                        "> Click.onClick -> Click.sink: argument 1, possible");
+    }
+
+    @Test
+    void aCallbackRunsOnItself() {
+        TraceResult r =
+                parameter("Callback", "listen(Landroid/view/View;Lcom/forja/trace/Click;)V", 2);
+        assertThat(edges(r))
+                .containsExactlyInAnyOrder(
+                        "> Callback.listen -> View.setOnClickListener: argument 1",
+                        "> View.setOnClickListener -> Click.onClick: argument 0, possible");
+    }
+
+    @Test
+    void aCallbackThatTakesNothingGetsNothing() {
+        TraceResult r = parameter("Callback", "later(Landroid/os/Handler;J)V", 2);
+        assertThat(edges(r))
+                .containsExactlyInAnyOrder("> Callback.later -> Handler.postDelayed: argument 2");
+    }
+
+    @Test
+    void whatOnlyAndroidCallsSaysSo() {
+        TraceResult r = parameter("Click", "onClick(Landroid/view/View;)V", 1);
+        assertThat(nodes(r))
+                .containsExactlyInAnyOrder(
+                        "Click.onClick, the start, outsideCaller 1", "Click.sink");
+    }
+
+    @Test
+    void reflectionIsACutAndWhatItReturnsIsPossible() {
+        TraceResult r =
+                parameter("Unseen", "reflect(Ljava/lang/reflect/Method;Ljava/lang/String;)V", 2);
+        assertThat(nodes(r))
+                .containsExactlyInAnyOrder(
+                        "Unseen.reflect, the start, noCallers 1",
+                        "Method.invoke, library, reflection 1",
+                        "Unseen.sink");
+        assertThat(edges(r))
+                .containsExactlyInAnyOrder(
+                        "> Unseen.reflect -> Method.invoke: argument 2, possible",
+                        "> Method.invoke -> Unseen.reflect: return, possible",
+                        "> Unseen.reflect -> Unseen.sink: argument 1, possible");
+    }
+
+    @Test
+    void nativeCodeIsACutAndWhatItReturnsIsPossible() {
+        TraceResult r = parameter("Unseen", "sealed(Ljava/lang/String;)V", 1);
+        assertThat(nodes(r))
+                .containsExactlyInAnyOrder(
+                        "Unseen.sealed, the start, noCallers 1",
+                        "Unseen.seal, native 1",
+                        "Unseen.sink");
+        assertThat(edges(r))
+                .containsExactlyInAnyOrder(
+                        "> Unseen.sealed -> Unseen.seal: argument 1",
+                        "> Unseen.seal -> Unseen.sealed: return, possible",
+                        "> Unseen.sealed -> Unseen.sink: argument 1, possible");
+    }
+
+    @Test
+    void whatIsReadFromAnArrayIsPossible() {
+        TraceResult r = parameter("Unseen", "array(Ljava/lang/String;Ljava/lang/String;I)V", 1);
+        assertThat(edges(r))
+                .containsExactlyInAnyOrder("> Unseen.array -> Unseen.sink: argument 1, possible");
+    }
+
+    @Test
     void aListTakesWhatIsPutInItToWhoReadsIt() {
         TraceResult r = parameter("Outside", "keep(Ljava/lang/String;)V", 1);
         assertThat(edges(r))

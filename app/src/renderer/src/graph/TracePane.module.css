@@ -14,6 +14,10 @@
   outline-color: var(--color-focus-ring);
 }
 .bar {
+  container: trace-bar / inline-size;
+  /* Narrower than its controls, beside a wide tree: the one with the focus comes into sight. */
+  overflow-x: auto;
+  scrollbar-width: none;
   display: flex;
   align-items: center;
   gap: var(--space-5);
@@ -36,6 +40,67 @@
 .zoom {
   display: flex;
   flex: none;
+}
+
+/* The same control as the scopes of the search (SearchPane.module.css). */
+.filters {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 24px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: 1px solid var(--color-line-default);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.filter[data-hovered] {
+  background: var(--color-bg-hover);
+  color: var(--color-fg-default);
+}
+.filter[data-selected] {
+  border-color: var(--color-line-control);
+  background: var(--color-bg-selected);
+  color: var(--color-fg-strong);
+}
+.filter[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+/* The tick says on or off without the colour; its room stays, so nothing moves. */
+.check {
+  visibility: hidden;
+}
+/* Not `visibility: visible`: it would show through while the class is in front. */
+.filter[data-selected] .check {
+  visibility: inherit;
+}
+/* The tab above says it too: a few letters of it are worth nothing. */
+@container trace-bar (width < 640px) {
+  .what {
+    visibility: hidden;
+  }
+}
+/* A narrow toolbar: short labels, read out whole all the same. */
+@container trace-bar (width < 820px) {
+  .rest {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .main {

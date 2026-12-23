@@ -63,8 +63,10 @@ final class DataTrace {
         UNREADABLE,
         /** Called through an interface or abstract class nobody implements in the APK. */
         NO_IMPLEMENTATION,
-        /** Nobody in the APK calls it: Android does, or reflection, or nobody. */
+        /** Nobody in the APK calls it: reflection does, or nobody. */
         NO_CALLERS,
+        /** Android or a library calls it, and nobody in the APK does: {@code onCreate}. */
+        OUTSIDE_CALLER,
         /** Decided at run time: reflection or invokedynamic. */
         REFLECTION,
         /** Thrown as an exception. */
@@ -309,9 +311,9 @@ final class DataTrace {
             Node to = follow(f.scope.node, t);
             if (to == null) continue;
             edge(f.scope.node, to, Way.ARGUMENT, arg, null, sure, true, place(f.scope, at));
-            if (to.library) {
+            if (to.library || !looksInto(to)) {
                 through(f.scope, at, arg, to, sure);
-            } else if (looksInto(to)) {
+            } else {
                 Scope s = scope(t, to, arg, sure, true);
                 fact(s, MethodCode.param(arg), sure);
                 enter(s, f.scope, at);
@@ -340,6 +342,28 @@ final class DataTrace {
             fact(scope, at, sure);
         }
         if (LibraryModel.keepsIt(ref, insn.isStatic, arg)) keep(scope, at, 0);
+        if (!to.library) return;
+        for (int a = insn.isStatic ? 0 : 1; a < insn.args.length; a++) {
+            callBack(scope, at, arg, a, to);
+        }
+    }
+
+    /**
+     * A library that has the value and a callback, argument {@code back}, may hand it the value:
+     * {@code view.setOnClickListener(listener)} ends in {@code onClick(view)}.
+     */
+    private void callBack(Scope scope, int at, int arg, int back, Node from) {
+        String given = arg == back ? null : TraceCode.argument(scope.code.insns.get(at), arg);
+        TraceCode.Callbacks callbacks = code.callbacks(scope.code, at, back, given);
+        if (callbacks.many() > 0) cut(from, Cut.MANY_TARGETS, callbacks.many());
+        for (TraceCode.Callback c : callbacks.found()) {
+            Node to = follow(from, c.mth());
+            if (to == null) continue;
+            edge(from, to, Way.ARGUMENT, c.param(), null, false, true, place(scope, at));
+            if (to.library || !looksInto(to)) continue;
+            // What it returns goes to the library: nobody here waits for it.
+            fact(scope(c.mth(), to, c.param(), false, true), MethodCode.param(c.param()), false);
+        }
     }
 
     /** The value goes inside the object that is argument {@code arg} of {@code at}. */
@@ -464,9 +488,9 @@ final class DataTrace {
             Node from = follow(f.scope.node, t);
             if (from == null) continue;
             edge(from, f.scope.node, Way.RETURN, -1, null, sure, false, place(f.scope, at));
-            if (from.library) {
+            if (from.library || !looksInto(from)) {
                 madeFrom(f, at, from, sure);
-            } else if (looksInto(from)) {
+            } else {
                 Scope s = scope(t, from, RESULT, sure, false);
                 for (int i = 0; i < s.code.insns.size(); i++) {
                     if (s.code.insns.get(i).op == Op.RETURN) source(s, i, 0, sure);
@@ -556,8 +580,13 @@ final class DataTrace {
         Sites callers = code.callers(scope.code.mth);
         if (callers.partial()) cut(scope.node, Cut.MANY_USERS, callers.sites().size());
         if (callers.many() > 0) cut(scope.node, Cut.MANY_TARGETS, callers.many());
-        else if (callers.sites().isEmpty()) cut(scope.node, Cut.NO_CALLERS, 1);
+        else if (callers.sites().isEmpty()) uncalled(scope);
         return callers;
+    }
+
+    private void uncalled(Scope scope) {
+        boolean outside = code.answersOutside(scope.code.mth);
+        cut(scope.node, outside ? Cut.OUTSIDE_CALLER : Cut.NO_CALLERS, 1);
     }
 
     // --- Scopes ----------------------------------------------------------------------------------
