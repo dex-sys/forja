@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { setPriority } from 'node:os';
 import { createInterface } from 'node:readline';
 import {
@@ -190,8 +191,6 @@ export class EngineProcess {
       stdio: 'pipe',
       env: command.env ?? process.env,
     });
-    // At once: in Linux it is each thread's, and those the JVM has not started yet inherit it.
-    stepBack(child.pid);
     const spawnError = await new Promise<Error | undefined>((resolve) => {
       child.once('spawn', () => {
         resolve(undefined);
@@ -227,6 +226,8 @@ export class EngineProcess {
         );
       }
       run.ready = true;
+      // Not before: with the machine busy, a JVM that steps back takes six times longer to start.
+      if (child.pid !== undefined) stepBack(child.pid);
       return this.#publish({ state: 'ready', engine: result.engine });
     } catch (e) {
       if (isAborted(abort)) return this.#abandon(run, { state: 'stopped' });
@@ -308,13 +309,27 @@ export class EngineProcess {
   }
 }
 
-/** Lowers a process's priority; one that is gone, or never was, does not matter here. */
-function stepBack(pid: number | undefined): void {
-  if (pid === undefined) return;
+/**
+ * Lowers the priority of a process. In Linux it is each thread's: all of them step back, and those
+ * they start later inherit it. A second round finds the ones started during the first.
+ */
+function stepBack(pid: number): void {
+  for (let round = 0; round < 2; round++) {
+    for (const id of threadsOf(pid)) {
+      try {
+        setPriority(id, ENGINE_NICE);
+      } catch {
+        // The thread is gone, or the system does not allow it: it works all the same.
+      }
+    }
+  }
+}
+
+function threadsOf(pid: number): number[] {
   try {
-    setPriority(pid, ENGINE_NICE);
+    return readdirSync(`/proc/${pid}/task`).map(Number);
   } catch {
-    // It works all the same.
+    return [pid]; // not Linux: the process has one priority
   }
 }
 

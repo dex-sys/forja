@@ -68,4 +68,4 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | Fecha | Historia | Estado | Nota |
 |---|---|---|---|
 | 2026-12-23 | Planning | Hecho | Compromiso de 61 puntos. Se crean la épica E11 (#103) y sus cinco historias. |
-| 2026-12-23 | #88 Búsqueda global | Hecho | El motor arranca con `nice 10` y cada respuesta lleva 1.000 sitios como mucho. La comprobación de S2-07 pasa 10 de 10. |
+| 2026-12-23 | #88 Búsqueda global | Hecho | El motor baja a `nice 10` al estar listo y cada respuesta lleva 1.000 sitios como mucho. La comprobación de S2-07 pasa 10 de 10. |
