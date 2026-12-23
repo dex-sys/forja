@@ -66,6 +66,8 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-23 | **Layout propio, sin dependencias nuevas** | dagre y elkjs: 7,7 y 3,2 s con 1.000 nodos, y no saben dónde está el origen | Sustituir `graph/layout.ts` por una de las dos |
 | 2026-12-23 | **Solo se empieza desde Java;** en smali la acción sale desactivada | Empezar desde un registro de smali: jadx no dice qué registro hay en cada sitio | Añadir esas anotaciones y habilitar la acción |
 | 2026-12-23 | **Maqueta de la vista** ([`trace.html`](../design-system/mockups/trace.html)). El trazo discontinuo y la palabra *possible* marcan lo que no es seguro | Colores para lo seguro y lo posible: no los distingue todo el mundo | Cambiar la vista, que solo depende del protocolo |
+| 2026-12-24 | **"Trace this value" con Ctrl+Mayús+T** | Ctrl+Alt+T, el de la maqueta: abre el terminal en Ubuntu. Alt+F12, junto a los otros F12: XFCE lo usa | Una línea en `shortcuts.ts` y otra en `code-editor.ts` |
+| 2026-12-24 | **Un grafo nuevo se abre a un tamaño que se lea (75 % como poco),** centrado en el origen, aunque no quepa entero | Encajarlo siempre: con cinco funciones el texto ya era demasiado pequeño. El botón "Fit" lo sigue haciendo | `READABLE` en `graph/view-math.ts` |
 
 ## Seguimiento
 
@@ -74,3 +76,4 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-23 | Planning | Hecho | Compromiso de 61 puntos. Se crean la épica E11 (#103) y sus cinco historias. |
 | 2026-12-23 | #88 Búsqueda global | Hecho | El motor baja a `nice 10` al estar listo y cada respuesta lleva 1.000 sitios como mucho. La comprobación de S2-07 pasa 10 de 10. |
 | 2026-12-23 | #104 Spike del rastreo | Hecho | [ADR-0006](../adr/0006-rastreo-de-un-dato.md) y maqueta. El prototipo sigue como código de #105. |
+| 2026-12-24 | #105 Rastrear un dato | Hecho | "Trace this value" en el menú contextual, en Go y con Ctrl+Mayús+T abre un grafo en una pestaña ([captura](screens/sprint-3/s3-16-trace.png)). 26 tests de contrato con el grafo exacto; 20 aristas al azar de Binary Eye contrastadas con el smali, las 20 correctas; ninguna tarea de más de 50 ms con un grafo de 100 funciones y 417 líneas. |

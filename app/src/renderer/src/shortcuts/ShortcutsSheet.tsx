@@ -89,7 +89,14 @@ function Sheet({ onClose }: { readonly onClose: () => void }) {
           />
         </TextField>
       </div>
-      <div ref={list} className={cx(styles.scroll)}>
+      {/* It may not fit: whoever is not in the filter scrolls it too. */}
+      <div
+        ref={list}
+        className={cx(styles.scroll)}
+        tabIndex={0}
+        role="region"
+        aria-label={strings.shortcuts.title}
+      >
         {found.length === 0 ? (
           <div className={cx(styles.empty)}>
             <p className={cx(styles.emptyTitle)}>{strings.shortcuts.none(query.trim())}</p>

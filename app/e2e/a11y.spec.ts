@@ -147,6 +147,14 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await check('code menu');
   await page.keyboard.press('Escape');
 
+  // The graph of a value (S3-16).
+  await caretIn(editor, 'str');
+  await editor.press('Control+Shift+t');
+  await expect(page.locator('[data-box]').first()).toBeFocused();
+  await check('trace');
+  await page.keyboard.press('Control+w');
+  await expect(editor).toBeVisible();
+
   // The menu bar (S2-23): a menu with radios and disabled rows, and the submenu.
   await page.keyboard.press('F10');
   await page.keyboard.press('v');

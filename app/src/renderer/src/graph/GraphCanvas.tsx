@@ -49,8 +49,8 @@ const DRAG_START_PX = 4;
 export interface GraphCanvasHandle {
   zoom(by: 1 | -1): void;
   fit(): void;
-  /** The box that takes Tab, or nothing while there is no graph. */
-  focus(): boolean;
+  /** Of the box that takes Tab. */
+  focus(): void;
 }
 
 interface GraphCanvasProps {
@@ -114,20 +114,6 @@ export function GraphCanvas({
   };
   const boxElement = (i: number) =>
     canvas.current?.querySelector<HTMLElement>(`[data-box="${String(i)}"]`);
-  useImperativeHandle(ref, () => ({
-    zoom: (by) => {
-      if (view) zoomAround(view.scale * ZOOM_STEP ** by);
-    },
-    fit: () => {
-      fit();
-    },
-    focus: () => {
-      const box = boxElement(current);
-      box?.focus({ preventScroll: true });
-      return box != null && box === document.activeElement;
-    },
-  }));
-
   // A box off screen is not drawn until it is the current one: the focus waits for it.
   const awaited = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -137,6 +123,21 @@ export function GraphCanvas({
     awaited.current = null;
     box.focus({ preventScroll: true });
   });
+
+  useImperativeHandle(ref, () => ({
+    zoom: (by) => {
+      if (view) zoomAround(view.scale * ZOOM_STEP ** by);
+    },
+    fit: () => {
+      fit();
+    },
+    focus: () => {
+      const box = boxElement(current);
+      // Not drawn yet: it takes the focus when it is.
+      if (box) box.focus({ preventScroll: true });
+      else awaited.current = current;
+    },
+  }));
 
   // The same object while it is the same region: panning draws the transform alone.
   const seen = view && size ? regionOf(view, size) : null;

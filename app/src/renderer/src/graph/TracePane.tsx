@@ -98,7 +98,8 @@ export function TracePane({
     const asked = seen.current !== focusRequest;
     seen.current = focusRequest;
     if (!asked && document.activeElement !== pane.current) return;
-    if (!canvas.current?.focus()) pane.current?.focus();
+    if (canvas.current) canvas.current.focus();
+    else pane.current?.focus();
   }, [focusRequest, drawing]);
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
