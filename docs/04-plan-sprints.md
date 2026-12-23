@@ -137,15 +137,17 @@ e2e sin red de los dos sprints (5 pts, movida desde el S1 el 2026-12-14). **Rele
 >
 > Detalle en [`sprints/sprint-2.md`](sprints/sprint-2.md).
 
-### Sprint 3: Workbench RE y release (51 pts + 13 Could)
+### Sprint 3: Anotar y seguir el flujo (54 pts)
 
-**Objetivo:** *"Hago una sesión de RE completa: renombro, anoto, marco, saco un hook de Frida,
-cierro y al día siguiente lo encuentro todo igual. Lo instalo desde un .deb."*
+**Objetivo:** *"Hago una sesión de análisis completa: comento, renombro, sigo las llamadas en un gráfico,
+saco un hook de Frida, cierro y al día siguiente lo encuentro todo igual."*
 
-Historias S3-01 a S3-12, más S2-06 y S2-11 movidas desde el S2, y la épica E10 (grafos, S2-15 a
-S2-19) desde el 2026-12-18. Con E10 pasa de 55 pts: su planning tendrá que recortar. Si sobra capacidad: S3-13
-(importar `.jadx`), S2-13 y S2-14. **Release:**
-`v1.0.0` (AppImage y .deb).
+**Release:** `v0.3.0`. Detalle y orden en [`sprints/sprint-3.md`](sprints/sprint-3.md).
+
+### Sprint 4: Gráfico de un método y v1.0.0 (45 pts)
+
+Añadido por el PO en la planning del Sprint 3 (2026-12-23), porque no cabía todo: S2-15 a S2-18 (gráfico de
+un método al estilo IDA), S3-07, S3-08, S3-12, S3-13, S2-06, S2-13 y S2-14. **Release:** `v1.0.0`.
 
 > **Aviso sobre la capacidad:** la velocidad del S1 es desconocida y 55 puntos es una carga
 > alta. Si a mitad del sprint vamos por detrás, las primeras en salir (de vuelta al backlog

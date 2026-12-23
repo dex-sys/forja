@@ -8,8 +8,8 @@ sin telemetría.
 
 > **Estado:** segunda versión, [v0.2.0](https://github.com/dex-sys/forja/releases/tag/v0.2.0)
 > (Sprint 2): además de leer el código, se navega por él con definición, usos, búsqueda global,
-> pestañas, smali y recursos, todo con el teclado. Renombrar, los proyectos y los grafos llegan en
-> el Sprint 3. La imagen de arriba es la **maqueta aprobada** del design system, no una captura.
+> pestañas, smali y recursos, todo con el teclado. Los comentarios, los proyectos, renombrar y
+> el gráfico de llamadas llegan en el Sprint 3. La imagen de arriba es la **maqueta aprobada** del design system, no una captura.
 
 ## Qué es
 
