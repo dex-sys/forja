@@ -231,6 +231,7 @@ test('possible paths and library functions off and on, with the keyboard', async
   await expect(box(page, 'attach')).toBeFocused();
   const all = ['Button.setOnClickListener', 'attach', 'onClick', 'sink'];
   await expect.poll(() => drawn(page)).toEqual(all);
+  await screen(page, '44-trace-callback');
 
   const filters = pane(page).getByRole('group', { name: 'Show' });
   const possible = filters.getByRole('button', { name: 'Possible paths' });
@@ -260,7 +261,7 @@ test('possible paths and library functions off and on, with the keyboard', async
   await page.keyboard.press('Space');
   await expect.poll(() => drawn(page)).toEqual(['Button.setOnClickListener', 'attach']);
   await expect(status).toHaveText('2 functions. 2 hidden.');
-  await screen(page, '44-trace-filters');
+  await screen(page, '45-trace-filters');
 
   // The narrowest window: nothing in the toolbar lies on anything else.
   await app.evaluate(({ BrowserWindow }) => {
@@ -269,6 +270,6 @@ test('possible paths and library functions off and on, with the keyboard', async
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(900);
   await expect(possible).toBeVisible();
   await expect(libraries).toBeVisible();
-  await screen(page, '45-trace-filters-narrow');
+  await screen(page, '46-trace-filters-narrow');
   expect(await overlaps(page)).toEqual([]);
 });
