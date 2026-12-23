@@ -157,6 +157,14 @@ selección. Nunca depende solo del color:
 
 En el código se marcan solo los identificadores: en las cadenas y los comentarios las tildes son texto.
 
+**Hoja de atajos (S2-12).** Es una ventana sobre la app, con el mismo aspecto que la de Ctrl+N: buscador
+arriba y los grupos en dos columnas, que pasan a una si no caben. Cada fila lleva la acción, dónde
+funciona, atenuado, y sus teclas a la derecha.
+- **Una sola lista** (`shortcuts/shortcuts.ts`) da las teclas a la hoja, los menús y los tooltips. Un
+  atajo nuevo se añade ahí; no se escriben teclas a mano en otro sitio.
+- **Zonas de F6:** árbol, pestañas, código o búsqueda, usos y barra de estado. Una zona nueva se marca
+  con `data-area`.
+
 **Búsqueda global (S2-07).** Es una pestaña del editor, siempre la primera, con una lupa.
 - **Arriba**, el campo con los mismos interruptores que la barra de S2-08 y un botón primario
   «Search», que pasa a «Stop» mientras busca. Debajo, los ámbitos (Names, Code, Resources) y el

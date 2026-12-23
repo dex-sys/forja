@@ -98,6 +98,8 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-22 | S2-07 | Hecho | PR #85 fusionado. Una pasada de revisión con 6 hallazgos, arreglados en el PR con su test. Element entero: 3 min 7 s la primera búsqueda en el código y 1,1 s la segunda, con 4 GB de heap. La lista de resultados es propia: el árbol de React Aria pasaba de 50 ms en cada actualización. |
 | 2026-12-23 | S2-21 | Decisión del PO | Se marca todo carácter no ASCII de los nombres del APK, con subrayado y un indicador U+ en el árbol y las pestañas. El filtro y Ctrl+N encuentran los nombres que imitan letras latinas; la búsqueda global sigue siendo literal. |
 | 2026-12-23 | S2-21 | Hallazgo | El issue partía de que jadx conserva esos nombres, y no es así: los renombra (`Mainctivity`). Forja conserva ahora los de letras visibles de izquierda a derecha y deja renombrados los demás. Informado al PO. |
+| 2026-12-23 | S2-21 | Hecho | PR #86 fusionado. Una pasada de revisión con 6 hallazgos, arreglados en el PR con su test: entre otros, la ficha no salía al mover el ratón dentro del código y algunos caracteres invisibles no se veían en smali. El PO aprueba mostrar los nombres reales. |
+| 2026-12-23 | S2-12 | Decisión del PO | La hoja se abre con Ctrl+/, F1 y un botón en la barra de estado (en un teclado español, Ctrl+/ es Ctrl+Mayús+7). Es una ventana con buscador. Atajos nuevos para cambiar de zona, fijar la pestaña, cerrar las demás y cerrar los usos. |
 
 ## Review
 
