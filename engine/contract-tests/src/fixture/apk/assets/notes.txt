@@ -1,0 +1,2 @@
+Fixture notes, written by us.
+The second line mentions Greeter.
