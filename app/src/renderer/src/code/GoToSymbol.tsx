@@ -20,7 +20,7 @@ import { cx, iconProps } from '../ui/cx';
 import { Shortcut } from '../ui/Kbd';
 import { KindGlyph } from '../ui/KindGlyph';
 import styles from './GoToSymbol.module.css';
-import { deepActiveElement, refocusLater } from '../ui/focus';
+import { deepActiveElement } from '../ui/focus';
 import { freshHits, useSymbolSearch } from './symbol-search';
 import { spansOf } from '../ui/odd-chars';
 import { OddName } from '../ui/OddName';
@@ -173,13 +173,15 @@ export interface GoToSymbolHandle {
 export function GoToSymbol({
   ref,
   onPick,
+  onGiveBack,
 }: {
   readonly ref?: Ref<GoToSymbolHandle>;
   readonly onPick: (hit: SymbolHit) => void;
+  /** Puts the focus back where it was (useAreaKeys). */
+  readonly onGiveBack: (el: HTMLElement | null) => void;
 }) {
   const [isOpen, setOpen] = useState(false);
-  // Where the focus was when it opened: closed without a pick, the focus goes back there (React
-  // Aria would give it to the shadow host of the editor, which cannot hold it).
+  // Where the focus was when it opened: closed without a pick, the focus goes back there.
   const from = useRef<HTMLElement | null>(null);
   useImperativeHandle(
     ref,
@@ -197,7 +199,7 @@ export function GoToSymbol({
       onOpenChange={(open) => {
         if (open) return;
         setOpen(false);
-        refocusLater(from.current);
+        onGiveBack(from.current);
         from.current = null;
       }}
       isDismissable

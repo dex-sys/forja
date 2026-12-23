@@ -6,7 +6,7 @@ import { matches, type ShortcutId } from '../shortcuts/shortcuts';
 export function useOpenShortcut(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (matches(e, 'open')) {
+      if (matches(e, 'open') && !overlayOpen()) {
         e.preventDefault();
         void window.forja.project.openDialog();
       }
@@ -74,8 +74,7 @@ export function useTabKeys(on: { readonly current: ((key: TabKey) => boolean) | 
     const onKey = (e: KeyboardEvent) => {
       const key = tabKeyOf(e);
       if (!key || !on.current) return;
-      if (e.target instanceof Element && e.target.closest('[role=dialog], [role=menu]')) return;
-      if (!on.current(key)) return;
+      if (overlayOpen() || !on.current(key)) return;
       e.preventDefault();
       e.stopPropagation();
     };

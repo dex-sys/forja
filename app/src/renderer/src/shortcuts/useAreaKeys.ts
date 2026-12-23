@@ -1,6 +1,6 @@
 // F6 and Shift+F6 (S2-12): round the areas on screen, marked with `data-area` in the DOM, whose
 // order is the order they are gone through.
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { nextArea } from './areas';
 import { overlayOpen } from './overlay';
 import { matches } from './shortcuts';
@@ -21,6 +21,20 @@ function areaOf(el: Element | null): HTMLElement | null {
   return null;
 }
 
+/**
+ * A pane or panel that only held the focus while its content loaded (focusable from code only):
+ * nothing to come back to, the arrows do nothing there.
+ */
+function isContainer(el: HTMLElement): boolean {
+  return el.matches('[data-area][tabindex="-1"]');
+}
+
+/** Puts the focus back on `el`, or, for a container, wherever its area takes it now. */
+function focusAgain(el: HTMLElement, focus: AreaFocus): void {
+  if (isContainer(el)) focus[el.dataset.area as Area]?.(el);
+  else el.focus({ preventScroll: true });
+}
+
 /** On screen, with something that can take the focus (no class open leaves tabs without any). */
 function isThere(area: HTMLElement): boolean {
   const focusable = 'button, input, [tabindex]';
@@ -31,7 +45,12 @@ function isThere(area: HTMLElement): boolean {
   );
 }
 
-export function useAreaKeys(focus: AreaFocus): void {
+/**
+ * F6 and Shift+F6. Returns how an overlay gives the focus back to what had it before it opened,
+ * once it has gone (React Aria gives it back to a shadow host, which cannot hold it). Nothing if
+ * that left the page meanwhile.
+ */
+export function useAreaKeys(focus: AreaFocus): (el: HTMLElement | null) => void {
   const latest = useRef(focus);
   useLayoutEffect(() => {
     latest.current = focus;
@@ -43,7 +62,7 @@ export function useAreaKeys(focus: AreaFocus): void {
       const el = e.composedPath()[0];
       if (!(el instanceof HTMLElement)) return;
       const area = areaOf(el)?.dataset.area;
-      if (area && area !== 'tree' && area !== 'tabs') last.set(area, el);
+      if (area && area !== 'tree' && area !== 'tabs' && !isContainer(el)) last.set(area, el);
     };
     const onKey = (e: KeyboardEvent) => {
       const by = matches(e, 'nextArea') ? 1 : matches(e, 'previousArea') ? -1 : 0;
@@ -68,7 +87,7 @@ export function useAreaKeys(focus: AreaFocus): void {
       if (!area || !name) return;
       const before = last.get(name);
       // A row of a virtualized list, or a class since closed, may be gone.
-      if (before?.isConnected && areaOf(before) === area) before.focus({ preventScroll: true });
+      if (before?.isConnected && areaOf(before) === area) focusAgain(before, latest.current);
       else latest.current[name]?.(area);
     };
     window.addEventListener('focusin', onFocus, true);
@@ -77,5 +96,11 @@ export function useAreaKeys(focus: AreaFocus): void {
       window.removeEventListener('focusin', onFocus, true);
       window.removeEventListener('keydown', onKey, true);
     };
+  }, []);
+  return useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    requestAnimationFrame(() => {
+      if (el.isConnected) focusAgain(el, latest.current);
+    });
   }, []);
 }

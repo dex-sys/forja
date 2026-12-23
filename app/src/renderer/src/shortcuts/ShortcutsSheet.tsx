@@ -20,7 +20,7 @@ import {
 } from 'react-aria-components';
 import { strings } from '../strings';
 import { cx, iconProps } from '../ui/cx';
-import { deepActiveElement, refocusLater } from '../ui/focus';
+import { deepActiveElement } from '../ui/focus';
 import { Shortcut } from '../ui/Kbd';
 import { overlayOpen } from './overlay';
 import { filterShortcuts, GROUPS, matches } from './shortcuts';
@@ -145,9 +145,16 @@ export interface ShortcutsSheetHandle {
  * The keyboard shortcuts sheet (S2-12, RF-50): F1 or Ctrl+/ from anywhere, with or without an APK.
  * The same keys, Esc, a press outside or the × close it, and the focus goes back where it was.
  */
-export function ShortcutsSheet({ ref }: { readonly ref?: Ref<ShortcutsSheetHandle> }) {
+export function ShortcutsSheet({
+  onGiveBack,
+  ref,
+}: {
+  /** Puts the focus back where it was (useAreaKeys). Stable. */
+  readonly onGiveBack: (el: HTMLElement | null) => void;
+  readonly ref?: Ref<ShortcutsSheetHandle>;
+}) {
   const [isOpen, setOpen] = useState(false);
-  // Where the focus was: React Aria would give it back to the editor's shadow host.
+  // Where the focus was when it opened.
   const from = useRef<HTMLElement | null>(null);
   const shown = useRef(false);
   const [handlers] = useState(() => ({
@@ -160,7 +167,7 @@ export function ShortcutsSheet({ ref }: { readonly ref?: Ref<ShortcutsSheetHandl
     close: () => {
       shown.current = false;
       setOpen(false);
-      refocusLater(from.current);
+      onGiveBack(from.current);
       from.current = null;
     },
   }));

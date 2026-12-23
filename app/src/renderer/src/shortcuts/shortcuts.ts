@@ -140,15 +140,24 @@ const ALIASES: Readonly<Record<string, string>> = {
   '↑': 'up arrow',
   '↓': 'down arrow',
   Esc: 'escape',
-  PgUp: 'pageup',
-  PgDn: 'pagedown',
+  PgUp: 'pageup page up',
+  PgDn: 'pagedown page down',
   Ctrl: 'control',
 };
 
-/** A cap answers a word it starts with; one letter must be the whole cap. */
+/**
+ * A cap answers its name, each word of it ("middle click") and the other names, or their start;
+ * one letter must be the whole cap.
+ */
 function capHas(cap: string, word: string): boolean {
-  const names = [cap.toLowerCase(), ...(ALIASES[cap]?.split(' ') ?? [])];
+  const name = cap.toLowerCase();
+  const names = [name, ...name.split(/[ -]/), ...(ALIASES[cap]?.split(' ') ?? [])];
   return names.some((n) => n === word || (word.length > 1 && n.startsWith(word)));
+}
+
+/** One letter must start a word of the text: typing "usages" goes through "u". */
+function textHas(text: string, word: string): boolean {
+  return word.length > 1 ? text.includes(word) : text.split(' ').some((w) => w.startsWith(word));
 }
 
 /**
@@ -158,14 +167,14 @@ function capHas(cap: string, word: string): boolean {
 export function filterShortcuts(query: string): readonly Shortcut[] {
   const words = query
     .toLowerCase()
+    // A "+" between two keys joins them ("ctrl + f"); any other is the key itself ("ctrl ++").
+    .replace(/(?<=[^\s+])\s*\+\s*(?=\S)/g, ' ')
     .split(/\s+/)
-    // "ctrl+f" is two keys; a lone "+" is one.
-    .flatMap((w) => (w.length > 1 ? w.split('+') : [w]))
     .filter(Boolean);
   return SHORTCUTS.filter((s) => {
     const text = [s.label, strings.shortcuts.groups[s.group], s.where ?? ''].join(' ').toLowerCase();
     return s.keys.some((combo) =>
-      words.every((w) => (w.length > 1 && text.includes(w)) || combo.some((cap) => capHas(cap, w))),
+      words.every((w) => textHas(text, w) || combo.some((cap) => capHas(cap, w))),
     );
   });
 }

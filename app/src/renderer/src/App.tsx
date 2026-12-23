@@ -151,7 +151,7 @@ export function App() {
   useActionShortcuts(actionsRef);
   // The shortcuts sheet (S2-12), on every screen.
   const sheet = useRef<ShortcutsSheetHandle>(null);
-  useAreaKeys({
+  const giveFocusBack = useAreaKeys({
     tree: () => tree.current?.focus(undefined),
     tabs: (area) => area.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus(),
     main: (area) => {
@@ -568,6 +568,7 @@ export function App() {
           <GoToSymbol
             key={projectKey}
             ref={goTo}
+            onGiveBack={giveFocusBack}
             onPick={(hit) => {
               // A class opens as from the tree (an inner one at its declaration); a member at its own.
               if (hit.id === hit.classId) go({ node: classNodeOf(hit.id), target: null });
@@ -594,7 +595,7 @@ export function App() {
     <>
       {screen}
       <DropZone />
-      <ShortcutsSheet ref={sheet} />
+      <ShortcutsSheet ref={sheet} onGiveBack={giveFocusBack} />
     </>
   );
 }

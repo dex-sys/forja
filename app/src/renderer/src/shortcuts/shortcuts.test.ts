@@ -110,4 +110,26 @@ describe('the filter of the sheet', () => {
     // F12 is one alternative, Ctrl+Click another: no single one is both.
     expect(ids('ctrl f12')).toEqual([]);
   });
+
+  it('takes one letter as the start of a word of the action, the group or the place', () => {
+    expect(ids('u')).toEqual(expect.arrayContaining(['usages', 'closeUsages']));
+    expect(ids('close t')).toContain('closeTab');
+    // In the middle of a word it does not count.
+    expect(ids('k')).not.toContain('back');
+  });
+
+  it('takes the names of the keys as shown or as commonly typed', () => {
+    expect(ids('middle click')).toEqual(['closeTab']);
+    expect(ids('double click')).toEqual(['keepTab']);
+    expect(ids('mouse back')).toEqual(['back']);
+    expect(ids('ctrl + f')).toEqual(ids('ctrl f'));
+    expect(ids('ctrl+shift+f')).toEqual(['search']);
+    expect(ids('page up')).toEqual(expect.arrayContaining(['previousTab', 'moveTabLeft']));
+    expect(ids('ctrl page up')).toEqual(expect.arrayContaining(['previousTab', 'moveTabLeft']));
+    expect(ids('pgup')).toEqual(expect.arrayContaining(['previousTab', 'moveTabLeft']));
+    expect(ids('up')).toEqual(expect.arrayContaining(['goToChoose', 'rows', 'moveTabLeft']));
+    expect(ids('ctrl++')).toEqual(['zoomIn']);
+    expect(ids('ctrl + +')).toEqual(['zoomIn']);
+    expect(ids('ctrl +')).toEqual(['zoomIn']);
+  });
 });
