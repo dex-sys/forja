@@ -1,4 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { setPriority } from 'node:os';
 import { createInterface } from 'node:readline';
 import {
   CancellationTokenSource,
@@ -46,6 +48,12 @@ export class EngineUnavailableError extends Error {}
 
 /** Oldest Java that runs the engine (it is compiled for release 25). */
 export const MIN_JAVA = 25;
+
+/**
+ * How far the engine steps back (its `nice`): decompiling takes every core, and the window has to
+ * draw meanwhile (RNF-01). With nobody else asking for the CPU, it runs as fast as ever.
+ */
+export const ENGINE_NICE = 10;
 
 interface Run {
   readonly child: ChildProcessWithoutNullStreams;
@@ -218,6 +226,8 @@ export class EngineProcess {
         );
       }
       run.ready = true;
+      // Not before: with the machine busy, a JVM that steps back takes six times longer to start.
+      if (child.pid !== undefined) stepBack(child.pid);
       return this.#publish({ state: 'ready', engine: result.engine });
     } catch (e) {
       if (isAborted(abort)) return this.#abandon(run, { state: 'stopped' });
@@ -296,6 +306,30 @@ export class EngineProcess {
     this.#status = status;
     for (const l of this.#statusListeners) l(status);
     return status;
+  }
+}
+
+/**
+ * Lowers the priority of a process. In Linux it is each thread's: all of them step back, and those
+ * they start later inherit it. A second round finds the ones started during the first.
+ */
+function stepBack(pid: number): void {
+  for (let round = 0; round < 2; round++) {
+    for (const id of threadsOf(pid)) {
+      try {
+        setPriority(id, ENGINE_NICE);
+      } catch {
+        // The thread is gone, or the system does not allow it: it works all the same.
+      }
+    }
+  }
+}
+
+function threadsOf(pid: number): number[] {
+  try {
+    return readdirSync(`/proc/${pid}/task`).map(Number);
+  } catch {
+    return [pid]; // not Linux: the process has one priority
   }
 }
 

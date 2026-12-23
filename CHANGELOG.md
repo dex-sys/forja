@@ -5,6 +5,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Corregido
+- La ventana ya no se detiene más de 50 ms durante una búsqueda global (#88): el motor cede la CPU a la
+  ventana y sus respuestas llevan 1.000 sitios como mucho.
+
 ## [0.2.0] - 2026-12-23
 
 Segunda versión (Sprint 2): seguir el rastro de cualquier símbolo con el teclado, con definición, usos,

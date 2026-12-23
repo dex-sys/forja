@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { getPriority } from 'node:os';
 import type { Page } from '@playwright/test';
 import { answerOpenDialog, engineOf, expect, projectOpen, screen, test } from './helpers';
 
@@ -17,6 +19,20 @@ test('the engine killed leaves a notice, and Restart brings it back', async ({ l
   await page.keyboard.press('Control+o');
   await projectOpen(page);
   await expect(page.getByRole('banner')).toContainText('15 classes');
+});
+
+test('the engine yields the CPU to the window, in every one of its threads', async ({ launch }) => {
+  const { app, page } = await launch();
+  await projectOpen(page);
+  const engine = await engineOf(app);
+  const nice = readdirSync(`/proc/${engine}/task`).map((thread) => {
+    const stat = readFileSync(`/proc/${engine}/task/${thread}/stat`, 'utf8');
+    // Field 19, counted from after the name, which may hold spaces.
+    return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[16]);
+  });
+  expect(nice.length).toBeGreaterThan(10);
+  // Tests run at a lower priority still keep theirs.
+  expect([...new Set(nice)]).toEqual([Math.max(10, getPriority())]);
 });
 
 /** Keeps the name of every animation that runs for longer than a blink, frame by frame. */

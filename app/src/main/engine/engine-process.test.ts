@@ -1,8 +1,9 @@
+import { getPriority } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { EngineStatus } from '@shared/engine-status';
 import { ErrorCodes, type ProgressParams } from '@shared/protocol';
-import { EngineProcess, EngineUnavailableError } from './engine-process';
+import { ENGINE_NICE, EngineProcess, EngineUnavailableError } from './engine-process';
 
 const FAKE = fileURLToPath(new URL('./__fixtures__/fake-engine.mjs', import.meta.url));
 
@@ -44,6 +45,13 @@ describe('EngineProcess', () => {
     expect(status.state).toBe('ready');
     expect(status.state === 'ready' && status.engine.version).toBe('fake');
     expect(seen).toEqual(['starting', 'ready']);
+  });
+
+  it('runs the engine behind the window: it yields the CPU (RNF-01)', async () => {
+    const status = await fakeEngine().start();
+    const pid = status.state === 'ready' ? status.engine.pid : 0;
+    // Tests run at a lower priority still keep theirs: it can only go down.
+    expect(getPriority(pid)).toBe(Math.max(ENGINE_NICE, getPriority()));
   });
 
   it('reports incompatible when the engine rejects our protocol version', async () => {

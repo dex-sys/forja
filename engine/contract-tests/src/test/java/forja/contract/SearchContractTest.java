@@ -254,6 +254,25 @@ class SearchContractTest {
         }
     }
 
+    @Test
+    void anAnswerStopsAtAThousandPlacesAndTheNextOneGoesOn(@TempDir Path dir) throws Exception {
+        Path apk = dir.resolve("many.apk");
+        try (var zip = new ZipOutputStream(Files.newOutputStream(apk))) {
+            for (int i = 0; i < 40; i++) {
+                zip.putNextEntry(new ZipEntry("assets/f%02d.txt".formatted(i)));
+                zip.write("needle\n".repeat(100).getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
+        try (var p =
+                JadxProject.open(List.of(apk), JadxProject.Options.defaults(), OpenListener.NONE)) {
+            var first = p.searchText(literal("needle"), true, 0, 256, () -> {});
+            assertThat(first.total()).isEqualTo(40);
+            assertThat(first.next()).isLessThanOrEqualTo(10);
+            assertThat(all(p, literal("needle"), true, 256)).hasSize(40);
+        }
+    }
+
     private static List<String> names(String query, boolean regex, int limit) {
         var matcher = TextMatcher.compile(query, false, false, regex);
         return project.searchNames(matcher, limit, () -> {}).hits().stream()
