@@ -28,6 +28,8 @@ import {
 } from 'react-aria-components';
 import type { FilterNode, TreeNode } from '@shared/protocol';
 import { formatCount } from '../../format';
+import { overlayOpen } from '../../shortcuts/overlay';
+import { keysOf } from '../../shortcuts/shortcuts';
 import { strings } from '../../strings';
 import { IconButton } from '../../ui/Button';
 import { cx, iconProps } from '../../ui/cx';
@@ -47,7 +49,7 @@ const ROW_HEIGHT = 24;
 const LAYOUT = { rowHeight: ROW_HEIGHT, loaderHeight: ROW_HEIGHT, padding: 4 };
 
 /** The key that focuses the filter from anywhere but a text field. */
-export const FILTER_KEY = '/';
+const FILTER_KEY = keysOf('filter').join('');
 
 /**
  * How a class was opened from the tree (S2-01): a click shows it in the preview tab and leaves
@@ -322,6 +324,8 @@ export interface ClassTreeHandle {
    * Nothing waits, so nothing pulls the focus back later.
    */
   focus(classId?: string | null): void;
+  /** The filter, its text selected: what "/" does. */
+  focusFilter(): void;
   /**
    * Selects the class the code shows and opens the tree down to it, scrolled into view, without
    * taking the focus (S2-03, decision of the PO: the tree follows the navigation).
@@ -414,6 +418,9 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
     () => ({
       focus: (classId) => {
         setFocusRequest({ id: selectedRef.current ?? classId ?? null, waitForRow: false });
+      },
+      focusFilter: () => {
+        focusField(inputRef.current);
       },
       show: (classId) => {
         const count = ++showCount.current;
@@ -523,7 +530,7 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
 
 
   return (
-    <div className={cx(styles.panel)}>
+    <div className={cx(styles.panel)} data-area="tree">
       <div className={cx(styles.top)}>
         <TextField
           label={strings.tree.filterLabel}
@@ -722,10 +729,15 @@ function FilterStatus({ filter }: { readonly filter: ReturnType<typeof useTreeFi
 }
 
 /** The "/" key focuses the filter, unless the user is typing in a field. */
+function focusField(input: HTMLInputElement | null) {
+  input?.focus();
+  input?.select();
+}
+
 function useFilterKey(inputRef: RefObject<HTMLInputElement | null>) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== FILTER_KEY || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.key !== FILTER_KEY || e.ctrlKey || e.altKey || e.metaKey || overlayOpen()) return;
       // The real target: the code view lives in a shadow root, which hides its fields. The code
       // itself is editable for its caret but read only, so "/" there goes to the filter too.
       const t = e.composedPath()[0] ?? e.target;
@@ -736,8 +748,7 @@ function useFilterKey(inputRef: RefObject<HTMLInputElement | null>) {
       if (typing) return;
       e.preventDefault();
       e.stopPropagation();
-      inputRef.current?.focus();
-      inputRef.current?.select();
+      focusField(inputRef.current);
     };
     window.addEventListener('keydown', onKey, true);
     return () => {

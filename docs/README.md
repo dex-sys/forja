@@ -16,4 +16,4 @@
 | [spikes/](spikes/) | Informes de spikes: [S1-03, puente stdio](spikes/s1-03-puente-stdio.md) |
 | [design-system/](design-system/README.md) | **Design system v1.0** (aprobado): tokens, maquetas, capturas y autocrítica |
 
-**Inception cerrada el 2026-12-12.** Sprint 1 cerrado el 2026-12-18 con [v0.1.0](https://github.com/dex-sys/forja/releases/tag/v0.1.0) ([sprints/sprint-1.md](sprints/sprint-1.md)). Sprint 2 en curso: [sprints/sprint-2.md](sprints/sprint-2.md).
+**Inception cerrada el 2026-12-12.** Sprint 1 cerrado el 2026-12-18 con [v0.1.0](https://github.com/dex-sys/forja/releases/tag/v0.1.0) ([sprints/sprint-1.md](sprints/sprint-1.md)). Sprint 2 cerrado con [v0.2.0](https://github.com/dex-sys/forja/releases/tag/v0.2.0) ([sprints/sprint-2.md](sprints/sprint-2.md)).

@@ -259,6 +259,10 @@ mismas interacciones; el diseño se aprueba con una maqueta antes de implementar
 
 ## Sprint 3: Workbench RE (en borrador)
 
+> **Planning del Sprint 3 (2026-12-23), decisión del PO:** habrá un Sprint 4 (v1.0.0). Pasan a él S2-06, S2-13
+> a S2-18, S3-07, S3-08, S3-12 y S3-13. Entran en el Sprint 3 S2-19 (ahora Must, abierto a mano) y S3-14
+> (React Native y Hermes, #96). Lo vigente está en [`sprints/sprint-3.md`](sprints/sprint-3.md).
+
 | ID | Historia (resumen) | Épica | Pts | Prio | Criterios clave |
 |---|---|---|---|---|---|
 | S3-01 | Renombrar símbolos con propagación (RF-40) | E7 | 8 | M | Tecla F2/Shift+F6; validación de identificador Java; refresco de pestañas afectadas; deshacer |

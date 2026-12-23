@@ -47,13 +47,14 @@
   --syntax-line-number-active: #C9D0D7;
   --syntax-indent-guide: #2C333B;
   --syntax-active-line: #1F242A;
-  --syntax-selection: #2C3B4B;
+  --syntax-selection: #1E3966;
   --syntax-match: #3E3721;
   --syntax-match-current: #574A26;
   --syntax-caret: #DB7563;
   --syntax-landing: #3B2A2C;
   --font-ui: "IBM Plex Sans", system-ui, sans-serif;
   --font-code: "JetBrains Mono", ui-monospace, monospace;
+  --font-tree: "DejaVu Sans Mono", ui-monospace, monospace;
   --size-2xs: 11px;
   --size-xs: 12px;
   --size-sm: 13px;

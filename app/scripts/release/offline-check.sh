@@ -35,31 +35,9 @@ fi
 
 # --- Inside the namespace -------------------------------------------------------------------
 root=$1 apk=$2 class=$3 out=$4
-ip link set lo up
-ip link add guard0 type dummy
-ip link set guard0 up
-ip addr add 192.0.2.1/24 dev guard0
-ip route add default via 192.0.2.2 dev guard0
-ip -6 addr add 2001:db8::1/64 dev guard0 nodad
-ip -6 route add default via 2001:db8::2 dev guard0
-nft -f - <<NFT
-table inet guard {
-  counter outside {}
-  counter local {}
-  # Where each attempt went, for the report.
-  set seen4 { type ipv4_addr . inet_proto . inet_service; flags dynamic; }
-  set seen6 { type ipv6_addr . inet_proto . inet_service; flags dynamic; }
-  chain output {
-    type filter hook output priority 0; policy accept;
-    oifname "lo" tcp dport $port accept
-    oifname "lo" tcp sport $port accept
-    meta l4proto { tcp, udp } update @seen4 { ip daddr . meta l4proto . th dport }
-    meta l4proto { tcp, udp } update @seen6 { ip6 daddr . meta l4proto . th dport }
-    oifname "lo" meta l4proto { tcp, udp } counter name local drop
-    meta l4proto { tcp, udp } counter name outside drop
-  }
-}
-NFT
+# shellcheck source=guard.sh
+. "$here/guard.sh"
+guard_up "$port"
 
 # The app runs as the user, not as this namespace's root (Electron refuses root, and keeps its
 # sandbox): a nested user namespace maps the user back, in the same network namespace.
@@ -117,7 +95,13 @@ else
   status=1
 fi
 
-kill "$app" 2> /dev/null || true
+# $app is only the shell that launched it: the app itself is found by its executable. It closes its
+# engine as it quits.
+for proc in /proc/[0-9]*; do
+  [[ $(readlink "$proc/exe" 2> /dev/null) == "$root/forja" ]] || continue
+  [[ $(tr '\0' ' ' < "$proc/cmdline" 2> /dev/null) == *--type=* ]] && continue
+  kill "${proc#/proc/}" 2> /dev/null || true
+done
 wait "$app" 2> /dev/null || true
 
 # Given --no-sandbox (as the AppImage's launcher adds it where user namespaces are restricted),
@@ -132,10 +116,8 @@ else
   status=1
 fi
 
-counts=$(nft list counters table inet guard)
-{ echo "$counts"; nft list set inet guard seen4; nft list set inet guard seen6; } > "$out/counters.txt"
-packets() { awk -v name="$1" '$1 == "counter" && $2 == name { getline; print $2 }' <<< "$counts"; }
-outside=$(packets outside) local_=$(packets local)
+guard_report "$out/counters.txt"
+outside=$guard_outside local_=$guard_local
 if [[ $outside == 0 && $local_ == 0 ]]; then
   echo "PASS  no connection attempted: 0 packets out, 0 local besides DevTools  (launch to ${idle} s idle)"
 else

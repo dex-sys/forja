@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, CaseSensitive, CircleAlert, Regex, Search, WholeWor
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { ToggleButton } from 'react-aria-components';
 import { formatCount } from '../format';
+import { keysOf } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { IconButton } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
@@ -13,14 +14,13 @@ import styles from './FindBar.module.css';
 
 /** The keys of the find bar (S2-08), for its tooltips and the pane that answers them. */
 export const FIND_KEYS = {
-  open: ['Ctrl', 'F'],
-  next: ['F3'],
-  previous: ['Shift', 'F3'],
-  close: ['Esc'],
-  caseSensitive: ['Alt', 'C'],
-  wholeWord: ['Alt', 'W'],
-  regexp: ['Alt', 'R'],
-} as const;
+  next: keysOf('findNext'),
+  previous: keysOf('findPrevious'),
+  close: keysOf('findClose'),
+  caseSensitive: keysOf('matchCase'),
+  wholeWord: keysOf('wholeWord'),
+  regexp: keysOf('regexp'),
+};
 
 /** The option each Alt+letter turns on or off. */
 export const FIND_OPTION_KEYS: Readonly<Record<string, keyof FindSpec>> = {

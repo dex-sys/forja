@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { Keyboard, Menu, MenuItem, Popover, Separator, Text } from 'react-aria-components';
+import { keysText } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { cx } from '../ui/cx';
 import styles from './CodeMenu.module.css';
@@ -60,16 +61,16 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onCopy, onClose
         >
           <MenuItem id="definition" textValue={strings.code.menu.goToDefinition} className={cx(styles.item)}>
             <Text slot="label">{strings.code.menu.goToDefinition}</Text>
-            <Keyboard className={cx(styles.keys)}>F12</Keyboard>
+            <Keyboard className={cx(styles.keys)}>{keysText('definition')}</Keyboard>
           </MenuItem>
           <MenuItem id="usages" textValue={strings.code.menu.findUsages} className={cx(styles.item)}>
             <Text slot="label">{strings.code.menu.findUsages}</Text>
-            <Keyboard className={cx(styles.keys)}>Shift+F12</Keyboard>
+            <Keyboard className={cx(styles.keys)}>{keysText('usages')}</Keyboard>
           </MenuItem>
           <Separator className={cx(styles.separator)} />
           <MenuItem id="copy" textValue={strings.code.menu.copy} className={cx(styles.item)}>
             <Text slot="label">{strings.code.menu.copy}</Text>
-            <Keyboard className={cx(styles.keys)}>Ctrl+C</Keyboard>
+            <Keyboard className={cx(styles.keys)}>{keysText('copy')}</Keyboard>
           </MenuItem>
         </Menu>
       </Popover>

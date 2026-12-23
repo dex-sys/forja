@@ -12,6 +12,7 @@ import {
 } from 'react';
 import type { TreeNode } from '@shared/protocol';
 import { packageName } from '../format';
+import { keysOf, matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { Button, IconButton } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
@@ -38,7 +39,12 @@ import {
 } from './code-model';
 import type { UsagesRequest } from './usages';
 import styles from './CodePane.module.css';
-import { CodeView, type CodeViewHandle, type FindStatus } from './CodeView';
+import {
+  CodeView,
+  type CodeCommands,
+  type CodeViewHandle,
+  type FindStatus,
+} from './CodeView';
 import { NO_FIND, seedOf, type FindSpec } from './find';
 import { FIND_OPTION_KEYS, FindBar } from './FindBar';
 import type { Visit } from './history';
@@ -86,7 +92,7 @@ function HistoryNav({ history }: { readonly history: HistoryButtons }) {
     <div className={cx(styles.history)} role="group" aria-label={strings.code.history}>
       <IconButton
         label={strings.code.back}
-        shortcut={['Alt', '←']}
+        shortcut={keysOf('back')}
         isDisabled={!history.canGoBack}
         onPress={history.onBack}
       >
@@ -94,7 +100,7 @@ function HistoryNav({ history }: { readonly history: HistoryButtons }) {
       </IconButton>
       <IconButton
         label={strings.code.forward}
-        shortcut={['Alt', '→']}
+        shortcut={keysOf('forward')}
         isDisabled={!history.canGoForward}
         onPress={history.onForward}
       >
@@ -103,9 +109,6 @@ function HistoryNav({ history }: { readonly history: HistoryButtons }) {
     </div>
   );
 }
-
-/** The shortcut that switches between Java and smali (S2-09, decision of the PO). */
-export const SWITCH_VIEW_KEYS = ['Ctrl', 'Shift', 'S'] as const;
 
 const VIEW_OPTIONS = [
   { id: 'java', label: strings.code.view.java, hint: strings.code.view.showJava },
@@ -274,7 +277,12 @@ export interface CodePaneHandle {
   switchView(): void;
   /** The text selected in the code, '' if none (S2-07). */
   selectedText(): string;
+  /** What the menu bar can do in the code now (S2-23). */
+  commands(): PaneCommands;
 }
+
+export type PaneCommands = CodeCommands &
+  Partial<Record<'find' | 'findNext' | 'findPrevious', () => void>>;
 
 /**
  * The main area: the code of the class opened from the tree (S1-10). It keeps showing the last
@@ -316,6 +324,8 @@ export function CodePane({
   const onArriveRef = useRef(onArrive);
   // What switching views does, as of the latest render (S2-09), for the handle.
   const switchRef = useRef<() => void>(() => undefined);
+  // Find and its steps, likewise (S2-23).
+  const findRef = useRef<{ open: () => void; step: (dir: -1 | 1) => void }>(undefined);
   useLayoutEffect(() => {
     readyRef.current = text;
     onArriveRef.current = onArrive;
@@ -346,6 +356,22 @@ export function CodePane({
         switchRef.current();
       },
       selectedText: () => editor.current?.selectedText() ?? '',
+      commands: () => {
+        // Without text on screen (loading, an image, a card) there is nothing to act on.
+        if (!editor.current) return {};
+        return {
+          ...editor.current.commands(),
+          find: () => {
+            findRef.current?.open();
+          },
+          findNext: () => {
+            findRef.current?.step(1);
+          },
+          findPrevious: () => {
+            findRef.current?.step(-1);
+          },
+        };
+      },
     }),
     [],
   );
@@ -392,6 +418,10 @@ export function CodePane({
     }
     return true;
   };
+
+  useLayoutEffect(() => {
+    findRef.current = { open: openFind, step: stepFind };
+  });
 
   // Opening or retrying: the pane holds the focus (it stays on screen) until the code is there.
   const takeFocus = () => {
@@ -454,12 +484,13 @@ export function CodePane({
   function findKey(e: ReactKeyboardEvent): boolean {
     if (e.nativeEvent.defaultPrevented || e.metaKey) return false;
     const key = e.key.toLowerCase();
-    if (e.ctrlKey && !e.altKey && !e.shiftKey && key === 'f') {
+    if (matches(e, 'find')) {
       openFind();
       return true;
     }
-    if (e.key === 'F3' && !e.ctrlKey && !e.altKey) {
-      stepFind(e.shiftKey ? -1 : 1);
+    const previous = matches(e, 'findPrevious');
+    if (previous || matches(e, 'findNext')) {
+      stepFind(previous ? -1 : 1);
       return true;
     }
     const option = FIND_OPTION_KEYS[key];
@@ -607,6 +638,8 @@ export function CodePane({
       // past SLOW_CODE_MS, see the CSS).
       tabIndex={-1}
       className={cx(styles.pane)}
+      data-area="main"
+      data-code
       aria-label={strings.code.region}
       onKeyDown={onKeyDown}
       onClick={(e) => {
@@ -631,7 +664,7 @@ export function CodePane({
               options={VIEW_OPTIONS}
               selected={view}
               onChange={switchView}
-              shortcut={SWITCH_VIEW_KEYS}
+              shortcut={keysOf('switchView')}
             />
           </div>
         )}

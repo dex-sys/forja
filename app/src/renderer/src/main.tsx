@@ -5,6 +5,7 @@ import 'virtual:forja/tokens.css';
 import './ui/fonts.css';
 import './styles/base.css';
 import { App } from './App';
+import { ignoreHeldEscape } from './ui/held-escape';
 import { OddTip } from './ui/OddTip';
 
 // The specimen page (every token, component and state) exists only in development: in a
@@ -13,6 +14,9 @@ const Specimen =
   import.meta.env.DEV && window.location.hash === '#specimen'
     ? lazy(() => import('./specimen/Specimen'))
     : null;
+
+// Before anything else listens: it has to be first.
+ignoreHeldEscape();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing the #root container');

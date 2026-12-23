@@ -1,11 +1,16 @@
+import { selectAll } from '@codemirror/commands';
+import { gotoLine } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { matches } from '../shortcuts/shortcuts';
 import { cx } from '../ui/cx';
+import { deepActiveElement } from '../ui/focus';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import {
   codeState,
   findMatchesField,
   setFindMatches,
+  symbolAtCaret,
   type CodeActions,
   type CodeDocument,
 } from './code-editor';
@@ -20,8 +25,14 @@ import { CodeMenu, type CodeMenuState } from './CodeMenu';
 import styles from './CodeView.module.css';
 import { findMatches, matchAt, matchToward, NO_MATCHES, type FindSpec } from './find';
 
+/** What the menu bar can do with the code as it is now (S2-23): absent is what it cannot. */
+export type CodeCommands = Partial<
+  Record<'copy' | 'selectAll' | 'goToLine' | 'definition' | 'usages', () => void>
+>;
+
 export interface CodeViewHandle {
   focus(): void;
+  commands(): CodeCommands;
   /** Where the caret is and how the code is scrolled (S2-03). */
   spot(): CodeSpot | null;
   /** Select the next (1), previous (-1) or nearest (0, as the text is typed) match (S2-08). */
@@ -116,6 +127,22 @@ export function CodeView({
     // would skip the search and the selection): the focus goes on to the text.
     created.scrollDOM.addEventListener('focus', () => {
       created.focus();
+    });
+    // CodeMirror's dialog (go to line) gives the focus back only if `document.activeElement` is
+    // inside it, which in a shadow root it never is: the caret takes it here.
+    created.dom.addEventListener('focusout', (e) => {
+      const left = e.target;
+      if (!(left instanceof Element) || !left.closest('.cm-dialog') || e.relatedTarget) return;
+      setTimeout(() => {
+        if (!left.isConnected && !deepActiveElement()) created.focus();
+      }, 0);
+    });
+    // Ctrl+Alt+G in the go-to-line box, where the editor's keys do not run: it selects the number.
+    created.dom.addEventListener('keydown', (e) => {
+      const inBox = e.target instanceof Element && e.target.closest('.cm-goto-line');
+      if (!inBox || !matches(e, 'goToLine')) return;
+      e.preventDefault();
+      gotoLine(created);
     });
     view.current = created;
     return () => {
@@ -273,6 +300,40 @@ export function CodeView({
       focus: () => {
         view.current?.focus();
       },
+      commands: () => {
+        const current = view.current;
+        if (!current) return {};
+        const { definition, usages } = symbolAtCaret(current, latest.current.doc);
+        const selected = current.state.selection.ranges.some((r) => !r.empty);
+        return {
+          selectAll: () => {
+            current.focus();
+            selectAll(current);
+          },
+          goToLine: () => {
+            current.focus();
+            gotoLine(current);
+          },
+          ...(selected && {
+            // The focus goes back where it was once it has copied.
+            copy: () => {
+              const before = deepActiveElement();
+              copySelection(current);
+              before?.focus({ preventScroll: true });
+            },
+          }),
+          ...(definition && {
+            definition: () => {
+              actions.current.goToDefinition(definition);
+            },
+          }),
+          ...(usages && {
+            usages: () => {
+              actions.current.findUsages(usages);
+            },
+          }),
+        };
+      },
       findStep: (dir) => {
         if (view.current) step(view.current, dir);
       },
@@ -346,20 +407,26 @@ export function CodeView({
           }}
           onCopy={() => {
             setMenu(null);
-            // The editor copies its own selection (its copy handler), so it has to hold the
-            // focus when the browser copies: once the menu, which keeps the focus while it is
-            // open, has gone. The Clipboard API is no way round: the session denies every
-            // permission (S1-07), clipboard writes included.
+            // Once the menu, which keeps the focus while it is open, has gone.
             setTimeout(() => {
-              view.current?.focus();
-              // eslint-disable-next-line @typescript-eslint/no-deprecated -- see above
-              document.execCommand('copy');
+              if (view.current) copySelection(view.current);
             }, 0);
           }}
         />
       )}
     </div>
   );
+}
+
+/**
+ * The editor copies its own selection (its copy handler), so it has to hold the focus when the
+ * browser copies. The Clipboard API is no way round: the session denies every permission (S1-07),
+ * clipboard writes included.
+ */
+function copySelection(view: EditorView) {
+  view.focus();
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- see above
+  document.execCommand('copy');
 }
 
 /** Put the matches of `find` in the editor, or none (S2-08). */

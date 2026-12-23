@@ -5,7 +5,16 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [0.2.0] - 2026-12-23
+
+Segunda versión (Sprint 2): seguir el rastro de cualquier símbolo con el teclado, con definición, usos,
+búsqueda, smali y recursos.
+
 ### Añadido
+- **Barra de menús** (S2-23): File, Edit, View, Go, Tabs y Help en la cabecera, con todas las acciones
+  y su atajo; lo que no se puede usar sale desactivado. Se abre con el ratón, con Alt o con F10, y al
+  cerrarla el cursor vuelve a su sitio. Son nuevos abrir un reciente desde el menú, salir con Ctrl+Q y
+  la pantalla completa con F11.
 - **Ir a definición** (S2-02): Ctrl+clic o F12 sobre una clase, un método, un campo o una variable
   local lleva a su declaración, en la clase que la declara y con la línea centrada. Ctrl subraya los
   símbolos que llevan a algún sitio. Si jadx no escribe el miembro, se abre su clase con una nota.
@@ -84,28 +93,42 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   - El filtro del árbol y Ctrl+N encuentran también las letras cirílicas, griegas y de ancho completo
     que imitan a las latinas. La búsqueda global sigue siendo literal.
 - Motor: `text/characters`; el protocolo pasa a la versión 0.10.
+- **Hoja de atajos** (S2-12): F1, Ctrl+/ o el botón de la barra de estado abren una ventana con todos los
+  atajos por grupos y un buscador, por acción o por tecla. Al cerrarla, el foco vuelve a donde estaba.
+- **Atajos nuevos** (S2-12): F6 y Mayús+F6 pasan de una zona a otra; Ctrl+Mayús+Intro deja fija la
+  pestaña de previsualización; Ctrl+Mayús+W cierra las demás; Mayús+Esc cierra el panel de usos.
+- **Pruebas de punta a punta sin red** en cada PR (S1-11): 18 pruebas con Playwright recorren los flujos
+  de los Sprints 1 y 2 en un entorno sin red, y fallan si algo intenta conectarse. Incluyen una
+  auditoría de accesibilidad con axe-core.
 
 ### Corregido
 - Recorrer muchas clases («Search all classes» de los usos, y ahora la búsqueda global) ya no llena
   la memoria: jadx conservaba procesadas las dependencias de cada clase decompilada, y ahora se
   descargan cada 1000 clases (S2-07).
+- «Go to line» (Ctrl+Alt+G) devuelve el cursor al código al cerrarse, y usa el estilo de la app (S2-12).
+- El README pedía `./gradlew build` para desarrollar, pero la app en desarrollo busca los jars de
+  `installDist`.
+- La comprobación sin red y del *sandbox* corre en **todos los PR**, como checks obligatorios de
+  `main` (#73, acción de la retro del Sprint 1).
+- El README dice qué versión de `gh` hace falta para comprobar la atestación: la de Debian 13 no la
+  trae (#71).
+- «Find usages» de un método incluye las llamadas hechas a través de la interfaz que implementa o de la
+  clase padre. `super.metodo()` no cuenta, porque nunca ejecuta el que lo sobrescribe (#99).
+- La selección de texto se ve también en la línea del cursor, que la tapaba, y con un azul más claro de
+  distinguir (#93).
 
 ### Cambiado
 - Los nombres con letras de otros alfabetos salen como en el APK. Antes jadx los renombraba
   (`MainАctivity` → `Mainctivity`). Los que llevan caracteres invisibles o de derecha a izquierda se
   siguen renombrando, porque ocultan o reordenan el código (S2-21).
+- El árbol usa DejaVu Sans Mono, una fuente mono más estándar; el código sigue en JetBrains Mono (S2-22).
+- Con una ventana o un menú abiertos, ningún atajo actúa sobre lo que hay detrás (S2-12).
 - El filtro del árbol dice «Filter classes and files» y cuenta «N matches», porque también
   encuentra ficheros (S2-10).
 - Ctrl+F ya no abre el panel de búsqueda de CodeMirror, sino la barra de S2-08. La barra de
   desplazamiento del editor tiene ahora el mismo estilo que las del resto de la app.
 - Las clases internas del árbol salen en el orden del código, como los miembros, y no por nombre
   (S2-20).
-
-### Arreglado
-- El README pedía `./gradlew build` para desarrollar, pero la app en desarrollo busca los jars de
-  `installDist`.
-- La comprobación sin red y del *sandbox* corre en **todos los PR**, como checks obligatorios de
-  `main` (#73, acción de la retro del Sprint 1).
 
 ## [0.1.0] - 2026-12-17
 

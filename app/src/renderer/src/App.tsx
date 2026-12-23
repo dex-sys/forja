@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TabPanel } from 'react-aria-components';
 import type { UsagePlace } from '@shared/protocol';
 import type { OpenFailure } from '@shared/project';
@@ -43,11 +43,11 @@ import { FailureNotice } from './project/FailureNotice';
 import { Opening } from './project/Opening';
 import { ClassTree, type ClassTreeHandle } from './project/tree/ClassTree';
 import {
-  useGoToShortcut,
+  useActionShortcuts,
   useOpenShortcut,
-  useSearchShortcut,
-  useSwitchViewShortcut,
   useTabKeys,
+  useWindowKeys,
+  type AppActions,
   type TabKey,
 } from './project/useAppShortcuts';
 import { useProjectState, useRecentFiles } from './project/useProjectState';
@@ -60,11 +60,17 @@ import {
   SEARCH_TAB,
   type SearchTab,
 } from './search/tab-order';
+import { overlayOpen } from './shortcuts/overlay';
+import { matches } from './shortcuts/shortcuts';
+import { ShortcutsSheet, type ShortcutsSheetHandle } from './shortcuts/ShortcutsSheet';
+import { useAreaKeys } from './shortcuts/useAreaKeys';
 import { AppHeader } from './shell/AppHeader';
 import { Shell } from './shell/Shell';
 import { cx } from './ui/cx';
+import { deepActiveElement } from './ui/focus';
 import { StatusBar } from './StatusBar';
 import { strings } from './strings';
+import { MenuBar, type MenuBarState } from './menu/MenuBar';
 import { PanelSplitter } from './ui/PanelSplitter';
 import { Welcome } from './welcome/Welcome';
 
@@ -79,9 +85,8 @@ const USAGES_HEIGHT = { initial: 240, min: 96, max: 640 };
 function useHistoryKeys(travel: { readonly current: ((by: -1 | 1) => void) | null }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-      if (by === 0 || !travel.current) return;
+      const by = matches(e, 'back') ? -1 : matches(e, 'forward') ? 1 : 0;
+      if (by === 0 || !travel.current || overlayOpen()) return;
       e.preventDefault();
       e.stopPropagation();
       travel.current(by);
@@ -90,7 +95,7 @@ function useHistoryKeys(travel: { readonly current: ((by: -1 | 1) => void) | nul
     const onMouse = (e: MouseEvent) => {
       if (e.button !== 3 && e.button !== 4) return;
       e.preventDefault();
-      if (e.type === 'mouseup') travel.current?.(e.button === 3 ? -1 : 1);
+      if (e.type === 'mouseup' && !overlayOpen()) travel.current?.(e.button === 3 ? -1 : 1);
     };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('mousedown', onMouse, true);
@@ -137,24 +142,47 @@ export function App() {
   let travel: ((by: -1 | 1) => void) | null = null;
   // Go to class or symbol (S2-05), mounted with the open project.
   const goTo = useRef<GoToSymbolHandle>(null);
-  const openGoToRef = useRef<(() => void) | null>(null);
-  let openGoTo: (() => void) | null = null;
   const tabKeyRef = useRef<((key: TabKey) => boolean) | null>(null);
   let onTabKey: ((key: TabKey) => boolean) | null = null;
-  // Java ↔ smali (S2-09), with a class open.
-  const switchViewRef = useRef<(() => boolean) | null>(null);
-  let onSwitchViewKey: (() => boolean) | null = null;
+  // What the other shortcuts do with the project on screen (none without one).
+  const actionsRef = useRef<AppActions>({});
+  let actions: AppActions = {};
   useOpenShortcut();
   useHistoryKeys(travelRef);
-  useGoToShortcut(openGoToRef);
   useTabKeys(tabKeyRef);
-  useSwitchViewShortcut(switchViewRef);
+  useActionShortcuts(actionsRef);
+  useWindowKeys();
+  // What the menu bar (S2-23) can do on the screen on show: the same functions as the keys.
+  const menuRef = useRef<() => MenuBarState>(() => ({ run: {}, view: null }));
+  const readMenu = useCallback(() => menuRef.current(), []);
+  let projectMenu: (() => MenuBarState) | null = null;
+  // The shortcuts sheet (S2-12), on every screen.
+  const sheet = useRef<ShortcutsSheetHandle>(null);
+  const areas = useAreaKeys({
+    menu: (area) => area.querySelector<HTMLElement>('[role=menuitem][tabindex="0"]')?.focus(),
+    tree: () => tree.current?.focus(undefined),
+    tabs: (area) => area.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus(),
+    main: (area) => {
+      // Search and the screens without a project: their first field or button.
+      if (area.hasAttribute('data-code')) codePane.current?.focus();
+      else area.querySelector<HTMLElement>('input, button')?.focus();
+    },
+    usages: (area) => {
+      (
+        area.querySelector<HTMLElement>('[role=row][tabindex="0"]') ??
+        area.querySelector<HTMLElement>('[role=row][data-key]') ??
+        area
+      ).focus();
+    },
+    status: (area) => {
+      area.focus();
+    },
+  });
+  const giveFocusBack = areas.giveBack;
+  const menuBar = <MenuBar read={readMenu} recents={recents} onGiveBack={giveFocusBack} />;
   // Global search (S2-07): its tab and, apart, its query and results, for the project they are in.
   const [searchTab, setSearchTab] = useState<SearchTab & { readonly project: string }>();
   const [searchFocus, setSearchFocus] = useState<SearchFocus>({ n: 0, how: 'query' });
-  const openSearchRef = useRef<(() => void) | null>(null);
-  let openSearch: (() => void) | null = null;
-  useSearchShortcut(openSearchRef);
   const openProject =
     project.kind === 'open' ? `${project.path}\n${project.project.sha256}` : null;
   // Kept while another file is opening: if that fails, this one is still here.
@@ -178,6 +206,7 @@ export function App() {
     <StatusBar
       engine={engine}
       jadxVersion={project.kind === 'open' ? project.project.jadxVersion : undefined}
+      onShortcuts={() => sheet.current?.open()}
     />
   );
 
@@ -185,14 +214,14 @@ export function App() {
   switch (project.kind) {
     case 'none':
       screen = (
-        <Shell header={<AppHeader />} banner={engineAlert} statusBar={statusBar}>
+        <Shell header={<AppHeader menu={menuBar} />} banner={engineAlert} statusBar={statusBar}>
           <Welcome recents={recents} failure={project.failure} />
         </Shell>
       );
       break;
     case 'opening':
       screen = (
-        <Shell header={<AppHeader />} banner={engineAlert} statusBar={statusBar}>
+        <Shell header={<AppHeader menu={menuBar} />} banner={engineAlert} statusBar={statusBar}>
           <Opening state={project} />
         </Shell>
       );
@@ -337,20 +366,46 @@ export function App() {
         }
         return true;
       };
-      openSearch = () => {
-        if (!searching) searchStore.seed(codePane.current?.selectedText() ?? '');
-        showSearch('query');
-      };
       const openAt = (classId: string, target: CodeTarget) => {
         go({ node: classNodeOf(classId), target });
       };
-      openGoTo = () => {
-        goTo.current?.open();
-      };
-      onSwitchViewKey = () => {
-        if (!active || searching) return false;
-        codePane.current?.switchView();
-        return true;
+      actions = {
+        goTo: () => {
+          goTo.current?.open();
+          return true;
+        },
+        search: () => {
+          if (!searching) searchStore.seed(codePane.current?.selectedText() ?? '');
+          showSearch('query');
+          return true;
+        },
+        switchView: () => {
+          if (!active || searching) return false;
+          codePane.current?.switchView();
+          return true;
+        },
+        keepTab: () => {
+          if (!active || searching || active.fixed) return false;
+          changeTabs((set) => fixTab(set, active.id));
+          return true;
+        },
+        closeOthers: () => {
+          if (!active || searching || tabsHere.tabs.length < 2) return false;
+          closeOthers(active.id);
+          // The focus was on a tab that closed: to the one that stays.
+          requestAnimationFrame(() => {
+            if (deepActiveElement()) return;
+            document.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus();
+          });
+          return true;
+        },
+        closeUsages: () => {
+          if (!usagesHere || searching) return false;
+          const inPanel = document.activeElement?.closest('[data-usages]') != null;
+          setUsages(undefined);
+          if (inPanel) codePane.current?.focus();
+          return true;
+        },
       };
       travel = (by) => {
         const moved = step(historyHere, codePane.current?.here() ?? null, by);
@@ -364,10 +419,50 @@ export function App() {
         focusCode();
         tree.current?.show(moved.to.node.id);
       };
+      projectMenu = () => {
+        const run: MenuBarState['run'] = {
+          goTo: actions.goTo,
+          search: actions.search,
+          filter: () => tree.current?.focusFilter(),
+        };
+        // The code behind Search is out of reach, as its keys are.
+        const onCode = active !== null && !searching;
+        if (onCode) Object.assign(run, codePane.current?.commands());
+        // A file of the APK has one view (S2-10).
+        const view = onCode && active.node.kind !== 'file' ? active.view : null;
+        if (view !== null) {
+          const to = (wanted: typeof view) => () => {
+            if (wanted !== view) actions.switchView?.();
+          };
+          run.java = to('java');
+          run.smali = to('smali');
+        }
+        if (usagesHere && !searching) run.closeUsages = actions.closeUsages;
+        if (canGoBack(historyHere)) run.back = () => travel?.(-1);
+        if (canGoForward(historyHere)) run.forward = () => travel?.(1);
+        const tab = (key: TabKey) => () => onTabKey?.(key);
+        const count = tabsHere.tabs.length;
+        const inBar = count + (searchHere.open ? 1 : 0);
+        if (inBar > 1) {
+          run.nextTab = tab('next');
+          run.previousTab = tab('previous');
+        }
+        if (searching) run.closeTab = tab('close');
+        if (onCode) {
+          const at = tabsHere.tabs.indexOf(active);
+          run.closeTab = tab('close');
+          if (at > 0) run.moveTabLeft = tab('moveLeft');
+          if (at < count - 1) run.moveTabRight = tab('moveRight');
+          if (!active.fixed) run.keepTab = actions.keepTab;
+          if (count > 1) run.closeOthers = actions.closeOthers;
+        }
+        return { run, view };
+      };
       screen = (
         <Shell
           header={
             <AppHeader
+              menu={menuBar}
               file={{
                 name: project.project.name,
                 meta: strings.workbench.classes(formatCount(project.project.classCount)),
@@ -486,7 +581,7 @@ export function App() {
               </TabPanel>
             </ClassTabs>
             {usagesHere && (
-              <div className={styles.below} data-behind={searching || undefined}>
+              <div className={styles.below} data-behind={searching || undefined} data-usages>
                 <PanelSplitter
                   orientation="horizontal"
                   reversed
@@ -523,6 +618,7 @@ export function App() {
           <GoToSymbol
             key={projectKey}
             ref={goTo}
+            onGiveBack={giveFocusBack}
             onPick={(hit) => {
               // A class opens as from the tree (an inner one at its declaration); a member at its own.
               if (hit.id === hit.classId) go({ node: classNodeOf(hit.id), target: null });
@@ -537,22 +633,43 @@ export function App() {
 
   // The keys and the mouse buttons go through the latest history (none without a project).
   const latestTravel = travel;
-  const latestOpenGoTo = openGoTo;
   const latestTabKey = onTabKey;
-  const latestSwitchView = onSwitchViewKey;
-  const latestOpenSearch = openSearch;
+  const latestActions = actions;
+  const latestMenu = projectMenu;
+  const readScreenMenu = (): MenuBarState => {
+    const shown = latestMenu?.();
+    return {
+      view: shown?.view ?? null,
+      run: {
+        open: () => void window.forja.project.openDialog(),
+        exit: () => void window.forja.window.close(),
+        zoomIn: () => void window.forja.window.zoom('in'),
+        zoomOut: () => void window.forja.window.zoom('out'),
+        zoomReset: () => void window.forja.window.zoom('reset'),
+        fullScreen: () => void window.forja.window.toggleFullScreen(),
+        nextArea: () => {
+          areas.step(1);
+        },
+        previousArea: () => {
+          areas.step(-1);
+        },
+        shortcuts: () => sheet.current?.open(),
+        ...shown?.run,
+      },
+    };
+  };
   useLayoutEffect(() => {
+    menuRef.current = readScreenMenu;
     travelRef.current = latestTravel;
-    openGoToRef.current = latestOpenGoTo;
     tabKeyRef.current = latestTabKey;
-    switchViewRef.current = latestSwitchView;
-    openSearchRef.current = latestOpenSearch;
+    actionsRef.current = latestActions;
   });
 
   return (
     <>
       {screen}
       <DropZone />
+      <ShortcutsSheet ref={sheet} onGiveBack={giveFocusBack} />
     </>
   );
 }

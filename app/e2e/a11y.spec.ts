@@ -1,0 +1,200 @@
+import { writeFileSync } from 'node:fs';
+import type { Page, TestInfo } from '@playwright/test';
+import allowed from './axe-allowed.json';
+import {
+  answerOpenDialog,
+  axeSource,
+  caretIn,
+  code,
+  codeRegion,
+  expect,
+  filterField,
+  id,
+  openFromFilter,
+  projectOpen,
+  test,
+  treeRow,
+  type AllowedViolation,
+} from './helpers';
+
+interface Violation {
+  readonly state: string;
+  readonly rule: string;
+  readonly impact: string;
+  readonly target: string;
+  readonly why: string;
+  readonly html: string;
+}
+
+// The part of axe's answer read here.
+interface AxeResults {
+  readonly violations: readonly {
+    readonly id: string;
+    readonly impact?: string;
+    readonly nodes: readonly {
+      readonly element?: Element;
+      readonly failureSummary?: string;
+      readonly html: string;
+    }[];
+  }[];
+}
+
+async function audit(page: Page, state: string): Promise<Violation[]> {
+  if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axeSource());
+  const found = await page.evaluate(async () => {
+    const { axe } = window as unknown as {
+      axe: { run(context: Document, options: object): Promise<AxeResults> };
+    };
+    const results = await axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+      elementRef: true,
+      // Preloading fetches stylesheets, which the app's CSP forbids.
+      preload: false,
+    });
+    // What the list of exceptions calls an element: its role or tag and class, inside the part
+    // of the window it is in. Axe's own selectors have ids that change from run to run.
+    const describe = (el: Element) => {
+      const name = (e: Element) => {
+        const role = e.getAttribute('role');
+        // CSS modules: `_name_1um3n_108` is `.name`, whatever the file looks like today.
+        const own = /^_([A-Za-z]+)_/.exec(e.classList[0] ?? '')?.[1];
+        return `${e.tagName.toLowerCase()}${role ? `[role=${role}]` : ''}${own ? `.${own}` : ''}`;
+      };
+      const landmarks = '[role=dialog], [role=menu], [role=tablist], [data-area]';
+      const parent = el.parentElement;
+      // A bare element says nothing: its parent does.
+      const itself =
+        parent && !/[.[]/.test(name(el)) ? `${name(parent)} > ${name(el)}` : name(el);
+      const around = parent?.closest(landmarks);
+      return around ? `${name(around)} ${itself}` : itself;
+    };
+    return results.violations.flatMap((v) =>
+      v.nodes.map((n) => ({
+        rule: v.id,
+        impact: v.impact ?? 'unknown',
+        target: n.element ? describe(n.element) : '?',
+        why: n.failureSummary ?? '',
+        html: n.html,
+      })),
+    );
+  });
+  return found.map((v) => ({ state, ...v }));
+}
+
+const key = (v: { rule: string; target: string }) => `${v.rule} at ${v.target}`;
+
+/** Fails for a violation that is not in the list, and for one in the list that is gone. */
+async function judge(found: readonly Violation[], info: TestInfo): Promise<void> {
+  const path = info.outputPath('axe-violations.json');
+  writeFileSync(path, JSON.stringify(found, null, 2));
+  await info.attach('axe-violations', { path, contentType: 'application/json' });
+  const list: readonly AllowedViolation[] = allowed;
+  const known = new Set(list.map(key));
+  const seen = new Set(found.map(key));
+  expect
+    .soft(
+      [...new Set(found.filter((v) => !known.has(key(v))).map((v) => `${v.state}: ${key(v)}`))],
+      'violations not in axe-allowed.json',
+    )
+    .toEqual([]);
+  expect
+    .soft(
+      [...known].filter((k) => !seen.has(k)),
+      'entries of axe-allowed.json that no longer happen',
+    )
+    .toEqual([]);
+}
+
+test('axe finds no new WCAG A or AA violation on any screen', async ({ launch }, info) => {
+  const { app, page, apk } = await launch({ open: false });
+  // A dialog half faded in has no real colours yet.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const found: Violation[] = [];
+  const check = async (state: string) => {
+    found.push(...(await audit(page, state)));
+  };
+  await check('welcome');
+
+  // The error state: a file that is not an APK.
+  await answerOpenDialog(app, __filename);
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await check('welcome with an error');
+
+  await answerOpenDialog(app, apk);
+  await page.keyboard.press('Control+o');
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  const editor = code(page, 'Greeter.java');
+  await expect(editor).toContainText('class Greeter');
+  await check('tree and code');
+
+  await editor.press('Control+f');
+  const bar = codeRegion(page).getByRole('search', { name: 'Find in the code' });
+  await bar.getByRole('textbox', { name: 'Find' }).fill('count');
+  await expect(bar.getByRole('status')).toHaveText(/of \d/);
+  await check('find bar');
+  await bar.getByRole('textbox', { name: 'Find' }).press('Escape');
+
+  await caretIn(editor, 'greet');
+  await editor.press('Shift+F12');
+  await expect(page.getByRole('region', { name: 'Usages' })).toContainText('usages in');
+  await check('usages');
+  await page.keyboard.press('Shift+Escape');
+
+  await editor.press('Shift+F10');
+  await expect(page.getByRole('menu', { name: 'Code actions' })).toBeVisible();
+  await check('code menu');
+  await page.keyboard.press('Escape');
+
+  // The menu bar (S2-23): a menu with radios and disabled rows, and the submenu.
+  await page.keyboard.press('F10');
+  await page.keyboard.press('v');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu', { name: 'View' })).toBeVisible();
+  await check('menu bar, View');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('menu', { name: 'Open recent' })).toBeVisible();
+  await check('menu bar, Open recent');
+  // One at a time: an Escape sent while a menu is still closing is lost.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: 'Open recent' })).toBeHidden();
+  await expect(page.getByRole('menuitem', { name: 'Open recent' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: 'File' })).toBeHidden();
+  const file = page.getByRole('menubar').getByRole('menuitem', { name: 'File' });
+  await expect(file).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(file).not.toBeFocused();
+
+  await page.keyboard.press('Control+n');
+  const box = page.getByRole('dialog', { name: 'Go to class or symbol' });
+  await box.getByRole('combobox').or(box.getByRole('textbox')).fill('greet');
+  await expect(box.getByRole('option').first()).toBeVisible();
+  await check('go to class');
+  await page.keyboard.press('Escape');
+
+  await page.keyboard.press('Control+Shift+F');
+  const search = page.getByRole('region', { name: 'Search the APK' });
+  await search.getByRole('textbox', { name: 'Search for' }).fill('greet');
+  await search.getByRole('textbox', { name: 'Search for' }).press('Enter');
+  await expect(search.getByRole('row', { name: /^Resources \d/ })).toBeVisible();
+  await expect(search.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
+  await check('search');
+
+  await filterField(page).fill('');
+  const resources = treeRow(page, 'res:');
+  await resources.press('ArrowRight');
+  await treeRow(page, 'res:AndroidManifest.xml').press('Enter');
+  await expect(code(page, 'AndroidManifest.xml')).toContainText('manifest');
+  await check('resources');
+
+  await page.keyboard.press('F1');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await check('shortcuts sheet');
+
+  await judge(found, info);
+});

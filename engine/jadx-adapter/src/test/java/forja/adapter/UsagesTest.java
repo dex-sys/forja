@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import forja.protocol.CodeAnnotation;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** How {@code new Foo(…)} is matched to a constructor overload (S2-04). */
@@ -29,7 +30,7 @@ class UsagesTest {
         var id = "Lcom/a/Foo;";
         var at = code.indexOf("Foo");
         var annotations = List.of(new CodeAnnotation(at, at + 3, "class", id, false));
-        assertThat(Usages.places(code, annotations, id + "-><init>()V", 0)).hasSize(1);
+        assertThat(Usages.places(code, annotations, id + "-><init>()V", 0, Set.of())).hasSize(1);
     }
 
     /** The odd names of the line shown around {@code name}, as their texts. */

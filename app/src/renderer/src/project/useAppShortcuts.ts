@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
+import { overlayOpen } from '../shortcuts/overlay';
+import { matches, type ShortcutId } from '../shortcuts/shortcuts';
 
 /** Ctrl+O opens a file from anywhere in the window. */
 export function useOpenShortcut(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'o') {
+      if (matches(e, 'open') && !overlayOpen()) {
         e.preventDefault();
         void window.forja.project.openDialog();
       }
@@ -17,24 +19,26 @@ export function useOpenShortcut(): void {
 }
 
 /**
- * Ctrl+N and Ctrl+P open go to class or symbol (S2-05), from anywhere while an APK is open. Caught
- * on the way down, before the editor and the tree see the keys.
+ * The shortcuts that act on the open project, from anywhere but a dialog or a menu. Each says
+ * whether it did anything: without that, the keys go on.
  */
-export function useGoToShortcut(open: { readonly current: (() => void) | null }): void {
+export type AppActions = Partial<Record<ShortcutId, () => boolean>>;
+
+/** Caught on the way down, before the editor, the find bar and the tree see the keys. */
+export function useActionShortcuts(actions: { readonly current: AppActions }): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-      const key = e.key.toLowerCase();
-      if ((key !== 'n' && key !== 'p') || !open.current) return;
+      const id = (Object.keys(actions.current) as ShortcutId[]).find((key) => matches(e, key));
+      if (!id || overlayOpen()) return;
+      if (actions.current[id]?.() !== true) return;
       e.preventDefault();
       e.stopPropagation();
-      open.current();
     };
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [open]);
+  }, [actions]);
 }
 
 /** What the tab keys do (S2-01). */
@@ -70,8 +74,7 @@ export function useTabKeys(on: { readonly current: ((key: TabKey) => boolean) | 
     const onKey = (e: KeyboardEvent) => {
       const key = tabKeyOf(e);
       if (!key || !on.current) return;
-      if (e.target instanceof Element && e.target.closest('[role=dialog], [role=menu]')) return;
-      if (!on.current(key)) return;
+      if (overlayOpen() || !on.current(key)) return;
       e.preventDefault();
       e.stopPropagation();
     };
@@ -83,44 +86,21 @@ export function useTabKeys(on: { readonly current: ((key: TabKey) => boolean) | 
 }
 
 /**
- * Ctrl+Shift+S switches the code on screen between Java and smali (S2-09, decision of the PO),
- * from anywhere but a dialog or a menu. Caught on the way down, before the editor. `on` says
- * whether it did anything: with no class open, the key goes on.
+ * Ctrl+Q and F11 (S2-23): the window's keys, which work on any screen and over a dialog or menu.
  */
-export function useSwitchViewShortcut(on: { readonly current: (() => boolean) | null }): void {
+export function useWindowKeys(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== 's') return;
-      if (!on.current) return;
-      if (e.target instanceof Element && e.target.closest('[role=dialog], [role=menu]')) return;
-      if (!on.current()) return;
+      const exit = matches(e, 'exit');
+      if (!exit && !matches(e, 'fullScreen')) return;
       e.preventDefault();
       e.stopPropagation();
+      if (e.repeat) return;
+      void (exit ? window.forja.window.close() : window.forja.window.toggleFullScreen());
     };
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [on]);
-}
-
-/**
- * Ctrl+Shift+F opens global search or brings it to the front (S2-07), from anywhere but a dialog
- * or a menu. Caught on the way down, so the find bar's Ctrl+F never sees it.
- */
-export function useSearchShortcut(open: { readonly current: (() => void) | null }): void {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'f') return;
-      if (!open.current) return;
-      if (e.target instanceof Element && e.target.closest('[role=dialog], [role=menu]')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      open.current();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [open]);
+  }, []);
 }

@@ -19,6 +19,25 @@ npm run lint && npm run typecheck && npm test && npm run build
 - Los tokens salen de `docs/design-system/tokens.json` al compilar, y el build falla si un
   contraste no llega a AA. Ver [el design system](../docs/design-system/README.md#11-en-la-app-s1-06).
 
+## Pruebas de punta a punta (S1-11)
+
+Playwright maneja la app construida, en *headless*, con el motor instalado y el APK de fixtures.
+No descarga ningún navegador.
+
+```sh
+(cd ../engine && ./gradlew :server:installDist :contract-tests:fixtureApk)
+npm run build
+npm run e2e            # la suite
+npm run e2e:offline    # la suite sin red: falla si algo intenta conectarse (util-linux, iproute2, nft)
+FORJA_E2E_CONTROL=1 npm run e2e:offline -- controls   # control: esta pasada tiene que fallar
+```
+
+- Las capturas quedan en `e2e/out/screens/`, el informe en `e2e/out/report/`.
+- Cada arranque usa un `HOME` nuevo. La caché (`e2e/out/cache`) se comparte, porque sin ella
+  fontconfig indexa las fuentes en cada arranque.
+- Las violaciones de axe conocidas van en `e2e/axe-allowed.json`, cada una con su issue. Falla una
+  nueva y también una que ya no ocurre.
+
 ## Vista de código (S1-10)
 
 - **Editor:** CodeMirror 6 de solo lectura (`code/`), con el tema sacado de los tokens:
@@ -214,6 +233,21 @@ npm run lint && npm run typecheck && npm test && npm run build
   - ***Long tasks*:** una de 95 ms en la primera apertura (CodeMirror se inicializa); ninguna
     después.
 - **Fuera de esta historia:** smali (S2-09).
+
+## Barra de menús (S2-23)
+
+File, Edit, View, Go, Tabs y Help en la cabecera (`src/renderer/src/menu/`), dibujada por la app: el
+menú nativo de Electron sigue quitado.
+
+- **Teclado:** un solo tabulador. Alt sola o F10 llevan a la barra y la dejan; ←/→ cambian de menú,
+  también con uno abierto; Intro, Espacio o ↓ abren; una letra salta; Esc cierra y, otra vez, sale.
+  Es además un área de F6.
+- **Mismas funciones que las teclas:** cada entrada muestra su atajo de `shortcuts.ts` y aparece
+  siempre, desactivada si no se puede usar. Un test falla si un atajo no tiene entrada ni motivo.
+- **Foco:** lo que lo tenía (también el cursor dentro del *shadow root*) se guarda al ir a la barra,
+  la acción se aplica a eso, y al cerrar se devuelve.
+- **Ventana:** salir (Ctrl+Q), pantalla completa (F11) y zoom van por IPC validado. La plataforma
+  *headless* no tiene pantalla completa: las pruebas solo comprueban que se pide.
 
 ## Árbol de clases (S1-09)
 

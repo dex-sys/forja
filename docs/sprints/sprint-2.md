@@ -98,11 +98,89 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-22 | S2-07 | Hecho | PR #85 fusionado. Una pasada de revisión con 6 hallazgos, arreglados en el PR con su test. Element entero: 3 min 7 s la primera búsqueda en el código y 1,1 s la segunda, con 4 GB de heap. La lista de resultados es propia: el árbol de React Aria pasaba de 50 ms en cada actualización. |
 | 2026-12-23 | S2-21 | Decisión del PO | Se marca todo carácter no ASCII de los nombres del APK, con subrayado y un indicador U+ en el árbol y las pestañas. El filtro y Ctrl+N encuentran los nombres que imitan letras latinas; la búsqueda global sigue siendo literal. |
 | 2026-12-23 | S2-21 | Hallazgo | El issue partía de que jadx conserva esos nombres, y no es así: los renombra (`Mainctivity`). Forja conserva ahora los de letras visibles de izquierda a derecha y deja renombrados los demás. Informado al PO. |
+| 2026-12-23 | S2-21 | Hecho | PR #86 fusionado. Una pasada de revisión con 6 hallazgos, arreglados en el PR con su test: entre otros, la ficha no salía al mover el ratón dentro del código y algunos caracteres invisibles no se veían en smali. El PO aprueba mostrar los nombres reales. |
+| 2026-12-23 | S2-12 | Decisión del PO | La hoja se abre con Ctrl+/, F1 y un botón en la barra de estado (en un teclado español, Ctrl+/ es Ctrl+Mayús+7). Es una ventana con buscador. Atajos nuevos para cambiar de zona, fijar la pestaña, cerrar las demás y cerrar los usos. |
+| 2026-12-23 | S2-12 | Hecho | PR #87 fusionado. Una pasada de revisión con 6 hallazgos, arreglados en el PR con sus pruebas: entre otros, mantener Esc pulsado para cerrar la hoja podía cancelar la apertura de un APK. La regresión destapó que la búsqueda (S2-07) pasa a veces de 50 ms por unos milisegundos: #88, mantenimiento. |
+| 2026-12-23 | S1-11 | Decisión del PO | Playwright y axe-core como dependencias de desarrollo; un APK propio ampliado en vez de uno real; la auditoría de accesibilidad entra ya. El check será obligatorio en `main` tras 10 pasadas seguidas sin fallos. Los grafos quedan fuera, porque pasaron al Sprint 3. |
+| 2026-12-23 | S1-11 | Hallazgo | axe encuentra cuatro defectos no críticos: la pestaña activa apunta a un panel que no existe (#89) y tres textos de Ctrl+N no llegan al contraste mínimo (#90). La prueba los admite con su issue y falla si aparece otro. |
+| 2026-12-23 | S1-11 | Hecho | PR #91 fusionado. Una pasada de revisión con 1 hallazgo, que la guarda de red cazó también en el primer CI: Playwright lanzaba un `git fetch` en los PR. Tras 10 pasadas seguidas en verde, `e2e` es un check obligatorio de `main`. |
+| 2026-12-23 | #93, #94, #95 | Decisión del PO | Tras probar la candidata 0.2.0, pide ver la selección de texto, una fuente más estándar en el árbol (elige DejaVu Sans Mono) y una barra de menús clásica. Entran en la 0.2.0. Los comentarios, el gráfico de llamadas entre clases (#52) y React Native con Hermes (#96) van al Sprint 3, los comentarios (#31) los primeros. |
+| 2026-12-23 | #93, #94 | Hecho | PR #97. La línea del cursor tapaba la selección. Revisión sin hallazgos importantes. |
+| 2026-12-23 | #95 | Hecho | PR #98. Revisión: tres hallazgos, corregidos con sus pruebas. |
+| 2026-12-23 | #99 | Hecho | PR #101. El PO pregunta si los usos funcionan entre ficheros. Comparado con el bytecode de Binary Eye, no falta ningún fichero con un uso directo, pero 3.733 métodos no mostraban las llamadas a través de su interfaz o su clase padre; ahora, ninguno. Revisión: tres hallazgos, corregidos. Queda #100, a mantenimiento. |
 
 ## Review
 
-*Pendiente.*
+*Aceptado por el PO el 2026-12-23, tras probar la candidata 0.2.0.* Pidió comprobar antes que «Find
+usages» funciona entre ficheros; de ahí salió #99, arreglado antes de publicar.
+
+**Objetivo:** seguir el rastro de cualquier símbolo sin tocar el ratón. Las 14 historias del compromiso
+están fusionadas, y también lo que el PO pidió al probar la primera candidata.
+
+| Qué se puede hacer ahora | Atajo | Captura |
+|---|---|---|
+| Ir a la definición | F12, Ctrl+clic | [menú del código](screens/sprint-2/s2-02-menu.png) |
+| Ver los usos de un símbolo | Mayús+F12 | [panel de usos](screens/sprint-2/s2-04-usages.png) |
+| Volver atrás y adelante | Alt+←/→ | [el árbol sigue la navegación](screens/sprint-2/s2-03-tree-follows.png) |
+| Ir a una clase o un símbolo | Ctrl+N | [miembros](screens/sprint-2/s2-05-members.png) |
+| Tener varias clases abiertas | Ctrl+Tab | [pestañas](screens/sprint-2/s2-01-many.png) |
+| Ver los miembros en el árbol | → | [miembros en el árbol](screens/sprint-2/s2-20-members.png) |
+| Cambiar entre Java y smali | Ctrl+Mayús+S | [smali](screens/sprint-2/s2-09-smali.png) |
+| Buscar en la clase | Ctrl+F | [barra de búsqueda](screens/sprint-2/s2-08-find.png) |
+| Buscar en todo el APK | Ctrl+Mayús+F | [búsqueda global](screens/sprint-2/s2-07-search.png) |
+| Leer el Manifest y los recursos | | [Manifest](screens/sprint-2/s2-10-manifest.png) |
+| Descubrir nombres que imitan a otros | | [ficha del carácter](screens/sprint-2/s2-21-tip.png) |
+| Consultar los atajos | F1, Ctrl+/ | [hoja de atajos](screens/sprint-2/s2-12-sheet.png) |
+| Usar los menús clásicos | Alt, F10 | [barra de menús](screens/sprint-2/s2-23-edit.png) |
+| Ver el texto seleccionado | Mayús+flechas | [selección](screens/sprint-2/s2-22-selection.png) |
+| Leer el árbol en DejaVu Sans Mono | | [árbol](screens/sprint-2/s2-22-tree.png) |
+
+- **Velocidad:** los 55 puntos del compromiso, sin recortes, y 6 más de dos historias añadidas al final
+  (S2-22 y S2-23): 61 puntos y 16 historias. El Sprint 1 dio 55.
+- **Calidad al cierre:**
+  - la app tiene 389 tests, el motor 281 y hay 28 pruebas de punta a punta, todos en verde;
+  - cinco checks son obligatorios en `main`; dos de ellos vigilan que Forja no se conecte a nada;
+  - la revisión de cada PR encontró 55 defectos en total; 54 se arreglaron en su mismo PR.
+- **Rendimiento con Element** (31 420 clases, 4 GB de heap): la primera búsqueda en el código tarda
+  3 min 7 s, porque decompila todo el APK; las siguientes, 1,1 s.
+- **Deuda conocida**, en mantenimiento y sin sprint: #69 (Esc y un paquete plegado), #71 (se cierra al
+  comprobar el README con esta release), #88 (la búsqueda pasa a veces de 50 ms), #89 y #90
+  (accesibilidad), #100 (ficheros con un uso que jadx no escribe).
+- **Sin comprobar:** un lector de pantalla real, un teclado español físico (AltGr y la barra de menús), y en
+  Hyprland la pantalla completa y Alt+arrastrar.
 
 ## Retrospectiva
 
-*Pendiente.*
+Propuesta del equipo. El PO puede añadir puntos.
+
+**Qué fue bien**
+- **El orden funcionó.** Definición y usos primero, y la búsqueda cuando ya existían las piezas que
+  reutiliza. No hubo que recortar nada.
+- **Una sola pasada de revisión por PR bastó.** Se arreglaron sus hallazgos con un test que fallaba
+  antes, sin las once pasadas de S1-14.
+- **La comprobación sin red en cada PR** vigiló todo el sprint. La de S1-11 cazó una conexión en su
+  primer CI, aunque era de la herramienta de pruebas.
+- **Preguntar al PO al empezar cada historia** evitó rehacer trabajo.
+
+**Qué fue mal**
+- **Dos preguntas al PO partían de un dato falso:** que un clic en el árbol ya abría la clase (S2-01) y
+  que jadx conservaba los nombres no ASCII (S2-21). Hubo que corregirlas después.
+- **El foco y el teclado siguen dando defectos** en casi todas las historias de interfaz: paneles
+  vacíos con el foco, Esc que actúa dos veces, flechas que no responden.
+- **Las pruebas de punta a punta llegaron al final.** Hasta S1-11, las de cada historia eran scripts
+  locales, fuera del repositorio y del CI.
+- **El límite de 50 ms se mide solo en local** y con margen escaso: #88 apareció al cerrar el sprint.
+- **Quedaron procesos de prueba abiertos cinco días** tras la release v0.1.0: la comprobación sin red
+  cerraba su lanzador y no la app. Arreglado al cerrar el sprint.
+- **La selección de texto no se veía y nadie del equipo lo notó.** Las pruebas miraban qué estaba
+  seleccionado, no qué se pintaba. Lo encontró el PO al usar la app.
+
+**Acciones para el Sprint 3**
+1. **Comprobar en el código o en jadx cada dato** antes de usarlo en una pregunta al PO.
+2. **Cada historia de interfaz añade su prueba a `app/e2e`** en el mismo PR, con el foco al abrir, al
+   cerrar y al cargar despacio.
+3. **Arreglar #88 al empezar,** antes de los grafos, que también cargarán la ventana.
+4. **Al acabar cada historia, comprobar que no quedan procesos de prueba abiertos.**
+5. **Recortar en la planning:** el Sprint 3 pasa de 92 puntos, y #96 está sin estimar, frente a una velocidad de
+   55 a 61.
+6. **Dar al PO una versión para probar a mitad de sprint,** no solo al cierre.
