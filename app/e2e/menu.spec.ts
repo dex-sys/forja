@@ -1,13 +1,15 @@
 // The classic menu bar (S2-23): every menu with the keyboard, an action of each, what is disabled
 // and where the focus ends up.
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ElectronApplication, Page } from '@playwright/test';
+import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import {
+  answerOpenDialog,
   caretIn,
   caretLine,
   code,
   codeRegion,
+  engineOf,
   expect,
   id,
   openFromFilter,
@@ -17,6 +19,8 @@ import {
   test,
   treeRow,
 } from './helpers';
+
+type Handler = (...args: unknown[]) => unknown;
 
 const MENUS = ['File', 'Edit', 'View', 'Go', 'Tabs', 'Help'] as const;
 type MenuName = (typeof MENUS)[number];
@@ -361,7 +365,8 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   await expect(field).toBeFocused();
   await openMenu(page, 'Edit');
   await expect(item(page, 'Edit', 'Find in the code')).toHaveAttribute('aria-disabled', 'true');
-  await expect(item(page, 'Edit', 'Select all')).toHaveAttribute('aria-disabled', 'true');
+  // Select all is the field's.
+  await expect(item(page, 'Edit', 'Select all')).not.toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(field).toBeFocused();
@@ -469,4 +474,221 @@ test('File opens, reopens a recent file and quits; narrow windows keep the bar',
   const quit = again.app.waitForEvent('close');
   await again.page.keyboard.press('Control+q').catch(() => undefined);
   await quit;
+});
+
+test('the Esc that closes a menu or leaves the bar does nothing else, held too', async ({
+  launch,
+}) => {
+  const { app, page, apk } = await launch({ open: false });
+  await expect(page.getByText(/Engine .* · Java/)).toBeVisible();
+  // Counts what reaches the main process: Esc on the opening screen asks to cancel.
+  await app.evaluate(({ ipcMain }) => {
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
+      ._invokeHandlers;
+    const real = handlers.get('project:cancel-open');
+    (globalThis as { cancels?: number }).cancels = 0;
+    handlers.set('project:cancel-open', (...args) => {
+      const counter = globalThis as { cancels?: number };
+      counter.cancels = (counter.cancels ?? 0) + 1;
+      return real?.(...args);
+    });
+  });
+  // A round trip first: whatever the key sent before it has arrived.
+  const cancels = async () => {
+    await page.evaluate(() =>
+      (window as unknown as { forja: { project: { state(): unknown } } }).forja.project.state(),
+    );
+    return app.evaluate(() => (globalThis as { cancels?: number }).cancels);
+  };
+
+  // A stopped engine never answers: the opening stays for as long as the test wants.
+  const engine = await engineOf(app);
+  process.kill(engine, 'SIGSTOP');
+  try {
+    await answerOpenDialog(app, apk);
+    await page.keyboard.press('Control+o');
+    const cancel = page.getByRole('button', { name: /^Cancel/ });
+    await expect(cancel).toBeFocused();
+
+    await page.keyboard.press('F10');
+    await expect(title(page, 'File')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(cancel).toBeFocused();
+    expect.soft(await cancels(), 'Esc leaving the bar').toBe(0);
+
+    await openMenu(page, 'View');
+    await page.keyboard.press('Escape');
+    await expect(menu(page, 'View')).toBeHidden();
+    await expect(title(page, 'View')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(cancel).toBeFocused();
+    expect.soft(await cancels(), 'Esc closing a menu, then leaving').toBe(0);
+
+    // A menu with every row disabled has the focus on itself.
+    await openMenu(page, 'Tabs');
+    await page.keyboard.press('Escape');
+    await expect(menu(page, 'Tabs')).toBeHidden();
+    await expect(title(page, 'Tabs')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(cancel).toBeFocused();
+    expect.soft(await cancels(), 'Esc closing a menu with nothing enabled').toBe(0);
+
+    // With the pointer: the focus is on the title, or in the menu.
+    await title(page, 'File').click();
+    await page.keyboard.press('Escape');
+    await expect(menu(page, 'File')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(cancel).toBeFocused();
+    expect.soft(await cancels(), 'Esc after a click').toBe(0);
+
+    // Held: the second keydown is a repeat.
+    await page.keyboard.press('F10');
+    await page.keyboard.down('Escape');
+    await page.keyboard.down('Escape');
+    await page.keyboard.up('Escape');
+    await expect(cancel).toBeFocused();
+    expect.soft(await cancels(), 'a held Esc').toBe(0);
+
+    // Out of the bar, Esc cancels as ever.
+    await page.keyboard.press('Escape');
+    await expect.poll(cancels).toBeGreaterThan(0);
+  } finally {
+    // Gone already if a cancel restarted it.
+    if (existsSync(`/proc/${String(engine)}`)) process.kill(engine, 'SIGCONT');
+  }
+  await expect(page.getByRole('heading', { name: 'Forja' })).toBeVisible();
+});
+
+/** A few frames on: what the bar does once its menu has gone has run. */
+const frames = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let left = 6;
+        const next = () => {
+          if (--left > 0) requestAnimationFrame(next);
+          else done();
+        };
+        next();
+      }),
+  );
+
+/** The part of a field's text that is selected. */
+const selection = (field: Locator) =>
+  field.evaluate((el: HTMLInputElement) =>
+    el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0),
+  );
+
+test('Copy and Select all act on the text field that had the focus', async ({ launch }) => {
+  const { app, page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  const editor = code(page, 'Greeter.java');
+  await expect(editor).toBeFocused();
+
+  const inField = async (field: Locator, text: string) => {
+    await app.evaluate(({ clipboard }) => clipboard.writeText(''));
+    // A caret and no selection: nothing to copy, whatever the code has selected.
+    await field.press('End');
+    await openMenu(page, 'Edit');
+    await expect.soft(item(page, 'Edit', 'Copy')).toHaveAttribute('aria-disabled', 'true');
+    await expect.soft(item(page, 'Edit', 'Select all')).not.toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(field).toBeFocused();
+
+    await field.press('Home');
+    for (let i = 0; i < 3; i++) await field.press('Shift+ArrowRight');
+    await choose(page, 'Edit', 'Copy');
+    await expect(field).toBeFocused();
+    await expect.soft.poll(() => clipboard(app)).toBe(text.slice(0, 3));
+    expect.soft(await selection(field)).toBe(text.slice(0, 3));
+
+    await choose(page, 'Edit', 'Select all');
+    await expect.soft(field).toBeFocused();
+    await expect.soft.poll(() => selection(field)).toBe(text);
+    // The same with the pointer.
+    await title(page, 'Edit').click();
+    await item(page, 'Edit', 'Copy').click();
+    await expect.soft(field).toBeFocused();
+    await expect.soft.poll(() => clipboard(app)).toBe(text);
+  };
+
+  await editor.press('Control+f');
+  const find = codeRegion(page).getByRole('textbox', { name: 'Find' });
+  await find.fill('count');
+  await inField(find, 'count');
+  // Leaving the bar with Esc is not an Esc for the find bar.
+  await page.keyboard.press('F10');
+  await page.keyboard.press('Escape');
+  await expect(find).toBeFocused();
+
+  const filter = page.getByRole('textbox', { name: 'Filter classes and files' });
+  await filter.fill('Greet');
+  await inField(filter, 'Greet');
+
+  await page.keyboard.press('Control+Shift+F');
+  const search = page.getByRole('textbox', { name: 'Search for' });
+  await search.fill('greet');
+  await inField(search, 'greet');
+});
+
+test('Line… ends in the go-to-line box, open already or not', async ({ launch }) => {
+  const { page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  const editor = code(page, 'Greeter.java');
+  await expect(editor).toBeFocused();
+  const line = codeRegion(page).locator('.cm-dialog input');
+  const inBox = async (how: string) => {
+    // The action runs frames after the menu goes: judged once it has.
+    await frames(page);
+    await expect.soft(line, how).toBeFocused({ timeout: 2000 });
+    await expect.soft.poll(() => selection(line), { message: how, timeout: 2000 }).toBe('12');
+  };
+  /** Typed into the box, the caret left after it: nothing selected. */
+  const type = async () => {
+    await line.fill('12');
+    await line.press('End');
+  };
+
+  await editor.press('Control+Alt+g');
+  await expect(line).toBeFocused();
+  await type();
+  await choose(page, 'Go', 'Line…');
+  await inBox('the menu, from the box');
+
+  await type();
+  await editor.focus();
+  await choose(page, 'Go', 'Line…');
+  await inBox('the menu, from the code');
+
+  // The text still selected from before: selecting it again brings no focus by itself.
+  await choose(page, 'Go', 'Line…');
+  await inBox('the menu, from the box, its text selected');
+  await editor.focus();
+  await choose(page, 'Go', 'Line…');
+  await inBox('the menu, from the code, its text selected');
+  await editor.focus();
+  await page.keyboard.press('Control+Alt+g');
+  await inBox('Ctrl+Alt+G, from the code, its text selected');
+
+  await type();
+  await editor.focus();
+  await page.keyboard.press('Control+Alt+g');
+  await inBox('Ctrl+Alt+G, from the code');
+
+  const click = async () => {
+    await title(page, 'Go').click();
+    await item(page, 'Go', 'Line…').click();
+  };
+  await click();
+  await inBox('the menu clicked, from the box, its text selected');
+  await editor.focus();
+  await click();
+  await inBox('the menu clicked, from the code, its text selected');
+
+  await type();
+  await page.keyboard.press('Control+Alt+g');
+  await inBox('Ctrl+Alt+G, from the box');
 });

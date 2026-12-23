@@ -2,6 +2,7 @@ import { selectAll } from '@codemirror/commands';
 import { gotoLine } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { matches } from '../shortcuts/shortcuts';
 import { cx } from '../ui/cx';
 import { deepActiveElement } from '../ui/focus';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
@@ -135,6 +136,13 @@ export function CodeView({
       setTimeout(() => {
         if (!left.isConnected && !deepActiveElement()) created.focus();
       }, 0);
+    });
+    // Ctrl+Alt+G in the go-to-line box, where the editor's keys do not run: it selects the number.
+    created.dom.addEventListener('keydown', (e) => {
+      const inBox = e.target instanceof Element && e.target.closest('.cm-goto-line');
+      if (!inBox || !matches(e, 'goToLine')) return;
+      e.preventDefault();
+      gotoLine(created);
     });
     view.current = created;
     return () => {

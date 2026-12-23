@@ -22,6 +22,7 @@ import { cx, iconProps } from '../ui/cx';
 import { deepActiveElement } from '../ui/focus';
 import { OddName } from '../ui/OddName';
 import { altKey } from './alt-key';
+import { fieldCommands } from './field-commands';
 import styles from './MenuBar.module.css';
 import {
   disabledIn,
@@ -73,9 +74,17 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
     openRef.current = open;
   });
 
+  /** The screen's commands, as they apply to what had the focus. */
+  const stateFor = (origin: HTMLElement | null): MenuBarState => {
+    const screen = read();
+    return { ...screen, run: { ...screen.run, ...fieldCommands(origin) } };
+  };
+
   const show = (id: MenuId, first: boolean) => {
     setCurrent(id);
-    setState(read());
+    // A click can open the menu before the focus has come to the bar.
+    const at = deepActiveElement();
+    setState(stateFor(at && !inMenuBar(at) ? at : from.current));
     void window.forja.window.state().then(setWin);
     setOpen({ id, first });
   };
@@ -127,7 +136,7 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
         // Nothing had it: the menu going away may have put it on the title meanwhile.
         if (!to?.isConnected && inMenuBar(document.activeElement)) deepActiveElement()?.blur();
         if (typeof command === 'function') command();
-        else read().run[command]?.();
+        else stateFor(to).run[command]?.();
       });
     });
   };
@@ -227,12 +236,14 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
         e.preventDefault();
         if (open) show(to, true);
         else focusTitle(to);
-      } else if ((e.key === 'Escape' && !open) || e.key === 'Tab') {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          leave();
-        } else setOpen(undefined);
-      }
+      } else if (e.key === 'Escape') {
+        // It closes the menu or leaves the bar, and nothing else: the window's listeners (the
+        // opening's cancel) must not see it. Its repeats never get here (ui/held-escape.ts).
+        e.preventDefault();
+        e.stopPropagation();
+        if (open) closed(open.id);
+        else leave();
+      } else if (e.key === 'Tab') setOpen(undefined);
     } else if (open) {
       // → on the item that has a submenu opens it (React Aria's).
       if (by === 1 && target.getAttribute('aria-haspopup')) return;
