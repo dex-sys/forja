@@ -1,0 +1,202 @@
+// Tracing a value (S3-16): from the code to the graph and back, with the keyboard and the mouse.
+import type { Page } from '@playwright/test';
+import {
+  caretIn,
+  code,
+  codeRegion,
+  expect,
+  openFromFilter,
+  projectOpen,
+  screen,
+  tabs,
+  test,
+  TRACE_APK,
+  treeRow,
+} from './helpers';
+
+const id = (name: string) => `Lcom/forja/trace/${name};`;
+const pane = (page: Page) => page.getByRole('region', { name: 'Trace of a value' });
+const graph = (page: Page) =>
+  pane(page).getByRole('group', { name: 'Where the value comes from and goes to' });
+const box = (page: Page, name: string) =>
+  graph(page).getByRole('button', { name: new RegExp(`^${name}, in `) });
+const details = (page: Page) =>
+  pane(page).getByRole('complementary', { name: 'Details of the selected function' });
+
+/** The functions drawn, in any order. */
+async function drawn(page: Page): Promise<string[]> {
+  const names = await graph(page).locator('[data-box]').evaluateAll((all) =>
+    all.map((el) => el.getAttribute('aria-label')?.split(', in ')[0] ?? ''),
+  );
+  return names.sort();
+}
+
+/** Where the graph is: the pan and the zoom. */
+const view = (page: Page) =>
+  graph(page).evaluate((el) => (el.firstElementChild as HTMLElement).style.transform);
+
+/** What the lines say, in any order. */
+const labels = async (page: Page) =>
+  (
+    await graph(page)
+      .locator('button[aria-hidden=true]')
+      .evaluateAll((all) => all.map((el) => el.getAttribute('title') ?? ''))
+  ).sort();
+
+test('a parameter, its graph and back, all with the keyboard', async ({ launch }) => {
+  const { page } = await launch({ from: TRACE_APK });
+  await projectOpen(page);
+  await openFromFilter(page, 'Direct', id('Direct'));
+  const editor = code(page, 'Direct.java');
+  // middle(str2, 7)
+  await caretIn(editor, 'str2', 1);
+  await editor.press('Control+Shift+t');
+
+  const tab = tabs(page).and(page.getByRole('tab', { name: 'Trace of str2' }));
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs(page)).toHaveCount(2);
+  await expect(box(page, 'start')).toBeFocused();
+  // count(), nothing() and unrelated() are called on the way, and never get the value.
+  expect(await drawn(page)).toEqual(['end', 'first', 'last', 'middle', 'start']);
+  expect(await labels(page)).toEqual([
+    'argument 1',
+    'argument 2',
+    '→ argument 1, ← returned',
+    '→ argument 1, ← returned',
+  ]);
+  await expect(pane(page).getByRole('status')).toHaveText('5 functions.');
+  await screen(page, '40-trace');
+
+  await page.keyboard.press('ArrowLeft');
+  await expect(box(page, 'first')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(box(page, 'start')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(box(page, 'end')).toBeFocused();
+  await expect(details(page)).toContainText('end');
+  await page.keyboard.press('+');
+  const before = await view(page);
+
+  // Enter goes to the line where the value comes in; Back, to the graph as it was.
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeFocused();
+  await expect(editor.locator('.cm-activeLine')).toContainText('public static String end(String str)');
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(box(page, 'end')).toBeFocused();
+  expect(await view(page)).toBe(before);
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Alt+ArrowLeft');
+
+  // One way at a time.
+  await pane(page).getByRole('radio', { name: 'Comes from' }).press('Space');
+  await expect.poll(() => drawn(page)).toEqual(['first', 'start']);
+  await pane(page).getByRole('radio', { name: 'Goes to' }).press('Space');
+  await expect.poll(() => drawn(page)).toEqual(['end', 'last', 'middle', 'start']);
+  await screen(page, '41-trace-goes-to');
+
+  // Esc to the tree, F6 back, and the tab closes as any other.
+  await page.keyboard.press('Escape');
+  await expect(treeRow(page, id('Direct'))).toBeFocused();
+  await tab.click();
+  await page.keyboard.press('Control+w');
+  await expect(tab).toHaveCount(0);
+  await expect(editor).toBeVisible();
+});
+
+test('the context menu, the mouse on the graph, and a library', async ({ launch }) => {
+  const { page } = await launch({ from: TRACE_APK });
+  await projectOpen(page);
+  await openFromFilter(page, 'Outside', id('Outside'));
+  const editor = code(page, 'Outside.java');
+  // get(0) is Java's: the code has no link there.
+  await editor.getByText('get', { exact: true }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Trace this value/ }).click();
+  await expect(page.getByRole('tab', { name: 'Trace of get' })).toHaveAttribute('aria-selected', 'true');
+  await expect(box(page, 'show')).toBeVisible();
+  expect(await drawn(page)).toEqual(expect.arrayContaining(['List.get', 'show', 'sink']));
+  await expect(box(page, 'List.get')).toContainText('Library');
+  await screen(page, '42-trace-library');
+
+  // The wheel pans and a drag too, opening nothing; Ctrl+wheel zooms the graph, not the window.
+  const at = await box(page, 'show').boundingBox();
+  if (!at) throw new Error('No box');
+  const from = await view(page);
+  await page.mouse.move(at.x + 20, at.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 80, at.y + 60, { steps: 4 });
+  await page.mouse.up();
+  await expect(pane(page)).toBeVisible();
+  const dragged = await view(page);
+  expect(dragged).not.toBe(from);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -200);
+  await page.keyboard.up('Control');
+  await expect.poll(() => view(page)).not.toBe(dragged);
+  expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1);
+  await pane(page).getByRole('button', { name: 'Fit the graph' }).click();
+  await expect.poll(() => view(page)).not.toBe(dragged);
+
+  // A click on nothing leaves the graph with its keys.
+  const fitted = await view(page);
+  await graph(page).click({ position: { x: 4, y: 4 } });
+  await expect(box(page, 'show')).toBeFocused();
+  await page.keyboard.press('+');
+  await expect.poll(() => view(page)).not.toBe(fitted);
+  await page.keyboard.press('0');
+
+  // A click on a box, and one on a way of the side panel, go to the code.
+  await box(page, 'show').click();
+  await expect(editor.locator('.cm-activeLine')).toContainText('sink(this.list.get(0));');
+  await codeRegion(page).getByRole('button', { name: 'Back' }).click();
+  await box(page, 'sink').focus();
+  await details(page).getByRole('button', { name: /^Outside\.show/ }).first().click();
+  await expect(editor.locator('.cm-activeLine')).toContainText('sink(this.list.get(0));');
+});
+
+test('from the menu bar; off where there is no value, and in smali', async ({ launch }) => {
+  const { page } = await launch({ from: TRACE_APK });
+  await projectOpen(page);
+  await openFromFilter(page, 'Dispatch', id('Dispatch'));
+  const editor = code(page, 'Dispatch.java');
+  const go = page.getByRole('menubar').getByRole('menuitem', { name: 'Go', exact: true });
+  const trace = page.getByRole('menu', { name: 'Go' }).getByRole('menuitem', { name: /^Trace this value/ });
+
+  await caretIn(editor, 'class');
+  await go.click();
+  await expect(trace).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+
+  // port.send(str): whoever implements Port may get it.
+  await caretIn(editor, 'str', 5);
+  await go.click();
+  await trace.click();
+  await expect(box(page, 'byPort')).toBeVisible();
+  // One class implements Port: it can only be that one.
+  expect(await drawn(page)).toEqual(['byPort', 'send']);
+  expect(await labels(page)).toEqual(['argument 1']);
+  await page.keyboard.press('Control+w');
+
+  // Shape.draw() has two: the value may go to either, and the lines say so in words.
+  await caretIn(editor, 'str', 3);
+  await go.click();
+  await trace.click();
+  await expect(box(page, 'byParent')).toBeVisible();
+  // byParent to each, Round.draw to the one it overrides, and what they return, to sink().
+  expect(await labels(page)).toEqual([
+    'argument 1, possible',
+    '↑ argument 1, possible, ↓ returned, possible',
+    '→ argument 1, possible, ← returned, possible',
+    '→ argument 1, possible, ← returned, possible',
+  ]);
+  await screen(page, '43-trace-possible');
+
+  await page.keyboard.press('Control+w');
+  await expect(editor).toBeVisible();
+  await editor.press('Control+Shift+s');
+  const smali = code(page, 'Dispatch.smali');
+  await expect(smali).toBeFocused();
+  await go.click();
+  await expect(trace).toHaveAttribute('aria-disabled', 'true');
+});

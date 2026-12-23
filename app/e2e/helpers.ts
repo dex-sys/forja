@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import {
   _electron,
   expect,
@@ -28,6 +28,8 @@ const FIXTURE = resolve(
   APP_DIR,
   process.env.FORJA_E2E_APK ?? '../engine/contract-tests/build/fixture/forja-fixtures.apk',
 );
+/** The fixtures of the trace (engine/contract-tests/src/test/resources/trace), as an APK. */
+export const TRACE_APK = resolve(FIXTURE, '../forja-trace.apk');
 const SCREENS = join(__dirname, 'out', 'screens');
 const CACHE = join(__dirname, 'out', 'cache');
 
@@ -40,6 +42,8 @@ export const LOOK_ALIKE = 'Main\u0410ctivity';
 interface Launch {
   /** Whether the fixture APK is opened from the command line, as `forja app.apk`. */
   readonly open?: boolean;
+  /** Another APK in place of the fixture. */
+  readonly from?: string;
   /** The HOME of an earlier launch of this test, closed by now: what it remembered. */
   readonly home?: string;
 }
@@ -57,10 +61,13 @@ interface Running extends Forja {
   readonly problems: string[];
 }
 
-async function start(dir: string, { open = true, home = join(dir, 'home') }: Launch) {
+async function start(
+  dir: string,
+  { open = true, from = FIXTURE, home = join(dir, 'home') }: Launch,
+) {
   mkdirSync(home, { recursive: true });
-  const apk = join(home, 'forja-fixtures.apk');
-  copyFileSync(FIXTURE, apk);
+  const apk = join(home, basename(from));
+  copyFileSync(from, apk);
   // Offline, only these ports may carry a packet: the later switch wins over Playwright's `=0`.
   const [devtools, inspector] = process.env.FORJA_E2E_PORTS?.split(',') ?? [];
   const ports =

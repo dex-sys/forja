@@ -3,6 +3,20 @@ import { packageName } from '../format';
 import { isResourceId, RESOURCE_PREFIX } from '../project/tree/node-kinds';
 import { classIdName, type CodeViewKind } from './code-model';
 
+/** The graph of a traced value (S3-16), in a tab beside the classes. Not a node of the tree. */
+export interface GraphNode {
+  readonly id: `graph:${number}`;
+  readonly kind: 'graph';
+  /** The value's name, as the code writes it: from the APK. */
+  readonly name: string;
+  readonly hasChildren: false;
+}
+
+/** What a tab, and a visit of the history, can show. */
+export type TabNode = TreeNode | GraphNode;
+
+export const isCodeNode = (node: TabNode): node is TreeNode => node.kind !== 'graph';
+
 /**
  * An open class (S2-01, RF-05). A tab shows the code of a top-level class: an inner class opens
  * in its class's tab, at its declaration, as the code is the same.
@@ -11,7 +25,7 @@ export interface OpenTab<T> {
   /** Stays with the tab while it lives: React's key and the tab list's. */
   readonly id: number;
   /** The class last opened in it, as the code pane asks for it. */
-  readonly node: TreeNode;
+  readonly node: TabNode;
   /** The top-level class whose code it shows, once known; until then, the node's. */
   readonly classId: string;
   /** Its label: the top-level class's name, once known; until then, the node's. */
@@ -39,6 +53,20 @@ export function activeTab<T>(set: TabSet<T>): OpenTab<T> | null {
   return set.tabs.find((t) => t.id === set.active) ?? null;
 }
 
+/**
+ * The tab whose code the code pane shows: the active one, or, with a graph in front (S3-16), the
+ * code tab used last (`last`), so its scroll is not lost behind it; failing that, any.
+ */
+export function codeTabOf<T>(
+  set: TabSet<T>,
+  last: number | null,
+): (OpenTab<T> & { readonly node: TreeNode }) | null {
+  const code = set.tabs.filter((t): t is OpenTab<T> & { node: TreeNode } => isCodeNode(t.node));
+  return (
+    code.find((t) => t.id === set.active) ?? code.find((t) => t.id === last) ?? code[0] ?? null
+  );
+}
+
 /** The top-level class of `classId`, if known, else itself. */
 function topOf(set: TabSet<unknown>, classId: string): string {
   return set.tops.get(classId) ?? classId;
@@ -60,16 +88,19 @@ function replace<T>(tabs: readonly OpenTab<T>[], tab: OpenTab<T>): OpenTab<T>[] 
  * left. Otherwise it replaces the preview tab, or, `fixed`, or with
  * no preview tab, comes in to the right of the active one.
  *
+ * A graph (S3-16) is never a preview: it comes in fixed.
+ *
  * `view` is the view the target is in (S2-09), if it is in one (a place in the code); null keeps
  * the tab's, and a class opened anew shows Java.
  */
 export function openTab<T>(
   set: TabSet<T>,
-  node: TreeNode,
+  node: TabNode,
   target: T | null,
   fixed = false,
   view: CodeViewKind | null = null,
 ): TabSet<T> {
+  const kept = fixed || node.kind === 'graph';
   const own = tabOf(set, node.id);
   if (own) {
     // Opened at no particular place, the class it already shows: where it was left.
@@ -78,7 +109,7 @@ export function openTab<T>(
       ...own,
       node,
       target: keep ? own.target : target,
-      fixed: own.fixed || fixed,
+      fixed: own.fixed || kept,
       view: keep ? own.view : (view ?? own.view),
     };
     return { ...set, tabs: replace(set.tabs, tab), active: tab.id };
@@ -90,10 +121,10 @@ export function openTab<T>(
     classId,
     name: known ? classIdName(classId) : node.name,
     target,
-    fixed,
+    fixed: kept,
     view: view ?? 'java',
   };
-  const preview = fixed ? undefined : set.tabs.find((t) => !t.fixed);
+  const preview = kept ? undefined : set.tabs.find((t) => !t.fixed);
   if (preview) {
     const tab = { ...fresh, id: preview.id };
     return { ...set, tabs: replace(set.tabs, tab), active: tab.id };
@@ -175,7 +206,7 @@ export function moveTab<T>(set: TabSet<T>, id: number, index: number): TabSet<T>
  */
 export function learn<T>(
   set: TabSet<T>,
-  node: TreeNode,
+  node: TabNode,
   classId: string,
   name: string | null,
   declared: readonly string[],

@@ -22,11 +22,13 @@ const press = (key: string, mods: Mods = {}): KeyPress => ({
 /** The same keys on purpose: each does its own thing where its `where` says. */
 const SHARED: Readonly<Record<string, readonly ShortcutId[]>> = {
   Esc: ['cancelOpen', 'goToClose', 'findClose', 'stepBack'],
-  Enter: ['goToOpen', 'runSearch', 'findEnter', 'openRow'],
-  '↑': ['goToChoose', 'rows'],
-  '↓': ['goToChoose', 'toResults', 'rows'],
+  Enter: ['goToOpen', 'runSearch', 'findEnter', 'traceOpen', 'openRow'],
+  '↑': ['goToChoose', 'traceMove', 'rows'],
+  '↓': ['goToChoose', 'toResults', 'traceMove', 'rows'],
+  '←': ['traceMove', 'branches'],
+  '→': ['traceMove', 'branches'],
   // The wheel's direction tells them apart.
-  'Ctrl+Wheel': ['zoomIn', 'zoomOut'],
+  'Ctrl+Wheel': ['traceZoomIn', 'traceZoomOut', 'zoomIn', 'zoomOut'],
 };
 
 const ids = (query: string) => filterShortcuts(query).map((s) => s.id);

@@ -34,6 +34,9 @@ import {
   type Definition,
   type UsageTarget,
   usageTargetOf,
+  externalCallAt,
+  type TraceSymbol,
+  traceSymbolOf,
 } from './code-model';
 import { oddMarks } from './odd-marks';
 import { EDITOR_SPECIALS } from '../ui/odd-chars';
@@ -365,6 +368,8 @@ export interface CodeActions {
   readonly goToDefinition: (definition: Definition) => void;
   /** Find the usages of a symbol (S2-04): Shift+F12 or the context menu. */
   readonly findUsages: (target: UsageTarget) => void;
+  /** Trace a value (S3-16): Ctrl+Shift+T or the context menu. */
+  readonly trace: (symbol: TraceSymbol) => void;
   /** Open the context menu at a point on screen, for the symbol there (or at the caret). */
   readonly openMenu: (menu: CodeMenuRequest) => void;
   /** Esc in the code: close the find bar (S2-08). False if it was not open. */
@@ -441,6 +446,8 @@ export interface CodeMenuRequest {
   readonly definition: Definition | null;
   /** What finding usages searches for there; null when there is no symbol to search. */
   readonly usages: UsageTarget | null;
+  /** The value to trace there; null when there is none. */
+  readonly trace: TraceSymbol | null;
   /** Whether there is a selection to copy. */
   readonly canCopy: boolean;
   /** Where to open, in the window's coordinates. */
@@ -462,10 +469,19 @@ function usagesAtPos(doc: CodeDocument, pos: number): UsageTarget | null {
   return a ? usageTargetOf(doc.code, a) : null;
 }
 
-/** What Go to definition and Find usages act on at the caret, for the menu bar (S2-23). */
+/** The value to trace at `pos`, if any. */
+function traceAtPos(doc: CodeDocument, pos: number): TraceSymbol | null {
+  return traceSymbolOf(doc.code, annotationAt(doc.annotations, pos), doc.language, pos);
+}
+
+/** What the actions on a symbol act on at the caret, for the menu bar (S2-23). */
 export function symbolAtCaret(view: EditorView, doc: CodeDocument) {
   const head = view.state.selection.main.head;
-  return { definition: definitionAtPos(doc, head), usages: usagesAtPos(doc, head) };
+  return {
+    definition: definitionAtPos(doc, head),
+    usages: usagesAtPos(doc, head),
+    trace: traceAtPos(doc, head),
+  };
 }
 
 /**
@@ -476,12 +492,24 @@ function annotationAtPoint(view: EditorView, doc: CodeDocument, x: number, y: nu
   const pos = view.posAtCoords({ x, y });
   if (pos === null) return null;
   const a = annotationAt(doc.annotations, pos);
-  if (!a) return null;
-  const start = view.coordsAtPos(a[0], 1);
-  const end = view.coordsAtPos(a[1], -1);
-  if (!start || !end) return null;
-  if (y < start.top || y > start.bottom || x < start.left || x > end.right) return null;
-  return a;
+  return a && isOver(view, a[0], a[1], x, y) ? a : null;
+}
+
+/** Whether the point is on the text of [from, to). */
+function isOver(view: EditorView, from: number, to: number, x: number, y: number): boolean {
+  const start = view.coordsAtPos(from, 1);
+  const end = view.coordsAtPos(to, -1);
+  if (!start || !end) return false;
+  return y >= start.top && y <= start.bottom && x >= start.left && x <= end.right;
+}
+
+/** The value to trace under the pointer: its annotation's, or an external call's. */
+function traceAtPoint(view: EditorView, doc: CodeDocument, x: number, y: number) {
+  const pos = view.posAtCoords({ x, y });
+  if (pos === null) return null;
+  const a = annotationAt(doc.annotations, pos);
+  const range = a ? { start: a[0], end: a[1] } : externalCallAt(doc.code, pos);
+  return range && isOver(view, range.start, range.end, x, y) ? traceAtPos(doc, pos) : null;
 }
 
 /** The symbol under the pointer, if it leads somewhere (see annotationAtPoint). */
@@ -543,6 +571,7 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
     actions.openMenu({
       definition: definitionAtPos(doc, head),
       usages: usagesAtPos(doc, head),
+      trace: traceAtPos(doc, head),
       canCopy: hasSelection(view),
       x: visible ? caret.left : Math.max(seen.left, content.left),
       y: visible ? caret.bottom : seen.top,
@@ -565,6 +594,14 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
         run: (view) => {
           const target = usagesAtPos(doc, view.state.selection.main.head);
           if (target) actions.findUsages(target);
+          return true;
+        },
+      },
+      {
+        key: 'Mod-Shift-t',
+        run: (view) => {
+          const symbol = traceAtPos(doc, view.state.selection.main.head);
+          if (symbol) actions.trace(symbol);
           return true;
         },
       },
@@ -611,6 +648,7 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
         actions.openMenu({
           definition: a && definitionOf(doc.code, a),
           usages: a && usageTargetOf(doc.code, a),
+          trace: traceAtPoint(view, doc, e.clientX, e.clientY),
           canCopy: hasSelection(view),
           x: e.clientX,
           y: e.clientY,

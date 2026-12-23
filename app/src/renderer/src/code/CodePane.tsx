@@ -35,6 +35,7 @@ import {
   type CodeTarget,
   type CodeViewKind,
   type Definition,
+  type TraceSymbol,
   type UsageTarget,
 } from './code-model';
 import type { UsagesRequest } from './usages';
@@ -87,7 +88,7 @@ function Crumbs({ node, names }: { readonly node: TreeNode; readonly names: read
 }
 
 /** Back and forward through the jumps (S2-03), with their shortcuts in the tooltips. */
-function HistoryNav({ history }: { readonly history: HistoryButtons }) {
+export function HistoryNav({ history }: { readonly history: HistoryButtons }) {
   return (
     <div className={cx(styles.history)} role="group" aria-label={strings.code.history}>
       <IconButton
@@ -240,6 +241,8 @@ interface CodePaneProps {
   readonly onDefinition: (definition: Definition) => void;
   /** Find the usages of a symbol (S2-04). */
   readonly onFindUsages: (request: UsagesRequest) => void;
+  /** Trace a value of the code on screen, in `classId`'s Java (S3-16). */
+  readonly onTrace: (symbol: TraceSymbol & { readonly classId: string }) => void;
   /** How many times a class has been opened from the tree: each time, the focus comes here. */
   readonly opening: number;
   /** Esc in the pane: the focus goes back to the tree. */
@@ -299,6 +302,7 @@ export function CodePane({
   target,
   onDefinition,
   onFindUsages,
+  onTrace,
   opening,
   onLeave,
   onJump,
@@ -596,6 +600,9 @@ export function CodePane({
                 : null;
             onFindUsages({ target: usage, local });
           }}
+          onTrace={(symbol) => {
+            onTrace({ ...symbol, classId: ready.result.classId });
+          }}
         />
       </>
     );
@@ -618,6 +625,8 @@ export function CodePane({
         onFindUsages={(usage: UsageTarget) => {
           onFindUsages({ target: usage, local: null });
         }}
+        // A file of the APK has no values to trace: the editor never offers it there.
+        onTrace={() => undefined}
       />
     );
   } else if (file) {

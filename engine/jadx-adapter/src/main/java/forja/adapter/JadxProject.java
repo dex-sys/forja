@@ -6,6 +6,9 @@ import forja.protocol.OpenPhase;
 import forja.protocol.ResourceContentResult;
 import forja.protocol.SearchTextResult;
 import forja.protocol.SymbolSearchResult;
+import forja.protocol.TracePlaceResult;
+import forja.protocol.TracePoint;
+import forja.protocol.TraceResult;
 import forja.protocol.TreeFilterResult;
 import forja.protocol.TreeNode;
 import forja.protocol.UsagesInResult;
@@ -23,6 +26,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,6 +64,7 @@ public final class JadxProject implements AutoCloseable {
     private final ResourceTree resources;
     private final DecompileGate gate;
     private final ProjectSearch search;
+    private final Traces traces;
     private volatile SymbolIndex symbols; // built once, under symbolsBuild; see symbols()
     private final ReentrantLock symbolsBuild = new ReentrantLock();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -72,6 +77,7 @@ public final class JadxProject implements AutoCloseable {
         this.resources = new ResourceTree(jadx, id -> tree.find(id) != null);
         this.gate = new DecompileGate(sweepEvery, this::unloadProcessed);
         this.search = new ProjectSearch(tree, resources, cache, gate);
+        this.traces = new Traces(jadx.getRoot(), this::codeInfo, this::smali);
     }
 
     /**
@@ -193,11 +199,17 @@ public final class JadxProject implements AutoCloseable {
      */
     public ClassCodeResult classCode(String classId) {
         ClassNode top = tree.clazz(classId).getTopParentClass();
+        ICodeInfo info = codeInfo(top);
+        return new ClassCodeResult(Ids.of(top), info.getCodeStr(), Annotations.of(top, info));
+    }
+
+    /** Behind the gate: unloading a class while it decompiles would break it. */
+    private ICodeInfo codeInfo(ClassNode top) {
         return gate.reading(() -> {
             boolean fresh = !cache.contains(top.getRawName());
             ICodeInfo info = top.getCode();
             if (fresh) gate.decompiled();
-            return new ClassCodeResult(Ids.of(top), info.getCodeStr(), Annotations.of(top, info));
+            return info;
         });
     }
 
@@ -210,9 +222,53 @@ public final class JadxProject implements AutoCloseable {
      */
     public ClassCodeResult classSmali(String classId) {
         ClassNode top = tree.clazz(classId).getTopParentClass();
-        // Behind the gate too: unloading a class drops the smali jadx keeps of it.
-        String code = gate.reading(top::getDisassembledCode);
+        String code = smali(top);
         return new ClassCodeResult(Ids.of(top), code, SmaliAnnotations.of(code, tree::find));
+    }
+
+    /** Behind the gate too: unloading a class drops the smali jadx keeps of it. */
+    private String smali(ClassNode top) {
+        return gate.reading(top::getDisassembledCode);
+    }
+
+    /**
+     * Follows a value through the functions of the project (S3-16), from where the code of {@code
+     * classId} shows it, for a while: see {@link forja.protocol.TraceStartParams}.
+     *
+     * @param checkCancelled called between steps; throws to stop
+     * @throws UnknownNodeException if the class is not one of the project
+     * @throws UnknownTraceException if what is there is not a value the bytecode has
+     */
+    public TraceResult startTrace(
+            String classId,
+            @Nullable String nodeId,
+            int start,
+            int limit,
+            Runnable checkCancelled) {
+        ClassNode top = tree.clazz(classId).getTopParentClass();
+        return traces.start(top, nodeId, start, limit, checkCancelled);
+    }
+
+    /**
+     * Goes on with a trace for a while.
+     *
+     * @throws UnknownTraceException if it is not open: it was closed, or many came after it
+     */
+    public TraceResult continueTrace(int trace, Runnable checkCancelled) {
+        return traces.more(trace, checkCancelled);
+    }
+
+    public void closeTrace(int trace) {
+        traces.close(trace);
+    }
+
+    /**
+     * Where the code shows a place of a trace; it may decompile the class.
+     *
+     * @throws UnknownNodeException if the method is not one of the project
+     */
+    public TracePlaceResult tracePlace(TracePoint point) {
+        return traces.place(point);
     }
 
     /**

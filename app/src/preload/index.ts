@@ -10,12 +10,15 @@ import {
   type SearchTextResult,
   type TextScope,
   type CharacterName,
+  type TracePlaceResult,
+  type TracePoint,
   type SymbolSearchResult,
   type UsagesInResult,
   type TreeFilterResult,
   type TreeNode,
 } from '@shared/protocol';
 import { CodeChannels, type UsagesSearch } from '@shared/code';
+import { TraceChannels, type TraceAnswer } from '@shared/trace';
 import { TreeChannels } from '@shared/tree';
 import { WindowChannels, type WindowState, type ZoomCommand } from '@shared/window';
 
@@ -117,6 +120,22 @@ const api = {
         to,
       ) as Promise<SearchTextResult | null>,
     searchStop: (): Promise<void> => ipcRenderer.invoke(CodeChannels.searchStop) as Promise<void>,
+  },
+  /** Where a value goes and comes from (S3-16). `null` answers: another project opened. */
+  trace: {
+    start: (
+      classId: string,
+      nodeId: string | undefined,
+      start: number,
+    ): Promise<TraceAnswer | null> =>
+      ipcRenderer.invoke(TraceChannels.start, classId, nodeId, start) as Promise<TraceAnswer | null>,
+    /** The graph so far, after going on with it for a while. */
+    more: (trace: number): Promise<TraceAnswer | null> =>
+      ipcRenderer.invoke(TraceChannels.more, trace) as Promise<TraceAnswer | null>,
+    close: (trace: number): Promise<void> =>
+      ipcRenderer.invoke(TraceChannels.close, trace) as Promise<void>,
+    place: (point: TracePoint): Promise<TracePlaceResult | null> =>
+      ipcRenderer.invoke(TraceChannels.place, point) as Promise<TracePlaceResult | null>,
   },
   window: {
     state: (): Promise<WindowState | null> =>

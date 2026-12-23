@@ -19,6 +19,7 @@ import {
   type CodeSpot,
   type Definition,
   type ScrollSpot,
+  type TraceSymbol,
   type UsageTarget,
 } from './code-model';
 import { CodeMenu, type CodeMenuState } from './CodeMenu';
@@ -27,7 +28,7 @@ import { findMatches, matchAt, matchToward, NO_MATCHES, type FindSpec } from './
 
 /** What the menu bar can do with the code as it is now (S2-23): absent is what it cannot. */
 export type CodeCommands = Partial<
-  Record<'copy' | 'selectAll' | 'goToLine' | 'definition' | 'usages', () => void>
+  Record<'copy' | 'selectAll' | 'goToLine' | 'definition' | 'usages' | 'trace', () => void>
 >;
 
 export interface CodeViewHandle {
@@ -74,6 +75,8 @@ interface CodeViewProps {
   readonly onDefinition: (definition: Definition) => void;
   /** Find the usages of a symbol (S2-04). */
   readonly onFindUsages: (target: UsageTarget) => void;
+  /** Trace a value (S3-16). */
+  readonly onTrace: (symbol: TraceSymbol) => void;
   /** A jump within this code, about to happen (S2-03): `at` is where the caret goes. */
   readonly onJump: (at: number) => void;
   /** What the find bar looks for (S2-08); null while it is closed. */
@@ -99,6 +102,7 @@ export function CodeView({
   reveal,
   onDefinition,
   onFindUsages,
+  onTrace,
   onJump,
   find,
   findOpenStep,
@@ -113,6 +117,7 @@ export function CodeView({
     | (CodeMenuState & {
         readonly definition: Definition | null;
         readonly usages: UsageTarget | null;
+        readonly trace: TraceSymbol | null;
       })
     | null
   >(null);
@@ -159,6 +164,7 @@ export function CodeView({
     doc,
     onDefinition,
     onFindUsages,
+    onTrace,
     onJump,
     onFindStatus,
     onCloseFind,
@@ -170,6 +176,7 @@ export function CodeView({
       doc,
       onDefinition,
       onFindUsages,
+      onTrace,
       onJump,
       onFindStatus,
       onCloseFind,
@@ -229,11 +236,14 @@ export function CodeView({
     findUsages: (target) => {
       latest.current.onFindUsages(target);
     },
+    trace: (symbol) => {
+      latest.current.onTrace(symbol);
+    },
     closeFind: () => latest.current.onCloseFind(),
     findMoved: (current) => {
       report(current);
     },
-    openMenu: ({ definition, usages, canCopy, x, y }) => {
+    openMenu: ({ definition, usages, trace, canCopy, x, y }) => {
       const box = frame.current?.getBoundingClientRect();
       if (!box) return;
       setMenu({
@@ -241,8 +251,10 @@ export function CodeView({
         y: y - box.top,
         definition,
         usages,
+        trace,
         canGoToDefinition: definition !== null,
         canFindUsages: usages !== null,
+        canTrace: trace !== null,
         canCopy,
       });
     },
@@ -303,7 +315,7 @@ export function CodeView({
       commands: () => {
         const current = view.current;
         if (!current) return {};
-        const { definition, usages } = symbolAtCaret(current, latest.current.doc);
+        const { definition, usages, trace } = symbolAtCaret(current, latest.current.doc);
         const selected = current.state.selection.ranges.some((r) => !r.empty);
         return {
           selectAll: () => {
@@ -330,6 +342,11 @@ export function CodeView({
           ...(usages && {
             usages: () => {
               actions.current.findUsages(usages);
+            },
+          }),
+          ...(trace && {
+            trace: () => {
+              actions.current.trace(trace);
             },
           }),
         };
@@ -402,6 +419,15 @@ export function CodeView({
             if (usages) {
               setTimeout(() => {
                 actions.current.findUsages(usages);
+              }, 0);
+            }
+          }}
+          onTrace={() => {
+            setMenu(null);
+            const { trace } = menu;
+            if (trace) {
+              setTimeout(() => {
+                actions.current.trace(trace);
               }, 0);
             }
           }}

@@ -241,6 +241,21 @@ justo antes del de jadx, decide:
 - **`text/characters`** da el nombre Unicode de cada carácter; lo sabe el JRE, así que la app no
   lleva la tabla.
 
+**Rastreo de un dato, S3-16** ([ADR-0006](adr/0006-rastreo-de-un-dato.md)). El motor sigue un valor
+por las funciones del proyecto y responde con un grafo:
+- **Una sesión por grafo.** `trace/start` recibe el sitio del código donde está el dato y `trace/more`
+  sigue. Cada respuesta llega a los 250 ms como mucho y trae **el grafo entero** hasta ese momento, así
+  que la app no tiene que juntar trozos. `trace/close` lo olvida, y se guardan los 32 últimos.
+- **Un hilo propio** (`forja-tracer`) y un grafo cada vez: todos comparten lo leído del código. Abrir
+  una clase o buscar no esperan a un rastreo.
+- **Lo cierto se sigue antes que lo posible.** Al llegar al límite de funciones (100 si no se pide
+  otro), lo que se queda fuera es lo menos seguro, y cada nodo dice cuánto falta.
+- **`trace/place` lleva de vuelta al código** y se pide al hacer clic, porque puede decompilar una
+  clase. Si jadx no escribe esa función en Java, da su sitio en el smali.
+- **Cuatro piezas:** `MethodCode` lee el bytecode de un método y sabe qué instrucción usa cada valor;
+  `TraceCode`, quién puede responder a una llamada y quién usa un campo; `DataTrace` hace el recorrido, y
+  `TracePlaces` relaciona Java y bytecode. `LibraryModel` dice qué se supone de las funciones de fuera.
+
 ## 3. Identificadores estables
 
 Los `nodeId` se construyen con los **nombres originales (raw)** de jadx: clase

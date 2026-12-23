@@ -5,6 +5,7 @@ import forja.adapter.JadxProject;
 import forja.adapter.OpenListener;
 import forja.adapter.TextMatcher;
 import forja.adapter.UnknownNodeException;
+import forja.adapter.UnknownTraceException;
 import forja.protocol.ClassCodeParams;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.ErrorCodes;
@@ -20,6 +21,11 @@ import forja.protocol.SearchTextParams;
 import forja.protocol.SearchTextResult;
 import forja.protocol.SymbolSearchParams;
 import forja.protocol.SymbolSearchResult;
+import forja.protocol.TraceParams;
+import forja.protocol.TracePlaceResult;
+import forja.protocol.TracePoint;
+import forja.protocol.TraceResult;
+import forja.protocol.TraceStartParams;
 import forja.protocol.TreeChildrenParams;
 import forja.protocol.TreeChildrenResult;
 import forja.protocol.TreeFilterParams;
@@ -48,8 +54,8 @@ import org.slf4j.LoggerFactory;
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
  * tree/filter}, {@code class/code}, {@code class/smali}, {@code resource/content}, {@code
- * node/usages}, {@code node/usagesIn}, {@code symbols/search}, {@code search/names} and {@code
- * search/text}. One project at a time.
+ * node/usages}, {@code node/usagesIn}, {@code symbols/search}, {@code search/names}, {@code
+ * search/text} and {@code trace/*}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -78,6 +84,8 @@ public final class ProjectService {
     static final int DEFAULT_NAMES_LIMIT = 500;
     static final int MAX_NAMES_LIMIT = 2_000;
     static final int MAX_SEARCH_SLICE = 256;
+    static final int DEFAULT_TRACE_LIMIT = 100;
+    static final int MAX_TRACE_LIMIT = 2_000;
 
     private final Tasks tasks;
     private final JadxProject.Options options;
@@ -91,6 +99,14 @@ public final class ProjectService {
 
     /** Where the text searches run, apart: the class the user opens must not queue behind one. */
     private final Executor searchers = newSearchers(Runtime.getRuntime().availableProcessors());
+
+    /** Where the traces run, one at a time: they share what they read (S3-16). */
+    private final Executor tracer =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "forja-tracer");
+                t.setDaemon(true);
+                return t;
+            });
 
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
     private JadxProject current; // guarded by lock
@@ -400,6 +416,69 @@ public final class ProjectService {
                 ctx -> withProject(p -> p.usagesIn(id, classId, ctx::checkCancelled)));
     }
 
+    /** Follows a value through the functions of the project (S3-16): the first slice. */
+    @JsonRequest("trace/start")
+    public CompletableFuture<TraceResult> startTrace(TraceStartParams params) {
+        if (params == null || params.classId() == null) {
+            return invalidParams("trace/start needs a classId.");
+        }
+        if (params.start() < 0) return invalidParams("trace/start needs a place in the code.");
+        int limit = params.limit() == null ? DEFAULT_TRACE_LIMIT : params.limit();
+        if (limit < 1 || limit > MAX_TRACE_LIMIT) {
+            return invalidParams("trace/start needs a limit from 1 to " + MAX_TRACE_LIMIT + ".");
+        }
+        return tasks.submit(
+                "Trace a value of " + params.classId(),
+                null,
+                tracer,
+                ctx ->
+                        withProject(p ->
+                                p.startTrace(
+                                        params.classId(),
+                                        params.nodeId(),
+                                        params.start(),
+                                        limit,
+                                        ctx::checkCancelled)));
+    }
+
+    /** The next slice of a trace. A cancelled one can be asked for again: nothing is lost. */
+    @JsonRequest("trace/more")
+    public CompletableFuture<TraceResult> continueTrace(TraceParams params) {
+        if (params == null) return invalidParams("trace/more needs a trace.");
+        return tasks.submit(
+                "Trace " + params.trace(),
+                null,
+                tracer,
+                ctx -> withProject(p -> p.continueTrace(params.trace(), ctx::checkCancelled)));
+    }
+
+    @JsonRequest("trace/close")
+    public CompletableFuture<Void> closeTrace(TraceParams params) {
+        if (params == null) return invalidParams("trace/close needs a trace.");
+        return tasks.submit(
+                "Close trace " + params.trace(),
+                null,
+                tracer,
+                ctx ->
+                        withProject(p -> {
+                            p.closeTrace(params.trace());
+                            return null;
+                        }));
+    }
+
+    /** Where the code shows a place of a trace. It may decompile a class: with the others. */
+    @JsonRequest("trace/place")
+    public CompletableFuture<TracePlaceResult> tracePlace(TracePoint params) {
+        if (params == null || params.methodId() == null) {
+            return invalidParams("trace/place needs a methodId and an offset.");
+        }
+        return tasks.submit(
+                "Place in " + params.methodId(),
+                null,
+                decompilers,
+                ctx -> withProject(p -> p.tracePlace(params)));
+    }
+
     private OpenProjectResult openNow(
             Path path, Tasks.TaskContext ctx, AtomicReference<JadxProject> installed) {
         long start = System.nanoTime();
@@ -477,6 +556,8 @@ public final class ProjectService {
             return use.apply(p);
         } catch (UnknownNodeException e) {
             throw Lifecycle.error(ErrorCodes.NODE_NOT_FOUND, e.getMessage());
+        } catch (UnknownTraceException e) {
+            throw Lifecycle.error(ErrorCodes.TRACE_NOT_FOUND, e.getMessage());
         } finally {
             lock.readLock().unlock();
         }

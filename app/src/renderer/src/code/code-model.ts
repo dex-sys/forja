@@ -304,6 +304,79 @@ export function usageTargetOf(code: string, a: CodeAnnotation): UsageTarget | nu
   return { nodeId, name: nameOf(code, a), kind };
 }
 
+/** A value to trace (S3-16), as `trace/start` takes it, and its name for the tab. */
+export interface TraceSymbol {
+  /** Absent for a call with no annotation. */
+  readonly nodeId?: string;
+  /** Where its annotation, or the call's name, starts. */
+  readonly start: number;
+  readonly name: string;
+}
+
+/**
+ * Whether there is a value to trace at `a` (S3-16): a local, a field, or what a call returns.
+ * Only in Java: smali has no annotations for its registers.
+ */
+export function canTrace(a: CodeAnnotation | null, view: string): boolean {
+  if (view !== 'java' || !a) return false;
+  const [, , kind, nodeId, declaration] = a;
+  if (kind === 'local' || kind === 'field' || kind === 'constant') return true;
+  return kind === 'method' && !declaration && !nodeId.endsWith(')V');
+}
+
+/** Words that may stand before a "(" and are not a call. */
+const NOT_CALLS: ReadonlySet<string> = new Set(
+  (
+    'abstract assert boolean break byte case catch char class const continue default do double ' +
+    'else enum extends final finally float for goto if implements import instanceof int ' +
+    'interface long native new package private protected public return short static strictfp ' +
+    'super switch synchronized this throw throws transient try void volatile while'
+  ).split(' '),
+);
+
+/** Comments and literals first, so nothing is looked for inside them; then words. */
+const JAVA_TOKENS =
+  /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|[\w$\u0080-\uffff]+/g;
+
+/** `new a.b.` before a name: what follows is a constructor. */
+const AFTER_NEW = /(?:^|[^\w$])new\s+(?:[\w$\u0080-\uffff]+\s*\.\s*)*$/;
+
+/**
+ * The call of a method the code does not annotate (one outside the APK, `getDeviceId()`) whose
+ * name holds `pos`, its end included: an identifier with a "(" right after it, that is not a
+ * keyword, not a constructor or an annotation, and not inside a comment or a literal.
+ */
+export function externalCallAt(
+  code: string,
+  pos: number,
+): { readonly start: number; readonly end: number; readonly name: string } | null {
+  for (const { 0: name, index: start } of code.matchAll(JAVA_TOKENS)) {
+    const end = start + name.length;
+    if (start > pos) return null;
+    if (pos > end || code[end] !== '(') continue;
+    if (/^["'/\d]/.test(name) || NOT_CALLS.has(name) || code[start - 1] === '@') return null;
+    const line = code.slice(code.lastIndexOf('\n', start - 1) + 1, start);
+    return AFTER_NEW.test(line) ? null : { start, end, name };
+  }
+  return null;
+}
+
+/** The value to trace at `pos`: `a`'s, or, where the code has no annotation, an external call's. */
+export function traceSymbolOf(
+  code: string,
+  a: CodeAnnotation | null,
+  view: string,
+  pos: number,
+): TraceSymbol | null {
+  if (!a) {
+    const call = view === 'java' ? externalCallAt(code, pos) : null;
+    return call && { start: call.start, name: call.name };
+  }
+  if (!canTrace(a, view)) return null;
+  const [start, end, , nodeId] = a;
+  return { nodeId, start, name: code.slice(start, end) };
+}
+
 /** A line is cut around the name past this many characters (as the engine does). */
 const MAX_PLACE_TEXT = 240;
 

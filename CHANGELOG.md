@@ -5,6 +5,13 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Añadido
+- **Rastreo de un dato** (S3-16): "Trace this value" (Ctrl+Mayús+T, clic derecho o el menú Go) sobre una
+  variable, un parámetro, un campo o una llamada abre en una pestaña el grafo de las funciones por las que
+  pasa, de dónde viene y a dónde va. Cada línea dice por qué: argumento, devuelto o campo. Lo que solo es
+  posible va con trazo discontinuo y lo dice, y donde el análisis se corta también. Un clic o Intro lleva a
+  la línea, y Atrás vuelve al grafo como estaba.
+
 ### Corregido
 - La ventana ya no se detiene más de 50 ms durante una búsqueda global (#88): el motor cede la CPU a la
   ventana y sus respuestas llevan 1.000 sitios como mucho.

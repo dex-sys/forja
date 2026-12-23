@@ -25,6 +25,9 @@ public final class ErrorCodes {
     /** The input file cannot be opened: missing, unreadable, or not an APK, DEX, JAR or AAR. */
     public static final int INPUT_UNREADABLE = -32013;
 
+    /** The value to trace is not in the bytecode where the code shows it, or the trace is gone. */
+    public static final int TRACE_NOT_FOUND = -32014;
+
     /** Request cancelled with {@code $/cancelRequest}. Same code as LSP. */
     public static final int REQUEST_CANCELLED = -32800;
 }
