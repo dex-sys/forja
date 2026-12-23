@@ -19,6 +19,7 @@ import {
   Text,
 } from 'react-aria-components';
 import { SEARCH_TAB, type TabKeyId } from '../search/tab-order';
+import { keysText } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { cx, iconProps } from '../ui/cx';
 import { deepActiveElement } from '../ui/focus';
@@ -199,7 +200,11 @@ export function ClassTabs({
           else if (key === SEARCH_TAB) onSelectSearch();
         }}
       >
-        <div className={cx(styles.bar)} data-empty={items.length === 0 || undefined}>
+        <div
+          className={cx(styles.bar)}
+          data-empty={items.length === 0 || undefined}
+          data-area={items.length > 0 ? 'tabs' : undefined}
+        >
           <TabList
             ref={list}
             aria-label={strings.tabs.label}
@@ -324,7 +329,7 @@ function CloseMark({ onClose }: { readonly onClose: () => void }) {
     <span
       className={cx(styles.close)}
       aria-hidden
-      title={strings.tabs.close}
+      title={strings.tabs.close(keysText('closeTab'))}
       // Not a press on the tab: it neither selects nor starts a drag.
       onPointerDown={(e) => {
         e.stopPropagation();
@@ -393,14 +398,16 @@ function TabMenu({
         >
           <MenuItem id="fix" textValue={strings.tabs.menu.keepOpen} className={cx(menuStyles.item)}>
             <Text slot="label">{strings.tabs.menu.keepOpen}</Text>
+            <Keyboard className={cx(menuStyles.keys)}>{keysText('keepTab')}</Keyboard>
           </MenuItem>
           <Separator className={cx(menuStyles.separator)} />
           <MenuItem id="close" textValue={strings.tabs.menu.close} className={cx(menuStyles.item)}>
             <Text slot="label">{strings.tabs.menu.close}</Text>
-            <Keyboard className={cx(menuStyles.keys)}>Ctrl+W</Keyboard>
+            <Keyboard className={cx(menuStyles.keys)}>{keysText('closeTab')}</Keyboard>
           </MenuItem>
           <MenuItem id="others" textValue={strings.tabs.menu.closeOthers} className={cx(menuStyles.item)}>
             <Text slot="label">{strings.tabs.menu.closeOthers}</Text>
+            <Keyboard className={cx(menuStyles.keys)}>{keysText('closeOthers')}</Keyboard>
           </MenuItem>
         </Menu>
       </Popover>

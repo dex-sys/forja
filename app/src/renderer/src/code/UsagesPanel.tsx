@@ -141,6 +141,7 @@ export function UsagesPanel({
       // Focusable from code only: it holds the focus until the first usages arrive.
       tabIndex={-1}
       className={cx(styles.panel)}
+      data-area="usages"
       aria-label={strings.usages.region}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.repeat || e.nativeEvent.defaultPrevented) return;

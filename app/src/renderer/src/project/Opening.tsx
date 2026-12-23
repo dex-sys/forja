@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import type { ProjectState } from '@shared/project';
 import { OpenPhase, type OpenPhaseCode } from '@shared/protocol';
 import { formatElapsed } from '../format';
+import { overlayOpen } from '../shortcuts/overlay';
+import { keysOf, matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
@@ -39,7 +41,8 @@ export function Opening({ state }: { readonly state: Opening }) {
   useEffect(() => {
     if (state.cancelling) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      // The shortcuts sheet closes with Esc too.
+      if (matches(e, 'cancelOpen') && !overlayOpen()) {
         e.preventDefault();
         void window.forja.project.cancelOpen();
       }
@@ -57,7 +60,7 @@ export function Opening({ state }: { readonly state: Opening }) {
       : strings.opening.elapsed(formatElapsed(elapsed));
 
   return (
-    <div className={styles.opening}>
+    <div className={styles.opening} data-area="main">
       <div className={styles.panel}>
         <Mark large />
         <h1 className={styles.title}>
@@ -100,7 +103,7 @@ export function Opening({ state }: { readonly state: Opening }) {
           }}
         >
           {strings.opening.cancel}
-          <Shortcut keys={['Esc']} />
+          <Shortcut keys={keysOf('cancelOpen')} />
         </Button>
       </div>
     </div>

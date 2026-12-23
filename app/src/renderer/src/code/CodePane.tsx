@@ -12,6 +12,7 @@ import {
 } from 'react';
 import type { TreeNode } from '@shared/protocol';
 import { packageName } from '../format';
+import { keysOf, matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { Button, IconButton } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
@@ -86,7 +87,7 @@ function HistoryNav({ history }: { readonly history: HistoryButtons }) {
     <div className={cx(styles.history)} role="group" aria-label={strings.code.history}>
       <IconButton
         label={strings.code.back}
-        shortcut={['Alt', '←']}
+        shortcut={keysOf('back')}
         isDisabled={!history.canGoBack}
         onPress={history.onBack}
       >
@@ -94,7 +95,7 @@ function HistoryNav({ history }: { readonly history: HistoryButtons }) {
       </IconButton>
       <IconButton
         label={strings.code.forward}
-        shortcut={['Alt', '→']}
+        shortcut={keysOf('forward')}
         isDisabled={!history.canGoForward}
         onPress={history.onForward}
       >
@@ -103,9 +104,6 @@ function HistoryNav({ history }: { readonly history: HistoryButtons }) {
     </div>
   );
 }
-
-/** The shortcut that switches between Java and smali (S2-09, decision of the PO). */
-export const SWITCH_VIEW_KEYS = ['Ctrl', 'Shift', 'S'] as const;
 
 const VIEW_OPTIONS = [
   { id: 'java', label: strings.code.view.java, hint: strings.code.view.showJava },
@@ -454,12 +452,13 @@ export function CodePane({
   function findKey(e: ReactKeyboardEvent): boolean {
     if (e.nativeEvent.defaultPrevented || e.metaKey) return false;
     const key = e.key.toLowerCase();
-    if (e.ctrlKey && !e.altKey && !e.shiftKey && key === 'f') {
+    if (matches(e, 'find')) {
       openFind();
       return true;
     }
-    if (e.key === 'F3' && !e.ctrlKey && !e.altKey) {
-      stepFind(e.shiftKey ? -1 : 1);
+    const previous = matches(e, 'findPrevious');
+    if (previous || matches(e, 'findNext')) {
+      stepFind(previous ? -1 : 1);
       return true;
     }
     const option = FIND_OPTION_KEYS[key];
@@ -607,6 +606,8 @@ export function CodePane({
       // past SLOW_CODE_MS, see the CSS).
       tabIndex={-1}
       className={cx(styles.pane)}
+      data-area="main"
+      data-code
       aria-label={strings.code.region}
       onKeyDown={onKeyDown}
       onClick={(e) => {
@@ -631,7 +632,7 @@ export function CodePane({
               options={VIEW_OPTIONS}
               selected={view}
               onChange={switchView}
-              shortcut={SWITCH_VIEW_KEYS}
+              shortcut={keysOf('switchView')}
             />
           </div>
         )}

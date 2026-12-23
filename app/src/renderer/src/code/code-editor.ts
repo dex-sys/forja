@@ -37,6 +37,7 @@ import {
 } from './code-model';
 import { oddMarks } from './odd-marks';
 import { EDITOR_SPECIALS } from '../ui/odd-chars';
+import { strings } from '../strings';
 
 /** Deepest indentation level with its own guide class; deeper lines draw this many. */
 export const MAX_GUIDES = 24;
@@ -269,6 +270,42 @@ const theme = EditorView.theme(
       fontSize: 'var(--size-sm)',
     },
     '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--color-line-subtle)' },
+    '.cm-panels.cm-panels-bottom': { borderTop: '1px solid var(--color-line-subtle)' },
+    // Go to line: the app's field and button, not the browser's.
+    '.cm-dialog': { padding: 'var(--space-3) var(--space-10) var(--space-3) var(--space-5)' },
+    '.cm-dialog label': { fontSize: 'inherit' },
+    '.cm-dialog .cm-textfield, .cm-dialog .cm-button': {
+      height: '26px',
+      margin: '0 var(--space-3) 0 0',
+      border: '1px solid var(--color-line-control)',
+      borderRadius: 'var(--radius-sm)',
+      fontSize: 'var(--size-sm)',
+      verticalAlign: 'middle',
+      outline: 'none',
+    },
+    '.cm-dialog .cm-textfield': {
+      marginLeft: 'var(--space-3)',
+      padding: '0 var(--space-4)',
+      background: 'var(--color-bg-sunken)',
+      color: 'var(--color-fg-strong)',
+      fontFamily: 'var(--font-code)',
+    },
+    '.cm-dialog .cm-button': {
+      padding: '0 var(--space-5)',
+      background: 'var(--color-bg-raised)',
+      color: 'var(--color-fg-default)',
+      fontFamily: 'var(--font-ui)',
+      cursor: 'pointer',
+    },
+    '.cm-dialog .cm-textfield:focus-visible, .cm-dialog .cm-button:focus-visible, .cm-dialog-close:focus-visible':
+      { outline: 'var(--size-focus-width) solid var(--color-focus-ring)' },
+    '.cm-dialog .cm-dialog-close': {
+      top: 'var(--space-3)',
+      right: 'var(--space-4)',
+      color: 'var(--color-fg-muted)',
+      fontSize: 'var(--size-md)',
+      cursor: 'pointer',
+    },
 
     // Syntax: semantic first (jadx), grammar where jadx says nothing.
     '.tok-keyword': { color: 'var(--syntax-keyword)' },
@@ -587,6 +624,7 @@ export function codeState(doc: CodeDocument, actions: CodeActions): EditorState 
     doc: doc.code,
     extensions: [
       EditorState.readOnly.of(true),
+      EditorState.phrases.of(strings.code.phrases),
       refuseInput,
       EditorView.contentAttributes.of({ 'aria-label': doc.label, 'aria-readonly': 'true' }),
       lineNumbers(),
