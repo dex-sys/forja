@@ -5,6 +5,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [0.2.0] - 2026-12-23
+
+Segunda versión (Sprint 2): seguir el rastro de cualquier símbolo con el teclado, con definición, usos,
+búsqueda, smali y recursos.
+
 ### Añadido
 - **Ir a definición** (S2-02): Ctrl+clic o F12 sobre una clase, un método, un campo o una variable
   local lleva a su declaración, en la clase que la declara y con la línea centrada. Ctrl subraya los
@@ -97,6 +102,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   la memoria: jadx conservaba procesadas las dependencias de cada clase decompilada, y ahora se
   descargan cada 1000 clases (S2-07).
 - «Go to line» (Ctrl+Alt+G) devuelve el cursor al código al cerrarse, y usa el estilo de la app (S2-12).
+- El README pedía `./gradlew build` para desarrollar, pero la app en desarrollo busca los jars de
+  `installDist`.
+- La comprobación sin red y del *sandbox* corre en **todos los PR**, como checks obligatorios de
+  `main` (#73, acción de la retro del Sprint 1).
+- El README dice qué versión de `gh` hace falta para comprobar la atestación: la de Debian 13 no la
+  trae (#71).
 
 ### Cambiado
 - Los nombres con letras de otros alfabetos salen como en el APK. Antes jadx los renombraba
@@ -109,12 +120,6 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   desplazamiento del editor tiene ahora el mismo estilo que las del resto de la app.
 - Las clases internas del árbol salen en el orden del código, como los miembros, y no por nombre
   (S2-20).
-
-### Arreglado
-- El README pedía `./gradlew build` para desarrollar, pero la app en desarrollo busca los jars de
-  `installDist`.
-- La comprobación sin red y del *sandbox* corre en **todos los PR**, como checks obligatorios de
-  `main` (#73, acción de la retro del Sprint 1).
 
 ## [0.1.0] - 2026-12-17
 
