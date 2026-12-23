@@ -217,6 +217,8 @@ texto. `search/text(scope, from, to)` busca en un tramo del código o de los rec
   medio MB por clase, que en Element agotaría el heap. `DecompileGate` deja decompilar a la vez, y
   cada 1000 clases para un momento y llama a `ClassNode.unload()`. Quien abre una clase no espera
   por ello más de un cuarto de segundo. Lo usa también buscar usos.
+- **La ventana va antes** (#88): el motor arranca con `nice 10`, fijado al crear el proceso para que lo
+  hereden todos sus hilos. Con el equipo libre decompila igual de rápido; cuando falta CPU, cede el turno.
 - **Una posición no basta para volver a un resultado.** Al decompilar otra vez una clase, jadx
   cambia declaraciones de sitio en una de cada diez, más o menos. El resultado lleva su línea, y
   la app la busca en el código que enseña (`resolvePlace`).
