@@ -1,10 +1,12 @@
-# Design system de Forja: v1.2
+# Design system de Forja: v1.3
 
 > **Estado:** v1.0 **aprobada por el PO el 2026-12-12**, con IBM Plex Sans como fuente de la UI.
 > La v1.1 (S1-06) solo añade dos tonos de brasa para que el botón primario cumpla AA también
 > en *hover* y pulsado (§9, punto 7); **aprobada por el PO el 2026-12-14**.
 > La **v1.2** (S1-13, petición del PO del 2026-12-14) cambia Iosevka por **JetBrains Mono** en
 > todo lo que viene del APK (§3).
+> La **v1.3** (S2-22, petición del PO) pone el **árbol** en **DejaVu Sans Mono** (§3) y hace que
+> la selección del código se vea también dentro de la línea del cursor (§2).
 > **Fuente de verdad:** [`tokens.json`](tokens.json). Desde el S1-06 la app genera las
 > variables CSS **al compilar** y el build **falla si algún contraste WCAG no llega al mínimo**
 > (87 de 87 pares cumplen AA). [`tokens.css`](tokens.css) es la copia que usan las maquetas: se
@@ -38,7 +40,7 @@ paneles, barras) se queda en carbón, callado y disciplinado.
 1. **El código es lo principal.** El editor tiene una superficie un paso más clara que lo
    que lo rodea. El color está en la sintaxis, no en la interfaz.
 2. **Lo que viene del APK se ve distinto.** Clases, métodos, paquetes y strings van
-   **siempre** en JetBrains Mono; el texto de la propia Forja va en IBM Plex Sans. Así se distingue
+   **siempre** en una monoespaciada (JetBrains Mono; en el árbol, DejaVu Sans Mono); el texto de la propia Forja va en IBM Plex Sans. Así se distingue
    de un vistazo qué es dato del binario y qué es la herramienta hablando, y un APK no puede
    hacer pasar un nombre de clase por un mensaje de la app.
 3. **El rojo significa "actual", no "error".** La brasa marca solo lo activo: pestaña,
@@ -52,7 +54,7 @@ paneles, barras) se queda en carbón, callado y disciplinado.
 
 | Por defecto habría salido… | Decidido | Por qué |
 |---|---|---|
-| Inter para la UI y monoespaciada en todo lo pequeño | **IBM Plex Sans** para la UI y una monoespaciada (**JetBrains Mono** desde la v1.2) solo para datos del APK | Separar el texto de la app del texto del binario es información y defensa (principio 2). Plex tiene un aire de ingeniería que encaja con el acero |
+| Inter para la UI y monoespaciada en todo lo pequeño | **IBM Plex Sans** para la UI y una monoespaciada (**JetBrains Mono** desde la v1.2) solo para datos del APK (DejaVu Sans Mono en el árbol desde la v1.3) | Separar el texto de la app del texto del binario es información y defensa (principio 2). Plex tiene un aire de ingeniería que encaja con el acero |
 | Cabeceras de panel en MAYÚSCULAS espaciadas ("EXPLORER") | Mayúscula solo inicial, peso medio | Menos ruido, más legible |
 | Anillo de foco del color de acento (rojo) | Anillo de **acero claro** | Un anillo rojo parece un error y desaparece sobre el botón primario |
 | Línea de destino resaltada en rojo saturado | **Tinte de brasa suave con marcador lateral** que se enfría | El rojo a línea completa es la convención de *breakpoint* o error en los IDEs. Corregido en la autocrítica |
@@ -104,6 +106,12 @@ paneles, barras) se queda en carbón, callado y disciplinado.
 | `syntax.comment` | `#848F9A` itálica | Comentarios de jadx (`/* loaded from … */`) |
 | `syntax.jadx-warning` | paja itálica | `/* JADX WARN … */`: avisos del descompilador, que conviene ver |
 | **declaración** | peso 600 | El miembro en su definición, gracias a la metadata de jadx (`isDecl`) |
+
+**Selección y línea activa (S2-22).** `syntax.selection` (`#1E3966`) es un azul que destaca sobre el
+editor, con los colores del código a 4,5:1 o más. Solo los comentarios bajan, a 3:1 o más, y
+mientras están seleccionados: un azul que los respete apenas se vería. La selección se pinta
+debajo del texto, así que mientras la hay la línea del cursor no se marca: su fondo la taparía.
+El número de línea activo sigue marcado.
 
 El resaltado es **semántico**: viene de las anotaciones de `ICodeMetadata`, no de una
 gramática. Así un campo es púrpura donde se declara y también en `this.f1127a`.
@@ -194,14 +202,20 @@ que las del resto de la app.
 | Rol | Fuente | Tamaños |
 |---|---|---|
 | Interfaz | **IBM Plex Sans** 400/500/600 (OFL) | 11 · 12 · **13 (base)** · 14 · 16 · 21 · 36 |
-| Datos del APK y código | **JetBrains Mono** 400/400 itálica/600 (OFL) | Código 14/22 (configurable); identificadores en la UI, 12–13 |
+| Datos del APK y código (`font-code`) | **JetBrains Mono** 400/400 itálica/600 (OFL) | Código 14/22 (configurable); identificadores en la UI, 12–13 |
+| Nombres en el árbol (`font-tree`) | **DejaVu Sans Mono** 400 (licencia Bitstream Vera) | 12–13 |
 
+- **v1.3: DejaVu Sans Mono en el árbol** (S2-22, petición del PO): clases, paquetes, miembros,
+  recursos y el resultado de su filtro. El código, las pestañas, los resultados de búsqueda, la
+  ruta y Ctrl+N siguen en JetBrains Mono, igual que los glifos de tipo. Tiene el mismo ancho por
+  carácter, así que la barra lateral no cambia. Trae cirílico y griego.
 - Las ligaduras están **desactivadas** por defecto (`"calt" 0`) y se activan en Ajustes.
 - Las cifras de la barra de estado y del gutter son tabulares.
 - Las fuentes se incluyen en la app y no dependen de las del sistema. Van en
-  `app/src/renderer/src/assets/fonts/`, con sus licencias OFL al lado (las maquetas las usan
+  `app/src/renderer/src/assets/fonts/`, con sus licencias al lado (las maquetas las usan
   desde ahí). IBM Plex Sans es el subconjunto latino de Fontsource; JetBrains Mono, los
-  *webfonts* completos de la release oficial v2.304 (latino, cirílico y griego), §12.
+  *webfonts* completos de la release oficial v2.304 (latino, cirílico y griego); DejaVu Sans
+  Mono, el TTF completo del paquete de Debian, sin modificar (§12).
 - **v1.2: JetBrains Mono en lugar de Iosevka** (petición del PO del 2026-12-14). Es un 20 %
   más ancha. El PO eligió seguir en 14/22 viendo el código a 13/20 y a 14/22, y la barra
   lateral empieza en 320 px en vez de 280, para que en el árbol quepan los mismos caracteres
@@ -367,5 +381,9 @@ temas de sintaxis alternativos. Van al backlog si los pides.
   | `jetbrains-mono-400-normal.woff2` | `JetBrainsMono-Regular.woff2` | `a9cb1cd82332b23a47e3a1239d25d13c86d16c4220695e34b243effa999f45f2` |
   | `jetbrains-mono-400-italic.woff2` | `JetBrainsMono-Italic.woff2` | `cb6a1b246318ed3885d7dffa14a2609297fe80e9b8e500bea33b52fa312a36a4` |
   | `jetbrains-mono-600-normal.woff2` | `JetBrainsMono-SemiBold.woff2` | `918edad542a1da608fd2ba8daebaff9ac802309103fe760eed465b8b4e47faf1` |
+- **DejaVu Sans Mono:** licencia Bitstream Vera (los cambios de DejaVu son de dominio público),
+  en `app/src/renderer/src/assets/fonts/LICENSE-DejaVu.txt`. El fichero
+  `dejavu-sans-mono-400-normal.ttf` es `DejaVuSansMono.ttf` del paquete `fonts-dejavu-mono`
+  2.37-8 de Debian, sin modificar (SHA-256 `54bf827eb99404e8f430c330ad30f063334f637eba0109b6a18d4f566a8e9dd8`).
 - Iconos: trazos de Lucide (`lucide-react`), licencia ISC. Se atribuye en "Acerca de".
 - Componentes: React Aria (`react-aria-components`), Apache-2.0.
