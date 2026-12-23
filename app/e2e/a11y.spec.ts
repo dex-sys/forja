@@ -147,6 +147,22 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await check('code menu');
   await page.keyboard.press('Escape');
 
+  // The menu bar (S2-23): a menu with radios and disabled rows, and the submenu.
+  await page.keyboard.press('F10');
+  await page.keyboard.press('v');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu', { name: 'View' })).toBeVisible();
+  await check('menu bar, View');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('menu', { name: 'Open recent' })).toBeVisible();
+  await check('menu bar, Open recent');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
   await page.keyboard.press('Control+n');
   const box = page.getByRole('dialog', { name: 'Go to class or symbol' });
   await box.getByRole('combobox').or(box.getByRole('textbox')).fill('greet');

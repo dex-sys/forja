@@ -168,6 +168,8 @@ En el código se marcan solo los identificadores: en las cadenas y los comentari
 **Hoja de atajos (S2-12).** Es una ventana sobre la app, con el mismo aspecto que la de Ctrl+N: buscador
 arriba y los grupos en dos columnas, que pasan a una si no caben. Cada fila lleva la acción, dónde
 funciona, atenuado, y sus teclas a la derecha.
+- **Barra de menús (S2-23):** en la cabecera, entre la marca y el nombre del fichero, con la superficie
+  y las filas del menú contextual. Cada entrada sale siempre, desactivada si no se puede usar.
 - **Una sola lista** (`shortcuts/shortcuts.ts`) da las teclas a la hoja, los menús y los tooltips. Un
   atajo nuevo se añade ahí; no se escriben teclas a mano en otro sitio.
 - **Zonas de F6:** árbol, pestañas, código o búsqueda, usos y barra de estado. Una zona nueva se marca

@@ -462,6 +462,12 @@ function usagesAtPos(doc: CodeDocument, pos: number): UsageTarget | null {
   return a ? usageTargetOf(doc.code, a) : null;
 }
 
+/** What Go to definition and Find usages act on at the caret, for the menu bar (S2-23). */
+export function symbolAtCaret(view: EditorView, doc: CodeDocument) {
+  const head = view.state.selection.main.head;
+  return { definition: definitionAtPos(doc, head), usages: usagesAtPos(doc, head) };
+}
+
 /**
  * The symbol under the pointer, if it leads somewhere. The pointer must be on the name itself:
  * CodeMirror gives the nearest position for any point, the empty end of a line included.

@@ -1,0 +1,64 @@
+/* A classic menu bar (S2-23): its menus are the code's context menu's surfaces and rows. */
+.bar {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
+.title {
+  height: var(--size-row);
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-default);
+  font-size: var(--size-sm);
+  cursor: default;
+  outline: none;
+}
+.title:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-fg-strong);
+}
+.title[aria-expanded='true'] {
+  background: var(--color-bg-overlay);
+  color: var(--color-fg-strong);
+}
+.title:focus-visible,
+.title[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+/* Menus of a bar open and close at once; a short window scrolls them. */
+.popover.popover {
+  overflow: auto;
+}
+.popover.popover[data-entering],
+.popover.popover[data-exiting] {
+  animation: none;
+}
+/* A column for the radio and check marks, the same for every row of the menu. */
+.marked [role^='menuitem'] {
+  position: relative;
+  padding-left: var(--space-9);
+}
+.mark {
+  position: absolute;
+  left: var(--space-4);
+  display: flex;
+}
+.recent {
+  max-width: 480px;
+}
+.name,
+.folder {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.name {
+  flex: none;
+  max-width: 260px;
+}
+.folder {
+  min-width: 0;
+}

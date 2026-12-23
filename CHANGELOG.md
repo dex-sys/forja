@@ -6,6 +6,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Barra de menús** (S2-23): File, Edit, View, Go, Tabs y Help en la cabecera, con todas las acciones
+  y su atajo; lo que no se puede usar sale desactivado. Se abre con el ratón, con Alt o con F10, y al
+  cerrarla el cursor vuelve a su sitio. Son nuevos abrir un reciente desde el menú, salir con Ctrl+Q y
+  la pantalla completa con F11.
 - **Ir a definición** (S2-02): Ctrl+clic o F12 sobre una clase, un método, un campo o una variable
   local lleva a su declaración, en la clase que la declara y con la línea centrada. Ctrl subraya los
   símbolos que llevan a algún sitio. Si jadx no escribe el miembro, se abre su clase con una nota.

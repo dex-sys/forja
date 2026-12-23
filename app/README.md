@@ -234,6 +234,21 @@ FORJA_E2E_CONTROL=1 npm run e2e:offline -- controls   # control: esta pasada tie
     después.
 - **Fuera de esta historia:** smali (S2-09).
 
+## Barra de menús (S2-23)
+
+File, Edit, View, Go, Tabs y Help en la cabecera (`src/renderer/src/menu/`), dibujada por la app: el
+menú nativo de Electron sigue quitado.
+
+- **Teclado:** un solo tabulador. Alt sola o F10 llevan a la barra y la dejan; ←/→ cambian de menú,
+  también con uno abierto; Intro, Espacio o ↓ abren; una letra salta; Esc cierra y, otra vez, sale.
+  Es además un área de F6.
+- **Mismas funciones que las teclas:** cada entrada muestra su atajo de `shortcuts.ts` y aparece
+  siempre, desactivada si no se puede usar. Un test falla si un atajo no tiene entrada ni motivo.
+- **Foco:** lo que lo tenía (también el cursor dentro del *shadow root*) se guarda al ir a la barra,
+  la acción se aplica a eso, y al cerrar se devuelve.
+- **Ventana:** salir (Ctrl+Q), pantalla completa (F11) y zoom van por IPC validado. La plataforma
+  *headless* no tiene pantalla completa: las pruebas solo comprueban que se pide.
+
 ## Árbol de clases (S1-09)
 
 - **Componentes:** el `Tree` de React Aria con su `Virtualizer`, filas de 24 px. Solo se montan
