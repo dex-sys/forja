@@ -5,6 +5,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [0.2.0] - 2026-12-23
+
+Segunda versión (Sprint 2): seguir el rastro de cualquier símbolo con el teclado, con definición, usos,
+búsqueda, smali y recursos.
+
 ### Añadido
 - **Barra de menús** (S2-23): File, Edit, View, Go, Tabs y Help en la cabecera, con todas las acciones
   y su atajo; lo que no se puede usar sale desactivado. Se abre con el ratón, con Alt o con F10, y al
@@ -101,6 +106,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   la memoria: jadx conservaba procesadas las dependencias de cada clase decompilada, y ahora se
   descargan cada 1000 clases (S2-07).
 - «Go to line» (Ctrl+Alt+G) devuelve el cursor al código al cerrarse, y usa el estilo de la app (S2-12).
+- El README pedía `./gradlew build` para desarrollar, pero la app en desarrollo busca los jars de
+  `installDist`.
+- La comprobación sin red y del *sandbox* corre en **todos los PR**, como checks obligatorios de
+  `main` (#73, acción de la retro del Sprint 1).
+- El README dice qué versión de `gh` hace falta para comprobar la atestación: la de Debian 13 no la
+  trae (#71).
 - «Find usages» de un método incluye las llamadas hechas a través de la interfaz que implementa o de la
   clase padre. `super.metodo()` no cuenta, porque nunca ejecuta el que lo sobrescribe (#99).
 - La selección de texto se ve también en la línea del cursor, que la tapaba, y con un azul más claro de
@@ -118,12 +129,6 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   desplazamiento del editor tiene ahora el mismo estilo que las del resto de la app.
 - Las clases internas del árbol salen en el orden del código, como los miembros, y no por nombre
   (S2-20).
-
-### Arreglado
-- El README pedía `./gradlew build` para desarrollar, pero la app en desarrollo busca los jars de
-  `installDist`.
-- La comprobación sin red y del *sandbox* corre en **todos los PR**, como checks obligatorios de
-  `main` (#73, acción de la retro del Sprint 1).
 
 ## [0.1.0] - 2026-12-17
 

@@ -131,7 +131,9 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
     // Once the menu has gone (the shortcuts' guard) and the focus is where it was, so the action
     // finds what a key press would; one that moves the focus then wins.
     requestAnimationFrame(() => {
-      if (to?.isConnected) onGiveBack(to);
+      const at = deepActiveElement();
+      // Unless it is already somewhere else, on purpose: a field clicked right after.
+      if (to?.isConnected && (!at || inMenuBar(at))) onGiveBack(to);
       requestAnimationFrame(() => {
         // Nothing had it: the menu going away may have put it on the title meanwhile.
         if (!to?.isConnected && inMenuBar(document.activeElement)) deepActiveElement()?.blur();

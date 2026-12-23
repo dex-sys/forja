@@ -95,7 +95,13 @@ else
   status=1
 fi
 
-kill "$app" 2> /dev/null || true
+# $app is only the shell that launched it: the app itself is found by its executable. It closes its
+# engine as it quits.
+for proc in /proc/[0-9]*; do
+  [[ $(readlink "$proc/exe" 2> /dev/null) == "$root/forja" ]] || continue
+  [[ $(tr '\0' ' ' < "$proc/cmdline" 2> /dev/null) == *--type=* ]] && continue
+  kill "${proc#/proc/}" 2> /dev/null || true
+done
 wait "$app" 2> /dev/null || true
 
 # Given --no-sandbox (as the AppImage's launcher adds it where user namespaces are restricted),

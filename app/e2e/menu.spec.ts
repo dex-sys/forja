@@ -35,6 +35,17 @@ const item = (page: Page, name: MenuName, label: string) =>
     .locator('[role^=menuitem]')
     .filter({ has: page.getByText(label, { exact: true }) });
 
+/** The bar gives the focus back, and acts, a few frames after a menu closes: no person is faster. */
+const settled = (page: Page) =>
+  page.evaluate(async () => {
+    for (let i = 0; i < 4; i++) await new Promise((next) => requestAnimationFrame(next));
+  });
+
+async function escape(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await settled(page);
+}
+
 /** F10, along the bar, and down into `name`. */
 async function openMenu(page: Page, name: MenuName): Promise<void> {
   // The last one has given the focus back.
@@ -59,6 +70,7 @@ async function choose(page: Page, name: MenuName, label: string): Promise<void> 
   await expect(wanted).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(menu(page, name)).toBeHidden();
+  await settled(page);
 }
 
 /** The labels of the disabled rows of each menu, as ← → goes through them. */
@@ -76,9 +88,9 @@ async function disabled(page: Page, shot?: string): Promise<Record<string, strin
   }
   // Round the end, to the first again.
   await expect(menu(page, 'File')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await escape(page);
   await expect(title(page, 'File')).toBeFocused();
-  await page.keyboard.press('Escape');
+  await escape(page);
   return found;
 }
 
@@ -166,15 +178,15 @@ test('the bar is one stop, opened by Alt or F10, with letters, arrows and Esc', 
   await page.keyboard.press('e');
   await page.keyboard.press('Enter');
   await expect(item(page, 'Edit', 'Select all')).toBeFocused();
-  await page.keyboard.press('Escape');
+  await escape(page);
   await page.keyboard.press('Space');
   await expect(menu(page, 'Edit')).toBeVisible();
   await page.keyboard.type('sea');
   await expect(item(page, 'Edit', 'Search the whole APK')).toBeFocused();
-  await page.keyboard.press('Escape');
+  await escape(page);
   await expect(menu(page, 'Edit')).toBeHidden();
   await expect(title(page, 'Edit')).toBeFocused();
-  await page.keyboard.press('Escape');
+  await escape(page);
   await expect(editor).toBeFocused();
 
   // The pointer: a click opens, hovering another switches, a click outside closes.
@@ -259,7 +271,7 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   await find.press('Escape');
   await choose(page, 'Go', 'Filter classes and files');
   await expect(page.getByRole('textbox', { name: 'Filter classes and files' })).toBeFocused();
-  await page.keyboard.press('Escape');
+  await escape(page);
 
   await editor.focus();
   await choose(page, 'Go', 'Line…');
@@ -274,7 +286,7 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   await choose(page, 'Go', 'Class or symbol…');
   const box = page.getByRole('dialog', { name: 'Go to class or symbol' });
   await expect(box).toBeVisible();
-  await page.keyboard.press('Escape');
+  await escape(page);
   await expect(box).toBeHidden();
   await expect(editor).toBeFocused();
 
@@ -282,8 +294,8 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   await openMenu(page, 'View');
   await expect(item(page, 'View', 'Java')).toHaveAttribute('aria-checked', 'true');
   await expect(item(page, 'View', 'Smali')).toHaveAttribute('aria-checked', 'false');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await escape(page);
+  await escape(page);
   await choose(page, 'View', 'Smali');
   const smali = code(page, 'Greeter.smali');
   await expect(smali).toContainText('.class');
@@ -316,8 +328,8 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   await openMenu(page, 'View');
   await expect(item(page, 'View', 'Full screen')).toHaveAttribute('aria-checked', 'true');
   await screen(page, '32-menu-view-full-screen');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await escape(page);
+  await escape(page);
   await page.keyboard.press('F11');
   await expect.poll(fullScreen).toBe(false);
 
@@ -344,8 +356,8 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   await openMenu(page, 'Tabs');
   await expect(item(page, 'Tabs', 'Move right')).toHaveAttribute('aria-disabled', 'true');
   await expect(item(page, 'Tabs', 'Move left')).not.toHaveAttribute('aria-disabled', 'true');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await escape(page);
+  await escape(page);
   await choose(page, 'Tabs', 'Move left');
   await expect(tabs(page).first()).toContainText('MainActivity');
   await choose(page, 'Go', 'Back');
@@ -367,8 +379,8 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   await expect(item(page, 'Edit', 'Find in the code')).toHaveAttribute('aria-disabled', 'true');
   // Select all is the field's.
   await expect(item(page, 'Edit', 'Select all')).not.toHaveAttribute('aria-disabled', 'true');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await escape(page);
+  await escape(page);
   await expect(field).toBeFocused();
 
   // Next area goes on from what had the focus; Help opens the sheet, which gives it back.
@@ -379,7 +391,7 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   await choose(page, 'Help', 'Keyboard shortcuts');
   const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(sheet).toBeVisible();
-  await page.keyboard.press('Escape');
+  await escape(page);
   await expect(status).toBeFocused();
 });
 
@@ -399,12 +411,12 @@ test('File opens, reopens a recent file and quits; narrow windows keep the bar',
   await expect(recent.getByRole('menuitem', { name: /forja-fixtures\.apk/ })).toBeFocused();
   await screen(page, '33-menu-recents');
   // Esc closes the menus, the next one leaves the bar.
-  await page.keyboard.press('Escape');
+  await escape(page);
   await expect(recent).toBeHidden();
-  await page.keyboard.press('Escape');
+  await escape(page);
   await expect(menu(page, 'File')).toBeHidden();
   await expect(title(page, 'File')).toBeFocused();
-  await page.keyboard.press('Escape');
+  await escape(page);
   await expect(code(page, 'Greeter.java')).toBeFocused();
 
   // With the pointer too: over "Open recent" its list opens, and a press stays in the menus.
@@ -432,8 +444,8 @@ test('File opens, reopens a recent file and quits; narrow windows keep the bar',
   for (const name of MENUS) {
     await openMenu(page, name);
     await screen(page, `34-menu-900-${name.toLowerCase()}`);
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
+    await escape(page);
+    await escape(page);
   }
   // And at 200 %.
   await app.evaluate(({ BrowserWindow }) => {
@@ -451,8 +463,8 @@ test('File opens, reopens a recent file and quits; narrow windows keep the bar',
   // The bar stays whole; the file's name is what gives way.
   const help = await title(page, 'Help').boundingBox();
   expect(help && help.x + help.width).toBeLessThanOrEqual(450);
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await escape(page);
+  await escape(page);
   await app.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(1);
   });
@@ -512,32 +524,32 @@ test('the Esc that closes a menu or leaves the bar does nothing else, held too',
 
     await page.keyboard.press('F10');
     await expect(title(page, 'File')).toBeFocused();
-    await page.keyboard.press('Escape');
+    await escape(page);
     await expect(cancel).toBeFocused();
     expect.soft(await cancels(), 'Esc leaving the bar').toBe(0);
 
     await openMenu(page, 'View');
-    await page.keyboard.press('Escape');
+    await escape(page);
     await expect(menu(page, 'View')).toBeHidden();
     await expect(title(page, 'View')).toBeFocused();
-    await page.keyboard.press('Escape');
+    await escape(page);
     await expect(cancel).toBeFocused();
     expect.soft(await cancels(), 'Esc closing a menu, then leaving').toBe(0);
 
     // A menu with every row disabled has the focus on itself.
     await openMenu(page, 'Tabs');
-    await page.keyboard.press('Escape');
+    await escape(page);
     await expect(menu(page, 'Tabs')).toBeHidden();
     await expect(title(page, 'Tabs')).toBeFocused();
-    await page.keyboard.press('Escape');
+    await escape(page);
     await expect(cancel).toBeFocused();
     expect.soft(await cancels(), 'Esc closing a menu with nothing enabled').toBe(0);
 
     // With the pointer: the focus is on the title, or in the menu.
     await title(page, 'File').click();
-    await page.keyboard.press('Escape');
+    await escape(page);
     await expect(menu(page, 'File')).toBeHidden();
-    await page.keyboard.press('Escape');
+    await escape(page);
     await expect(cancel).toBeFocused();
     expect.soft(await cancels(), 'Esc after a click').toBe(0);
 
@@ -550,7 +562,7 @@ test('the Esc that closes a menu or leaves the bar does nothing else, held too',
     expect.soft(await cancels(), 'a held Esc').toBe(0);
 
     // Out of the bar, Esc cancels as ever.
-    await page.keyboard.press('Escape');
+    await escape(page);
     await expect.poll(cancels).toBeGreaterThan(0);
   } finally {
     // Gone already if a cancel restarted it.
@@ -593,8 +605,8 @@ test('Copy and Select all act on the text field that had the focus', async ({ la
     await openMenu(page, 'Edit');
     await expect.soft(item(page, 'Edit', 'Copy')).toHaveAttribute('aria-disabled', 'true');
     await expect.soft(item(page, 'Edit', 'Select all')).not.toHaveAttribute('aria-disabled', 'true');
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
+    await escape(page);
+    await escape(page);
     await expect(field).toBeFocused();
 
     await field.press('Home');
@@ -620,7 +632,7 @@ test('Copy and Select all act on the text field that had the focus', async ({ la
   await inField(find, 'count');
   // Leaving the bar with Esc is not an Esc for the find bar.
   await page.keyboard.press('F10');
-  await page.keyboard.press('Escape');
+  await escape(page);
   await expect(find).toBeFocused();
 
   const filter = page.getByRole('textbox', { name: 'Filter classes and files' });
@@ -691,4 +703,22 @@ test('Line… ends in the go-to-line box, open already or not', async ({ launch 
   await type();
   await page.keyboard.press('Control+Alt+g');
   await inBox('Ctrl+Alt+G, from the box');
+});
+
+test('an action of the menu does not take the focus from a field that has it meanwhile', async ({
+  launch,
+}) => {
+  const { page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  await expect(code(page, 'Greeter.java')).toBeFocused();
+  await openMenu(page, 'Tabs');
+  // In the same frame: the item is chosen, and the filter takes the focus.
+  await item(page, 'Tabs', 'Keep open').evaluate((el) => {
+    (el as HTMLElement).click();
+    document.querySelector<HTMLElement>('aside input')?.focus();
+  });
+  await expect(menu(page, 'Tabs')).toBeHidden();
+  await settled(page);
+  await expect(page.locator('aside input')).toBeFocused();
 });
