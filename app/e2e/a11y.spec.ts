@@ -159,9 +159,16 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('menu', { name: 'Open recent' })).toBeVisible();
   await check('menu bar, Open recent');
+  // One at a time: an Escape sent while a menu is still closing is lost.
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: 'Open recent' })).toBeHidden();
+  await expect(page.getByRole('menuitem', { name: 'Open recent' })).toBeFocused();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: 'File' })).toBeHidden();
+  const file = page.getByRole('menubar').getByRole('menuitem', { name: 'File' });
+  await expect(file).toBeFocused();
   await page.keyboard.press('Escape');
+  await expect(file).not.toBeFocused();
 
   await page.keyboard.press('Control+n');
   const box = page.getByRole('dialog', { name: 'Go to class or symbol' });

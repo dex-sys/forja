@@ -107,10 +107,12 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-23 | #93, #94, #95 | Decisión del PO | Tras probar la candidata 0.2.0, pide ver la selección de texto, una fuente más estándar en el árbol (elige DejaVu Sans Mono) y una barra de menús clásica. Entran en la 0.2.0. Los comentarios, el gráfico de llamadas entre clases (#52) y React Native con Hermes (#96) van al Sprint 3, los comentarios (#31) los primeros. |
 | 2026-12-23 | #93, #94 | Hecho | PR #97. La línea del cursor tapaba la selección. Revisión sin hallazgos importantes. |
 | 2026-12-23 | #95 | Hecho | PR #98. Revisión: tres hallazgos, corregidos con sus pruebas. |
+| 2026-12-23 | #99 | Hecho | PR #101. El PO pregunta si los usos funcionan entre ficheros. Comparado con el bytecode de Binary Eye, no falta ningún fichero con un uso directo, pero 3.733 métodos no mostraban las llamadas a través de su interfaz o su clase padre; ahora, ninguno. Revisión: tres hallazgos, corregidos. Queda #100, a mantenimiento. |
 
 ## Review
 
-*Pendiente de la prueba del PO.*
+*Aceptado por el PO el 2026-12-23, tras probar la candidata 0.2.0.* Pidió comprobar antes que «Find
+usages» funciona entre ficheros; de ahí salió #99, arreglado antes de publicar.
 
 **Objetivo:** seguir el rastro de cualquier símbolo sin tocar el ratón. Las 14 historias del compromiso
 están fusionadas, y también lo que el PO pidió al probar la primera candidata.
@@ -136,14 +138,14 @@ están fusionadas, y también lo que el PO pidió al probar la primera candidata
 - **Velocidad:** los 55 puntos del compromiso, sin recortes, y 6 más de dos historias añadidas al final
   (S2-22 y S2-23): 61 puntos y 16 historias. El Sprint 1 dio 55.
 - **Calidad al cierre:**
-  - la app tiene 389 tests, el motor 276 y hay 27 pruebas de punta a punta, todos en verde;
+  - la app tiene 389 tests, el motor 281 y hay 27 pruebas de punta a punta, todos en verde;
   - cinco checks son obligatorios en `main`; dos de ellos vigilan que Forja no se conecte a nada;
-  - la revisión de cada PR encontró 52 defectos en total; 51 se arreglaron en su mismo PR.
+  - la revisión de cada PR encontró 55 defectos en total; 54 se arreglaron en su mismo PR.
 - **Rendimiento con Element** (31 420 clases, 4 GB de heap): la primera búsqueda en el código tarda
   3 min 7 s, porque decompila todo el APK; las siguientes, 1,1 s.
 - **Deuda conocida**, en mantenimiento y sin sprint: #69 (Esc y un paquete plegado), #71 (se cierra al
   comprobar el README con esta release), #88 (la búsqueda pasa a veces de 50 ms), #89 y #90
-  (accesibilidad).
+  (accesibilidad), #100 (ficheros con un uso que jadx no escribe).
 - **Sin comprobar:** un lector de pantalla real, un teclado español físico (AltGr y la barra de menús), y en
   Hyprland la pantalla completa y Alt+arrastrar.
 

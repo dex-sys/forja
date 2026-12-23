@@ -112,6 +112,8 @@ búsqueda, smali y recursos.
   `main` (#73, acción de la retro del Sprint 1).
 - El README dice qué versión de `gh` hace falta para comprobar la atestación: la de Debian 13 no la
   trae (#71).
+- «Find usages» de un método incluye las llamadas hechas a través de la interfaz que implementa o de la
+  clase padre. `super.metodo()` no cuenta, porque nunca ejecuta el que lo sobrescribe (#99).
 - La selección de texto se ve también en la línea del cursor, que la tapaba, y con un azul más claro de
   distinguir (#93).
 
