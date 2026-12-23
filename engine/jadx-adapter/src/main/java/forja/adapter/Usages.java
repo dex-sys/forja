@@ -62,6 +62,8 @@ final class Usages {
             }
             if (mth != null) {
                 for (MethodNode parent : overridden(mth)) {
+                    // Its class too: jadx does not list every use a class makes of its own members.
+                    users.add(parent.getParentClass());
                     for (MethodNode m : parent.getUseIn()) users.add(m.getParentClass());
                 }
             }
