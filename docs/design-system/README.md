@@ -16,6 +16,7 @@
 |---|---|---|
 | Bienvenida | [`screens/welcome.png`](screens/welcome.png) | [`mockups/welcome.html`](mockups/welcome.html) |
 | Vista principal (árbol, código, usos) | [`screens/workbench.png`](screens/workbench.png) | [`mockups/workbench.html`](mockups/workbench.html) |
+| Rastreo de un dato (S3-15, PO delegado) | [`screens/trace.png`](screens/trace.png) | [`mockups/trace.html`](mockups/trace.html) |
 | Especímenes: tokens, componentes y estados | [`screens/specimen.png`](screens/specimen.png) | [`mockups/specimen.html`](mockups/specimen.html) |
 
 Las maquetas son HTML estático que solo usa tokens. Se abren directamente en el navegador.
