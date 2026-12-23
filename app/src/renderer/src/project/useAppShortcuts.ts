@@ -84,3 +84,23 @@ export function useTabKeys(on: { readonly current: ((key: TabKey) => boolean) | 
     };
   }, [on]);
 }
+
+/**
+ * Ctrl+Q and F11 (S2-23): the window's keys, which work on any screen and over a dialog or menu.
+ */
+export function useWindowKeys(): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const exit = matches(e, 'exit');
+      if (!exit && !matches(e, 'fullScreen')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      void (exit ? window.forja.window.close() : window.forja.window.toggleFullScreen());
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
+}

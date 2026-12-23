@@ -5,6 +5,7 @@ import { IpcChannels } from '@shared/engine-status';
 import { ProjectChannels } from '@shared/project';
 import { CodeChannels } from '@shared/code';
 import { TreeChannels } from '@shared/tree';
+import { WindowChannels, type ZoomCommand } from '@shared/window';
 import { APP_ENTRY } from './app-files';
 import { registerAppScheme, serveApp } from './app-protocol';
 import { EngineProcess } from './engine/engine-process';
@@ -27,7 +28,7 @@ import { parseUsagesArgs, parseUsagesInArgs, UsagesService } from './project/usa
 import { parseFilterArgs, parseNodeIdArgs, TreeService } from './project/tree-service';
 import { NO_SANDBOX_MESSAGE, NO_SANDBOX_TITLE, refusesToRun } from './sandbox';
 import { handleFromApp, hardenSession, lockDownWebContents } from './security';
-import { nextZoomFactor, zoomCommand } from './zoom';
+import { nextZoomFactor, parseZoomArgs, windowState, zoomCommand } from './zoom';
 
 // --color-bg-app: avoids a white flash before the renderer paints.
 const BG_APP = '#16191D';
@@ -123,6 +124,10 @@ async function openWithDialog(): Promise<void> {
   }
 }
 
+function zoom(win: BrowserWindow, command: ZoomCommand): void {
+  win.webContents.setZoomFactor(nextZoomFactor(win.webContents.getZoomFactor(), command));
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
@@ -153,18 +158,15 @@ function createWindow(): void {
 
   // Interface zoom (RNF-12) with Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+wheel: without the native
   // menu nobody else answers them.
-  const zoom = (command: 'in' | 'out' | 'reset') => {
-    win.webContents.setZoomFactor(nextZoomFactor(win.webContents.getZoomFactor(), command));
-  };
   win.webContents.on('before-input-event', (event, input) => {
     const command = zoomCommand(input);
     if (command) {
       event.preventDefault();
-      zoom(command);
+      zoom(win, command);
     }
   });
   win.webContents.on('zoom-changed', (_event, direction) => {
-    zoom(direction);
+    zoom(win, direction);
   });
 
   mainWindow = win;
@@ -177,6 +179,21 @@ function createWindow(): void {
 // IPC: only the app's own top frame, and only with the arguments each channel takes.
 handleFromApp(IpcChannels.engineStatus, appUrl, noArgs, () => engine.status);
 handleFromApp(IpcChannels.engineRestart, appUrl, noArgs, () => engine.restart());
+// The menu bar's window actions (S2-23). Closing is the normal one: the engine shuts down.
+handleFromApp(WindowChannels.state, appUrl, noArgs, () =>
+  mainWindow
+    ? windowState(mainWindow.webContents.getZoomFactor(), mainWindow.isFullScreen())
+    : null,
+);
+handleFromApp(WindowChannels.zoom, appUrl, parseZoomArgs, (command) => {
+  if (mainWindow) zoom(mainWindow, command);
+});
+handleFromApp(WindowChannels.toggleFullScreen, appUrl, noArgs, () => {
+  mainWindow?.setFullScreen(!mainWindow.isFullScreen());
+});
+handleFromApp(WindowChannels.close, appUrl, noArgs, () => {
+  mainWindow?.close();
+});
 handleFromApp(ProjectChannels.state, appUrl, noArgs, () => project.state);
 handleFromApp(ProjectChannels.openDialog, appUrl, noArgs, () => openWithDialog());
 handleFromApp(ProjectChannels.open, appUrl, parseOpenArgs, (path) => {

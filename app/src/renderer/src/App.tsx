@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TabPanel } from 'react-aria-components';
 import type { UsagePlace } from '@shared/protocol';
 import type { OpenFailure } from '@shared/project';
@@ -46,6 +46,7 @@ import {
   useActionShortcuts,
   useOpenShortcut,
   useTabKeys,
+  useWindowKeys,
   type AppActions,
   type TabKey,
 } from './project/useAppShortcuts';
@@ -69,6 +70,7 @@ import { cx } from './ui/cx';
 import { deepActiveElement } from './ui/focus';
 import { StatusBar } from './StatusBar';
 import { strings } from './strings';
+import { MenuBar, type MenuBarState } from './menu/MenuBar';
 import { PanelSplitter } from './ui/PanelSplitter';
 import { Welcome } from './welcome/Welcome';
 
@@ -149,9 +151,15 @@ export function App() {
   useHistoryKeys(travelRef);
   useTabKeys(tabKeyRef);
   useActionShortcuts(actionsRef);
+  useWindowKeys();
+  // What the menu bar (S2-23) can do on the screen on show: the same functions as the keys.
+  const menuRef = useRef<() => MenuBarState>(() => ({ run: {}, view: null }));
+  const readMenu = useCallback(() => menuRef.current(), []);
+  let projectMenu: (() => MenuBarState) | null = null;
   // The shortcuts sheet (S2-12), on every screen.
   const sheet = useRef<ShortcutsSheetHandle>(null);
-  const giveFocusBack = useAreaKeys({
+  const areas = useAreaKeys({
+    menu: (area) => area.querySelector<HTMLElement>('[role=menuitem][tabindex="0"]')?.focus(),
     tree: () => tree.current?.focus(undefined),
     tabs: (area) => area.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus(),
     main: (area) => {
@@ -170,6 +178,8 @@ export function App() {
       area.focus();
     },
   });
+  const giveFocusBack = areas.giveBack;
+  const menuBar = <MenuBar read={readMenu} recents={recents} onGiveBack={giveFocusBack} />;
   // Global search (S2-07): its tab and, apart, its query and results, for the project they are in.
   const [searchTab, setSearchTab] = useState<SearchTab & { readonly project: string }>();
   const [searchFocus, setSearchFocus] = useState<SearchFocus>({ n: 0, how: 'query' });
@@ -204,14 +214,14 @@ export function App() {
   switch (project.kind) {
     case 'none':
       screen = (
-        <Shell header={<AppHeader />} banner={engineAlert} statusBar={statusBar}>
+        <Shell header={<AppHeader menu={menuBar} />} banner={engineAlert} statusBar={statusBar}>
           <Welcome recents={recents} failure={project.failure} />
         </Shell>
       );
       break;
     case 'opening':
       screen = (
-        <Shell header={<AppHeader />} banner={engineAlert} statusBar={statusBar}>
+        <Shell header={<AppHeader menu={menuBar} />} banner={engineAlert} statusBar={statusBar}>
           <Opening state={project} />
         </Shell>
       );
@@ -409,10 +419,50 @@ export function App() {
         focusCode();
         tree.current?.show(moved.to.node.id);
       };
+      projectMenu = () => {
+        const run: MenuBarState['run'] = {
+          goTo: actions.goTo,
+          search: actions.search,
+          filter: () => tree.current?.focusFilter(),
+        };
+        // The code behind Search is out of reach, as its keys are.
+        const onCode = active !== null && !searching;
+        if (onCode) Object.assign(run, codePane.current?.commands());
+        // A file of the APK has one view (S2-10).
+        const view = onCode && active.node.kind !== 'file' ? active.view : null;
+        if (view !== null) {
+          const to = (wanted: typeof view) => () => {
+            if (wanted !== view) actions.switchView?.();
+          };
+          run.java = to('java');
+          run.smali = to('smali');
+        }
+        if (usagesHere && !searching) run.closeUsages = actions.closeUsages;
+        if (canGoBack(historyHere)) run.back = () => travel?.(-1);
+        if (canGoForward(historyHere)) run.forward = () => travel?.(1);
+        const tab = (key: TabKey) => () => onTabKey?.(key);
+        const count = tabsHere.tabs.length;
+        const inBar = count + (searchHere.open ? 1 : 0);
+        if (inBar > 1) {
+          run.nextTab = tab('next');
+          run.previousTab = tab('previous');
+        }
+        if (searching) run.closeTab = tab('close');
+        if (onCode) {
+          const at = tabsHere.tabs.indexOf(active);
+          run.closeTab = tab('close');
+          if (at > 0) run.moveTabLeft = tab('moveLeft');
+          if (at < count - 1) run.moveTabRight = tab('moveRight');
+          if (!active.fixed) run.keepTab = actions.keepTab;
+          if (count > 1) run.closeOthers = actions.closeOthers;
+        }
+        return { run, view };
+      };
       screen = (
         <Shell
           header={
             <AppHeader
+              menu={menuBar}
               file={{
                 name: project.project.name,
                 meta: strings.workbench.classes(formatCount(project.project.classCount)),
@@ -585,7 +635,31 @@ export function App() {
   const latestTravel = travel;
   const latestTabKey = onTabKey;
   const latestActions = actions;
+  const latestMenu = projectMenu;
+  const readScreenMenu = (): MenuBarState => {
+    const shown = latestMenu?.();
+    return {
+      view: shown?.view ?? null,
+      run: {
+        open: () => void window.forja.project.openDialog(),
+        exit: () => void window.forja.window.close(),
+        zoomIn: () => void window.forja.window.zoom('in'),
+        zoomOut: () => void window.forja.window.zoom('out'),
+        zoomReset: () => void window.forja.window.zoom('reset'),
+        fullScreen: () => void window.forja.window.toggleFullScreen(),
+        nextArea: () => {
+          areas.step(1);
+        },
+        previousArea: () => {
+          areas.step(-1);
+        },
+        shortcuts: () => sheet.current?.open(),
+        ...shown?.run,
+      },
+    };
+  };
   useLayoutEffect(() => {
+    menuRef.current = readScreenMenu;
     travelRef.current = latestTravel;
     tabKeyRef.current = latestTabKey;
     actionsRef.current = latestActions;

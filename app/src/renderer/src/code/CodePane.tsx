@@ -39,7 +39,12 @@ import {
 } from './code-model';
 import type { UsagesRequest } from './usages';
 import styles from './CodePane.module.css';
-import { CodeView, type CodeViewHandle, type FindStatus } from './CodeView';
+import {
+  CodeView,
+  type CodeCommands,
+  type CodeViewHandle,
+  type FindStatus,
+} from './CodeView';
 import { NO_FIND, seedOf, type FindSpec } from './find';
 import { FIND_OPTION_KEYS, FindBar } from './FindBar';
 import type { Visit } from './history';
@@ -272,7 +277,12 @@ export interface CodePaneHandle {
   switchView(): void;
   /** The text selected in the code, '' if none (S2-07). */
   selectedText(): string;
+  /** What the menu bar can do in the code now (S2-23). */
+  commands(): PaneCommands;
 }
+
+export type PaneCommands = CodeCommands &
+  Partial<Record<'find' | 'findNext' | 'findPrevious', () => void>>;
 
 /**
  * The main area: the code of the class opened from the tree (S1-10). It keeps showing the last
@@ -314,6 +324,8 @@ export function CodePane({
   const onArriveRef = useRef(onArrive);
   // What switching views does, as of the latest render (S2-09), for the handle.
   const switchRef = useRef<() => void>(() => undefined);
+  // Find and its steps, likewise (S2-23).
+  const findRef = useRef<{ open: () => void; step: (dir: -1 | 1) => void }>(undefined);
   useLayoutEffect(() => {
     readyRef.current = text;
     onArriveRef.current = onArrive;
@@ -344,6 +356,22 @@ export function CodePane({
         switchRef.current();
       },
       selectedText: () => editor.current?.selectedText() ?? '',
+      commands: () => {
+        // Without text on screen (loading, an image, a card) there is nothing to act on.
+        if (!editor.current) return {};
+        return {
+          ...editor.current.commands(),
+          find: () => {
+            findRef.current?.open();
+          },
+          findNext: () => {
+            findRef.current?.step(1);
+          },
+          findPrevious: () => {
+            findRef.current?.step(-1);
+          },
+        };
+      },
     }),
     [],
   );
@@ -390,6 +418,10 @@ export function CodePane({
     }
     return true;
   };
+
+  useLayoutEffect(() => {
+    findRef.current = { open: openFind, step: stepFind };
+  });
 
   // Opening or retrying: the pane holds the focus (it stays on screen) until the code is there.
   const takeFocus = () => {
