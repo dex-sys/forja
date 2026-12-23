@@ -21,8 +21,10 @@
     "notices": "node scripts/third-party-notices.mjs",
     "dist": "npm run build && npm run notices && electron-builder --linux --publish never",
     "lint": "eslint --max-warnings 0 .",
-    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p e2e",
     "test": "vitest run",
+    "e2e": "playwright test -c e2e/playwright.config.ts",
+    "e2e:offline": "scripts/e2e-offline.sh",
     "tokens:docs": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tokens-docs.mjs"
   },
   "dependencies": {
@@ -42,10 +44,12 @@
   "devDependencies": {
     "@electron/get": "5.1.0",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "axe-core": "4.14.1",
     "electron": "45.7.0",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",

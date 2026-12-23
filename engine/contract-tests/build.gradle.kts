@@ -18,8 +18,9 @@ tasks.test {
 }
 
 // An APK built from the fixtures (S1-12): the release pipeline opens it from the packaged app,
-// without the network, to prove that the AppImage decompiles. Its own source set: it is a tool,
-// not a contract test, and it calls the smali assembler directly.
+// without the network, to prove that the AppImage decompiles, and the end-to-end tests (S1-11) run
+// on it. Its own source set: it is a tool, not a contract test, and it calls the smali assembler
+// directly. What only those flows need is in src/fixture, out of the contract tests' counts.
 val fixture by sourceSets.creating
 
 dependencies {
@@ -27,12 +28,17 @@ dependencies {
 }
 
 tasks.register<JavaExec>("fixtureApk") {
-    description = "Builds build/fixture/forja-fixtures.apk from the smali fixtures."
-    val sources = layout.projectDirectory.dir("src/test/resources/fixtures")
+    description = "Builds build/fixture/forja-fixtures.apk from the smali fixtures and resources."
+    val contract = layout.projectDirectory.dir("src/test/resources/fixtures")
+    val demo = layout.projectDirectory.dir("src/fixture/smali")
+    val resources = layout.projectDirectory.dir("src/fixture/apk")
     val out = layout.buildDirectory.file("fixture/forja-fixtures.apk")
-    inputs.dir(sources)
+    inputs.dir(contract)
+    inputs.dir(demo)
+    inputs.dir(resources)
     outputs.file(out)
     classpath = fixture.runtimeClasspath
     mainClass = "forja.fixture.FixtureApk"
-    args(sources.asFile.path, out.get().asFile.path)
+    jvmArgs("-Djava.awt.headless=true")
+    args(out.get().asFile.path, resources.asFile.path, contract.asFile.path, demo.asFile.path)
 }

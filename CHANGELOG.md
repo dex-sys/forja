@@ -88,6 +88,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   atajos por grupos y un buscador, por acción o por tecla. Al cerrarla, el foco vuelve a donde estaba.
 - **Atajos nuevos** (S2-12): F6 y Mayús+F6 pasan de una zona a otra; Ctrl+Mayús+Intro deja fija la
   pestaña de previsualización; Ctrl+Mayús+W cierra las demás; Mayús+Esc cierra el panel de usos.
+- **Pruebas de punta a punta sin red** en cada PR (S1-11): 18 pruebas con Playwright recorren los flujos
+  de los Sprints 1 y 2 en un entorno sin red, y fallan si algo intenta conectarse. Incluyen una
+  auditoría de accesibilidad con axe-core.
 
 ### Corregido
 - Recorrer muchas clases («Search all classes» de los usos, y ahora la búsqueda global) ya no llena

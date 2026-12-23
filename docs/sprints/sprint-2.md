@@ -100,6 +100,9 @@ supera de largo los 55 pts. Su planning tendrá que recortar alcance.
 | 2026-12-23 | S2-21 | Hallazgo | El issue partía de que jadx conserva esos nombres, y no es así: los renombra (`Mainctivity`). Forja conserva ahora los de letras visibles de izquierda a derecha y deja renombrados los demás. Informado al PO. |
 | 2026-12-23 | S2-21 | Hecho | PR #86 fusionado. Una pasada de revisión con 6 hallazgos, arreglados en el PR con su test: entre otros, la ficha no salía al mover el ratón dentro del código y algunos caracteres invisibles no se veían en smali. El PO aprueba mostrar los nombres reales. |
 | 2026-12-23 | S2-12 | Decisión del PO | La hoja se abre con Ctrl+/, F1 y un botón en la barra de estado (en un teclado español, Ctrl+/ es Ctrl+Mayús+7). Es una ventana con buscador. Atajos nuevos para cambiar de zona, fijar la pestaña, cerrar las demás y cerrar los usos. |
+| 2026-12-23 | S2-12 | Hecho | PR #87 fusionado. Una pasada de revisión con 6 hallazgos, arreglados en el PR con sus pruebas: entre otros, mantener Esc pulsado para cerrar la hoja podía cancelar la apertura de un APK. La regresión destapó que la búsqueda (S2-07) pasa a veces de 50 ms por unos milisegundos: #88, mantenimiento. |
+| 2026-12-23 | S1-11 | Decisión del PO | Playwright y axe-core como dependencias de desarrollo; un APK propio ampliado en vez de uno real; la auditoría de accesibilidad entra ya. El check será obligatorio en `main` tras 10 pasadas seguidas sin fallos. Los grafos quedan fuera, porque pasaron al Sprint 3. |
+| 2026-12-23 | S1-11 | Hallazgo | axe encuentra cuatro defectos no críticos: la pestaña activa apunta a un panel que no existe (#89) y tres textos de Ctrl+N no llegan al contraste mínimo (#90). La prueba los admite con su issue y falla si aparece otro. |
 
 ## Review
 

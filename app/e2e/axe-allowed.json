@@ -1,0 +1,22 @@
+[
+  {
+    "rule": "aria-valid-attr-value",
+    "target": "div[role=tablist].list div[role=tab].tab",
+    "issue": 89
+  },
+  {
+    "rule": "color-contrast",
+    "target": "section[role=dialog].dialog mark.match",
+    "issue": 90
+  },
+  {
+    "rule": "color-contrast",
+    "target": "section[role=dialog].dialog span.owner",
+    "issue": 90
+  },
+  {
+    "rule": "color-contrast",
+    "target": "section[role=dialog].dialog div.keys > span",
+    "issue": 90
+  }
+]
