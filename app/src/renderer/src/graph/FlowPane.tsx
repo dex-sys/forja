@@ -4,17 +4,19 @@ import { Maximize, Minus, Plus } from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { FLOW_MAX_BLOCKS } from '@shared/flow';
 import { HistoryNav, VIEW_OPTIONS, type HistoryButtons } from '../code/CodePane';
 import { formatCount } from '../format';
-import { keysOf } from '../shortcuts/shortcuts';
+import { keysOf, matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { Button, IconButton } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
@@ -26,6 +28,7 @@ import { flowMove } from './flow-navigate';
 import { FlowScene } from './FlowScene';
 import type { FlowSnapshot, FlowStore } from './flow-store';
 import { GraphStage, type GraphStageHandle } from './GraphStage';
+import { ExportButton, useImageExport } from './image-export';
 import styles from './FlowPane.module.css';
 import trace from './TracePane.module.css';
 
@@ -33,7 +36,13 @@ import trace from './TracePane.module.css';
 const MAKING_AFTER_MS = 300;
 const NOTHING_FOUND: ReadonlySet<number> = new Set();
 
+export interface FlowPaneHandle {
+  /** What the menu bar can do in the graph now (S2-23). */
+  commands(): Partial<Record<'exportImage', () => void>>;
+}
+
 interface FlowPaneProps {
+  readonly ref?: Ref<FlowPaneHandle> | undefined;
   readonly store: FlowStore;
   /** The method's name and its class's. */
   readonly name: string;
@@ -49,6 +58,7 @@ interface FlowPaneProps {
 }
 
 export function FlowPane({
+  ref,
   store,
   name,
   owner,
@@ -64,6 +74,10 @@ export function FlowPane({
   const canvas = useRef<GraphStageHandle>(null);
   const slow = useSlow(state.status === 'loading');
   const current = drawing ? currentOf(drawing, state.selected) : 0;
+  const exported = useImageExport(drawing, 'flow', `flow-of-${name}`);
+  useImperativeHandle(ref, () => ({
+    commands: () => (exported.run ? { exportImage: exported.run } : {}),
+  }));
 
   // Stable, so that panning redraws the transform alone and not every block.
   const latest = useRef({ drawing, onOpen, behind });
@@ -102,6 +116,11 @@ export function FlowPane({
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.nativeEvent.defaultPrevented) return;
+    if (matches(e, 'exportImage')) {
+      e.preventDefault();
+      if (!e.repeat) exported.run?.();
+      return;
+    }
     if (e.key !== 'Escape' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
     onLeave();
@@ -162,6 +181,7 @@ export function FlowPane({
           >
             <Maximize {...iconProps} />
           </IconButton>
+          <ExportButton run={exported.run} />
         </div>
       </div>
       <div className={cx(trace.body)}>
@@ -209,11 +229,17 @@ export function FlowPane({
         </div>
       </div>
       <div className={cx(trace.foot)}>
-        {drawing && (
+        {exported.problem !== null && (
+          <span className={cx(trace.problem)} role="alert">
+            {exported.problem}
+          </span>
+        )}
+        {drawing && exported.problem === null && (
           <span role="status">
             {strings.flow.blocks(drawing.boxes.length, formatCount(drawing.boxes.length))}
             {drawing.left > 0 &&
               ` ${strings.flow.notShown(formatCount(FLOW_MAX_BLOCKS), drawing.left, formatCount(drawing.left))}`}
+            {exported.said && ` ${exported.said}`}
           </span>
         )}
         <span className={cx(trace.grow)} />

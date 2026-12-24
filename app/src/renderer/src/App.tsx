@@ -44,9 +44,11 @@ import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
 import { CallsPane, type CallsPaneHandle } from './graph/CallsPane';
 import { CallsStore } from './graph/calls-store';
-import { callsInWorker, drawInWorker, flowInWorker } from './graph/draw-client';
+import { EgoPane, type EgoPaneHandle } from './graph/EgoPane';
+import { EgoStore } from './graph/ego-store';
+import { callsInWorker, drawInWorker, egoInWorker, flowInWorker } from './graph/draw-client';
 import type { FlowTarget } from './code/code-editor';
-import { FlowPane } from './graph/FlowPane';
+import { FlowPane, type FlowPaneHandle } from './graph/FlowPane';
 import type { FlowText } from './graph/flow-model';
 import { FlowStore } from './graph/flow-store';
 import { TracePane, type TracePaneHandle } from './graph/TracePane';
@@ -155,6 +157,7 @@ function newGraphs(project: string | null) {
     stores: new Map<GraphNode['id'], TraceStore>(),
     flows: new Map<GraphNode['id'], { readonly store: FlowStore; readonly owner: string }>(),
     calls: new Map<GraphNode['id'], CallsStore>(),
+    egos: new Map<GraphNode['id'], EgoStore>(),
   };
 }
 
@@ -257,18 +260,21 @@ export function App() {
     [searchStore, openProject],
   );
 
-  // The traces (S3-16), flow graphs (S2-17) and calls graphs (S2-18): each keeps its graph while its tab, or the
+  // The traces (S3-16), flow graphs (S2-17) and calls graphs (S2-18, S2-19): each keeps its graph while its tab, or the
   // history, may bring it back.
   const [traced, setTraced] = useState(() => newGraphs(null));
   if (openProject !== null && openProject !== traced.project) setTraced(newGraphs(openProject));
   const traceCount = useRef(0);
   const tracePane = useRef<TracePaneHandle>(null);
   const callsPane = useRef<CallsPaneHandle>(null);
+  const egoPane = useRef<EgoPaneHandle>(null);
+  const flowPane = useRef<FlowPaneHandle>(null);
   useEffect(
     () => () => {
       for (const store of traced.stores.values()) store.close();
       for (const { store } of traced.flows.values()) store.close();
       for (const store of traced.calls.values()) store.close();
+      for (const store of traced.egos.values()) store.close();
     },
     [traced],
   );
@@ -278,6 +284,7 @@ export function App() {
     for (const [id, store] of traced.stores) if (!open.has(id)) store.close();
     for (const [id, { store }] of traced.flows) if (!open.has(id)) store.close();
     for (const [id, store] of traced.calls) if (!open.has(id)) store.close();
+    for (const [id, store] of traced.egos) if (!open.has(id)) store.close();
   }, [tabs, traced]);
   // The last code tab in front: its code stays behind a graph.
   const [lastCode, setLastCode] = useState<number | null>(null);
@@ -354,6 +361,7 @@ export function App() {
       const graphStore = graph ? traced.stores.get(graph.id) : undefined;
       const flowGraph = graph ? traced.flows.get(graph.id) : undefined;
       const callsStore = graph ? traced.calls.get(graph.id) : undefined;
+      const egoStore = graph ? traced.egos.get(graph.id) : undefined;
       const covered = searching || graph !== null;
       const coded = codeTabOf(tabsHere, lastCode);
       /** The tree knows nothing of graphs. */
@@ -576,6 +584,25 @@ export function App() {
         });
         void store.load();
       };
+      // A method's call graph (S2-19): the same method goes to its tab.
+      const showCallGraph = ({ nodeId, name }: { readonly nodeId: string; readonly name: string }) => {
+        for (const tab of tabsHere.tabs) {
+          if (isCodeNode(tab.node)) continue;
+          const open = traced.egos.get(tab.node.id);
+          if (!open?.is(nodeId)) continue;
+          open.reveal();
+          go({ node: tab.node, target: null });
+          return;
+        }
+        const id = `graph:${String(++traceCount.current)}` as GraphNode['id'];
+        const store = new EgoStore({ id: nodeId, name }, window.forja.calls, egoInWorker);
+        traced.egos.set(id, store);
+        go({
+          node: { id, kind: 'graph', what: 'ego', name, hasChildren: false },
+          target: null,
+        });
+        void store.load();
+      };
       // From a block to its line in the code, in the view the line is of.
       const openLine = (classId: string, { view, start: at, text }: FlowText) => {
         openAt(classId, { at, view, expect: { text, from: 0, to: text.length } });
@@ -585,6 +612,7 @@ export function App() {
         const { start: at, text, from, to } = place;
         openAt(classId, { at, view, expect: { text, from, to } });
       };
+      const canUndo = () => !covered && !deepActiveElement()?.matches('input, textarea');
       actions = {
         saveProject: () => {
           void window.forja.project.save();
@@ -642,9 +670,10 @@ export function App() {
           }
           return true;
         },
-        // In a field the keys stay the field's.
-        undo: () => !deepActiveElement()?.matches('input, textarea') && !!notes?.undo(),
-        redo: () => !deepActiveElement()?.matches('input, textarea') && !!notes?.redo(),
+        // In a field the keys stay the field's, and over the code a graph's: a note is not undone
+        // out of sight.
+        undo: () => canUndo() && !!notes?.undo(),
+        redo: () => canUndo() && !!notes?.redo(),
       };
       travel = (by) => {
         const moved = step(historyHere, codePane.current?.here() ?? null, by);
@@ -671,7 +700,13 @@ export function App() {
         if (!covered && active) Object.assign(run, codePane.current?.commands());
         // A graph in front has its own Find (S3-18).
         if (graph && !searching) {
-          Object.assign(run, tracePane.current?.commands(), callsPane.current?.commands());
+          Object.assign(
+            run,
+            tracePane.current?.commands(),
+            callsPane.current?.commands(),
+            egoPane.current?.commands(),
+            flowPane.current?.commands(),
+          );
         }
         // A file of the APK has one view (S2-10).
         // A flow graph has both too (S2-17).
@@ -691,8 +726,8 @@ export function App() {
         if ((usagesHere || notesShown) && !covered) run.closeUsages = actions.closeUsages;
         if (!covered) run.notes = actions.notes;
         const steps = notes?.snapshot().edits;
-        if (steps?.undo.length) run.undo = () => notes?.undo();
-        if (steps?.redo.length) run.redo = () => notes?.redo();
+        if (!covered && steps?.undo.length) run.undo = () => notes?.undo();
+        if (!covered && steps?.redo.length) run.redo = () => notes?.redo();
         const labels: MenuBarState['labels'] = {
           ...(notesShown && { closeUsages: strings.notes.closePanel }),
           ...(!covered && codePane.current?.noteAtCaret() && { note: strings.notes.editLabel }),
@@ -825,6 +860,7 @@ export function App() {
                     onTrace={startTrace}
                     onFlow={showFlow}
                     onCalls={showCalls}
+                    onCallGraph={showCallGraph}
                     onJump={(to) => {
                       record(visit(historyHere, codePane.current?.here() ?? null, to));
                     }}
@@ -865,6 +901,7 @@ export function App() {
                 {graph && flowGraph && (
                   <div className={styles.search} data-behind={searching || undefined}>
                     <FlowPane
+                      ref={flowPane}
                       key={graph.id}
                       store={flowGraph.store}
                       name={graph.name}
@@ -890,6 +927,31 @@ export function App() {
                       ref={callsPane}
                       key={graph.id}
                       store={callsStore}
+                      name={graph.name}
+                      behind={searching}
+                      focusRequest={openings}
+                      history={{
+                        canGoBack: canGoBack(historyHere),
+                        canGoForward: canGoForward(historyHere),
+                        onBack: () => travel?.(-1),
+                        onForward: () => travel?.(1),
+                      }}
+                      onOpen={openPlaced}
+                      onFlow={({ id, name, owner }) => {
+                        showFlow({ nodeId: id, name, owner, at: null });
+                      }}
+                      onLeave={() => {
+                        tree.current?.focus(undefined);
+                      }}
+                    />
+                  </div>
+                )}
+                {graph && egoStore && (
+                  <div className={styles.search} data-behind={searching || undefined}>
+                    <EgoPane
+                      ref={egoPane}
+                      key={graph.id}
+                      store={egoStore}
                       name={graph.name}
                       behind={searching}
                       focusRequest={openings}

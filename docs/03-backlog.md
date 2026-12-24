@@ -199,7 +199,7 @@ con Esc para abrir la siguiente.
 | S2-16 | Motor: grafo de flujo de un método (RF-54) | E10 | 5 | M | `method/cfg` con bloques smali o Java y aristas tipadas; perezoso, cacheado y cancelable |
 | S2-17 | Vista de grafo de flujo de método (RF-54) | E10 | 8 | M | Estilo IDA con el diseño de Forja; modos smali y Java; zoom, minimapa y teclado; clic → código |
 | S2-18 | Modo clase: llamadas entre métodos (RF-55) | E10 | 5 | S | Métodos de la clase y vecinos plegados; clic → código, doble clic → flujo |
-| S2-19 | Modo entre clases: herencia y llamadas (RF-56) | E10 | 8 | C | Centrado en una clase, profundidad N, agrupado por paquete; incremental y cancelable |
+| S2-19 | Grafo de llamadas de un método, abierto a mano, y grafos como imagen (RF-56) | E10 | 8 | C | Desde un método, cada caja se abre a mano (quién la llama y a quién llama), también entre clases; exportar PNG y SVG |
 | S2-20 | Miembros en el árbol (RF-03) | E3 | 3 | M | Métodos y campos bajo cada clase, sin decompilar; clic o Intro → su línea en el código. Decisión del PO del 2026-12-13: sale de S1-09 y va después de S1-10 |
 | S2-21 | Marcar identificadores con caracteres no ASCII (homoglifos) | E3 | 2 | M | Los nombres con letras que imitan a las latinas (`MainАctivity` con `А` cirílica) se marcan en el árbol, las migas y el código, con algo más que color; al pasar el ratón o con el foco se ve qué caracteres son (`А` U+0410). A decidir en la planning: que el filtro encuentre también las variantes. *Propuesta del equipo (#64), aprobada por el PO el 2026-12-14* |
 | S1-11 | Pruebas e2e sin red de los Sprints 1 y 2 (RNF-16) | E9 | 5 | M | **Al final del sprint.** Playwright para Electron en CI (`xvfb-run`) dentro de `unshare -rn`, y falla si algo intenta conectarse. Recorre los flujos principales de los dos sprints: abrir un APK, árbol y filtro, código, pestañas, navegación, búsqueda, smali, recursos y grafos. Incluye el estado de error de la vista de código, sin probar de punta a punta desde S1-10. Guarda capturas como artefacto del job. *Movida desde el S1 por el PO el 2026-12-14; re-estimada de 3 a 5 pts porque cubre los dos sprints* |
@@ -251,10 +251,14 @@ mismas interacciones; el diseño se aprueba con una maqueta antes de implementar
   filtro para ocultar externos y librerías.
 - [ ] Clic en un método → su código; doble clic → su grafo de flujo (S2-17).
 
-**S2-19 · Modo entre clases: herencia y llamadas** (E10 · 8 pts · Could · RF-56)
-- [ ] Centrado en una clase con profundidad N (1 por defecto): herencia, interfaces y
-  llamadas; agrupado por paquete y con las librerías conocidas plegadas; límite de nodos.
-- [ ] Incremental y cancelable: obtener las aristas obliga a decompilar clases vecinas.
+**S2-19 · Grafo de llamadas de un método, abierto a mano** (E10 · 8 pts · Could · RF-56)
+*Criterios fijados por el PO el 2026-12-23 (#52). Sustituyen a «modo entre clases: herencia y llamadas»: la
+herencia y la profundidad automática quedan fuera.*
+- [ ] Se parte de UN método, en el centro; cada caja se abre a mano hacia quién la llama y a quién llama,
+  también en otros ficheros. Nada se abre solo, y las cajas se pueden quitar.
+- [ ] De una caja se va a su código y se vuelve al grafo como estaba.
+- [ ] Las llamadas a través de una interfaz o una clase padre están y se distinguen.
+- [ ] El grafo se exporta como imagen. Todo con teclado y con ratón.
 
 ---
 

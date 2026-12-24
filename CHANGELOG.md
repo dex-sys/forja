@@ -42,6 +42,13 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   llaman, que se despliega con E o un clic. Un clic o Intro en una función lleva a su código; doble clic o
   Espacio, a su grafo de flujo. Los filtros quitan las demás clases y las de librería, Ctrl+F busca una
   función y el panel lateral lleva a la línea de cada llamada.
+- **Grafo de llamadas de un método** (S2-19): Ctrl+Mayús+G sobre un método (o clic derecho, o el menú Go) lo
+  abre solo, en medio. Cada caja dice cuántos la llaman y a cuántos llama, y se abre a mano por cada lado
+  (sus botones, o las teclas [ y ]), también entre ficheros, de 25 en 25 y hasta 500; nada se abre solo. Supr
+  quita una caja, Ctrl+Z y Ctrl+Mayús+Z deshacen y rehacen, e Intro o un clic llevan a su código.
+- **Exportar un grafo como imagen** (S2-19): Ctrl+E, el botón del grafo o File > "Export the image…" guardan
+  en PNG o SVG el grafo entero (llamadas de un método, de una clase o flujo), tal como está, con sus colores y
+  sus letras. El SVG no lleva código ni pide nada a la red. Un grafo enorme sale a menor tamaño y lo dice.
 
 ### Corregido
 - Un menú de la barra abierto justo después de cerrar otro ya no se cierra solo.

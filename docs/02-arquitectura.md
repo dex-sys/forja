@@ -152,6 +152,12 @@ abajo.
 **Llamadas de una clase, S2-18.** `class/calls(classId)` devuelve las funciones de la clase, las que
 las llaman, las que llaman y las aristas entre ellas. Se explica en «Llamadas de una clase», más abajo.
 
+**Llamadas alrededor de un método, S2-19.** `method/calls(shown, open, way, more)` recibe las funciones que
+hay en pantalla y, si `open` es una de ellas, añade hasta `more` (100 como mucho) de las que la llaman
+(`way: callers`) o de las que llama (`callees`). Devuelve primero las de `shown`, en su orden, todas las
+aristas entre todas, cuántas quedan (`left`) y si no se pudieron leer todas las llamadas (`partial`). Cada
+función dice en `callers` y `callees` cuántas otras la llaman y llama (-1 si aún no está contado).
+
 **Usos (xrefs), S2-04.** Son dos métodos, para que la respuesta sea incremental y cancelable.
 - **`node/usages(nodeId)`:** devuelve las clases de primer nivel que usan el símbolo, según las
   listas que jadx calcula al cargar (`getUseIn()` de clases, métodos y campos). Para una clase
@@ -359,6 +365,31 @@ lienzo (`GraphStage`: zoom, arrastre, foco, teclas y minimapa); lo suyo son los 
 - **Ir a la declaración es un `trace/place`** (`TracePoint.DECLARATION`): la clase de una lambda no está en el
   árbol, y el motor sabe en cuál la escribe jadx.
 - **Abrir o cerrar un proyecto cancela** los `class/calls` en marcha, que si no lo harían esperar.
+
+**Llamadas alrededor de un método, S2-19.** `method/calls` usa el mismo análisis que `class/calls` (una sola
+idea de qué es una llamada: puentes, `through`, implementaciones y notas), y un test comprueba que dicen lo
+mismo de cada par de funciones.
+- **La respuesta no depende del orden** en que se abrieron las cajas: siempre son todas las aristas entre lo
+  que hay en pantalla. El motor no guarda el grafo; guarda lo ya leído de cada función.
+- **La relación es simétrica:** una llamada que nombra una función abstracta cuenta para ella y para las que
+  pueden ejecutarse, así que si A sale entre las que llama B, B sale entre las que llaman a A.
+- **Contar no hace esperar:** contar quién llama a cada función puede recorrer mucho código. Pasados 250 ms
+  se responde con -1 en lo que falte y la app lo vuelve a pedir sin abrir nada; lo ya leído no se repite.
+- **Límite:** 500 funciones en pantalla. Abrir o cerrar un proyecto cancela lo que esté en marcha.
+
+**Vista del grafo de un método, S2-19** (`ego-model`, `ego-store`, `EgoPane`). Comparte con las llamadas de
+una clase las cajas, el panel lateral, Buscar y las formas de ir al código.
+- **La columna la decide cómo se abrió:** quien llama, a la izquierda de la caja abierta; lo llamado, a la
+  derecha. Una caja que ya estaba no se mueve de columna, y la caja abierta no se mueve en pantalla.
+- **Deshacer es del conjunto de cajas**, no de la vista. Lo ya pedido se guarda, así que quitar, deshacer y
+  rehacer solo vuelven a dibujar.
+
+**Imagen de un grafo, S2-19** (`picture.ts`, en el worker). Se pinta el dibujo entero, no lo que se ve, como
+caminos y textos, con los colores y letras de `tokens.json`; de ahí sale el SVG (texto escapado con la misma
+plantilla que la exportación del rastreo, sin scripts ni referencias) o el PNG, a 2x y como mucho 16.000 px
+de lado y 100 millones de píxeles. Primero se elige el fichero (`picture:choose`) y después llega la imagen
+(`picture:save`): el proceso principal comprueba que es lo que dice su extensión y la escribe entera o no la
+escribe, y la ventana nunca conoce la ruta.
 
 **Vista de las llamadas, S2-18.** El mismo lienzo y las mismas formas que el rastreo (`calls-model`).
 - **Las otras clases van plegadas:** una caja por clase, a la izquierda las que llaman y a la derecha las

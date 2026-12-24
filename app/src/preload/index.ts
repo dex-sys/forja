@@ -22,12 +22,14 @@ import {
   type CharacterName,
   type TracePlaceResult,
   type TracePoint,
+  type CallsWayName,
   type SymbolSearchResult,
   type UsagesInResult,
   type TreeFilterResult,
   type TreeNode,
 } from '@shared/protocol';
 import { CallsChannels, type CallsAnswer } from '@shared/calls';
+import { PictureChannels, type PictureFormat } from '@shared/picture';
 import { CodeChannels, type UsagesSearch } from '@shared/code';
 import { NoteChannels } from '@shared/notes';
 import { FlowChannels, type FlowAnswer, type FlowView } from '@shared/flow';
@@ -185,10 +187,34 @@ const api = {
     cancel: (request: number): Promise<void> =>
       ipcRenderer.invoke(FlowChannels.cancel, request) as Promise<void>,
   },
+  /** A graph saved as an image (S2-19): the user says where, then it is made and written. */
+  picture: {
+    /** The format of the file chosen; null if none. */
+    choose: (name: string): Promise<PictureFormat | null> =>
+      ipcRenderer.invoke(PictureChannels.choose, name) as Promise<PictureFormat | null>,
+    save: (image: string | Uint8Array): Promise<void> =>
+      ipcRenderer.invoke(PictureChannels.save, image) as Promise<void>,
+  },
   /** The calls of a class (S2-18). `null`: cancelled, or another project opened. */
   calls: {
     get: (request: number, classId: string): Promise<CallsAnswer | null> =>
       ipcRenderer.invoke(CallsChannels.get, request, classId) as Promise<CallsAnswer | null>,
+    /** The calls around the functions of a graph (S2-19). */
+    around: (
+      request: number,
+      shown: readonly string[],
+      open: string | null,
+      way: CallsWayName | null,
+      more: number,
+    ): Promise<CallsAnswer | null> =>
+      ipcRenderer.invoke(
+        CallsChannels.around,
+        request,
+        shown,
+        open,
+        way,
+        more,
+      ) as Promise<CallsAnswer | null>,
     cancel: (request: number): Promise<void> =>
       ipcRenderer.invoke(CallsChannels.cancel, request) as Promise<void>,
   },

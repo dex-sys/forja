@@ -37,6 +37,7 @@ export const strings = {
     redo: 'Redo the note change',
     notes: 'Notes panel',
     exportTrace: 'Export the trace…',
+    exportImage: 'Export the image…',
     exit: 'Exit',
     copy: 'Copy',
     selectAll: 'Select all',
@@ -60,6 +61,7 @@ export const strings = {
     trace: 'Trace this value',
     flow: 'Show flow graph',
     calls: 'Show calls in the class',
+    callGraph: 'Show call graph',
     filter: 'Filter classes and files',
     nextArea: 'Next area',
     previousArea: 'Previous area',
@@ -102,6 +104,7 @@ export const strings = {
       noteEdit: 'Edit the selected note',
       noteDelete: 'Delete the selected note',
       exportTrace: 'Export the graph as HTML',
+      exportImage: 'Export the graph as an image',
       exit: 'Exit Forja',
       cancelOpen: 'Cancel opening',
       goTo: 'Go to class or symbol',
@@ -116,6 +119,12 @@ export const strings = {
       calls: 'Show the calls in a class',
       callsUnfold: 'Unfold or fold a class',
       callsFlow: 'Flow graph of the function',
+      callGraph: 'Show the call graph of a method',
+      egoCallers: 'Show who calls the function',
+      egoCallees: 'Show what the function calls',
+      egoRemove: 'Remove the function from the graph',
+      egoUndo: 'Undo in the graph',
+      egoRedo: 'Redo in the graph',
       back: 'Back',
       forward: 'Forward',
       goToLine: 'Go to line',
@@ -181,6 +190,8 @@ export const strings = {
       graph: 'in a graph',
       flow: 'in a flow graph',
       calls: 'in a calls graph',
+      callGraph: 'in a call graph',
+      image: 'in a calls or flow graph',
       stepBack: 'in the code, lists and Search',
       outsideFields: 'outside text fields',
       lists: 'in lists',
@@ -282,10 +293,15 @@ export const strings = {
       calls: 'Show calls in the class',
       addNote: 'Add a note…',
       editNote: 'Edit the note…',
+      callGraph: 'Show call graph',
       copy: 'Copy',
     },
     /** A symbol jadx left out of the code (a synthetic method, say): its class opens instead. */
     notInCode: (name: string) => `${name} is not in the decompiled code. Showing its class.`,
+    /** Why "Show call graph" did nothing (S2-19). */
+    noMethod: 'Put the caret in a method, or on its name, to show its call graph.',
+    outsideMethod: (name: string) =>
+      `The call graph starts at a method of the APK, and ${name} is not one.`,
     /** The same, going to the smali (S2-09). */
     notInSmali: (name: string) => `${name} is not in the smali. Showing its class.`,
   },
@@ -614,6 +630,54 @@ export const strings = {
       ways: (into: number, out: number) =>
         `${String(into)} ${into === 1 ? 'way' : 'ways'} in, ${String(out)} ${out === 1 ? 'way' : 'ways'} out`,
     },
+  },
+  /** The calls around one function, opened by hand (S2-19). */
+  ego: {
+    /** Before the method's name, on its tab and toolbar. */
+    tab: 'Calls of',
+    spokenTab: (name: string) => `Calls of ${name}`,
+    region: 'Call graph',
+    graph: 'The function and who calls whom around it',
+    undo: 'Undo',
+    redo: 'Redo',
+    remove: 'Remove from the graph',
+    noneShown: 'None on screen.',
+    full: (limit: string) => `The most a graph can have is ${limit} functions.`,
+    /** The button on a side of a box: `total` in all, `left` not on screen, -1 while counting. */
+    open: {
+      callers: (total: number, left: number) => {
+        if (left < 0) return 'Show who calls it';
+        if (left < total) {
+          return left > 25
+            ? `Show 25 more that call it, ${String(left)} left`
+            : `Show ${String(left)} more that ${left === 1 ? 'calls' : 'call'} it`;
+        }
+        if (left > 25) return `Show 25 of the ${String(left)} that call it`;
+        return left === 1 ? 'Show the 1 that calls it' : `Show the ${String(left)} that call it`;
+      },
+      callees: (total: number, left: number) => {
+        if (left < 0) return 'Show what it calls';
+        if (left < total) {
+          return left > 25
+            ? `Show 25 more that it calls, ${String(left)} left`
+            : `Show ${String(left)} more that it calls`;
+        }
+        if (left > 25) return `Show 25 of the ${String(left)} that it calls`;
+        return `Show the ${String(left)} that it calls`;
+      },
+    },
+    spoken: {
+      callers: (n: number) => `${String(n)} ${n === 1 ? 'calls' : 'call'} it`,
+      callees: (n: number) => `it calls ${String(n)}`,
+    },
+  },
+  /** A graph saved as an image (S2-19). */
+  picture: {
+    button: 'Export the image',
+    exporting: 'Exporting…',
+    exported: 'Exported.',
+    scaled: (percent: number) => `Exported at ${String(percent)} % size.`,
+    failed: (error: string) => `The image could not be exported: ${error}`,
   },
   /** The flow graph of a method (S2-17). */
   flow: {

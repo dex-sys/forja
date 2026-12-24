@@ -13,6 +13,7 @@ import {
   setFindMatches,
   symbolAtCaret,
   type CodeActions,
+  type CallGraphTarget,
   type FlowTarget,
   type CodeDocument,
 } from './code-editor';
@@ -24,6 +25,7 @@ import {
   type TraceSymbol,
   type UsageTarget,
   type ClassSymbol,
+  type MethodSymbol,
 } from './code-model';
 import type { Note } from '@shared/project-file';
 import type { NoteAnchor } from '@shared/protocol';
@@ -46,6 +48,7 @@ export type CodeCommands = Partial<
     | 'trace'
     | 'flow'
     | 'calls'
+    | 'callGraph'
     | 'note',
     () => void
   >
@@ -160,6 +163,8 @@ interface CodeViewProps {
   readonly onFlow: (method: FlowTarget) => void;
   /** Show the calls of a class (S2-18). */
   readonly onCalls: (target: ClassSymbol) => void;
+  /** Show the call graph of a method, or say why not (S2-19). */
+  readonly onCallGraph: (target: CallGraphTarget) => void;
   /** A jump within this code, about to happen (S2-03): `at` is where the caret goes. */
   readonly onJump: (at: number) => void;
   /** What the find bar looks for (S2-08); null while it is closed. */
@@ -191,6 +196,7 @@ export function CodeView({
   onTrace,
   onFlow,
   onCalls,
+  onCallGraph,
   onJump,
   find,
   findOpenStep,
@@ -211,6 +217,7 @@ export function CodeView({
         readonly flow: FlowTarget | null;
         readonly calls: ClassSymbol | null;
         readonly notePos: number | null;
+        readonly callGraph: MethodSymbol | null;
       })
     | null
   >(null);
@@ -260,6 +267,7 @@ export function CodeView({
     onTrace,
     onFlow,
     onCalls,
+    onCallGraph,
     onJump,
     onFindStatus,
     onCloseFind,
@@ -276,6 +284,7 @@ export function CodeView({
       onTrace,
       onFlow,
       onCalls,
+      onCallGraph,
       onJump,
       onFindStatus,
       onCloseFind,
@@ -440,6 +449,9 @@ export function CodeView({
       if (!current || !latest.current.notes) return null;
       return { drawn: drawnOn(current, pos) !== undefined };
     },
+    callGraph: (target) => {
+      latest.current.onCallGraph(target);
+    },
     closeFind: () => latest.current.onCloseFind(),
     caretMoved: () => {
       latest.current.onCaret?.();
@@ -447,7 +459,7 @@ export function CodeView({
     findMoved: (current) => {
       report(current);
     },
-    openMenu: ({ definition, usages, trace, flow, calls, note, canCopy, x, y }) => {
+    openMenu: ({ definition, usages, trace, flow, calls, callGraph, note, canCopy, x, y }) => {
       const box = frame.current?.getBoundingClientRect();
       if (!box) return;
       setMenu({
@@ -460,6 +472,8 @@ export function CodeView({
         canShowFlow: flow !== null,
         calls,
         canShowCalls: calls !== null,
+        callGraph,
+        canShowCallGraph: callGraph !== null,
         canGoToDefinition: definition !== null,
         canFindUsages: usages !== null,
         canTrace: trace !== null,
@@ -614,7 +628,10 @@ export function CodeView({
       commands: () => {
         const current = view.current;
         if (!current) return {};
-        const { definition, usages, trace, flow, calls } = symbolAtCaret(current, latest.current.doc);
+        const { definition, usages, trace, flow, calls, callGraph } = symbolAtCaret(
+          current,
+          latest.current.doc,
+        );
         const head = current.state.selection.main.head;
         const selected = current.state.selection.ranges.some((r) => !r.empty);
         return {
@@ -662,6 +679,11 @@ export function CodeView({
           ...(calls && {
             calls: () => {
               actions.current.calls(calls);
+            },
+          }),
+          ...(callGraph && {
+            callGraph: () => {
+              actions.current.callGraph(callGraph);
             },
           }),
         };
@@ -799,6 +821,15 @@ export function CodeView({
             if (notePos !== null) {
               setTimeout(() => {
                 actions.current.note(notePos);
+              }, 0);
+            }
+          }}
+          onCallGraph={() => {
+            setMenu(null);
+            const { callGraph } = menu;
+            if (callGraph) {
+              setTimeout(() => {
+                actions.current.callGraph(callGraph);
               }, 0);
             }
           }}

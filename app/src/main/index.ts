@@ -14,6 +14,7 @@ import { PROJECT_SUFFIX } from '@shared/project-file';
 import { formatProtocolVersion, PROTOCOL_VERSION } from '@shared/protocol';
 import { CodeChannels } from '@shared/code';
 import { CallsChannels } from '@shared/calls';
+import { PictureChannels, type PictureFormat } from '@shared/picture';
 import { FlowChannels } from '@shared/flow';
 import { NoteChannels } from '@shared/notes';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
@@ -52,7 +53,12 @@ import {
   parseTraceStartArgs,
   TraceService,
 } from './project/trace-service';
-import { CallsService, parseCallsArgs, parseCallsCancelArgs } from './project/calls-service';
+import {
+  CallsService,
+  parseAroundArgs,
+  parseCallsArgs,
+  parseCallsCancelArgs,
+} from './project/calls-service';
 import {
   NotesService,
   parseAnchorArgs,
@@ -60,6 +66,7 @@ import {
   parseNotesCancelArgs,
   parsePlacesArgs,
 } from './project/notes-service';
+import { parsePictureArgs, parsePictureNameArgs, PictureExport } from './project/picture-export';
 import { FlowService, parseFlowArgs, parseFlowCancelArgs } from './project/flow-service';
 import { exportTrace, parseTraceExportArgs } from './project/trace-export';
 import { parseUsagesArgs, parseUsagesInArgs, UsagesService } from './project/usages-service';
@@ -170,6 +177,19 @@ async function saveTrace(html: string, name: string): Promise<TraceExportAnswer>
   dialogOpen = true;
   try {
     return await exportTrace((options) => dialog.showSaveDialog(win, options), html, name);
+  } finally {
+    dialogOpen = false;
+  }
+}
+
+const pictures = new PictureExport();
+
+async function choosePicture(name: string): Promise<PictureFormat | null> {
+  const win = mainWindow;
+  if (!win || dialogOpen) return null;
+  dialogOpen = true;
+  try {
+    return await pictures.choose((options) => dialog.showSaveDialog(win, options), name);
   } finally {
     dialogOpen = false;
   }
@@ -433,6 +453,11 @@ handleFromApp(TraceChannels.export, appUrl, parseTraceExportArgs, saveTrace);
   handleFromApp(CallsChannels.get, appUrl, parseCallsArgs, (request, classId) =>
     calls.get(request, classId),
   );
+  handleFromApp(CallsChannels.around, appUrl, parseAroundArgs, (request, params) =>
+    calls.around(request, params),
+  );
+  handleFromApp(PictureChannels.choose, appUrl, parsePictureNameArgs, choosePicture);
+  handleFromApp(PictureChannels.save, appUrl, parsePictureArgs, (image) => pictures.save(image));
   handleFromApp(CallsChannels.cancel, appUrl, parseCallsCancelArgs, (request) => {
     calls.cancel(request);
   });

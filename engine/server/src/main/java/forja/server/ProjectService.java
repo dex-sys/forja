@@ -12,6 +12,8 @@ import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeParams;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.ErrorCodes;
+import forja.protocol.MethodCallsParams;
+import forja.protocol.MethodCallsResult;
 import forja.protocol.MethodCfgParams;
 import forja.protocol.MethodCfgResult;
 import forja.protocol.NodeDescribeParams;
@@ -49,6 +51,7 @@ import forja.protocol.UsagesResult;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -67,9 +70,10 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
- * tree/filter}, {@code class/code}, {@code class/smali}, {@code class/calls}, {@code method/cfg},
- * {@code resource/content}, {@code node/usages}, {@code node/usagesIn}, {@code symbols/search},
- * {@code search/names}, {@code search/text} and {@code trace/*}. One project at a time.
+ * tree/filter}, {@code class/code}, {@code class/smali}, {@code class/calls}, {@code method/calls},
+ * {@code method/cfg}, {@code resource/content}, {@code node/usages}, {@code node/usagesIn}, {@code
+ * symbols/search}, {@code search/names}, {@code search/text} and {@code trace/*}. One project at a
+ * time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -123,7 +127,7 @@ public final class ProjectService {
     private JadxProject current; // guarded by lock
     private volatile CompletableFuture<?> pendingOpen;
 
-    /** The {@code class/calls} under way. */
+    /** The {@code class/calls} and {@code method/calls} under way. */
     private final Set<CompletableFuture<?>> calls = ConcurrentHashMap.newKeySet();
 
     /** The symbol index being built for the open project: a new open or a close cancels it. */
@@ -516,6 +520,51 @@ public final class ProjectService {
         calls.add(answer);
         answer.whenComplete((r, e) -> calls.remove(answer));
         return answer;
+    }
+
+    /** The calls around some functions (S2-19), where {@code class/calls} runs. */
+    @JsonRequest("method/calls")
+    public CompletableFuture<MethodCallsResult> methodCalls(MethodCallsParams params) {
+        String wrong = wrong(params);
+        if (wrong != null) return invalidParams(wrong);
+        boolean callers = MethodCallsParams.CALLERS.equals(params.way());
+        List<String> shown = List.copyOf(params.shown());
+        String open = params.open();
+        int more = params.more();
+        CompletableFuture<MethodCallsResult> answer =
+                tasks.submit(
+                        "Calls around " + (open != null ? open : shown.getFirst()),
+                        null,
+                        tracer,
+                        ctx ->
+                                withProject(p ->
+                                        p.methodCalls(
+                                                shown, open, callers, more, ctx::checkCancelled)));
+        calls.add(answer);
+        answer.whenComplete((r, e) -> calls.remove(answer));
+        return answer;
+    }
+
+    private static String wrong(MethodCallsParams params) {
+        if (params == null || params.shown() == null || params.shown().isEmpty()) {
+            return "method/calls needs the functions on screen.";
+        }
+        if (params.shown().size() > JadxProject.MAX_SHOWN_CALLS
+                || params.shown().stream().anyMatch(Objects::isNull)) {
+            return "method/calls takes up to " + JadxProject.MAX_SHOWN_CALLS + " ids.";
+        }
+        if (params.open() == null) return null;
+        if (!params.shown().contains(params.open())) {
+            return "What method/calls opens is one of the functions on screen.";
+        }
+        if (!MethodCallsParams.CALLERS.equals(params.way())
+                && !MethodCallsParams.CALLEES.equals(params.way())) {
+            return "method/calls opens callers or callees.";
+        }
+        if (params.more() < 1 || params.more() > JadxProject.MAX_MORE_CALLS) {
+            return "method/calls adds 1 to " + JadxProject.MAX_MORE_CALLS + " functions.";
+        }
+        return null;
     }
 
     /**

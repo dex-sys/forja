@@ -36,31 +36,57 @@ export type SaveDialog = (
 
 export type ExportFiles = Pick<typeof fs, 'access'> & AtomicFiles;
 
+/** How a file name without one of the extensions gets the first of them. */
+export interface FileKinds {
+  readonly filters: SaveOptions['filters'];
+  /** Whether a name with this extension, in small letters, is kept as it is. */
+  readonly takes: (extension: string) => boolean;
+  readonly fallback: string;
+}
+
+/** Asks where to save; null if the user did not say. */
+export async function chooseFile(
+  showSaveDialog: SaveDialog,
+  proposed: string,
+  { filters, takes, fallback }: FileKinds,
+  files: Pick<ExportFiles, 'access'> = fs,
+): Promise<string | null> {
+  let defaultPath = proposed;
+  for (;;) {
+    const { canceled, filePath } = await showSaveDialog({ defaultPath, filters });
+    if (canceled || !filePath) return null;
+    if (takes(extname(filePath).toLowerCase())) return filePath;
+    const path = filePath + fallback;
+    // The dialog asked about replacing the name without the extension, not this one.
+    if (await files.access(path).then(() => true, () => false)) {
+      defaultPath = path;
+      continue;
+    }
+    return path;
+  }
+}
+
 export async function exportTrace(
   showSaveDialog: SaveDialog,
   html: string,
   name: string,
   files: ExportFiles = fs,
 ): Promise<TraceExportAnswer> {
-  const filters = [{ name: 'HTML', extensions: ['html', 'htm'] }];
-  let defaultPath = exportFileName(name);
-  for (;;) {
-    const { canceled, filePath } = await showSaveDialog({ defaultPath, filters });
-    if (canceled || !filePath) return 'cancelled';
-    let path = filePath;
-    if (extname(path) === '') {
-      path += '.html';
-      // The dialog asked about replacing the name without the extension, not this one.
-      if (await files.access(path).then(() => true, () => false)) {
-        defaultPath = path;
-        continue;
-      }
-    }
-    try {
-      await writeAtomic(path, html, { files });
-    } catch (e) {
-      throw new Error(writeReason(e), { cause: e });
-    }
-    return 'saved';
+  const path = await chooseFile(
+    showSaveDialog,
+    exportFileName(name),
+    {
+      filters: [{ name: 'HTML', extensions: ['html', 'htm'] }],
+      takes: (extension) => extension !== '',
+      fallback: '.html',
+    },
+    files,
+  );
+  if (path === null) return 'cancelled';
+  try {
+    await writeAtomic(path, html, { files });
+  } catch (e) {
+    throw new Error(writeReason(e), { cause: e });
   }
+  return 'saved';
 }

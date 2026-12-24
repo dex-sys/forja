@@ -268,5 +268,16 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await expect(calls.locator('[aria-expanded=true]')).toBeFocused();
   await check('calls graph');
 
+  // The calls of a method (S2-19): boxes opened by hand, their buttons and the details.
+  await calls.getByRole('button', { name: /^check\(/ }).press('Enter');
+  await expect(code(page, 'Vault.java')).toBeFocused();
+  await page.keyboard.press('Control+Shift+G');
+  const around = page.getByRole('region', { name: 'Call graph' });
+  await expect(around.locator('[data-box]')).toHaveCount(1);
+  await expect(around.locator('[data-box]')).toBeFocused();
+  await page.keyboard.press('[');
+  await expect(around.locator('[data-box]')).not.toHaveCount(1);
+  await check('call graph');
+
   await judge(found, info);
 });

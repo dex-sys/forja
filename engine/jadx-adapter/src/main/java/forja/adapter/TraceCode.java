@@ -98,6 +98,7 @@ final class TraceCode {
     static final class OutsideCalls {
         private final Hierarchy hierarchy;
         private final Map<String, List<MethodNode>> callers = new HashMap<>();
+        private final Map<String, List<MethodNode>> uses = new HashMap<>();
         private int read; // the classes read so far
 
         OutsideCalls(Hierarchy hierarchy) {
@@ -122,16 +123,31 @@ final class TraceCode {
             return callers.getOrDefault(shortId, List.of());
         }
 
+        /** The methods with a call that may be to a function outside the project, once read. */
+        synchronized List<MethodNode> using(String shortId) {
+            if (read < hierarchy.all.size()) throw new IllegalStateException("Not read yet");
+            return uses.getOrDefault(shortId, List.of());
+        }
+
+        private static void add(Map<String, List<MethodNode>> to, String shortId, MethodNode m) {
+            List<MethodNode> in = to.computeIfAbsent(shortId, k -> new ArrayList<>(2));
+            if (in.isEmpty() || in.getLast() != m) in.add(m);
+        }
+
         private void read(ClassNode cls) {
             for (MethodNode m : cls.getMethods()) {
                 for (Insn i : new MethodCode(m).insns) {
-                    if (i.op != Op.INVOKE || i.call != Call.VIRTUAL || i.ref == null) continue;
+                    if (i.op != Op.INVOKE || i.ref == null) continue;
+                    // Outside, or inherited from outside: not written in the class it names.
+                    ClassNode named = hierarchy.classes.get(i.ref.owner());
+                    if (named == null || named.searchMethodByShortId(i.ref.shortId()) == null) {
+                        add(uses, i.ref.shortId(), m);
+                    }
+                    if (i.call != Call.VIRTUAL) continue;
                     // Only what a class of the project may answer.
                     if (hierarchy.classes.get(i.ref.owner()) != null) continue;
                     if (!hierarchy.children.containsKey(i.ref.owner())) continue;
-                    List<MethodNode> in =
-                            callers.computeIfAbsent(i.ref.shortId(), k -> new ArrayList<>(2));
-                    if (in.isEmpty() || in.getLast() != m) in.add(m);
+                    add(callers, i.ref.shortId(), m);
                 }
             }
         }
@@ -249,6 +265,36 @@ final class TraceCode {
             return m == null ? outside(ref, exact) : one(m);
         }
         return answers.computeIfAbsent(ref.id(), k -> answering(ref, named));
+    }
+
+    /** What a call to {@code ref}, a function outside the project, may run. */
+    Targets answering(Ref ref) {
+        return answers.computeIfAbsent(ref.id(), k -> answering(ref, classOf(ref.owner())));
+    }
+
+    /** Goes on with the pass over all the code until {@code until}; whether it is done. */
+    boolean outsideRead(long until, Runnable checkCancelled) {
+        return outsideCalls.read(until, checkCancelled);
+    }
+
+    /** See {@link OutsideCalls#using}. */
+    List<MethodNode> usesOutside(String shortId) {
+        return outsideCalls.using(shortId);
+    }
+
+    /** The classes and interfaces of the project over {@code cls} and over those under it. */
+    Set<ClassNode> above(ClassNode cls) {
+        var todo = new ArrayDeque<ClassNode>();
+        todo.add(cls);
+        todo.addAll(hierarchy.under(Ids.of(cls)));
+        Set<ClassNode> out = new LinkedHashSet<>();
+        while (!todo.isEmpty()) {
+            for (String type : Hierarchy.parents(todo.poll())) {
+                ClassNode parent = classOf(type);
+                if (parent != null && out.add(parent)) todo.add(parent);
+            }
+        }
+        return out;
     }
 
     /** What a call that names {@code mth} may run, on any object. */
@@ -537,7 +583,7 @@ final class TraceCode {
     }
 
     /** {@code mth} and its bridges: it answers to all their names. */
-    private Set<MethodNode> names(MethodNode mth) {
+    Set<MethodNode> names(MethodNode mth) {
         Set<MethodNode> out = new LinkedHashSet<>();
         for (MethodNode m : mth.getParentClass().getMethods()) {
             if (m == mth || (m.getName().equals(mth.getName()) && real(m) == mth)) out.add(m);

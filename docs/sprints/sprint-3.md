@@ -33,7 +33,7 @@ tope de la velocidad real (55 a 61) · **Release prevista:** `v0.3.0`.
 | 8 | #49 | S2-16 · Motor: grafo de flujo de un método | 5 |
 | 9 | #50 | S2-17 · Vista de grafo de flujo de método | 5 |
 | 10 | #51 | S2-18 · Modo clase: llamadas entre métodos | 5 |
-| 11 | #52 | S2-19 · Modo entre clases: herencia y llamadas | 8 |
+| 11 | #52 | S2-19 · Grafo de llamadas de un método, abierto a mano, y grafos como imagen | 8 |
 | 12 | #28 | S3-02 · Proyecto: guardar, abrir y autoguardado | 5 |
 | 13 | #31 | S3-05 · Notas en el código y panel | 5 |
 
@@ -93,6 +93,10 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-24 | **Una nota se ata al símbolo y a la instrucción, no al número de línea,** y la dibuja la app. Enmienda el [ADR-0004](../adr/0004-formato-proyecto.md) | Entregarlas a jadx como comentarios suyos: solo salen en Java, mezcladas con los suyos, y cada cambio decompila la clase otra vez | `NotePlaces.java` y `note-marks.ts` |
 | 2026-12-24 | **Maqueta de las notas aprobada** ([`notes.html`](../design-system/mockups/notes.html)): la nota va al final de su línea, en rojo tenue, y una marca junto al número | Una línea propia encima del código, como los comentarios de jadx: movería los números de línea | `.cm-note` en `code-editor.ts` |
 | 2026-12-24 | **Un clic fuera no cierra la caja si tiene cambios;** Esc los descarta. Suprimir borra sin preguntar, y Ctrl+Z lo deshace | Preguntar antes de borrar: con deshacer sobra | `NoteBox.tsx`, `edits.ts` |
+| 2026-12-24 | **"Show call graph" con Ctrl+Mayús+G,** clic derecho o el menú Go. Si donde está el cursor no hay un método del APK, dice por qué | Abrir el de la clase en su lugar: no es lo que se ha pedido | `callGraphAt` en `code-model.ts` |
+| 2026-12-24 | **Las cajas se abren de 25 en 25 y hasta 500.** Cada lado dice cuántas quedan | Abrirlas todas: a `Object.<init>` la llaman miles | `MAX_SHOWN` en `Calls.java` |
+| 2026-12-24 | **La imagen es el grafo entero, en PNG o SVG,** sin leyenda ni selección. El rastreo de un dato sigue saliendo en HTML | Exportar solo lo que se ve en pantalla: habría que juntar trozos | `picture.ts` |
+| 2026-12-24 | **Ctrl+Z deshace notas solo con el código a la vista.** En un grafo deshace el grafo | Deshacer siempre notas: cambiaría una que no se ve | `canUndo` en `App.tsx` |
 
 ## Seguimiento
 
@@ -111,3 +115,4 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-24 | #28 Proyecto | Hecho | Lo que se hace en un APK se guarda solo y vuelve al abrirlo: pestañas, orden, Java o smali, cursor ([captura](screens/sprint-3/s3-02-project-restored.png)). "Save project as…" lo lleva a un `.forja.json` ([captura](screens/sprint-3/s3-02-project-saved.png)). Escritura atómica; si no puede guardar, lo dice ([captura](screens/sprint-3/s3-02-project-not-saved.png)). Sin probar a mano: los diálogos nativos, que el e2e contesta por su cuenta. |
 | 2026-12-24 | #51 Llamadas en una clase | Hecho | Ctrl+Mayús+K abre quién llama a quién en la clase ([captura](screens/sprint-3/s2-18-calls.png)), con las demás clases plegadas ([desplegada](screens/sprint-3/s2-18-calls-unfolded.png)). Clic a su código, doble clic a su grafo de flujo. 20 tests de contrato. En Binary Eye, las 94.885 instrucciones de llamada del smali, contrastadas con el grafo: ninguna falta. Al abrir una clase muy grande queda a veces una tarea de 50 a 67 ms. |
 | 2026-12-24 | #31 Notas | Hecho | `;` sobre una línea escribe una nota ahí mismo, en Java o en smali ([captura](screens/sprint-3/s3-05-notes.png)), y Ctrl+Mayús+N las lista todas ([panel](screens/sprint-3/s3-05-notes-panel.png)). Siguen en su sitio al cerrar y abrir Forja. En las clases mayores de Binary Eye, el motor dice dónde va una nota en 47 ms o menos. Con 1.000 notas en una clase queda a veces una tarea de 55 a 60 ms. |
+| 2026-12-24 | #52 Llamadas de un método | Hecho | Ctrl+Mayús+G abre un método en el centro y cada caja se abre a mano por cada lado, también entre ficheros ([captura](screens/sprint-3/s2-19-call-graph.png)). Los grafos de llamadas y de flujo se exportan en PNG y SVG ([exportado](screens/sprint-3/s2-19-exported.png)). En Binary Eye, abrir de 25 en 25 hasta 301 cajas tarda 165 ms o menos cada vez. |

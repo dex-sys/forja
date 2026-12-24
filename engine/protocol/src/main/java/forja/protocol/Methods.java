@@ -71,6 +71,9 @@ public final class Methods {
     /** The calls of and to the functions of a class (S2-18). */
     public static final String CLASS_CALLS = "class/calls";
 
+    /** The calls around the functions of a graph opened by hand (S2-19). */
+    public static final String METHOD_CALLS = "method/calls";
+
     /** The Unicode names of some characters, to tell the look-alikes apart (S2-21). */
     public static final String TEXT_CHARACTERS = "text/characters";
 

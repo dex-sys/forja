@@ -4,7 +4,15 @@ import type { CallEdge, CallNode, ClassCallsResult, TracePoint } from '@shared/p
 import { formatCount } from '../format';
 import { strings } from '../strings';
 import { layoutGraph, type Point } from './layout';
-import { classOf, GAPS, pairsOf, shape, sizeOf, type LabelPart } from './model';
+import {
+  classOf,
+  GAPS,
+  pairsOf,
+  shape,
+  sizeOf,
+  type LabelPart,
+  type Pair,
+} from './model';
 import type { Rect, Size } from './view-math';
 
 export interface CallsFilter {
@@ -39,6 +47,22 @@ export interface CallsBox extends Rect {
   readonly search: string;
   /** Of the functions with no calls to show, under the rest. */
   readonly grid: boolean;
+  /** The function a graph was opened from (S2-19). */
+  readonly start?: boolean;
+  /** How many functions are on each side of one that is opened by hand (S2-19). */
+  readonly sides?: CallsSides;
+}
+
+export interface BoxSide {
+  /** All that call it, or that it calls, but itself; -1 while not counted. */
+  readonly total: number;
+  /** Of them, those not on screen; -1 while not counted. */
+  readonly left: number;
+}
+
+export interface CallsSides {
+  readonly callers: BoxSide;
+  readonly callees: BoxSide;
 }
 
 export interface CallsLine {
@@ -56,11 +80,8 @@ export interface CallsLine {
   readonly place: TracePoint | null;
 }
 
-export interface CallsDrawing extends Size {
-  readonly classId: string;
-  readonly filter: CallsFilter;
-  /** How many functions the filter's toggles hid. */
-  readonly hidden: number;
+/** What is drawn of calls: of a class (S2-18) or around a function (S2-19). */
+export interface CallGraph extends Size {
   readonly boxes: readonly CallsBox[];
   readonly lines: readonly CallsLine[];
   /** Which box has a line to which, one for each way. */
@@ -72,6 +93,13 @@ export interface CallsDrawing extends Size {
   readonly origin: number;
   /** Where the title of the functions with no calls goes; null with none. */
   readonly heading: Point | null;
+}
+
+export interface CallsDrawing extends CallGraph {
+  readonly classId: string;
+  readonly filter: CallsFilter;
+  /** How many functions the filter's toggles hid. */
+  readonly hidden: number;
   readonly left: number;
   readonly partial: boolean;
 }
@@ -174,6 +202,56 @@ function partOf(calls: readonly CallEdge[]): Omit<LabelPart, 'arrow'> | null {
   const [first = null] = parts;
   const same = JSON.stringify(first);
   return parts.every((p) => JSON.stringify(p) === same) ? first : null;
+}
+
+/** The calls from one box to another. */
+export interface BoxWay {
+  readonly from: number;
+  readonly to: number;
+  readonly calls: readonly CallEdge[];
+}
+
+/** A line for each pair of boxes with calls, along the points the layout gave it. */
+export function linesOf(
+  boxes: readonly CallsBox[],
+  ways: readonly BoxWay[],
+  pairs: readonly Pair[],
+  routes: readonly (readonly Point[])[],
+): CallsLine[] {
+  return pairs.flatMap((pair, i) => {
+    const a = boxes[pair.a];
+    const b = boxes[pair.b];
+    if (!a || !b) return [];
+    const list = pair.edges.flatMap((e) => ways[e] ?? []);
+    // The layout knows of a class's box and its functions as one: the line goes to its own.
+    const points = [...(routes[i] ?? [])];
+    if (points.length > 1) {
+      points[0] = { x: a.x + a.width, y: a.y + a.height / 2 };
+      points[points.length - 1] = { x: b.x, y: b.y + b.height / 2 };
+    }
+    const { path, atA, atB, label } = shape(a, b, points);
+    const toB = list.some((w) => w.to === pair.b);
+    const toA = pair.a !== pair.b && list.some((w) => w.to === pair.a);
+    const down = a.y < b.y;
+    const [forth, back] = a.x !== b.x ? ['→', '←'] : down ? ['↓', '↑'] : ['↑', '↓'];
+    const both = list.length > 1;
+    const parts = list
+      .flatMap((way) => {
+        const part = partOf(way.calls);
+        return part ? [{ ...part, arrow: both ? (way.from === pair.a ? forth : back) : '' }] : [];
+      })
+      .sort((p, q) => Number(p.arrow === back) - Number(q.arrow === back));
+    return {
+      a: pair.a,
+      b: pair.b,
+      path,
+      heads: [...(toB ? [atB] : []), ...(toA ? [atA] : [])].join(' '),
+      label,
+      parts,
+      possible: list.every((w) => w.calls.every((e) => !e.certain)),
+      place: list.flatMap((w) => w.calls).find((e) => e.places.length > 0)?.places[0] ?? null,
+    };
+  });
 }
 
 export function buildCalls(
@@ -345,40 +423,7 @@ export function buildCalls(
     height = y - GRID.rowGap;
   }
 
-  const lines: CallsLine[] = pairs.flatMap((pair, i) => {
-    const a = boxes[pair.a];
-    const b = boxes[pair.b];
-    if (!a || !b) return [];
-    const list = pair.edges.flatMap((e) => edges[e] ?? []);
-    // The layout knows of a class's box and its functions as one: the line goes to its own.
-    const points = [...(placed.edges[i] ?? [])];
-    if (points.length > 1) {
-      points[0] = { x: a.x + a.width, y: a.y + a.height / 2 };
-      points[points.length - 1] = { x: b.x, y: b.y + b.height / 2 };
-    }
-    const { path, atA, atB, label } = shape(a, b, points);
-    const toB = list.some((w) => w.to === pair.b);
-    const toA = pair.a !== pair.b && list.some((w) => w.to === pair.a);
-    const down = a.y < b.y;
-    const [forth, back] = a.x !== b.x ? ['→', '←'] : down ? ['↓', '↑'] : ['↑', '↓'];
-    const both = list.length > 1;
-    const parts = list
-      .flatMap((way) => {
-        const part = partOf(way.calls);
-        return part ? [{ ...part, arrow: both ? (way.from === pair.a ? forth : back) : '' }] : [];
-      })
-      .sort((p, q) => Number(p.arrow === back) - Number(q.arrow === back));
-    return {
-      a: pair.a,
-      b: pair.b,
-      path,
-      heads: [...(toB ? [atB] : []), ...(toA ? [atA] : [])].join(' '),
-      label,
-      parts,
-      possible: list.every((w) => w.calls.every((e) => !e.certain)),
-      place: list.flatMap((w) => w.calls).find((e) => e.places.length > 0)?.places[0] ?? null,
-    };
-  });
+  const lines = linesOf(boxes, edges, pairs, placed.edges);
 
   // The first function of the class that none of its own calls, in the order of the code.
   const root = boxes.findIndex((b) => b.side === 'own' && !b.grid && b.x === firstColumn(boxes));
@@ -418,7 +463,7 @@ export interface CallsDetails {
 }
 
 /** Every call to and of the functions of box `i`, the filtered ones too. */
-export function detailsOf(drawing: CallsDrawing, i: number): CallsDetails {
+export function detailsOf(drawing: CallGraph, i: number): CallsDetails {
   const box = drawing.boxes[i];
   const mine = new Set(box?.nodes);
   const ways = (end: 'from' | 'to'): CallsWay[] =>
@@ -433,9 +478,17 @@ export function detailsOf(drawing: CallsDrawing, i: number): CallsDetails {
 }
 
 /** Why the details of box `i` have no calls one way: that nobody calls it is not always so. */
-export function noneOf(drawing: CallsDrawing, i: number, side: keyof CallsDetails): string {
+export function noneOf(
+  drawing: CallGraph & { readonly partial?: boolean },
+  i: number,
+  side: keyof CallsDetails,
+): string {
   const words = strings.calls;
-  const notes = drawing.nodes[drawing.boxes[i]?.nodes[0] ?? -1]?.notes ?? [];
+  const box = drawing.boxes[i];
+  const notes = drawing.nodes[box?.nodes[0] ?? -1]?.notes ?? [];
+  // Opened by hand, there may be some that are not on screen, or not counted yet.
+  const total = box?.sides?.[side === 'calls' ? 'callees' : 'callers'].total;
+  if (total !== undefined && total !== 0) return strings.ego.noneShown;
   if (side === 'calledBy' && notes.includes('shared')) return words.nobodyNamed;
   if (notes.includes('cut')) return words.notDrawn;
   if (side === 'calls') return words.nothing;

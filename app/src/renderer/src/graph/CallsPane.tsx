@@ -1,63 +1,44 @@
 // The tab of a class's calls (S2-18): a toolbar, the graph, the details of one box and a legend.
 // Its state is the store's, so it can go away and come back as it was.
-import { Maximize, Minus, Plus } from 'lucide-react';
 import {
-  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
-  useLayoutEffect,
-  useMemo,
   useRef,
-  useState,
   useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type Ref,
 } from 'react';
 import { CALLS_MAX } from '@shared/calls';
-import {
-  DECLARATION,
-  type CallEdge,
-  type CallNode,
-  type TracePlaceResult,
-  type TracePoint,
-} from '@shared/protocol';
+import type { CallNode, TracePlaceResult } from '@shared/protocol';
 import { HistoryNav, type HistoryButtons } from '../code/CodePane';
 import { FindBar } from '../code/FindBar';
 import { formatCount } from '../format';
-import { ipcErrorMessage } from '../ipc';
 import { matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
-import { Button, IconButton } from '../ui/Button';
-import { cx, iconProps } from '../ui/cx';
+import { Button } from '../ui/Button';
+import { cx } from '../ui/cx';
 import { OddName } from '../ui/OddName';
-import {
-  detailsOf,
-  functionTitle,
-  hasFlow,
-  noneOf,
-  rowsOf,
-  type CallsBox,
-  type CallsDrawing,
-  type CallsWay,
-} from './calls-model';
+import type { CallsDrawing } from './calls-model';
 import { callsMove } from './calls-navigate';
 import { CallsScene } from './CallsScene';
 import type { CallsSnapshot, CallsStore } from './calls-store';
-import { findBoxes, matchFrom } from './find';
+import {
+  CallDetails,
+  CertaintyLegend,
+  isLoneEscape,
+  useCodeLinks,
+  useGraphFind,
+  ZoomButtons,
+} from './graph-parts';
 import { GraphStage, type GraphStageHandle } from './GraphStage';
-import { classOf } from './model';
-import { countOf, FilterToggle, NoticeBox, useSlow } from './TracePane';
+import { ExportButton, useImageExport } from './image-export';
+import { FilterToggle, NoticeBox, useSlow } from './TracePane';
 import styles from './TracePane.module.css';
-
-/** A click waits this long for a second one, which asks for the flow graph instead. */
-const DOUBLE_CLICK_MS = 250;
-const NOTHING_FOUND: readonly number[] = [];
-const searchOf = (box: CallsBox) => box.search;
 
 export interface CallsPaneHandle {
   /** What the menu bar can do in the graph now (S2-23). */
-  commands(): Partial<Record<'find' | 'findNext' | 'findPrevious', () => void>>;
+  commands(): Partial<Record<'find' | 'findNext' | 'findPrevious' | 'exportImage', () => void>>;
 }
 
 interface CallsPaneProps {
@@ -92,88 +73,27 @@ export function CallsPane({
   const { drawing } = state;
   const pane = useRef<HTMLElement>(null);
   const canvas = useRef<GraphStageHandle>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const slow = useSlow(state.status === 'loading');
   const current = drawing ? currentOf(drawing, state.selected) : 0;
-  const shown = drawing?.boxes[current];
 
-  // Stable handlers for the scene, so that panning redraws the transform alone.
-  const latest = useRef({ drawing, behind, onOpen, onFlow, mounted: true });
-  useLayoutEffect(() => {
-    latest.current = { ...latest.current, drawing, behind, onOpen, onFlow };
-  });
-  /** The click that waits for a second one. */
-  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const stopWaiting = useCallback(() => {
-    clearTimeout(waiting.current);
-  }, []);
-  useEffect(() => {
-    latest.current.mounted = true;
-    return () => {
-      latest.current.mounted = false;
-      stopWaiting();
-    };
-  }, [stopWaiting]);
-
-  /** The answers to `trace/place` asked for so far: only the last one is gone to. */
-  const places = useRef(0);
-  const openPlace = useCallback((point: TracePoint) => {
-    const asked = ++places.current;
-    setProblem(null);
-    window.forja.trace.place(point).then(
-      (placed) => {
-        const now = latest.current;
-        if (placed && asked === places.current && now.mounted && !now.behind) now.onOpen(placed);
-      },
-      (e: unknown) => {
-        if (asked === places.current) setProblem(strings.trace.placeFailed(ipcErrorMessage(e)));
-      },
-    );
-  }, []);
-
-  /** The function of box `i`, null for a class's box. */
-  const nodeAt = (i: number): CallNode | null => {
-    const on = latest.current.drawing;
-    const box = on?.boxes[i];
-    return box?.kind === 'function' ? (on?.nodes[box.nodes[0] ?? -1] ?? null) : null;
-  };
-  // Asked as a place: its class may be one that jadx writes in another, and cannot be opened.
-  const openDeclaration = useCallback(
-    (node: CallNode) => {
-      if (node.inApp && !latest.current.behind) {
-        openPlace({ methodId: node.id, offset: DECLARATION });
-      }
-    },
-    [openPlace],
-  );
-  const showFlow = useCallback(
-    (i: number) => {
-      stopWaiting();
-      const node = nodeAt(i);
-      if (node && hasFlow(node)) latest.current.onFlow(node);
-    },
-    [stopWaiting],
+  const links = useCodeLinks({ drawing, behind, onOpen, onFlow });
+  const { problem, stopWaiting, openPlace, openDeclaration, showFlow, pressFunction, openLine } =
+    links;
+  const exported = useImageExport(
+    drawing && drawing.boxes.length > 0 ? drawing : null,
+    'calls',
+    `calls-in-${name}`,
   );
   const press = useCallback(
     (i: number, clicks: number) => {
-      stopWaiting();
-      const box = latest.current.drawing?.boxes[i];
+      const box = store.snapshot().drawing?.boxes[i];
       if (box?.kind === 'class') {
+        stopWaiting();
         // The second click of a double click would undo the first.
         if (clicks < 2) store.toggle(box.id);
-        return;
-      }
-      const node = nodeAt(i);
-      if (!node || clicks > 1) return;
-      // The pointer may be on its way to a double click; a key is not.
-      if (clicks === 0 || !hasFlow(node)) openDeclaration(node);
-      else {
-        waiting.current = setTimeout(() => {
-          openDeclaration(node);
-        }, DOUBLE_CLICK_MS);
-      }
+      } else pressFunction(i, clicks);
     },
-    [store, stopWaiting, openDeclaration],
+    [store, stopWaiting, pressFunction],
   );
   const toggle = useCallback(
     (id: string) => {
@@ -187,14 +107,6 @@ export function CallsPane({
     },
     [store],
   );
-  const openLine = useCallback(
-    (i: number) => {
-      const place = latest.current.drawing?.lines[i]?.place;
-      if (place) openPlace(place);
-    },
-    [openPlace],
-  );
-
   // A function asked for from the code comes into sight, once there is a view to move.
   useEffect(() => {
     if (!state.reveal || !state.transform || !drawing) return;
@@ -213,58 +125,28 @@ export function CallsPane({
     else pane.current?.focus();
   }, [focusRequest, drawing]);
 
-  // Find in the graph: only what is drawn is searched.
-  const { open: finding, text: sought } = state.find;
-  const found = useMemo(
-    () => (drawing && finding ? findBoxes(drawing, sought, searchOf) : NOTHING_FOUND),
-    [drawing, finding, sought],
-  );
-  const marked = useMemo(() => new Set(found), [found]);
-  const findInput = useRef<HTMLInputElement>(null);
-  const focusFind = useRef(false);
-  useEffect(() => {
-    if (!focusFind.current || !findInput.current) return;
-    focusFind.current = false;
-    findInput.current.focus();
-    findInput.current.select();
+  const find = useGraphFind({
+    drawing,
+    find: state.find,
+    current,
+    canvas,
+    setFind: (change) => {
+      store.setFind(change);
+    },
+    select,
   });
-  const openFind = () => {
-    if (!drawing) return;
-    focusFind.current = true;
-    store.setFind({ open: true });
-  };
-  const goToMatch = (text: string, dir: -1 | 0 | 1) => {
-    if (!drawing) return;
-    const i = matchFrom(drawing, findBoxes(drawing, text, searchOf), current, dir);
-    const box = i === null ? undefined : drawing.boxes[i];
-    if (i === null || !box) return;
-    canvas.current?.show(i);
-    store.select(box.id);
-  };
-  const stepFind = (dir: -1 | 1) => {
-    if (sought === '') {
-      openFind();
-      return;
-    }
-    // With the bar closed it opens, and goes on with the last text.
-    if (!finding) store.setFind({ open: true });
-    goToMatch(sought, dir);
-  };
-  const closeFind = () => {
-    store.setFind({ open: false });
-    canvas.current?.focus();
-  };
   useImperativeHandle(ref, () => ({
     commands: () =>
       drawing
         ? {
-            find: openFind,
+            find: find.openFind,
             findNext: () => {
-              stepFind(1);
+              find.stepFind(1);
             },
             findPrevious: () => {
-              stepFind(-1);
+              find.stepFind(-1);
             },
+            ...(exported.run && { exportImage: exported.run }),
           }
         : {},
   }));
@@ -282,16 +164,15 @@ export function CallsPane({
     return true;
   };
 
-  // Ctrl+F, F3 and Shift+F3; Esc closes the bar, or else goes back to the tree.
+  // Find and the image; Esc closes the bar, or else goes back to the tree.
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.nativeEvent.defaultPrevented) return;
-    const previous = matches(e, 'findPrevious');
-    if (matches(e, 'find')) openFind();
-    else if (previous || matches(e, 'findNext')) stepFind(previous ? -1 : 1);
-    else if (e.key === 'Escape' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
-      if (finding) closeFind();
-      else onLeave();
-    } else return;
+    if (matches(e, 'exportImage')) {
+      if (!e.repeat) exported.run?.();
+    } else if (!find.onKey(e)) {
+      if (!isLoneEscape(e)) return;
+      onLeave();
+    }
     e.preventDefault();
   };
 
@@ -328,49 +209,12 @@ export function CallsPane({
             }}
           />
         </div>
-        <div className={cx(styles.zoom)}>
-          <IconButton
-            label={strings.calls.zoomOut}
-            shortcut={['-']}
-            isDisabled={!drawing}
-            onPress={() => canvas.current?.zoom(-1)}
-          >
-            <Minus {...iconProps} />
-          </IconButton>
-          <IconButton
-            label={strings.calls.zoomIn}
-            shortcut={['+']}
-            isDisabled={!drawing}
-            onPress={() => canvas.current?.zoom(1)}
-          >
-            <Plus {...iconProps} />
-          </IconButton>
-          <IconButton
-            label={strings.calls.fit}
-            shortcut={['0']}
-            isDisabled={!drawing}
-            onPress={() => canvas.current?.fit()}
-          >
-            <Maximize {...iconProps} />
-          </IconButton>
-        </div>
+        <ZoomButtons canvas={canvas} disabled={!drawing}>
+          <ExportButton run={exported.run} />
+        </ZoomButtons>
       </div>
       <div className={cx(styles.body)}>
-        {finding && drawing && (
-          <FindBar
-            label={strings.trace.findRegion}
-            text={sought}
-            count={{ text: countOf(sought, found, current), error: false }}
-            some={found.length > 0}
-            onText={(text) => {
-              store.setFind({ text });
-              goToMatch(text, 0);
-            }}
-            onStep={stepFind}
-            onClose={closeFind}
-            inputRef={findInput}
-          />
-        )}
+        {find.bar && <FindBar {...find.bar} />}
         <div className={cx(styles.main)}>
           <div className={cx(styles.stageBox)}>
             {drawing && drawing.boxes.length > 0 && (
@@ -389,7 +233,7 @@ export function CallsPane({
                 move={(from, key) => callsMove(drawing, from, key)}
                 onKey={onBoxKey}
                 label={strings.calls.graph}
-                found={marked}
+                found={find.marked}
                 // A new graph too big to fit opens around the function asked for.
                 fitAround={drawing.boxes[current]}
               >
@@ -418,8 +262,8 @@ export function CallsPane({
               }}
             />
           </div>
-          {drawing && shown && (
-            <Details
+          {drawing && (
+            <CallDetails
               drawing={drawing}
               index={current}
               onDeclaration={openDeclaration}
@@ -431,25 +275,19 @@ export function CallsPane({
         </div>
       </div>
       <div className={cx(styles.foot)}>
-        {problem !== null && (
+        {(problem ?? exported.problem) !== null && (
           <span className={cx(styles.problem)} role="alert">
-            {problem}
+            {problem ?? exported.problem}
           </span>
         )}
-        {drawing && problem === null && <span role="status">{summary(drawing)}</span>}
+        {drawing && problem === null && exported.problem === null && (
+          <span role="status">
+            {summary(drawing)}
+            {exported.said && ` ${exported.said}`}
+          </span>
+        )}
         <span className={cx(styles.grow)} />
-        <span className={cx(styles.legend)}>
-          <svg aria-hidden="true">
-            <line x1="0" y1="4" x2="30" y2="4" className={cx(styles.edge)} />
-          </svg>
-          {strings.trace.certainLegend}
-        </span>
-        <span className={cx(styles.legend)}>
-          <svg aria-hidden="true">
-            <line x1="0" y1="4" x2="30" y2="4" className={cx(styles.edge, styles.possible)} />
-          </svg>
-          {strings.trace.possibleLegend}
-        </span>
+        <CertaintyLegend />
       </div>
     </section>
   );
@@ -504,184 +342,3 @@ function Notice({
     </NoticeBox>
   );
 }
-
-/** The rows of a list of the details at first, and how many more each time. */
-const ROWS = 200;
-
-/** The calls one way of the box in the details. */
-function Ways({
-  ways,
-  none,
-  endOf,
-  onDeclaration,
-  onPlace,
-}: {
-  readonly ways: readonly CallsWay[];
-  /** What to say if there are none. */
-  readonly none: string;
-  /** Of a class's box, its function in the call: it is one of several. */
-  readonly endOf: (edge: CallEdge) => CallNode | undefined;
-  readonly onDeclaration: (node: CallNode) => void;
-  readonly onPlace: (point: TracePoint) => void;
-}) {
-  const [limit, setLimit] = useState(ROWS);
-  const list = useRef<HTMLUListElement>(null);
-  const rows = useMemo(() => rowsOf(ways), [ways]);
-  // The button may be gone once pressed: the focus goes to the first of the new rows.
-  useEffect(() => {
-    if (limit > ROWS) list.current?.children[limit - ROWS]?.querySelector('button')?.focus();
-  }, [limit]);
-  if (rows.length === 0) return <p className={cx(styles.none)}>{none}</p>;
-  const left = rows.length - limit;
-  return (
-    <>
-      <ul ref={list}>
-        {rows.slice(0, limit).map(({ way: { edge, other }, point, nth }, i) => {
-          const end = endOf(edge);
-          const kind =
-            edge.kind === 'implementation'
-              ? strings.calls.implementedBy
-              : edge.through
-                ? `${strings.calls.through}${edge.through}`
-                : null;
-          const small = [
-            kind,
-            edge.certain ? null : strings.trace.possible,
-            edge.places.length > 1 ? strings.trace.place(nth + 1, edge.places.length) : null,
-          ].filter((part) => part !== null);
-          return (
-            <li key={i}>
-              <button
-                type="button"
-                className={cx(styles.way)}
-                disabled={!point && !other.inApp}
-                onClick={() => {
-                  // A call with no place in the code, an implementation: to the function itself.
-                  if (point) onPlace(point);
-                  else onDeclaration(other);
-                }}
-              >
-                <span className="ident">
-                  {/* Our separator stays out of OddName, which would mark it as the APK's. */}
-                  {end && (
-                    <>
-                      <OddName text={functionTitle(end)} />
-                      {' · '}
-                    </>
-                  )}
-                  <OddName text={`${other.owner}.${functionTitle(other)}`} />
-                </span>
-                {small.length > 0 && (
-                  <small>
-                    <OddName text={small.join(', ')} />
-                  </small>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {left > 0 && (
-        <Button
-          onPress={() => {
-            setLimit(limit + ROWS);
-          }}
-        >
-          {strings.calls.moreWays(Math.min(left, ROWS))}
-        </Button>
-      )}
-    </>
-  );
-}
-
-/**
- * The selected box: every call of and to it, each a way to its place in the code. Its props stay
- * the same while the graph moves, so that panning does not draw its lists again.
- */
-const Details = memo(function Details({
-  drawing,
-  index,
-  onDeclaration,
-  onPlace,
-  onFlow,
-  onToggle,
-}: {
-  readonly drawing: CallsDrawing;
-  readonly index: number;
-  readonly onDeclaration: (node: CallNode) => void;
-  readonly onPlace: (point: TracePoint) => void;
-  readonly onFlow: (index: number) => void;
-  readonly onToggle: (id: string) => void;
-}) {
-  const { calledBy, calls } = useMemo(() => detailsOf(drawing, index), [drawing, index]);
-  const box = drawing.boxes[index];
-  if (!box) return null;
-  const first = drawing.nodes[box.nodes[0] ?? -1];
-  const node = box.kind === 'function' ? first : undefined;
-  const list = (ways: readonly CallsWay[], side: 'calledBy' | 'calls') => (
-    <Ways
-      key={`${box.id} ${side}`}
-      ways={ways}
-      none={noneOf(drawing, index, side)}
-      endOf={(edge) => (node ? undefined : drawing.nodes[side === 'calls' ? edge.from : edge.to])}
-      onDeclaration={onDeclaration}
-      onPlace={onPlace}
-    />
-  );
-  return (
-    <aside className={cx(styles.side)} aria-label={strings.calls.details}>
-      <h2 className="ident">
-        <OddName text={node ? box.title + box.subtitle : box.title} />
-      </h2>
-      <p className={cx(styles.where, 'ident')}>
-        <OddName text={first ? (node ? classOf(first) : first.packageName) : ''} />
-      </p>
-      {box.notes.map((note) => (
-        <p key={note} className={cx(styles.cut)}>
-          {note}
-        </p>
-      ))}
-      {node ? (
-        <div className={cx(styles.actions)}>
-          <Button
-            isDisabled={!node.inApp}
-            onPress={() => {
-              onDeclaration(node);
-            }}
-          >
-            {strings.calls.show}
-          </Button>
-          {hasFlow(node) && (
-            <Button
-              onPress={() => {
-                onFlow(index);
-              }}
-            >
-              {strings.calls.flow}
-            </Button>
-          )}
-        </div>
-      ) : (
-        <Button
-          onPress={() => {
-            onToggle(box.id);
-          }}
-        >
-          {box.open ? strings.calls.fold : strings.calls.unfold}
-        </Button>
-      )}
-      {calledBy && (
-        <>
-          <h3>{strings.calls.calledBy}</h3>
-          {list(calledBy, 'calledBy')}
-        </>
-      )}
-      {calls && (
-        <>
-          <h3>{strings.calls.calling}</h3>
-          {list(calls, 'calls')}
-        </>
-      )}
-    </aside>
-  );
-});

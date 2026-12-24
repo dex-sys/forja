@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 15 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 16 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -56,6 +56,7 @@ export const Methods = {
   noteAnchor: 'note/anchor',
   notePlaces: 'note/places',
   nodeDescribe: 'node/describe',
+  methodCalls: 'method/calls',
   textCharacters: 'text/characters',
 } as const;
 
@@ -658,6 +659,9 @@ export interface CallNode {
   /** How many functions a call to it may run, too many to be in the graph; else 0. */
   readonly implementations: number;
   readonly notes: readonly CallNodeNote[];
+  /** How many other functions call it, and it calls; -1 when not counted (yet). */
+  readonly callers: number;
+  readonly callees: number;
 }
 
 export interface CallEdge {
@@ -744,4 +748,28 @@ export interface NodeDescription {
 /** Answer of `node/describe`: one for each id, null for one the APK does not have. */
 export interface NodeDescribeResult {
   readonly nodes: readonly (NodeDescription | null)[];
+}
+
+/** Which side of a function `method/calls` opens. */
+export type CallsWayName = 'callers' | 'callees';
+
+/** `method/calls` (S2-19): the calls around the functions of a graph. */
+export interface MethodCallsParams {
+  readonly shown: readonly string[];
+  /** The one of `shown` to open; null for only the calls and counts of `shown`. */
+  readonly open: string | null;
+  readonly way: CallsWayName | null;
+  readonly more: number;
+}
+
+/** Answer of `method/calls`. */
+export interface MethodCallsResult {
+  /** Those of `shown`, in its order, then the new ones. */
+  readonly nodes: readonly CallNode[];
+  /** Every call among all of them. */
+  readonly edges: readonly CallEdge[];
+  /** How many more there are of what was opened. */
+  readonly left: number;
+  /** There were more callers of it than could be read. */
+  readonly partial: boolean;
 }

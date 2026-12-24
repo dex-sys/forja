@@ -16,6 +16,7 @@ import forja.protocol.CodeAnnotation;
 import forja.protocol.ErrorCodes;
 import forja.protocol.FlowLine;
 import forja.protocol.InitializeParams;
+import forja.protocol.MethodCallsParams;
 import forja.protocol.MethodCfgParams;
 import forja.protocol.NodeDescribeParams;
 import forja.protocol.NodeKind;
@@ -625,6 +626,43 @@ class ProjectServiceTest {
     }
 
     @Test
+    void servesTheCallsAroundAFunction() throws Exception {
+        String greet = HELLO + "->greet(Ljava/lang/String;)Ljava/lang/String;";
+        var ask = new MethodCallsParams(List.of(greet), greet, "callees", 25);
+        assertThat(errorCode(h.engine.methodCalls(ask))).isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+
+        var calls = h.engine.methodCalls(ask).get(30, SECONDS);
+        assertThat(calls.nodes().getFirst().id()).isEqualTo(greet);
+        assertThat(calls.nodes().getFirst().callees()).isEqualTo(calls.nodes().size() - 1);
+        var only =
+                h.engine
+                        .methodCalls(new MethodCallsParams(List.of(greet), null, null, 0))
+                        .get(30, SECONDS);
+        assertThat(only.nodes()).hasSize(1);
+
+        var many = java.util.Collections.nCopies(501, greet);
+        for (var params :
+                new MethodCallsParams[] {
+                    null,
+                    new MethodCallsParams(null, null, null, 0),
+                    new MethodCallsParams(List.of(), null, null, 0),
+                    new MethodCallsParams(java.util.Arrays.asList(greet, null), null, null, 0),
+                    new MethodCallsParams(many, null, null, 0),
+                    new MethodCallsParams(List.of(greet), HELLO + "-><init>()V", "callers", 25),
+                    new MethodCallsParams(List.of(greet), greet, "both", 25),
+                    new MethodCallsParams(List.of(greet), greet, "callers", 0),
+                    new MethodCallsParams(List.of(greet), greet, "callers", 101)
+                }) {
+            assertThat(errorCode(h.engine.methodCalls(params)))
+                    .as(String.valueOf(params))
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
+        var unknown = new MethodCallsParams(List.of(HELLO + "->nope()V"), null, null, 0);
+        assertThat(errorCode(h.engine.methodCalls(unknown))).isEqualTo(ErrorCodes.NODE_NOT_FOUND);
+    }
+
+    @Test
     void anotherProjectDoesNotWaitForTheCallsOfThisOne() throws Exception {
         var held = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
         try (var engine = new EngineHarness(null, held::add)) {
@@ -637,6 +675,15 @@ class ProjectServiceTest {
             var open = new OpenProjectParams(hello().toString(), null);
             engine.engine.open(open).get(30, SECONDS);
             var calls = engine.engine.classCalls(new ClassCallsParams(HELLO));
+            var around =
+                    engine.engine.methodCalls(
+                            new MethodCallsParams(
+                                    List.of(
+                                            HELLO
+                                                    + "->greet(Ljava/lang/String;)Ljava/lang/String;"),
+                                    null,
+                                    null,
+                                    0));
             Runnable task = held.poll(5, SECONDS);
             assertThat(task).isNotNull();
             // One that cannot be opened leaves it alone.
@@ -644,8 +691,10 @@ class ProjectServiceTest {
             assertThat(errorCode(engine.engine.open(missing)))
                     .isEqualTo(ErrorCodes.INPUT_UNREADABLE);
             assertThat(calls).isNotDone();
+            assertThat(around).isNotDone();
             engine.engine.open(open).get(30, SECONDS);
             assertThat(errorCode(calls)).isEqualTo(ResponseErrorCode.RequestCancelled.getValue());
+            assertThat(errorCode(around)).isEqualTo(ResponseErrorCode.RequestCancelled.getValue());
             task.run();
         }
     }

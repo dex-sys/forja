@@ -8,7 +8,7 @@ import { classIdName, type CodeViewKind } from './code-model';
  * method's flow (S2-17) or of a class's calls (S2-18).
  */
 export interface GraphNode {
-  readonly what: 'trace' | 'flow' | 'calls';
+  readonly what: 'trace' | 'flow' | 'calls' | 'ego';
   readonly id: `graph:${number}`;
   readonly kind: 'graph';
   /** The value's or the method's name, as the code writes it: from the APK. */

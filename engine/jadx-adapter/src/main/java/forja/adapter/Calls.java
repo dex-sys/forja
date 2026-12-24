@@ -6,9 +6,11 @@ import forja.adapter.MethodCode.Ref;
 import forja.protocol.CallEdge;
 import forja.protocol.CallNode;
 import forja.protocol.ClassCallsResult;
+import forja.protocol.MethodCallsResult;
 import forja.protocol.TracePoint;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.MethodNode;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -19,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.Nullable;
 
@@ -29,11 +32,27 @@ import org.jetbrains.annotations.Nullable;
  * <p>Both directions are one: who calls a function is found among {@link TraceCode#mayCall} by
  * reading what each of them calls, as for the class's own.
  *
+ * <p>The calls around some functions (S2-19), which a graph opens one box at a time, are the same
+ * relation asked a function at a time.
+ *
  * <p>For one request and one thread, holding what {@link Traces#withCode} holds.
  */
 final class Calls {
 
     static final int MAX_NODES = 1_500;
+
+    /** The most functions of a graph opened by hand, and the most that one opening adds. */
+    static final int MAX_SHOWN = 500;
+
+    static final int MAX_MORE = 100;
+
+    private static final long SLICE = TimeUnit.MILLISECONDS.toNanos(50);
+
+    /** A function outside the APK as its id names it: {@code La/B;->m(I)V}. */
+    private static final Pattern OUTSIDE =
+            Pattern.compile(
+                    "(\\[*L[^;]+;|\\[+[ZBSCIJFD])->([^(]+)\\(((?:\\[*(?:L[^;]+;|[ZBSCIJFD]))*)\\)"
+                            + "(V|\\[*(?:L[^;]+;|[ZBSCIJFD]))");
 
     /** A function: one of the project, or one outside it by the name the bytecode gives it. */
     private record Target(String id, @Nullable MethodNode mth, @Nullable Ref ref) {
@@ -63,6 +82,18 @@ final class Calls {
     /** What the code of a function calls. */
     private record Scan(List<Call> calls, boolean reflection, boolean dynamic) {}
 
+    /** Who calls a function, and whether there were more than could be read. */
+    private record Callers(List<MethodNode> from, boolean partial, boolean shared) {}
+
+    /**
+     * What is read for the calls around functions, kept for the project: counting goes on from
+     * where the request before left it.
+     */
+    static final class Cache {
+        private final Map<MethodNode, Scan> scans = new HashMap<>();
+        private final Map<String, Callers> callers = new HashMap<>();
+    }
+
     private record EdgeKey(String from, String to, String kind) {}
 
     private static final class Edge {
@@ -74,7 +105,7 @@ final class Calls {
 
     private final TraceCode code;
     private final Runnable checkCancelled;
-    private final Map<MethodNode, Scan> scans = new HashMap<>();
+    private final Map<MethodNode, Scan> scans;
     private final Map<String, Target> targets = new LinkedHashMap<>();
     private final Map<EdgeKey, Edge> edges = new LinkedHashMap<>();
     private final Map<String, Integer> implementations = new HashMap<>();
@@ -85,14 +116,40 @@ final class Calls {
     /** The ids of the functions with an edge to one that the limit left out. */
     private final Set<String> cut = new HashSet<>();
 
-    private Calls(TraceCode code, Runnable checkCancelled) {
+    /** Counting stops at this {@link System#nanoTime}, once something new was read. */
+    private long deadline = System.nanoTime() + TimeUnit.DAYS.toNanos(1);
+
+    private boolean read;
+
+    private Calls(TraceCode code, Map<MethodNode, Scan> scans, Runnable checkCancelled) {
         this.code = code;
+        this.scans = scans;
         this.checkCancelled = checkCancelled;
     }
 
     static ClassCallsResult of(
             TraceCode code, ClassNode cls, String classId, Runnable checkCancelled) {
-        return new Calls(code, checkCancelled).graph(cls, classId);
+        return new Calls(code, new HashMap<>(), checkCancelled).graph(cls, classId);
+    }
+
+    /**
+     * The calls between {@code shown} and, with {@code open} one of them, up to {@code more} of the
+     * functions that call it or that it calls.
+     *
+     * @param callers which of the two
+     * @param counting how long counting the callers of each may take
+     */
+    static MethodCallsResult around(
+            TraceCode code,
+            Cache cache,
+            List<String> shown,
+            @Nullable String open,
+            boolean callers,
+            int more,
+            Duration counting,
+            Runnable checkCancelled) {
+        var calls = new Calls(code, cache.scans, checkCancelled);
+        return calls.around(cache, shown, open, callers, more, counting);
     }
 
     private ClassCallsResult graph(ClassNode cls, String classId) {
@@ -135,16 +192,15 @@ final class Calls {
         // A call that names an abstract function of the class is a call to it too.
         for (var scan : List.copyOf(scans.entrySet())) {
             for (Call call : scan.getValue().calls) {
-                MethodNode named = call.named;
-                if (named == null || !own.contains(named)) continue;
-                if (!named.getAccessFlags().isAbstract() || named.equals(call.to.mth)) continue;
-                edge(
-                        scan.getKey(),
-                        new Call(Target.of(named), true, null, Set.of(), named, call.offset));
+                Call naming = naming(call);
+                if (naming != null && own.contains(naming.to.mth)) edge(scan.getKey(), naming);
             }
         }
         for (MethodNode m : own) {
-            if (m.getAccessFlags().isAbstract()) implementations(m);
+            if (!m.getAccessFlags().isAbstract()) continue;
+            int many = code.answering(m).many();
+            if (many > 0) implementations.merge(Ids.of(m), many, Math::max);
+            for (MethodNode to : implementationsOf(m)) implementation(m, to);
         }
         return result(classId, own, partial);
     }
@@ -177,20 +233,241 @@ final class Calls {
         }
     }
 
-    private void implementations(MethodNode mth) {
-        var answer = code.answering(mth);
-        if (answer.many() > 0) {
-            implementations.merge(Ids.of(mth), answer.many(), Math::max);
-            return;
+    /** The functions that run in place of an abstract one, when they are few enough to draw. */
+    private List<MethodNode> implementationsOf(MethodNode mth) {
+        if (!mth.getAccessFlags().isAbstract()) return List.of();
+        return code.answering(mth).methods().stream().filter(m -> m != mth).toList();
+    }
+
+    private void implementation(MethodNode mth, MethodNode to) {
+        targets.putIfAbsent(Ids.of(to), Target.of(to));
+        var key = new EdgeKey(Ids.of(mth), Ids.of(to), CallEdge.IMPLEMENTATION);
+        Edge e = edges.computeIfAbsent(key, k -> new Edge());
+        e.certain = code.answering(mth).one();
+        e.direct = true;
+    }
+
+    /**
+     * A call that names an abstract function and runs another is a call to the named one too; null
+     * when it is not such a call.
+     */
+    private static @Nullable Call naming(Call call) {
+        MethodNode named = call.named;
+        if (named == null || !named.getAccessFlags().isAbstract()) return null;
+        if (named.equals(call.to.mth)) return null;
+        return new Call(Target.of(named), true, null, Set.of(), named, call.offset);
+    }
+
+    /** Every call of {@code mth}, the ones to the abstract functions it names too. */
+    private List<Call> out(MethodNode mth) {
+        var out = new ArrayList<Call>();
+        for (Call call : scan(mth).calls) {
+            out.add(call);
+            Call naming = naming(call);
+            if (naming != null) out.add(naming);
         }
-        for (MethodNode m : answer.methods()) {
-            if (m == mth) continue;
-            targets.putIfAbsent(Ids.of(m), Target.of(m));
-            var key = new EdgeKey(Ids.of(mth), Ids.of(m), CallEdge.IMPLEMENTATION);
-            Edge e = edges.computeIfAbsent(key, k -> new Edge());
-            e.certain = answer.one();
-            e.direct = true;
+        return out;
+    }
+
+    private boolean calls(MethodNode from, String id) {
+        return out(from).stream().anyMatch(c -> c.to.id.equals(id));
+    }
+
+    // --- Around a function -----------------------------------------------------------------------
+
+    private MethodCallsResult around(
+            Cache cache,
+            List<String> shown,
+            @Nullable String open,
+            boolean callers,
+            int more,
+            Duration counting) {
+        var drawn = new LinkedHashMap<String, Target>();
+        Target opened = null;
+        for (String id : shown) {
+            Target t = resolve(id);
+            drawn.put(t.id, t);
+            if (id.equals(open)) opened = t;
         }
+        int left = 0;
+        boolean partial = false;
+        if (opened != null) {
+            var found = new ArrayList<Target>();
+            if (callers) {
+                Callers in = callers(cache, opened);
+                partial = in.partial;
+                for (MethodNode m : in.from) found.add(Target.of(m));
+            } else {
+                found.addAll(callees(opened).values());
+            }
+            int room = Math.min(more, MAX_SHOWN - drawn.size());
+            for (Target t : found) {
+                if (drawn.containsKey(t.id)) continue;
+                if (room-- > 0) drawn.put(t.id, t);
+                else left++;
+            }
+        }
+
+        // Every call among what is on screen, however it got there.
+        for (Target t : drawn.values()) {
+            targets.put(t.id, t);
+            if (t.mth == null) continue;
+            checkCancelled.run();
+            for (Call call : out(t.mth)) if (drawn.containsKey(call.to.id)) edge(t.mth, call);
+            for (MethodNode to : implementationsOf(t.mth)) {
+                if (drawn.containsKey(Ids.of(to))) implementation(t.mth, to);
+            }
+        }
+
+        deadline = System.nanoTime() + counting.toNanos();
+        read = false;
+        var index = new HashMap<String, Integer>();
+        var nodes = new ArrayList<CallNode>(drawn.size());
+        for (Target t : drawn.values()) {
+            checkCancelled.run();
+            int many = manyBehind(t);
+            if (many > 0) implementations.put(t.id, many);
+            int in = count(cache, t);
+            int out = (int) callees(t).keySet().stream().filter(id -> !id.equals(t.id)).count();
+            index.put(t.id, nodes.size());
+            nodes.add(node(t, in, out));
+        }
+        return new MethodCallsResult(nodes, edges(index), left, partial);
+    }
+
+    /** The function an id of the app names, of the APK or outside it. */
+    private Target resolve(String id) {
+        int arrow = id.indexOf("->");
+        ClassNode cls = arrow < 0 ? null : code.classOf(id.substring(0, arrow));
+        if (cls != null) {
+            MethodNode m = code.method(cls, id.substring(arrow + 2), new HashSet<>());
+            if (m == null || code.real(m) != m) throw new UnknownNodeException(id);
+            return Target.of(m);
+        }
+        var parts = OUTSIDE.matcher(id);
+        if (!parts.matches()) throw new UnknownNodeException(id);
+        var ref =
+                new Ref(
+                        parts.group(1),
+                        parts.group(2),
+                        MethodCode.params(id.substring(arrow + 2)),
+                        parts.group(4));
+        return Target.of(ref);
+    }
+
+    /** What a function calls, itself too, in the order of its code. */
+    private Map<String, Target> callees(Target t) {
+        var out = new LinkedHashMap<String, Target>();
+        if (t.mth == null) return out;
+        for (Call call : out(t.mth)) out.putIfAbsent(call.to.id, call.to);
+        for (MethodNode m : implementationsOf(t.mth)) out.putIfAbsent(Ids.of(m), Target.of(m));
+        return out;
+    }
+
+    /** How many other functions call it, or -1 if there is no time left to find out. */
+    private int count(Cache cache, Target t) {
+        Callers found = cache.callers.get(t.id);
+        if (found == null) {
+            if (read && late()) return -1;
+            found = callers(cache, t);
+            if (found == null) return -1;
+        }
+        if (found.shared) shared.add(t.id);
+        return (int) found.from.stream().filter(m -> !Ids.of(m).equals(t.id)).count();
+    }
+
+    private boolean late() {
+        return System.nanoTime() - deadline >= 0;
+    }
+
+    /**
+     * Who calls a function, in the order of their names; null if the time for counting ran out,
+     * with what was read kept.
+     */
+    private @Nullable Callers callers(Cache cache, Target t) {
+        Callers had = cache.callers.get(t.id);
+        if (had != null) return had;
+        Iterable<MethodNode> may;
+        String shortId =
+                t.mth == null
+                        ? t.id.substring(t.id.indexOf("->") + 2)
+                        : t.mth.getMethodInfo().getShortId();
+        if (t.mth == null ? !code.outsideRead(deadline, checkCancelled) : !ready(t.mth)) {
+            read = true;
+            return null;
+        }
+        may = t.mth == null ? code.usesOutside(shortId) : code.mayCall(t.mth);
+        var from = new LinkedHashSet<MethodNode>();
+        boolean partial = false;
+        int seen = 0;
+        boolean shared = false;
+        for (MethodNode m : may) {
+            if (seen++ == TraceCode.MAX_READ) {
+                partial = true;
+                break;
+            }
+            if (code.real(m) != m) continue;
+            if (!scans.containsKey(m)) {
+                if (read && late()) return null;
+                read = true;
+            }
+            if (calls(m, t.id) && !hidden(m)) from.add(m);
+            shared |= t.mth != null && amongTooMany(m, t.mth);
+        }
+        if (t.mth != null) from.addAll(declarers(t.mth));
+        var sorted = new ArrayList<>(from);
+        sorted.sort(Comparator.comparing((MethodNode m) -> Ids.of(m)));
+        var found = new Callers(sorted, partial, shared);
+        cache.callers.put(t.id, found);
+        return found;
+    }
+
+    /** Whether a call of {@code from} may run {@code to}, one of too many to draw. */
+    private boolean amongTooMany(MethodNode from, MethodNode to) {
+        return scan(from).calls.stream().anyMatch(c -> c.to.mth != to && c.among.contains(to));
+    }
+
+    private boolean ready(MethodNode mth) {
+        while (!code.ready(mth, Math.min(deadline, System.nanoTime() + SLICE), checkCancelled)) {
+            checkCancelled.run();
+            if (late()) return false;
+        }
+        return true;
+    }
+
+    /** What the compiler added and nothing calls is not there to be read. */
+    private boolean hidden(MethodNode mth) {
+        if (!mth.getAccessFlags().isSynthetic() || mth.getMethodInfo().isClassInit()) return false;
+        while (!code.ready(mth, System.nanoTime() + SLICE, checkCancelled)) checkCancelled.run();
+        String id = Ids.of(mth);
+        for (MethodNode m : code.mayCall(mth)) {
+            if (m != mth && code.real(m) == m && calls(m, id)) return false;
+        }
+        return true;
+    }
+
+    /** The abstract functions that {@code mth} runs in place of: the other end of their edge. */
+    private Set<MethodNode> declarers(MethodNode mth) {
+        var flags = mth.getAccessFlags();
+        var out = new LinkedHashSet<MethodNode>();
+        if (flags.isStatic() || flags.isPrivate() || mth.getMethodInfo().isConstructor())
+            return out;
+        var names = code.names(mth).stream().map(m -> m.getMethodInfo().getShortId()).toList();
+        for (ClassNode face : code.above(mth.getParentClass())) {
+            for (String shortId : names) {
+                MethodNode m = face.searchMethodByShortId(shortId);
+                if (m != null && m != mth && implementationsOf(m).contains(mth)) out.add(m);
+            }
+        }
+        return out;
+    }
+
+    /** How many functions a call to it may run, when they are too many to draw; else 0. */
+    private int manyBehind(Target t) {
+        if (t.mth != null) {
+            return Usages.canOverride(t.mth) ? code.answering(t.mth).many() : 0;
+        }
+        return t.ref.name().startsWith("<") ? 0 : code.answering(t.ref).many();
     }
 
     // --- What a function calls -------------------------------------------------------------------
@@ -302,8 +579,12 @@ final class Calls {
         for (Target t : drawn) {
             checkCancelled.run();
             index.put(t.id, nodes.size());
-            nodes.add(node(t));
+            nodes.add(node(t, -1, -1));
         }
+        return new ClassCallsResult(classId, nodes, edges(index), total - drawn.size(), partial);
+    }
+
+    private List<CallEdge> edges(Map<String, Integer> index) {
         var out = new ArrayList<CallEdge>();
         edges.forEach((key, e) -> {
             Integer from = index.get(key.from);
@@ -313,16 +594,19 @@ final class Calls {
                     new CallEdge(
                             from, to, key.kind, e.certain, e.direct ? null : e.through, e.places));
         });
-        out.sort(Comparator.comparingInt(CallEdge::from).thenComparingInt(CallEdge::to));
-        return new ClassCallsResult(classId, nodes, out, total - drawn.size(), partial);
+        out.sort(
+                Comparator.comparingInt(CallEdge::from)
+                        .thenComparingInt(CallEdge::to)
+                        .thenComparing(CallEdge::kind));
+        return out;
     }
 
-    private CallNode node(Target t) {
+    private CallNode node(Target t, int callers, int callees) {
         var notes = new ArrayList<String>();
         int many = implementations.getOrDefault(t.id, 0);
         if (t.mth == null) {
             FunctionName name = FunctionName.of(t.ref);
-            return node(t.id, name, t.ref.owner(), true, false, many, notes);
+            return node(t.id, name, t.ref.owner(), true, false, many, notes, callers, callees);
         }
         var flags = t.mth.getAccessFlags();
         if (flags.isNative()) notes.add(CallNode.NATIVE);
@@ -342,7 +626,9 @@ final class Calls {
                 LibraryModel.isLibrary(owner),
                 true,
                 many,
-                notes);
+                notes,
+                callers,
+                callees);
     }
 
     private static CallNode node(
@@ -352,7 +638,9 @@ final class Calls {
             boolean library,
             boolean inApp,
             int implementations,
-            List<String> notes) {
+            List<String> notes,
+            int callers,
+            int callees) {
         return new CallNode(
                 id,
                 name.kind(),
@@ -364,6 +652,8 @@ final class Calls {
                 library,
                 inApp,
                 implementations,
-                notes);
+                notes,
+                callers,
+                callees);
     }
 }

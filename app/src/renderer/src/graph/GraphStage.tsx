@@ -290,9 +290,9 @@ export function GraphStage({
         const [x, y] = PAN[e.key] ?? [0, 0];
         if (view) onView({ ...view, x: view.x + x * PAN_PX, y: view.y + y * PAN_PX }, false);
       } else if (isMoveKey(e.key) && !e.shiftKey) {
-        const at = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-box]') : null;
-        if (!at) return;
-        const to = move(Number(at.dataset.box), e.key);
+        const at = boxOf(e.target);
+        if (at === null) return;
+        const to = move(at, e.key);
         const next = to === null ? undefined : drawing.boxes[to];
         if (to !== null && next) {
           awaited.current = to;
@@ -370,6 +370,13 @@ export function GraphStage({
       )}
     </div>
   );
+}
+
+/** The box of what has the focus: the box itself, or a button of one of its sides. */
+export function boxOf(target: EventTarget | null): number | null {
+  const at =
+    target instanceof Element ? target.closest<HTMLElement>('[data-box], [data-side]') : null;
+  return at ? Number(at.dataset.box ?? at.dataset.side) : null;
 }
 
 const sameRect = (a: Rect, b: Rect) =>

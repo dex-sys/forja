@@ -45,6 +45,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('open', 'file', [['Ctrl', 'O']]),
   entry('saveProject', 'file', [['Ctrl', 'S']]),
   entry('exportTrace', 'file', [['Ctrl', 'E']], WHERE.trace),
+  entry('exportImage', 'file', [['Ctrl', 'E']], WHERE.image),
   entry('exit', 'file', [['Ctrl', 'Q']]),
   entry('cancelOpen', 'file', [['Esc']], WHERE.opening),
 
@@ -57,6 +58,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('trace', 'navigate', [['Ctrl', 'Shift', 'T']], WHERE.code),
   entry('flow', 'navigate', [['Space']], WHERE.code),
   entry('calls', 'navigate', [['Ctrl', 'Shift', 'K']], WHERE.code),
+  entry('callGraph', 'navigate', [['Ctrl', 'Shift', 'G']], WHERE.code),
   entry('back', 'navigate', [['Alt', '←'], ['Mouse back']]),
   entry('forward', 'navigate', [['Alt', '→'], ['Mouse forward']]),
   entry('goToLine', 'navigate', [['Ctrl', 'Alt', 'G']], WHERE.code),
@@ -96,6 +98,11 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('flowOpen', 'trace', [['Space']], WHERE.flow),
   entry('callsUnfold', 'trace', [['E']], WHERE.calls),
   entry('callsFlow', 'trace', [['Space']], WHERE.calls),
+  entry('egoCallers', 'trace', [['[']], WHERE.callGraph),
+  entry('egoCallees', 'trace', [[']']], WHERE.callGraph),
+  entry('egoRemove', 'trace', [['Delete']], WHERE.callGraph),
+  entry('egoUndo', 'trace', [['Ctrl', 'Z']], WHERE.callGraph),
+  entry('egoRedo', 'trace', [['Ctrl', 'Shift', 'Z']], WHERE.callGraph),
   entry('traceZoomIn', 'trace', [['+'], ['Ctrl', 'Wheel']], WHERE.graph),
   entry('traceZoomOut', 'trace', [['-'], ['Ctrl', 'Wheel']], WHERE.graph),
   entry('traceFit', 'trace', [['0']], WHERE.graph),
@@ -167,11 +174,15 @@ const MODIFIERS = ['Ctrl', 'Shift', 'Alt'];
 export function matchesCombo(e: KeyPress, combo: Combo): boolean {
   const key = combo.find((cap) => !MODIFIERS.includes(cap));
   if (key === undefined) return false;
-  if ((e.ctrlKey || e.metaKey) !== combo.includes('Ctrl')) return false;
-  if (e.altKey !== combo.includes('Alt')) return false;
-  // "/" is Shift+7 and ";" Shift+comma on a Spanish keyboard: Shift is how they are typed, not
-  // part of the shortcut.
-  if (key !== '/' && key !== ';' && e.shiftKey !== combo.includes('Shift')) return false;
+  // "/" is Shift+7 on a Spanish keyboard, ";" Shift+comma and "[" AltGr there: how they are typed
+  // (AltGr reads as Ctrl+Alt on Windows) is not part of the shortcut.
+  const bracket = key === '[' || key === ']';
+  const typed = bracket || key === '/' || key === ';';
+  if (!(bracket && e.ctrlKey && e.altKey)) {
+    if ((e.ctrlKey || e.metaKey) !== combo.includes('Ctrl')) return false;
+    if (e.altKey !== combo.includes('Alt')) return false;
+  }
+  if (!typed && e.shiftKey !== combo.includes('Shift')) return false;
   return e.key.toLowerCase() === (EVENT_KEYS[key] ?? key.toLowerCase());
 }
 

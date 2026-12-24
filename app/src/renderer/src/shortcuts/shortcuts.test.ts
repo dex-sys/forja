@@ -26,6 +26,10 @@ const SHARED: Readonly<Record<string, readonly ShortcutId[]>> = {
   // The same key there and back, as in IDA.
   Space: ['flow', 'flowOpen', 'callsFlow'],
   E: ['callsUnfold', 'traceExpand'],
+  'Ctrl+E': ['exportTrace', 'exportImage'],
+  'Ctrl+Z': ['undo', 'egoUndo'],
+  'Ctrl+Shift+Z': ['redo', 'egoRedo'],
+  Delete: ['egoRemove', 'noteDelete'],
   '↑': ['goToChoose', 'traceMove', 'rows'],
   '↓': ['goToChoose', 'toResults', 'traceMove', 'rows'],
   '←': ['traceMove', 'branches'],
@@ -79,6 +83,12 @@ describe('matching a key press', () => {
     expect(matches(press('F1'), 'shortcuts')).toBe(true);
     expect(matches(press('/'), 'shortcuts')).toBe(false);
     expect(matches(press('/', { ctrl: true, alt: true }), 'shortcuts')).toBe(false);
+  });
+
+  it('takes the brackets typed with AltGr, which Windows reads as Ctrl+Alt', () => {
+    expect(matches(press('['), 'egoCallers')).toBe(true);
+    expect(matches(press(']', { ctrl: true, alt: true }), 'egoCallees')).toBe(true);
+    expect(matches(press(']', { ctrl: true }), 'egoCallees')).toBe(false);
   });
 
   it('asks for exactly its modifiers', () => {

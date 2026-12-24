@@ -39,10 +39,10 @@ async function followed(path: string, files: AtomicFiles): Promise<string> {
   throw Object.assign(new Error('Too many links'), { code: 'ELOOP' });
 }
 
-/** Writes `text` to `path`; the stamp of what is now there. */
+/** Writes `text` (or bytes) to `path`; the stamp of what is now there. */
 export async function writeAtomic(
   path: string,
-  text: string,
+  text: string | Uint8Array,
   { newMode = 0o666, files = fs }: WriteOptions = {},
 ): Promise<Stamp> {
   const target = await followed(path, files);
