@@ -462,7 +462,7 @@ export interface TraceExpandParams {
 }
 
 /** The most functions a graph can have (ProjectService.MAX_TRACE_LIMIT). */
-export const TRACE_MAX = 2000;
+export const TRACE_MAX = 1500;
 
 /** A place in the bytecode, to ask `trace/place` for. */
 export interface TracePoint {

@@ -15,7 +15,7 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   posible y las funciones de librería, y el pie dice cuántas hay ocultas. El rastreo sigue también a los
   callbacks: lo que se le da a Android con un `OnClickListener` puede acabar en su `onClick`.
 - **Grafos grandes** (S3-18): el rastreo se dibuja mientras avanza y se puede parar y continuar. Enseña 100
-  funciones y dice cuántas quedan fuera: "Show 100 more" (Mayús+E) añade más, hasta 2.000, y "Follow it" (E)
+  funciones y dice cuántas quedan fuera: "Show 100 more" (Mayús+E) añade más, hasta 1.500, y "Follow it" (E)
   sigue solo por la función elegida. Un minimapa enseña qué parte se ve y la mueve, Ctrl+F busca una función
   o una clase del grafo, y Mayús+flechas lo desplazan.
 

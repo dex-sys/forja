@@ -3,6 +3,7 @@ import { Search } from 'lucide-react';
 import {
   memo,
   useCallback,
+  useDeferredValue,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -194,6 +195,15 @@ export function GraphCanvas({
   const seen = view && size ? regionOf(view, size) : null;
   const [region, setRegion] = useState(seen);
   if (seen && (!region || !sameRect(seen, region))) setRegion(seen);
+  // With thousands of functions these redraw a lot: a bit at a time, after the rest (RNF-01). Not
+  // those of another drawing: its region may be all of this one.
+  const labelled = view !== null && view.scale >= LABELLED;
+  const now = useMemo(
+    () => ({ drawing, region, labelled, found }),
+    [drawing, region, labelled, found],
+  );
+  const later = useDeferredValue(now);
+  const scene = later.drawing === drawing ? later : now;
 
   // The wheel pans, with Ctrl (and a pinch) it zooms around the pointer. Not passive: the zoom of
   // the whole window must not have it.
@@ -347,14 +357,14 @@ export function GraphCanvas({
           opacity: view ? undefined : 0,
         }}
       >
-        {region && (
+        {scene.region && (
           <Scene
             drawing={drawing}
-            region={region}
-            labelled={view !== null && view.scale >= LABELLED}
+            region={scene.region}
+            labelled={scene.labelled}
             current={current}
             selected={selected}
-            found={found}
+            found={scene.found}
             onSelect={select}
             onOpenBox={openBox}
             onOpenLine={openLine}
@@ -367,7 +377,7 @@ export function GraphCanvas({
           view={view}
           canvas={size}
           selected={selected}
-          found={found}
+          found={scene.found}
           onView={(next) => {
             onView(next, false);
           }}

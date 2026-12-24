@@ -252,7 +252,7 @@ por las funciones del proyecto y responde con un grafo:
 - **Lo cierto se sigue antes que lo posible.** Al llegar al límite de funciones (100 si no se pide
   otro), lo que se queda fuera es lo menos seguro, y cada nodo dice cuánto falta.
 - **`trace/expand` sigue por lo que quedó fuera** (S3-18): por un nodo o por todos, con las funciones de más
-  que se pidan y 2.000 en total. El motor guarda los pasos que no dio, así que no repite nada, y el grafo
+  que se pidan y 1.500 en total. El motor guarda los pasos que no dio, así que no repite nada, y el grafo
   final es el mismo que con un límite mayor desde el principio.
 - **El grafo cruza a la ventana como texto.** Copiarlo objeto a objeto la paraba 100 ms con 2.000 funciones.
   Un worker lo lee y prepara todo el dibujo (filtros, columnas, sitio de cada caja y líneas); la ventana solo

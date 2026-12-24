@@ -52,8 +52,8 @@ describe('the arguments of a trace', () => {
 
   it('takes a trace, a node or none, and how many functions more', async () => {
     expect(parseTraceExpandArgs([1, 'La;->m()V', 25])).toEqual([1, 'La;->m()V', 25]);
-    expect(parseTraceExpandArgs([1, undefined, 2000])).toEqual([1, undefined, 2000]);
-    for (const bad of [[1, undefined], [1, undefined, 0], [1, undefined, 2001], [1, 3, 5], [-1, undefined, 5]]) {
+    expect(parseTraceExpandArgs([1, undefined, 1500])).toEqual([1, undefined, 1500]);
+    for (const bad of [[1, undefined], [1, undefined, 0], [1, undefined, 1501], [1, 3, 5], [-1, undefined, 5]]) {
       expect(() => parseTraceExpandArgs(bad)).toThrow();
     }
     const run = service(() => Promise.resolve({ trace: 1 }));

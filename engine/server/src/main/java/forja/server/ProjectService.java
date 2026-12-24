@@ -86,7 +86,7 @@ public final class ProjectService {
     static final int MAX_NAMES_LIMIT = 2_000;
     static final int MAX_SEARCH_SLICE = 256;
     static final int DEFAULT_TRACE_LIMIT = 100;
-    static final int MAX_TRACE_LIMIT = 2_000;
+    static final int MAX_TRACE_LIMIT = 1_500;
 
     private final Tasks tasks;
     private final JadxProject.Options options;
