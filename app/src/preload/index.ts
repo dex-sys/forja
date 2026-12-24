@@ -132,6 +132,8 @@ const api = {
     /** The graph so far, after going on with it for a while. */
     more: (trace: number): Promise<TraceAnswer | null> =>
       ipcRenderer.invoke(TraceChannels.more, trace) as Promise<TraceAnswer | null>,
+    expand: (trace: number, nodeId: string | undefined, more: number): Promise<TraceAnswer | null> =>
+      ipcRenderer.invoke(TraceChannels.expand, trace, nodeId, more) as Promise<TraceAnswer | null>,
     close: (trace: number): Promise<void> =>
       ipcRenderer.invoke(TraceChannels.close, trace) as Promise<void>,
     place: (point: TracePoint): Promise<TracePlaceResult | null> =>

@@ -2,6 +2,7 @@ import type { ProjectState } from '@shared/project';
 import {
   ErrorCodes,
   Methods,
+  TRACE_MAX,
   type ProjectSummary,
   type TracePlaceResult,
   type TracePoint,
@@ -35,6 +36,18 @@ export function parseTraceArgs(args: readonly unknown[]): [number] {
   const [trace] = args;
   if (args.length !== 1 || !isInteger(trace, 0)) throw new Error('Expected a trace number');
   return [trace];
+}
+
+/** `trace:expand` takes the trace's number, a node (none for all of them) and how many more. */
+export function parseTraceExpandArgs(
+  args: readonly unknown[],
+): [number, string | undefined, number] {
+  const [trace, nodeId, more] = args;
+  if (args.length !== 3 || !isInteger(trace, 0) || !isInteger(more, 1) || more > TRACE_MAX) {
+    throw new Error('Expected a trace number, a node id and how many more');
+  }
+  const node = nodeId === undefined ? undefined : parseNodeIdArgs([nodeId])[0];
+  return [trace, node, more];
 }
 
 /** `trace:place` takes one place in the bytecode. */
@@ -81,6 +94,11 @@ export class TraceService {
     return this.#graph(Methods.traceMore, { trace }, 'lost');
   }
 
+  expand(trace: number, nodeId: string | undefined, more: number): Promise<TraceAnswer | null> {
+    const params = { trace, ...(nodeId !== undefined && { nodeId }), more };
+    return this.#graph(Methods.traceExpand, params, 'lost');
+  }
+
   /** Lets the engine forget a trace. Nothing to tell if it cannot: it is gone either way. */
   async close(trace: number): Promise<void> {
     if (this.#state().kind !== 'open') return;
@@ -101,7 +119,8 @@ export class TraceService {
     notFound: 'notFound' | 'lost',
   ): Promise<TraceAnswer | null> {
     try {
-      return await this.#ask<TraceResult>(method, params);
+      const result = await this.#ask<TraceResult>(method, params);
+      return result && { trace: result.trace, done: result.done, graph: JSON.stringify(result) };
     } catch (e) {
       if (isNotFound(e)) return { failed: notFound };
       throw e;

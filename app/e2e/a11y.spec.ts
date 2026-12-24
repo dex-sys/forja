@@ -152,6 +152,10 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await editor.press('Control+Shift+t');
   await expect(page.locator('[data-box]').first()).toBeFocused();
   await check('trace');
+  await page.keyboard.press('Control+f');
+  await page.keyboard.type('a');
+  await check('trace, find');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Control+w');
   await expect(editor).toBeVisible();
 

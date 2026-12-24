@@ -29,7 +29,7 @@ export const FIND_OPTION_KEYS: Readonly<Record<string, keyof FindSpec>> = {
   r: 'regexp',
 };
 
-interface FindBarProps {
+interface CodeFindBarProps {
   readonly spec: FindSpec;
   /** How the search goes in the code on screen; null with no code on screen. */
   readonly status: FindStatus | null;
@@ -37,6 +37,22 @@ interface FindBarProps {
   readonly onStep: (dir: -1 | 1) => void;
   readonly onClose: () => void;
   readonly inputRef: RefObject<HTMLInputElement | null>;
+}
+
+interface FindBarProps {
+  /** What the bar searches, for screen readers. */
+  readonly label: string;
+  readonly text: string;
+  /** Where the selection is among the matches, or why there are none. */
+  readonly count: { readonly text: string; readonly error: boolean };
+  /** There is a match to step to. */
+  readonly some: boolean;
+  readonly onText: (text: string) => void;
+  readonly onStep: (dir: -1 | 1) => void;
+  readonly onClose: () => void;
+  readonly inputRef: RefObject<HTMLInputElement | null>;
+  /** The search's toggles, if it has any. */
+  readonly options?: ReactNode;
 }
 
 /** What the count says: where the selection is among the matches, or why there are none. */
@@ -87,11 +103,20 @@ export function Option({
 }
 
 /**
- * Find in the code on screen (S2-08): the text, where the selection is among the matches, the
- * three options and the way between matches. It stays open from class to class; Esc closes it.
+ * A find bar: the text, where the selection is among the matches, its options and the way between
+ * matches. Esc closes it. The code's (S2-08) and the graph's (S3-18).
  */
-export function FindBar({ spec, status, onChange, onStep, onClose, inputRef }: FindBarProps) {
-  const count = countOf(spec, status);
+export function FindBar({
+  label,
+  text,
+  count,
+  some,
+  onText,
+  onStep,
+  onClose,
+  inputRef,
+  options,
+}: FindBarProps) {
   // Esc anywhere in the bar (its field, an option, a button) closes it. On the window, in the
   // capture phase: a tooltip on show listens on the document and keeps Esc to close itself, and
   // the pane would take it back to the tree.
@@ -113,11 +138,10 @@ export function FindBar({ spec, status, onChange, onStep, onClose, inputRef }: F
       window.removeEventListener('keydown', onKey, true);
     };
   }, []);
-  const some = status !== null && status.total > 0;
   return (
     <div
       role="search"
-      aria-label={strings.find.region}
+      aria-label={label}
       className={cx(styles.bar)}
       ref={bar}
     >
@@ -130,9 +154,9 @@ export function FindBar({ spec, status, onChange, onStep, onClose, inputRef }: F
           placeholder={strings.find.field}
           spellCheck={false}
           autoComplete="off"
-          value={spec.search}
+          value={text}
           onChange={(e) => {
-            onChange({ ...spec, search: e.target.value });
+            onText(e.target.value);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -150,38 +174,7 @@ export function FindBar({ spec, status, onChange, onStep, onClose, inputRef }: F
           {count.text}
         </span>
       </div>
-      <div className={cx(styles.options)} role="group" aria-label={strings.find.options}>
-        <Option
-          label={strings.find.matchCase}
-          keys={FIND_KEYS.caseSensitive}
-          isSelected={spec.caseSensitive}
-          onChange={(caseSensitive) => {
-            onChange({ ...spec, caseSensitive });
-          }}
-        >
-          <CaseSensitive {...iconProps} />
-        </Option>
-        <Option
-          label={strings.find.wholeWord}
-          keys={FIND_KEYS.wholeWord}
-          isSelected={spec.wholeWord}
-          onChange={(wholeWord) => {
-            onChange({ ...spec, wholeWord });
-          }}
-        >
-          <WholeWord {...iconProps} />
-        </Option>
-        <Option
-          label={strings.find.regexp}
-          keys={FIND_KEYS.regexp}
-          isSelected={spec.regexp}
-          onChange={(regexp) => {
-            onChange({ ...spec, regexp });
-          }}
-        >
-          <Regex {...iconProps} />
-        </Option>
-      </div>
+      {options}
       <div className={cx(styles.moves)}>
         <IconButton
           label={strings.find.previous}
@@ -208,5 +201,57 @@ export function FindBar({ spec, status, onChange, onStep, onClose, inputRef }: F
         </IconButton>
       </div>
     </div>
+  );
+}
+
+/**
+ * Find in the code on screen (S2-08), with its three options. It stays open from class to class.
+ */
+export function CodeFindBar({ spec, status, onChange, ...bar }: CodeFindBarProps) {
+  return (
+    <FindBar
+      {...bar}
+      label={strings.find.region}
+      text={spec.search}
+      count={countOf(spec, status)}
+      some={status !== null && status.total > 0}
+      onText={(search) => {
+        onChange({ ...spec, search });
+      }}
+      options={
+        <div className={cx(styles.options)} role="group" aria-label={strings.find.options}>
+          <Option
+            label={strings.find.matchCase}
+            keys={FIND_KEYS.caseSensitive}
+            isSelected={spec.caseSensitive}
+            onChange={(caseSensitive) => {
+              onChange({ ...spec, caseSensitive });
+            }}
+          >
+            <CaseSensitive {...iconProps} />
+          </Option>
+          <Option
+            label={strings.find.wholeWord}
+            keys={FIND_KEYS.wholeWord}
+            isSelected={spec.wholeWord}
+            onChange={(wholeWord) => {
+              onChange({ ...spec, wholeWord });
+            }}
+          >
+            <WholeWord {...iconProps} />
+          </Option>
+          <Option
+            label={strings.find.regexp}
+            keys={FIND_KEYS.regexp}
+            isSelected={spec.regexp}
+            onChange={(regexp) => {
+              onChange({ ...spec, regexp });
+            }}
+          >
+            <Regex {...iconProps} />
+          </Option>
+        </div>
+      }
+    />
   );
 }

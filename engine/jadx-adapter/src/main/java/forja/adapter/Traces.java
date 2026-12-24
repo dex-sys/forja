@@ -145,6 +145,21 @@ final class Traces {
         return follow(id, trace, checkCancelled);
     }
 
+    /**
+     * Follows for a while what was left out for lack of room.
+     *
+     * @param from the node to go on from; null for all
+     * @param more how many functions more it may have, up to {@code most} in all
+     * @throws UnknownTraceException if it was closed
+     */
+    synchronized TraceResult expand(
+            int id, @Nullable String from, int more, int most, Runnable checkCancelled) {
+        DataTrace trace = traces.get(id);
+        if (trace == null) throw new UnknownTraceException("That trace is no longer open.");
+        trace.expand(from, more, most);
+        return follow(id, trace, checkCancelled);
+    }
+
     synchronized void close(int id) {
         traces.remove(id);
     }
@@ -179,7 +194,7 @@ final class Traces {
                             e.behind,
                             e.places.stream().map(Traces::point).toList()));
         }
-        return new TraceResult(id, nodes, edges, trace.done());
+        return new TraceResult(id, nodes, edges, trace.done(), trace.limit());
     }
 
     // --- For the app -----------------------------------------------------------------------------

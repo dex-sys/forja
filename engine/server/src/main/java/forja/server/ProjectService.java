@@ -21,6 +21,7 @@ import forja.protocol.SearchTextParams;
 import forja.protocol.SearchTextResult;
 import forja.protocol.SymbolSearchParams;
 import forja.protocol.SymbolSearchResult;
+import forja.protocol.TraceExpandParams;
 import forja.protocol.TraceParams;
 import forja.protocol.TracePlaceResult;
 import forja.protocol.TracePoint;
@@ -85,7 +86,7 @@ public final class ProjectService {
     static final int MAX_NAMES_LIMIT = 2_000;
     static final int MAX_SEARCH_SLICE = 256;
     static final int DEFAULT_TRACE_LIMIT = 100;
-    static final int MAX_TRACE_LIMIT = 2_000;
+    static final int MAX_TRACE_LIMIT = 1_500;
 
     private final Tasks tasks;
     private final JadxProject.Options options;
@@ -450,6 +451,31 @@ public final class ProjectService {
                 null,
                 tracer,
                 ctx -> withProject(p -> p.continueTrace(params.trace(), ctx::checkCancelled)));
+    }
+
+    /**
+     * Follows what a trace left out for lack of room, from one node or from all (S3-18): the first
+     * slice; {@code trace/more} goes on.
+     */
+    @JsonRequest("trace/expand")
+    public CompletableFuture<TraceResult> expandTrace(TraceExpandParams params) {
+        if (params == null) return invalidParams("trace/expand needs a trace.");
+        int more = params.more() == null ? DEFAULT_TRACE_LIMIT : params.more();
+        if (more < 1 || more > MAX_TRACE_LIMIT) {
+            return invalidParams("trace/expand takes from 1 to " + MAX_TRACE_LIMIT + " more.");
+        }
+        return tasks.submit(
+                "Expand trace " + params.trace(),
+                null,
+                tracer,
+                ctx ->
+                        withProject(p ->
+                                p.expandTrace(
+                                        params.trace(),
+                                        params.nodeId(),
+                                        more,
+                                        MAX_TRACE_LIMIT,
+                                        ctx::checkCancelled)));
     }
 
     @JsonRequest("trace/close")

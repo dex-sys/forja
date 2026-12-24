@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 11 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 12 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -50,6 +50,7 @@ export const Methods = {
   traceMore: 'trace/more',
   traceClose: 'trace/close',
   tracePlace: 'trace/place',
+  traceExpand: 'trace/expand',
   textCharacters: 'text/characters',
 } as const;
 
@@ -451,6 +452,18 @@ export interface TraceParams {
   readonly trace: number;
 }
 
+/** `trace/expand` (S3-18): follow what a trace left out for lack of room. */
+export interface TraceExpandParams {
+  readonly trace: number;
+  /** The node to go on from; all those with something left out if absent. */
+  readonly nodeId?: string;
+  /** How many functions more the graph may have; the engine's choice if absent. */
+  readonly more?: number;
+}
+
+/** The most functions a graph can have (ProjectService.MAX_TRACE_LIMIT). */
+export const TRACE_MAX = 1500;
+
 /** A place in the bytecode, to ask `trace/place` for. */
 export interface TracePoint {
   readonly methodId: string;
@@ -522,13 +535,15 @@ export interface TraceEdge {
   readonly places: readonly TracePoint[];
 }
 
-/** Answer of `trace/start` and `trace/more`: the whole graph so far. */
+/** Answer of `trace/start`, `trace/more` and `trace/expand`: the whole graph so far. */
 export interface TraceResult {
   /** The number to go on with. */
   readonly trace: number;
   readonly nodes: readonly TraceNode[];
   readonly edges: readonly TraceEdge[];
   readonly done: boolean;
+  /** The most functions it may have. */
+  readonly limit: number;
 }
 
 /** Answer of `trace/place`. */

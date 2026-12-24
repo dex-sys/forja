@@ -47,7 +47,7 @@ import {
   type FindStatus,
 } from './CodeView';
 import { NO_FIND, seedOf, type FindSpec } from './find';
-import { FIND_OPTION_KEYS, FindBar } from './FindBar';
+import { CodeFindBar, FIND_OPTION_KEYS } from './FindBar';
 import type { Visit } from './history';
 import { FileCard, ImageView, resourcePath } from './ResourceView';
 import { useClassCode, type ShownCode } from './useClassCode';
@@ -680,7 +680,7 @@ export function CodePane({
       </div>
       <div className={cx(styles.body)}>
         {find.open && !noText && (
-          <FindBar
+          <CodeFindBar
             spec={find.spec}
             status={showingCode ? findStatus : null}
             onChange={(spec) => {

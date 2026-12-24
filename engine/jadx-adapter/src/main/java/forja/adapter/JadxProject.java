@@ -258,6 +258,18 @@ public final class JadxProject implements AutoCloseable {
         return traces.more(trace, checkCancelled);
     }
 
+    /**
+     * Follows for a while what a trace left out for lack of room.
+     *
+     * @param from the node to go on from; null for all
+     * @param more how many functions more the graph may have, up to {@code most} in all
+     * @throws UnknownTraceException if it is not open
+     */
+    public TraceResult expandTrace(
+            int trace, @Nullable String from, int more, int most, Runnable checkCancelled) {
+        return traces.expand(trace, from, more, most, checkCancelled);
+    }
+
     public void closeTrace(int trace) {
         traces.close(trace);
     }

@@ -23,6 +23,7 @@ import forja.protocol.SearchTextParams;
 import forja.protocol.SearchTextResult;
 import forja.protocol.SymbolHit;
 import forja.protocol.SymbolSearchParams;
+import forja.protocol.TraceExpandParams;
 import forja.protocol.TraceParams;
 import forja.protocol.TracePoint;
 import forja.protocol.TraceStartParams;
@@ -546,8 +547,11 @@ class ProjectServiceTest {
 
         var trace = new TraceParams(started.trace());
         assertThat(h.engine.continueTrace(trace).get(30, SECONDS)).isEqualTo(started);
+        var all = new TraceExpandParams(started.trace(), null, null);
+        assertThat(h.engine.expandTrace(all).get(30, SECONDS)).isEqualTo(started);
         h.engine.closeTrace(trace).get(30, SECONDS);
         assertThat(errorCode(h.engine.continueTrace(trace))).isEqualTo(ErrorCodes.TRACE_NOT_FOUND);
+        assertThat(errorCode(h.engine.expandTrace(all))).isEqualTo(ErrorCodes.TRACE_NOT_FOUND);
     }
 
     @Test
@@ -575,6 +579,11 @@ class ProjectServiceTest {
                 .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
         assertThat(errorCode(h.engine.continueTrace(null))).isEqualTo(ErrorCodes.INVALID_PARAMS);
         assertThat(errorCode(h.engine.closeTrace(null))).isEqualTo(ErrorCodes.INVALID_PARAMS);
+        assertThat(errorCode(h.engine.expandTrace(null))).isEqualTo(ErrorCodes.INVALID_PARAMS);
+        for (int more : new int[] {0, 2_001}) {
+            assertThat(errorCode(h.engine.expandTrace(new TraceExpandParams(1, null, more))))
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
         assertThat(errorCode(h.engine.tracePlace(new TracePoint(null, 0))))
                 .isEqualTo(ErrorCodes.INVALID_PARAMS);
         assertThat(errorCode(h.engine.tracePlace(new TracePoint("La/B;->c()V", 0))))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitView, overlaps, READABLE, regionOf, revealBox, SCALE, zoomTo } from './view-math';
+import { clearOf, fitView, keepAt, overlaps, READABLE, regionOf, revealBox, SCALE, zoomTo } from './view-math';
 
 const canvas = { width: 1000, height: 600 };
 const start = { x: 0, y: 0, width: 150, height: 50 };
@@ -51,5 +51,21 @@ describe('the view of the graph', () => {
     expect(revealBox(view, { ...start, x: 100, y: 100 }, canvas)).toEqual(view);
     expect(revealBox(view, { ...start, x: 1200, y: 100 }, canvas).x).toBe(-366);
     expect(revealBox(view, { ...start, x: -50, y: 100 }, canvas).x).toBe(66);
+  });
+
+  it('keeps a box in its place when the drawing moves it', () => {
+    const view = { x: 10, y: 20, scale: 0.5 };
+    const after = keepAt(view, { ...start, x: 100, y: 50 }, { ...start, x: 300, y: 10 });
+    expect(after).toEqual({ x: -90, y: 40, scale: 0.5 });
+  });
+
+  it('moves a box from under the corner, the shortest way that keeps it in', () => {
+    const view = { x: 0, y: 0, scale: 1 };
+    const corner = { width: 200, height: 140 };
+    const under = { x: 830, y: 450, width: 150, height: 50 };
+    expect(clearOf(view, under, canvas, corner)).toEqual({ x: 0, y: -40, scale: 1 });
+    expect(clearOf(view, { ...under, x: 700, y: 540 }, canvas, corner).x).toBe(-50);
+    expect(clearOf(view, { ...under, x: 100 }, canvas, corner)).toEqual(view);
+    expect(clearOf(view, { ...under, y: 100 }, canvas, corner)).toEqual(view);
   });
 });

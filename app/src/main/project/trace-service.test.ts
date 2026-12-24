@@ -3,6 +3,7 @@ import { ErrorCodes, Methods } from '@shared/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   parseTraceArgs,
+  parseTraceExpandArgs,
   parseTracePlaceArgs,
   parseTraceStartArgs,
   TraceService,
@@ -49,6 +50,21 @@ describe('the arguments of a trace', () => {
     expect(run.calls).toStrictEqual([[Methods.traceStart, { classId: 'La;', start: 7 }]]);
   });
 
+  it('takes a trace, a node or none, and how many functions more', async () => {
+    expect(parseTraceExpandArgs([1, 'La;->m()V', 25])).toEqual([1, 'La;->m()V', 25]);
+    expect(parseTraceExpandArgs([1, undefined, 1500])).toEqual([1, undefined, 1500]);
+    for (const bad of [[1, undefined], [1, undefined, 0], [1, undefined, 1501], [1, 3, 5], [-1, undefined, 5]]) {
+      expect(() => parseTraceExpandArgs(bad)).toThrow();
+    }
+    const run = service(() => Promise.resolve({ trace: 1 }));
+    await run.trace.expand(1, undefined, 100);
+    await run.trace.expand(1, 'La;->m()V', 25);
+    expect(run.calls).toStrictEqual([
+      [Methods.traceExpand, { trace: 1, more: 100 }],
+      [Methods.traceExpand, { trace: 1, nodeId: 'La;->m()V', more: 25 }],
+    ]);
+  });
+
   it('takes a trace number', () => {
     expect(parseTraceArgs([3])).toEqual([3]);
     for (const bad of [[], ['3'], [-1], [1, 2]]) expect(() => parseTraceArgs(bad)).toThrow();
@@ -69,6 +85,14 @@ describe('the trace service', () => {
     const { trace } = service(failWith(ErrorCodes.TraceNotFound));
     await expect(trace.start('La;', 'n', 1)).resolves.toEqual({ failed: 'notFound' });
     await expect(trace.more(1)).resolves.toEqual({ failed: 'lost' });
+    await expect(trace.expand(1, undefined, 5)).resolves.toEqual({ failed: 'lost' });
+  });
+
+  it('gives the graph as text: the window does not take it object by object', async () => {
+    const result = { trace: 4, nodes: [], edges: [], done: true, limit: 100 };
+    const { trace } = service(() => Promise.resolve(result));
+    const answer = await trace.more(4);
+    expect(answer).toEqual({ trace: 4, done: true, graph: JSON.stringify(result) });
   });
 
   it('passes any other failure on', async () => {

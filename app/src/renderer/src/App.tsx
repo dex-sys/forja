@@ -42,8 +42,8 @@ import {
 import type { UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
-import { layoutInWorker } from './graph/layout-client';
-import { TracePane } from './graph/TracePane';
+import { drawInWorker } from './graph/draw-client';
+import { TracePane, type TracePaneHandle } from './graph/TracePane';
 import { TraceStore } from './graph/trace-store';
 import { DropZone } from './project/DropZone';
 import { FailureNotice } from './project/FailureNotice';
@@ -221,6 +221,7 @@ export function App() {
   const [traced, setTraced] = useState(() => newTraces(null));
   if (openProject !== null && openProject !== traced.project) setTraced(newTraces(openProject));
   const traceCount = useRef(0);
+  const tracePane = useRef<TracePaneHandle>(null);
   useEffect(
     () => () => {
       for (const store of traced.stores.values()) store.close();
@@ -417,7 +418,7 @@ export function App() {
       // A trace (S3-16): a graph tab of its own, which the history can come back to.
       const startTrace = (symbol: TraceSymbol & { readonly classId: string }) => {
         const id = `graph:${String(++traceCount.current)}` as GraphNode['id'];
-        const store = new TraceStore(symbol, window.forja.trace, layoutInWorker);
+        const store = new TraceStore(symbol, window.forja.trace, drawInWorker);
         traced.stores.set(id, store);
         go({ node: { id, kind: 'graph', name: symbol.name, hasChildren: false }, target: null });
         void store.run();
@@ -486,6 +487,8 @@ export function App() {
         // The code behind Search or a graph is out of reach, as its keys are.
         const onTab = active !== null && !searching;
         if (!covered && active) Object.assign(run, codePane.current?.commands());
+        // A graph in front has its own Find (S3-18).
+        if (graph && !searching) Object.assign(run, tracePane.current?.commands());
         // A file of the APK has one view (S2-10).
         const view = !covered && active && active.node.kind !== 'file' ? active.view : null;
         if (view !== null) {
@@ -625,6 +628,7 @@ export function App() {
                 {graph && graphStore && (
                   <div className={styles.search} data-behind={searching || undefined}>
                     <TracePane
+                      ref={tracePane}
                       key={graph.id}
                       store={graphStore}
                       name={graph.name}

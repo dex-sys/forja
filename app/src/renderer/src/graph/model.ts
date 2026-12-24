@@ -1,20 +1,21 @@
 // From a trace to what is drawn (S3-16): the size and texts of each box, the lines and their
-// labels. Pure; where the boxes go is layout.ts's, which runs in a worker.
-import type { TraceCut, TraceEdge, TraceNode, TracePoint, TraceResult } from '@shared/protocol';
+// labels. Pure: buildDrawing runs in a worker, away from the window.
+import {
+  TRACE_MAX,
+  type TraceCut,
+  type TraceEdge,
+  type TraceNode,
+  type TracePoint,
+  type TraceResult,
+} from '@shared/protocol';
 import { strings } from '../strings';
 import { codeLabel, isUnseen } from '../ui/odd-chars';
 import { columnsOf } from './columns';
 import { filterGraph, hiddenWays, type Filter, type Graph, type HiddenWays } from './filter';
-import type { Layout, LayoutEdge, LayoutNode, LayoutOptions, Point } from './layout';
+import { layoutGraph, type Layout, type LayoutOptions, type Point } from './layout';
 
 export const BOX_WIDTH = { min: 120, max: 280 };
 export const GAPS: LayoutOptions = { columnGap: 160, rowGap: 24 };
-
-export type LayoutRunner = (
-  nodes: readonly LayoutNode[],
-  edges: readonly LayoutEdge[],
-  options: LayoutOptions,
-) => Promise<Layout>;
 
 export interface Box {
   readonly node: TraceNode;
@@ -54,8 +55,8 @@ export interface Drawing {
   readonly filter: Filter;
   /** How many nodes the filter's toggles hid. */
   readonly hidden: number;
-  /** How many ways of each node the filter hid. */
-  readonly hiddenWays: HiddenWays;
+  /** How many ways of each box the filter hid. */
+  readonly hiddenWays: readonly HiddenWays[];
   readonly boxes: readonly Box[];
   readonly edges: readonly TraceEdge[];
   readonly lines: readonly Line[];
@@ -63,6 +64,28 @@ export interface Drawing {
   readonly height: number;
   /** The box of the start. */
   readonly origin: number;
+  /** What the limit of the trace left out, of all of it and not only of what is drawn. */
+  readonly limited: Limited | null;
+}
+
+export interface Limited {
+  /** The most functions the trace may have, and how many ways out of them it left. */
+  readonly limit: number;
+  readonly left: number;
+  /** Whether it has that many. With fewer, only one branch was followed. */
+  readonly reached: boolean;
+  /** Whether a graph may have more than this one: see TRACE_MAX. */
+  readonly room: boolean;
+}
+
+/** The functions a node's limit left out. */
+export const leftOut = (node: TraceNode): number =>
+  node.cuts.reduce((n, c) => n + (c.why === 'limit' ? c.count : 0), 0);
+
+function limitedOf({ nodes, limit }: TraceResult): Limited | null {
+  const left = nodes.reduce((n, node) => n + leftOut(node), 0);
+  if (left === 0) return null;
+  return { limit, left, reached: nodes.length >= limit, room: nodes.length < TRACE_MAX };
 }
 
 /** A name from the APK for an attribute, where nothing can mark it: the unseen spelled out. */
@@ -226,11 +249,11 @@ function partsOf(pair: Pair, edges: readonly TraceEdge[], boxes: readonly Box[])
 
 /** The drawing of `graph`, its boxes where `layout` put them. */
 export function drawingFrom(
-  graph: Graph & { readonly hidden: number; readonly hiddenWays?: HiddenWays },
+  graph: Graph & { readonly hidden: number; readonly hiddenWays?: readonly HiddenWays[] },
   pairs: readonly Pair[],
   layout: Layout,
   filter: Filter,
-): Drawing {
+): Omit<Drawing, 'limited'> {
   const boxes: Box[] = graph.nodes.map((node, i) => ({
     node,
     ...boxSize(node),
@@ -257,7 +280,7 @@ export function drawingFrom(
   return {
     filter,
     hidden: graph.hidden,
-    hiddenWays: graph.hiddenWays ?? new Map(),
+    hiddenWays: graph.hiddenWays ?? [],
     boxes,
     edges: graph.edges,
     lines,
@@ -268,21 +291,33 @@ export function drawingFrom(
   };
 }
 
-export async function buildDrawing(
-  result: TraceResult,
-  filter: Filter,
-  layout: LayoutRunner,
-): Promise<Drawing> {
+/** All of it takes a long time with thousands of functions: draw-client.ts runs it in a worker. */
+export function buildDrawing(result: TraceResult, filter: Filter): Drawing {
   const graph = filterGraph(result, filter);
   const columns = columnsOf(graph);
   const pairs = pairsOf(graph, columns);
-  const placed = await layout(
+  const placed = layoutGraph(
     graph.nodes.map((node, i) => ({ id: String(i), ...boxSize(node), column: columns[i] ?? 0 })),
     pairs.map((p) => ({ from: String(p.a), to: String(p.b) })),
     GAPS,
   );
   const ways = hiddenWays(result, graph);
-  return drawingFrom({ ...graph, hiddenWays: ways }, pairs, placed, filter);
+  return {
+    ...drawingFrom({ ...graph, hiddenWays: ways }, pairs, placed, filter),
+    limited: limitedOf(result),
+  };
+}
+
+/** How many ways into and out of each box, at once: a graph has thousands of both. */
+export function wayCounts(drawing: Drawing): readonly { into: number; out: number }[] {
+  const counts = drawing.boxes.map(() => ({ into: 0, out: 0 }));
+  for (const { from, to } of drawing.edges) {
+    const a = counts[from];
+    const b = counts[to];
+    if (a) a.out++;
+    if (b) b.into++;
+  }
+  return counts;
 }
 
 /** The ways into box `i` (or out of it), each with the box at the other end. */

@@ -12,6 +12,7 @@ import {
   OpenPhase,
   PROTOCOL_VERSION,
   ResourceType,
+  TRACE_MAX,
 } from './protocol';
 import { MAX_CODE_POINTS, MAX_SYMBOL_QUERY } from './code';
 import { MAX_FILTER_QUERY } from './tree';
@@ -59,6 +60,13 @@ describe('protocol mirror (TypeScript ↔ Java)', () => {
     const server = resolve(__dirname, '../../../engine/server/src/main/java/forja/server');
     const source = readFileSync(resolve(server, 'ProjectService.java'), 'utf8');
     expect(/MAX_SYMBOL_QUERY = (\d+);/.exec(source)?.[1]).toBe(String(MAX_SYMBOL_QUERY));
+  });
+
+  it('caps the functions of a trace like the engine', () => {
+    const server = resolve(__dirname, '../../../engine/server/src/main/java/forja/server');
+    const source = readFileSync(resolve(server, 'ProjectService.java'), 'utf8');
+    const max = /MAX_TRACE_LIMIT = ([\d_]+);/.exec(source)?.[1];
+    expect(max?.replace(/_/g, '')).toBe(String(TRACE_MAX));
   });
 
   it('caps a request of character names like the engine', () => {

@@ -244,12 +244,20 @@ justo antes del de jadx, decide:
 **Rastreo de un dato, S3-16** ([ADR-0006](adr/0006-rastreo-de-un-dato.md)). El motor sigue un valor
 por las funciones del proyecto y responde con un grafo:
 - **Una sesión por grafo.** `trace/start` recibe el sitio del código donde está el dato y `trace/more`
-  sigue. Cada respuesta llega a los 250 ms como mucho y trae **el grafo entero** hasta ese momento, así
-  que la app no tiene que juntar trozos. `trace/close` lo olvida, y se guardan los 32 últimos.
+  sigue. Cada respuesta llega en unos 250 ms y trae **el grafo entero** hasta ese momento, así que la app
+  no tiene que juntar trozos. Un paso no se parte: en Element, el primer rastreo tardó 4,4 s (#114).
+  `trace/close` lo olvida, y se guardan los 32 últimos.
 - **Un hilo propio** (`forja-tracer`) y un grafo cada vez: todos comparten lo leído del código. Abrir
   una clase o buscar no esperan a un rastreo.
 - **Lo cierto se sigue antes que lo posible.** Al llegar al límite de funciones (100 si no se pide
   otro), lo que se queda fuera es lo menos seguro, y cada nodo dice cuánto falta.
+- **`trace/expand` sigue por lo que quedó fuera** (S3-18): por un nodo o por todos, con las funciones de más
+  que se pidan y 1.500 en total. El motor guarda los pasos que no dio, así que no repite nada, y el grafo
+  final es el mismo que con un límite mayor desde el principio.
+  Si una rama añade una función que otra también dejó fuera, la otra queda enlazada a ella, sin seguir por el resto.
+- **El grafo cruza a la ventana como texto.** Copiarlo objeto a objeto la paraba 100 ms con 2.000 funciones.
+  Un worker lo lee y prepara todo el dibujo (filtros, columnas, sitio de cada caja y líneas); la ventana solo
+  pinta lo que se ve.
 - **`trace/place` lleva de vuelta al código** y se pide al hacer clic, porque puede decompilar una
   clase. Si jadx no escribe esa función en Java, da su sitio en el smali.
 - **Cuatro piezas:** `MethodCode` lee el bytecode de un método y sabe qué instrucción usa cada valor;
