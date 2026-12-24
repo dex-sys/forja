@@ -227,18 +227,23 @@ async function survey(page: Page, pkg: string) {
 
 /** A row of the browse tree, scrolled to: the tree draws only those in view. */
 async function scrolledTo(page: Page, id: string): Promise<Locator> {
-  await tree(page).evaluate(async (el, key) => {
-    const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
-    const drawn = () => el.querySelector(`[role=row][data-key="${CSS.escape(key)}"]`);
-    el.scrollTop = 0;
-    await frame();
-    while (!drawn() && el.scrollTop + el.clientHeight < el.scrollHeight) {
-      el.scrollTop += el.clientHeight;
+  const row = treeRow(page, id);
+  // Again until it is there: the children of a row just expanded may still be on their way.
+  await expect(async () => {
+    await tree(page).evaluate(async (el, key) => {
+      const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+      const drawn = () => el.querySelector(`[role=row][data-key="${CSS.escape(key)}"]`);
+      el.scrollTop = 0;
       await frame();
-    }
-    drawn()?.scrollIntoView({ block: 'center' });
-  }, id);
-  return treeRow(page, id);
+      while (!drawn() && el.scrollTop + el.clientHeight + 1 < el.scrollHeight) {
+        el.scrollTop += el.clientHeight;
+        await frame();
+      }
+      drawn()?.scrollIntoView({ block: 'center' });
+    }, id);
+    await expect(row).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  return row;
 }
 
 /** Opens a class with a click on its row in the filtered tree: from the press to its code. */
