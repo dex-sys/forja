@@ -39,6 +39,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,6 +47,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -637,33 +639,77 @@ public final class JadxProject implements AutoCloseable {
      * variable needs its class decompiled; its users are never decompiled here.
      */
     public NodeRenameResult rename(String nodeId, @Nullable String name) {
-        renaming.lock();
+        return rename(nodeId, name, () -> {});
+    }
+
+    /**
+     * As {@link #rename(String, String)}. It waits for the classes being decompiled, without
+     * holding back the others.
+     *
+     * @param checkCancelled called while waiting; throws to stop, and then nothing changes
+     */
+    public NodeRenameResult rename(String nodeId, @Nullable String name, Runnable checkCancelled) {
+        oneAtATime(checkCancelled);
         try {
-            return VarIds.isVarId(nodeId) ? renameVariable(nodeId, name) : renameNode(nodeId, name);
+            return VarIds.isVarId(nodeId)
+                    ? renameVariable(nodeId, name, checkCancelled)
+                    : renameNode(nodeId, name, checkCancelled);
         } finally {
             renaming.unlock();
         }
     }
 
-    private NodeRenameResult renameNode(String nodeId, @Nullable String name) {
+    /** Takes {@link #renaming}. */
+    private void oneAtATime(Runnable checkCancelled) {
+        try {
+            while (!renaming.tryLock(WAIT_SLICE_MS, TimeUnit.MILLISECONDS)) checkCancelled.run();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new CancellationException("Interrupted while waiting to rename");
+        }
+    }
+
+    private NodeRenameResult renameNode(
+            String nodeId, @Nullable String name, Runnable checkCancelled) {
         NodeRenameResult result =
-                changingNames(() -> {
-                    Renames.Outcome done = renames.rename(nodeId, name);
-                    forget(done.changed());
-                    apply(done);
-                    return new NodeRenameResult(
-                            done.name(),
-                            done.refused(),
-                            done.changed().stream().map(Ids::of).sorted().toList(),
-                            done.family());
-                });
+                changingNames(
+                        checkCancelled,
+                        () -> {
+                            Renames.Outcome done = alsoShowing(renames.rename(nodeId, name));
+                            forget(done.changed());
+                            apply(done);
+                            return new NodeRenameResult(
+                                    done.name(),
+                                    done.refused(),
+                                    done.changed().stream().map(Ids::of).sorted().toList(),
+                                    done.family());
+                        });
         // Out of the gate: a trace holds its lock while it reads code.
         if (!result.changed().isEmpty()) traces.renamed();
         return result;
     }
 
+    /**
+     * Adds to what changed the classes whose kept code writes one of the names jadx writes where no
+     * list of uses says (see {@link Renames}). What is not kept is decompiled anew when asked for.
+     */
+    private Renames.Outcome alsoShowing(Renames.Outcome done) {
+        if (done.written().isEmpty()) return done;
+        Predicate<String> writes =
+                code -> done.written().stream().anyMatch(n -> CodeNames.hasWord(code, n));
+        var keys = new HashSet<>(cache.keysWhere(writes));
+        keys.addAll(search.keptWhere(writes));
+        if (keys.isEmpty()) return done;
+        var changed = new LinkedHashSet<>(done.changed());
+        for (ClassNode top : tree.topLevel()) {
+            if (keys.contains(top.getRawName())) changed.add(top);
+        }
+        return done.withChanged(changed);
+    }
+
     /** A variable is only in its own class, whose code says what it is called and can be. */
-    private NodeRenameResult renameVariable(String renameId, @Nullable String name) {
+    private NodeRenameResult renameVariable(
+            String renameId, @Nullable String name, Runnable checkCancelled) {
         Renames.Variable var = renames.variable(renameId, name);
         if (var.refused() != null) return refusedVariable("", var.refused());
         ClassCodeResult code = classCode(Ids.of(var.top()));
@@ -681,10 +727,11 @@ public final class JadxProject implements AutoCloseable {
                 return refusedVariable(current, new RenameRefusal(RenameRefusal.TAKEN, holder));
             }
         }
-        setVariable(renameId, name, var.top());
+        setVariable(renameId, name, var.top(), checkCancelled);
         String now = VarIds.nameIn(classCode(Ids.of(var.top())), renameId);
         if (now == null || (name != null && !now.equals(name))) {
-            setVariable(renameId, before, var.top()); // jadx did not take it: as it was
+            // jadx did not take it: as it was, whether or not the request is still wanted.
+            setVariable(renameId, before, var.top(), () -> {});
             return refusedVariable(current, new RenameRefusal(RenameRefusal.NOT_RENAMABLE, null));
         }
         return new NodeRenameResult(now, null, List.of(Ids.of(var.top())), List.of());
@@ -694,12 +741,15 @@ public final class JadxProject implements AutoCloseable {
         return new NodeRenameResult(name, refused, List.of(), List.of());
     }
 
-    private void setVariable(String renameId, @Nullable String name, ClassNode top) {
-        changingNames(() -> {
-            renames.setVariable(renameId, name);
-            forget(Set.of(top));
-            return null;
-        });
+    private void setVariable(
+            String renameId, @Nullable String name, ClassNode top, Runnable checkCancelled) {
+        changingNames(
+                checkCancelled,
+                () -> {
+                    renames.setVariable(renameId, name);
+                    forget(Set.of(top));
+                    return null;
+                });
     }
 
     /**
@@ -707,19 +757,26 @@ public final class JadxProject implements AutoCloseable {
      * everything decompiled is dropped rather than worked out class by class.
      */
     public RenamesSetResult setRenames(List<RenameEntry> entries) {
-        renaming.lock();
+        return setRenames(entries, () -> {});
+    }
+
+    /** As {@link #setRenames(List)}; see {@link #rename(String, String, Runnable)}. */
+    public RenamesSetResult setRenames(List<RenameEntry> entries, Runnable checkCancelled) {
+        oneAtATime(checkCancelled);
         try {
             RenamesSetResult result =
-                    changingNames(() -> {
-                        Renames.Outcome done = renames.set(entries);
-                        cache.clear();
-                        search.clear();
-                        flows.clear();
-                        unloadProcessed();
-                        renames.unloadInlined(tree.topLevel());
-                        apply(done);
-                        return new RenamesSetResult(done.notDone());
-                    });
+                    changingNames(
+                            checkCancelled,
+                            () -> {
+                                Renames.Outcome done = renames.set(entries);
+                                cache.clear();
+                                search.clear();
+                                flows.clear();
+                                unloadProcessed();
+                                renames.unloadInlined(tree.topLevel());
+                                apply(done);
+                                return new RenamesSetResult(done.notDone());
+                            });
             traces.renamed();
             return result;
         } finally {
@@ -728,13 +785,8 @@ public final class JadxProject implements AutoCloseable {
     }
 
     /** With nothing decompiling, and the symbol index not being built. */
-    private <T> T changingNames(Supplier<T> change) {
-        symbolsBuild.lock();
-        try {
-            return gate.exclusively(change);
-        } finally {
-            symbolsBuild.unlock();
-        }
+    private <T> T changingNames(Runnable checkCancelled, Supplier<T> change) {
+        return gate.exclusively(symbolsBuild, checkCancelled, change);
     }
 
     /** Drops what was decompiled of these top-level classes: it is read again when asked for. */
@@ -809,6 +861,9 @@ public final class JadxProject implements AutoCloseable {
 
     /** How often a request waiting for the symbol index checks whether it was cancelled. */
     private static final long SYMBOLS_WAIT_SLICE_MS = 20;
+
+    /** How often a rename waiting for another checks whether it was cancelled. */
+    private static final long WAIT_SLICE_MS = 20;
 
     /**
      * How many names the symbol index holds, building it if needed: the engine builds it as soon as

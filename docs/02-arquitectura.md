@@ -216,6 +216,11 @@ las referencias `R` siguen con el nombre del APK. Protocolo 0.20.
 - **Con nada decompilando** (`DecompileGate` en exclusiva): se olvidan de la caché, de la búsqueda y de jadx
   las clases que enseñan el nombre (`changed`), según las listas de usos del arranque (`UseLists`) y las de
   ahora. No se decompila ninguna.
+- **Constantes globales:** jadx las escribe por su nombre donde aparece su valor y sus listas no ven esos
+  sitios. Al renombrar una, o la clase que la tiene, entran además en `changed` las clases cuyo código guardado
+  (caché y búsqueda) contiene el nombre antiguo.
+- **Esperar sin frenar:** el renombrado toma la puerta a intentos cortos, así que una clase que tarda minutos
+  lo retrasa a él, no a las demás lecturas; va en su propio hilo y se puede cancelar mientras espera.
 - **Árbol e índice de símbolos** se actualizan en el sitio; el índice busca por el nombre nuevo y el original.
 - **Variables:** su id es `<método>#arg:<n>` o `#var:<registro>:<versión>`, estable para la misma versión de
   jadx. Renombrar una sí decompila su clase, para ver los nombres que ya hay y que jadx lo ha aplicado.

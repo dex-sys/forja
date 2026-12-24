@@ -4,8 +4,10 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -61,13 +63,45 @@ final class DecompileGate {
         }
     }
 
-    /** Runs {@code work}, which changes jadx's names, with nothing decompiling (S3-01). */
-    <T> T exclusively(Supplier<T> work) {
-        lock.writeLock().lock();
+    /**
+     * Runs {@code work}, which changes jadx's names, with nothing decompiling (S3-01), and holding
+     * {@code also}. It waits as long as it takes, but a class that takes minutes holds back only
+     * this: the others are read meanwhile.
+     *
+     * @param checkCancelled called while waiting; throws to stop, and then nothing is run
+     */
+    <T> T exclusively(Lock also, Runnable checkCancelled, Supplier<T> work) {
+        try {
+            lockToWrite(also, checkCancelled, () -> false);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new CancellationException("Interrupted while waiting to rename");
+        }
         try {
             return work.get();
         } finally {
+            also.unlock();
             lock.writeLock().unlock();
+        }
+    }
+
+    /**
+     * Takes the write side, and {@code also} if there is one, in short tries: the lock is fair, so
+     * whoever waits for it holds back every new read. Neither is held while the other is waited
+     * for.
+     *
+     * @return false if {@code giveUp} said so between two tries
+     */
+    private boolean lockToWrite(Lock also, Runnable checkCancelled, BooleanSupplier giveUp)
+            throws InterruptedException {
+        while (true) {
+            if (lock.writeLock().tryLock(WRITE_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                if (also == null || also.tryLock()) return true;
+                lock.writeLock().unlock();
+            }
+            checkCancelled.run();
+            if (giveUp.getAsBoolean()) return false;
+            Thread.sleep(RETRY_PAUSE_MS);
         }
     }
 
@@ -108,16 +142,20 @@ final class DecompileGate {
 
     private void sweep(Runnable checkCancelled) throws InterruptedException {
         long start = System.nanoTime();
-        while (!lock.writeLock().tryLock(WRITE_WAIT_MS, TimeUnit.MILLISECONDS)) {
-            checkCancelled.run();
-            int waiting = sinceSweep.get();
-            long limit = (long) MUST_SWEEP * every;
-            if (waiting < limit && System.nanoTime() - start > GIVE_UP_NANOS) {
-                due = (int) Math.min(waiting + Math.max(1L, every / 10), limit);
-                return;
-            }
-            Thread.sleep(RETRY_PAUSE_MS);
-        }
+        boolean locked =
+                lockToWrite(
+                        null,
+                        checkCancelled,
+                        () -> {
+                            int waiting = sinceSweep.get();
+                            long limit = (long) MUST_SWEEP * every;
+                            if (waiting >= limit || System.nanoTime() - start <= GIVE_UP_NANOS) {
+                                return false;
+                            }
+                            due = (int) Math.min(waiting + Math.max(1L, every / 10), limit);
+                            return true;
+                        });
+        if (!locked) return;
         try {
             due = every;
             sinceSweep.set(0);
