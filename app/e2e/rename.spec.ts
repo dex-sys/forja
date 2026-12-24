@@ -7,6 +7,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import {
   answerOpenDialog,
   axeSource,
+  CALLS_APK,
   caretIn,
   code,
   codeRegion,
@@ -337,4 +338,131 @@ test('a hostile project file: names are text at most, and every entry is kept', 
   const kept = (JSON.parse(readFileSync(path, 'utf8')) as { renames: unknown[] }).renames;
   expect(kept).toHaveLength(5);
   for (const entry of renames) expect(kept).toContainEqual(entry);
+});
+
+test('the views already open take the new names as they are (#163)', async ({ launch }) => {
+  const { page } = await launch({ from: CALLS_APK });
+  const VAULT = 'Lcom/forja/calls/Vault;';
+  await projectOpen(page);
+
+  // A search made before.
+  await page.keyboard.press('Control+Shift+F');
+  const search = page.getByRole('region', { name: 'Search the APK' });
+  const query = search.getByRole('textbox', { name: 'Search for' });
+  await query.fill('Vault');
+  await query.press('Enter');
+  await expect(search.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
+  const oldNames = search.getByText('Names have changed since this search');
+  await expect(oldNames).toBeHidden();
+
+  // The calls of a class: one unfolded, its box selected, zoomed.
+  await openFromFilter(page, 'Vault', VAULT);
+  const editor = code(page, 'Vault.java');
+  await expect(editor).toBeFocused();
+  await editor.press('Control+Shift+K');
+  const tab = (name: string) => page.getByRole('tab', { name: `Calls in ${name}` });
+  const pane = page.getByRole('region', { name: 'Calls graph' });
+  const graph = pane.getByRole('group', { name: 'The functions of the class and who calls whom' });
+  const selected = graph.locator('[aria-current=true]');
+  await expect(tab('Vault')).toHaveAttribute('aria-selected', 'true');
+  await expect(selected).toBeFocused();
+  await page.keyboard.press('0');
+  const crypto = graph.getByRole('button', { name: /^Class com\.forja\.calls\.Crypto,/ });
+  // A click unfolds it.
+  await crypto.click();
+  await expect(crypto).toBeFocused();
+  await expect(crypto).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('+');
+  await page.keyboard.press('+');
+  const view = () =>
+    graph.evaluate((el) => (el.firstElementChild as HTMLElement).style.transform);
+  const scale = async () => /scale\([^)]*\)/.exec(await view())?.[0];
+  const zoom = await scale();
+  expect(zoom).toBeDefined();
+  const place = await crypto.boundingBox();
+  const same = async () => {
+    await expect(crypto).toHaveAttribute('aria-expanded', 'true');
+    await expect(crypto).toHaveAttribute('aria-current', 'true');
+    expect(await scale()).toBe(zoom);
+    const now = await crypto.boundingBox();
+    expect(now?.x).toBeCloseTo(place?.x ?? 0, 0);
+    expect(now?.y).toBeCloseTo(place?.y ?? 0, 0);
+  };
+  const functionsOf = (name: string) =>
+    graph.locator(`[data-box][aria-label*=", in com.forja.calls.${name},"]`);
+  await expect(functionsOf('Vault')).not.toHaveCount(0);
+
+  const row = treeRow(page, VAULT);
+  await row.focus();
+  await page.keyboard.press('F2');
+  await enter(page, 'Safe');
+  await expect(tab('Safe')).toHaveAttribute('aria-selected', 'true');
+  await expect(functionsOf('Safe')).not.toHaveCount(0);
+  await expect(functionsOf('Vault')).toHaveCount(0);
+  await expect(row).toBeFocused();
+  await same();
+  await screen(page, '163-calls-renamed');
+
+  // Undone, a rename like any other.
+  await page.keyboard.press('Control+z');
+  await expect(tab('Vault')).toHaveAttribute('aria-selected', 'true');
+  await expect(functionsOf('Vault')).not.toHaveCount(0);
+  await expect(functionsOf('Safe')).toHaveCount(0);
+  await same();
+
+  // The search says that it is old, and is made again with its own text.
+  await page.keyboard.press('Control+Shift+F');
+  await expect(oldNames).toBeVisible();
+  await screen(page, '163-search-old');
+  await query.fill('something else');
+  await page.evaluate(axeSource());
+  const violations = await page.evaluate(async () => {
+    const { axe } = window as unknown as {
+      axe: { run(context: Element, options: object): Promise<{ violations: { id: string }[] }> };
+    };
+    const at = document.querySelector('[aria-label="Search the APK"]') ?? document.body;
+    const found = await axe.run(at, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+      preload: false,
+    });
+    return found.violations.map((v) => v.id);
+  });
+  expect(violations).toEqual([]);
+  await search.getByRole('button', { name: 'Search again' }).click();
+  await expect(oldNames).toBeHidden();
+  await expect(query).toBeFocused();
+  await expect(query).toHaveValue('something else');
+  await expect(
+    search.getByRole('treegrid', { name: 'Search results' }).getByRole('row', { name: /^Names \d/ }),
+  ).toBeVisible();
+});
+
+test('a trace drawn before says that its names are old, and takes the new ones (#163)', async ({
+  launch,
+}) => {
+  const { page } = await launch({ from: TRACE_APK });
+  const DIRECT = 'Lcom/forja/trace/Direct;';
+  await projectOpen(page);
+  await openFromFilter(page, 'Direct', DIRECT);
+  const editor = code(page, 'Direct.java');
+  await caretIn(editor, 'str2', 1);
+  await editor.press('Control+Shift+t');
+  const pane = page.getByRole('region', { name: 'Trace of a value' });
+  const box = (name: string) => pane.getByRole('button', { name: new RegExp(`^${name}, in `) });
+  await expect(box('middle')).toBeVisible();
+  const notice = pane.getByText('Names have changed since this trace.');
+  await expect(notice).toBeHidden();
+
+  await treeRow(page, DIRECT).focus();
+  await page.keyboard.press('F2');
+  await enter(page, 'Straight');
+  await expect(notice).toBeVisible();
+  await expect(box('middle')).toHaveAccessibleName(/in com\.forja\.trace\.Direct/);
+  await screen(page, '163-trace-old');
+  await pane.getByRole('button', { name: 'Show the new names' }).click();
+  await expect(notice).toBeHidden();
+  await expect(box('middle')).toHaveAccessibleName(/in com\.forja\.trace\.Straight/);
+  // The button went away: the focus is in the graph.
+  await expect(pane.locator(':focus')).toHaveCount(1);
+  await screen(page, '163-trace-new');
 });
