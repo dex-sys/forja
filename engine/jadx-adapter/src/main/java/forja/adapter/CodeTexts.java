@@ -79,6 +79,11 @@ final class CodeTexts {
         }
     }
 
+    void remove(String key) {
+        Stored old = texts.remove(key);
+        if (old != null) bytes.addAndGet(-old.data.length);
+    }
+
     int size() {
         return texts.size();
     }

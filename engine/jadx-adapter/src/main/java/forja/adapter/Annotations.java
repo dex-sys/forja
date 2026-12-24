@@ -37,9 +37,30 @@ final class Annotations {
         for (Map.Entry<Integer, ICodeAnnotation> e : map.entrySet()) {
             convert(out, code, e.getKey(), e.getValue());
         }
+        renameIds(out, map);
         enumValues(out, code, top, declarations(out));
         out.sort((x, y) -> Integer.compare(x.start(), y.start()));
         return out;
+    }
+
+    /** Gives each occurrence of a variable what {@code node/rename} takes for it. */
+    private static void renameIds(List<CodeAnnotation> out, Map<Integer, ICodeAnnotation> map) {
+        Map<String, String> ids = new HashMap<>(); // by local:<offset>
+        for (ICodeAnnotation ann : map.values()) {
+            Object node = ann instanceof NodeDeclareRef d ? d.getNode() : ann;
+            if (node instanceof VarNode var) {
+                String id = VarIds.of(var);
+                if (id != null) ids.put(NodeIds.ofLocal(var.getDefPosition()), id);
+            }
+        }
+        if (ids.isEmpty()) return;
+        out.replaceAll(a -> {
+            String id = ids.get(a.nodeId());
+            return id == null
+                    ? a
+                    : new CodeAnnotation(
+                            a.start(), a.end(), a.kind(), a.nodeId(), a.declaration(), id);
+        });
     }
 
     /** Where jadx declared each symbol, by id. */

@@ -61,6 +61,16 @@ final class DecompileGate {
         }
     }
 
+    /** Runs {@code work}, which changes jadx's names, with nothing decompiling (S3-01). */
+    <T> T exclusively(Supplier<T> work) {
+        lock.writeLock().lock();
+        try {
+            return work.get();
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
     /** Counts a class decompiled. */
     void decompiled() {
         sinceSweep.incrementAndGet();

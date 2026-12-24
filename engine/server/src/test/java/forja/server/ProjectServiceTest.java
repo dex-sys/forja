@@ -21,6 +21,7 @@ import forja.protocol.MethodCfgParams;
 import forja.protocol.MethodSignatureParams;
 import forja.protocol.NodeDescribeParams;
 import forja.protocol.NodeKind;
+import forja.protocol.NodeRenameParams;
 import forja.protocol.NoteAnchor;
 import forja.protocol.NoteAnchorParams;
 import forja.protocol.NotePlacesParams;
@@ -29,6 +30,10 @@ import forja.protocol.OpenProjectParams;
 import forja.protocol.ProgressParams;
 import forja.protocol.ProtocolVersion;
 import forja.protocol.Range;
+import forja.protocol.RenameEntry;
+import forja.protocol.RenameRefusal;
+import forja.protocol.RenameRefused;
+import forja.protocol.RenamesSetParams;
 import forja.protocol.ResourceStringsParams;
 import forja.protocol.SearchNamesParams;
 import forja.protocol.SearchTextParams;
@@ -768,6 +773,41 @@ class ProjectServiceTest {
                         .get(30, SECONDS);
         assertThat(nodes.nodes().get(0).name()).isEqualTo("greet");
         assertThat(nodes.nodes().get(1)).isNull();
+    }
+
+    @Test
+    void renamesOverTheProtocol() throws Exception {
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+        String greet = HELLO + "->greet(Ljava/lang/String;)Ljava/lang/String;";
+
+        var renamed = h.engine.rename(new NodeRenameParams(greet, "salute")).get(30, SECONDS);
+        assertThat(renamed.name()).isEqualTo("salute");
+        assertThat(renamed.refused()).isNull();
+        assertThat(renamed.changed()).contains(HELLO);
+        assertThat(h.engine.classCode(new ClassCodeParams(HELLO)).get(30, SECONDS).code())
+                .contains("String salute(String");
+        var back = h.engine.rename(new NodeRenameParams(greet, null)).get(30, SECONDS);
+        assertThat(back.name()).isEqualTo("greet");
+
+        var refused = h.engine.rename(new NodeRenameParams(greet, "int")).get(30, SECONDS);
+        assertThat(refused.refused().reason()).isEqualTo(RenameRefusal.RESERVED_WORD);
+
+        var all = List.of(new RenameEntry(greet, "hail"), new RenameEntry("LNope;", "Some"));
+        assertThat(h.engine.setRenames(new RenamesSetParams(all)).get(30, SECONDS).refused())
+                .containsExactly(new RenameRefused("LNope;", RenameRefusal.UNKNOWN));
+
+        var tooMany = java.util.Collections.nCopies(10_001, new RenameEntry(greet, "a"));
+        for (var future :
+                List.of(
+                        h.engine.rename(null),
+                        h.engine.rename(new NodeRenameParams(null, "a")),
+                        h.engine.setRenames(null),
+                        h.engine.setRenames(new RenamesSetParams(null)),
+                        h.engine.setRenames(new RenamesSetParams(tooMany)),
+                        h.engine.setRenames(
+                                new RenamesSetParams(List.of(new RenameEntry(null, "a")))))) {
+            assertThat(errorCode(future)).isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
     }
 
     @Test

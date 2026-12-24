@@ -100,6 +100,10 @@ final class LruCodeCache implements ICodeCache {
 
     @Override
     public synchronized void close() {
+        clear();
+    }
+
+    synchronized void clear() {
         entries.clear();
         weight = 0;
     }

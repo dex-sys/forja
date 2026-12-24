@@ -173,6 +173,11 @@ final class Traces {
         traces.remove(id);
     }
 
+    /** A name changed (S3-01): the calls read are read again. */
+    synchronized void renamed() {
+        calls.clear();
+    }
+
     /**
      * Runs {@code use} with what was read of the code, which is for one reader at a time: the call
      * graphs share it with the traces.
