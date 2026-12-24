@@ -20,10 +20,13 @@ export interface FlowMethod {
   readonly name: string;
 }
 
-/** Where the caret was: the position of the first character of its line, in that view. */
+/**
+ * Where it was asked for: the view, and the position in it of the first character of the caret's
+ * line, null if that line is not the method's.
+ */
 export interface FlowSpot {
   readonly view: FlowView;
-  readonly pos: number;
+  readonly pos: number | null;
 }
 
 export type FlowStatus = 'loading' | 'done' | 'failed' | 'noCode';
@@ -47,24 +50,23 @@ export interface FlowSnapshot {
 let requests = 0;
 
 /**
- * The box with the line at `spot`. A line no box shows, a brace or one left out of a long block, is
- * of the box of the line before it. Null out of the method.
+ * The box with the line at `spot`, one of the method's. A line no box shows, a brace or one left
+ * out of a long block, is of the box of the line before it; with none before, null.
  */
 export function boxAt(drawing: FlowDrawing, { view, pos }: FlowSpot): FlowBox | null {
+  if (pos === null) return null;
   let found: FlowBox | null = null;
   let start = -1;
-  let end = -1;
   for (const box of drawing.boxes) {
     for (const line of box.lines) {
       if (line.view !== view) continue;
-      end = Math.max(end, line.start + line.text.length);
       if (line.start <= pos && line.start > start) {
         start = line.start;
         found = box;
       }
     }
   }
-  return pos <= end ? found : null;
+  return found;
 }
 
 export class FlowStore {
@@ -77,6 +79,8 @@ export class FlowStore {
   #run = 0;
   /** The caret's place, until a drawing takes it. */
   #spot: FlowSpot | null;
+  /** The view that could not be shown: what to try again. */
+  #failed: FlowView | null = null;
   #state: FlowSnapshot;
 
   constructor(method: FlowMethod, at: FlowSpot | null, api: FlowApi, drawer: FlowDrawer) {
@@ -121,8 +125,11 @@ export class FlowStore {
       const answer = await this.#api.get(request, this.method.id, view);
       if (run !== this.#run) return;
       this.#asking = null;
-      // Another project is open: the tab is going.
-      if (!answer) return;
+      // The project was opened again meanwhile (with another APK the tab goes).
+      if (!answer) {
+        this.#fail(view, null);
+        return;
+      }
       if ('failed' in answer) {
         this.#set({ status: 'noCode', error: answer.reason, drawing: null, transform: null });
         return;
@@ -132,10 +139,14 @@ export class FlowStore {
     } catch (e) {
       if (run !== this.#run) return;
       this.#asking = null;
-      // The old drawing stays, with the view it is of.
-      const view = this.#state.drawing?.view ?? this.#state.view;
-      this.#set({ status: 'failed', error: ipcErrorMessage(e), view });
+      this.#fail(view, ipcErrorMessage(e));
     }
+  }
+
+  /** The old drawing stays, with the view it is of. */
+  #fail(view: FlowView, error: string | null): void {
+    this.#failed = view;
+    this.#set({ status: 'failed', error, view: this.#state.drawing?.view ?? view });
   }
 
   /** The other view of the same graph. */
@@ -147,6 +158,7 @@ export class FlowStore {
 
   /** Again, in the view that failed. */
   retry(): Promise<void> {
+    if (this.#failed) this.#set({ view: this.#failed });
     return this.load();
   }
 
@@ -172,14 +184,16 @@ export class FlowStore {
   /** The same method asked for again, with the caret at `at`: its block is selected. */
   reveal(at: FlowSpot | null): void {
     if (!at) return;
-    const { drawing, view } = this.#state;
-    if (at.view !== view || drawing?.view !== at.view) {
-      this.#spot = at;
-      void this.show(at.view);
+    const { drawing, status, view } = this.#state;
+    if (status === 'done' && drawing && at.view === view) {
+      const box = boxAt(drawing, at);
+      if (box) this.#set({ selected: box.id, reveal: true });
       return;
     }
-    const box = boxAt(drawing, at);
-    if (box) this.#set({ selected: box.id, reveal: true });
+    this.#spot = at;
+    if (status === 'loading' && at.view === view) return;
+    if (at.view !== view) this.#set({ view: at.view });
+    void this.load();
   }
 
   /** The graph brought the selected block into sight. */

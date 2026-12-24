@@ -428,8 +428,11 @@ function traceAtPos(doc: CodeDocument, pos: number): TraceSymbol | null {
 
 /** A method's flow graph to show (S2-17), and the line it was asked for from. */
 export interface FlowTarget extends MethodSymbol {
-  /** The first character of the line of the caret, or of the pointer, in this code. */
-  readonly at: { readonly view: CodeViewKind; readonly pos: number };
+  /**
+   * The first character of the line of the caret, or of the pointer, in this code; null for a
+   * method named there, whose code is elsewhere.
+   */
+  readonly at: { readonly view: CodeViewKind; readonly pos: number | null };
 }
 
 /** The method at `pos`, or around it, if any. */
@@ -438,7 +441,7 @@ function flowAtPos(state: EditorState, doc: CodeDocument, pos: number): FlowTarg
   if (!method || (doc.language !== 'java' && doc.language !== 'smali')) return null;
   const line = state.doc.lineAt(pos);
   const start = line.from + (line.text.length - line.text.trimStart().length);
-  return { ...method, at: { view: doc.language, pos: start } };
+  return { ...method, at: { view: doc.language, pos: method.inside ? start : null } };
 }
 
 /** What the actions on a symbol act on at the caret, for the menu bar (S2-23). */

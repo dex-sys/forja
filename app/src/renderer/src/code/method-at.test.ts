@@ -104,10 +104,11 @@ describe('the method of a flow graph, in Java', () => {
       note(code, 'this.', 'other', 'method', 'La/B;->other()V', false),
     ];
     const at = (text: string) => methodAt(code, notes, code.indexOf(text) + 1, 'java');
-    expect(at('make')).toEqual({ nodeId: 'La/C;->make(I)I', name: 'make', owner: 'C' });
+    expect(at('make')).toEqual({ nodeId: 'La/C;->make(I)I', name: 'make', owner: 'C', inside: false });
     // The call, not the method around it; its class by the name the code declares it with.
-    expect(at('other')).toEqual({ nodeId: 'La/B;->other()V', name: 'other', owner: 'B' });
-    expect(at('this')?.nodeId).toBe('La/B;->run()V');
+    expect(at('other')).toEqual({ nodeId: 'La/B;->other()V', name: 'other', owner: 'B', inside: false });
+    expect(at('this')).toEqual({ nodeId: 'La/B;->run()V', name: 'run', owner: 'B', inside: true });
+    expect(at('run')?.inside).toBe(true);
   });
 
   it('names a call of this(…) by its class', () => {

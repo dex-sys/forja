@@ -20,7 +20,7 @@ const graph = (view: FlowView): MethodCfgResult => {
 
 /** An engine that answers when told to. */
 function setup(at: FlowSpot | null = null) {
-  const asked: { request: number; view: FlowView; answer: (a?: FlowAnswer | Error) => void }[] = [];
+  const asked: { request: number; view: FlowView; answer: (a?: FlowAnswer | Error | null) => void }[] = [];
   const cancelled: number[] = [];
   const store = new FlowStore(
     METHOD,
@@ -61,7 +61,8 @@ describe('the store of a flow graph', () => {
     await settle();
     expect(at.store.snapshot()).toMatchObject({ status: 'done', selected: '4', view: 'java', reveal: true });
 
-    const none = setup({ view: 'smali', pos: 999_999 });
+    // A method called there, not the one around: from its start, in the same view.
+    const none = setup({ view: 'smali', pos: null });
     void none.store.load();
     expect(none.asked[0]?.view).toBe('smali');
     none.asked[0]?.answer();
@@ -72,9 +73,11 @@ describe('the store of a flow graph', () => {
   it('finds a block by any character of its line, not by another view’s', () => {
     const drawing = buildFlow(graph('java'));
     expect(boxAt(drawing, { view: 'java', pos: 406 })?.id).toBe('4');
-    // A brace after it: no box has it. Past the last line, another method.
+    // A brace after it: no box has it.
     expect(boxAt(drawing, { view: 'java', pos: 407 })?.id).toBe('4');
-    expect(boxAt(drawing, { view: 'java', pos: 806 })).toBeNull();
+    // Past the last line shown: a long block is cut, and the rest of it is there.
+    expect(boxAt(drawing, { view: 'java', pos: 9_000 })?.id).toBe('8');
+    expect(boxAt(drawing, { view: 'java', pos: null })).toBeNull();
     expect(boxAt(drawing, { view: 'smali', pos: 400 })).toBeNull();
   });
 
@@ -128,9 +131,24 @@ describe('the store of a flow graph', () => {
     expect(store.snapshot().error).toContain('broke');
     expect(store.snapshot().drawing?.view).toBe('java');
     void store.retry();
+    expect(asked[2]?.view).toBe('smali');
     asked[2]?.answer();
     await settle();
-    expect(store.snapshot().status).toBe('done');
+    expect(store.snapshot()).toMatchObject({ status: 'done', view: 'smali' });
+    expect(store.snapshot().drawing?.view).toBe('smali');
+  });
+
+  it('can be tried again when the project was opened again meanwhile', async () => {
+    const { store, asked } = setup();
+    void store.load();
+    asked[0]?.answer(null);
+    await settle();
+    expect(store.snapshot()).toMatchObject({ status: 'failed', error: null });
+    // Asked for again from the code, it is.
+    store.reveal({ view: 'java', pos: 400 });
+    asked[1]?.answer();
+    await settle();
+    expect(store.snapshot()).toMatchObject({ status: 'done', selected: '4' });
   });
 
   it('says a method has no code', async () => {
@@ -150,8 +168,9 @@ describe('the store of a flow graph', () => {
     expect(store.snapshot()).toMatchObject({ selected: '8', reveal: true });
     store.revealed();
     expect(store.snapshot().reveal).toBe(false);
-    store.reveal(null);
-    expect(store.snapshot().selected).toBe('8');
+    // Asked from a call to it: the block chosen stays.
+    store.reveal({ view: 'java', pos: null });
+    expect(store.snapshot()).toMatchObject({ selected: '8', reveal: false });
     store.reveal({ view: 'smali', pos: 400 });
     asked[1]?.answer();
     await settle();

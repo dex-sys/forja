@@ -121,6 +121,18 @@ test('from a line to its block and back, all with the keyboard', async ({ launch
   await expect(selected(page)).toBeFocused();
   await expect(selected(page)).toHaveAccessibleName(/->no\(\)V/);
 
+  // Zoomed in on its start, the block asked for comes into sight, not only into the selection.
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('+');
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowUp');
+  await expect(block(page, /->after\(\)V/)).not.toBeInViewport();
+  await page.keyboard.press('Enter');
+  await expect(smali).toBeFocused();
+  await caretOn(smali, '->after()V');
+  await smali.press('Space');
+  await expect(selected(page)).toHaveAccessibleName(/->after\(\)V/);
+  await expect(selected(page)).toBeInViewport({ ratio: 0.5 });
+
   // Esc to the tree, and the tab closes as any other.
   await page.keyboard.press('Escape');
   await expect(page.locator(`aside [role=row][data-key="${SHAPES}"]`)).toBeFocused();

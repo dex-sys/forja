@@ -148,6 +148,14 @@ export function GraphStage({
     // A view that did not move is still a fit.
     if (next.x !== view.x || next.y !== view.y) onView(next, false);
   };
+  // A canvas just mounted has no size yet: what it was asked to show waits for it.
+  const unseen = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (unseen.current === null || !size || !view) return;
+    const i = unseen.current;
+    unseen.current = null;
+    reveal(i);
+  });
   const boxElement = (i: number) =>
     canvas.current?.querySelector<HTMLElement>(`[data-box="${String(i)}"]`);
   // A box off screen is not drawn until it is the current one: the focus waits for it.
@@ -187,7 +195,8 @@ export function GraphStage({
     focus: focusCurrent,
     show: (i) => {
       if (canvas.current?.contains(document.activeElement)) awaited.current = i;
-      reveal(i);
+      if (size && view) reveal(i);
+      else unseen.current = i;
     },
   }));
 

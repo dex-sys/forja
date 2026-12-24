@@ -383,6 +383,8 @@ export interface MethodSymbol {
   /** Its name and its class's, as the code writes them: from the APK. */
   readonly name: string;
   readonly owner: string;
+  /** The place asked about is in its own code, and not in a call to it. */
+  readonly inside: boolean;
 }
 
 /** A line of a Java class that declares a class: not one that only opens an anonymous one. */
@@ -448,7 +450,7 @@ export function methodAt(
   let name = code.slice(from, to);
   // `this(…)` and `super(…)` are calls of a constructor, named by its class.
   if (KEYWORDS.has(name)) name = classIdName(classId);
-  return { nodeId, name, owner };
+  return { nodeId, name, owner, inside: found !== named || found[4] };
 }
 
 /** A line is cut around the name past this many characters (as the engine does). */
