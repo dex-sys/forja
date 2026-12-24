@@ -2,6 +2,9 @@
 // adapter's API only, with smali fixtures written by us. Run it on every jadx upgrade.
 plugins { id("forja.java-conventions") }
 
+// The fixtures' tools: see below.
+val fixture by sourceSets.creating
+
 dependencies {
     testImplementation(project(":jadx-adapter"))
     // To break the bytecode of a method on purpose (TraceContractTest).
@@ -9,6 +12,8 @@ dependencies {
     // Compiles the .smali fixtures to dex inside the test: no Android SDK needed.
     testRuntimeOnly(libs.jadx.smali.input)
     testRuntimeOnly(libs.slf4j.simple)
+    // ArscBuilder: a table with strings, without aapt2 (S2-11).
+    testImplementation(sourceSets["fixture"].output)
 }
 
 // SymbolsOnLargeApkTest times symbols/search on a real APK, only when given one (S2-05): jadx needs
@@ -25,8 +30,6 @@ tasks.test {
 // without the network, to prove that the AppImage decompiles, and the end-to-end tests (S1-11) run
 // on it. Its own source set: it is a tool, not a contract test, and it calls the smali assembler
 // directly. What only those flows need is in src/fixture, out of the contract tests' counts.
-val fixture by sourceSets.creating
-
 dependencies {
     "fixtureImplementation"(libs.smali)
 }
@@ -73,9 +76,23 @@ val callsApk = tasks.register<JavaExec>("callsApk") {
     args(out.get().asFile.path, resources.asFile.path, smali.asFile.path)
 }
 
+val stringsApk = tasks.register<JavaExec>("stringsApk") {
+    description = "Builds build/fixture/forja-strings.apk: a table of strings (S2-11) and its R."
+    val smali = layout.projectDirectory.dir("src/test/resources/strings")
+    val resources = layout.projectDirectory.dir("src/fixture/strings-apk")
+    val out = layout.buildDirectory.file("fixture/forja-strings.apk")
+    inputs.dir(smali)
+    inputs.dir(resources)
+    outputs.file(out)
+    classpath = fixture.runtimeClasspath
+    mainClass = "forja.fixture.FixtureApk"
+    jvmArgs("-Djava.awt.headless=true")
+    args(out.get().asFile.path, resources.asFile.path, smali.asFile.path)
+}
+
 tasks.register<JavaExec>("fixtureApk") {
     description = "Builds build/fixture/forja-fixtures.apk from the smali fixtures and resources."
-    dependsOn(traceApk, flowApk, callsApk) // the end-to-end tests need the four
+    dependsOn(traceApk, flowApk, callsApk, stringsApk) // the end-to-end tests need the five
     val contract = layout.projectDirectory.dir("src/test/resources/fixtures")
     val demo = layout.projectDirectory.dir("src/fixture/smali")
     val resources = layout.projectDirectory.dir("src/fixture/apk")

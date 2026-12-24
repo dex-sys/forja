@@ -11,6 +11,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   constructores, estáticos y clases internas, y registra los argumentos y lo que devuelve. No se ha probado
   todavía en un dispositivo. Úsalo solo en aplicaciones que tengas permiso para probar.
 - Atajos: en el filtro, una letra suelta junto a Ctrl, Mayús o Alt es una tecla, no una palabra.
+- **Tabla de strings** (S2-11): View > "Strings table" (Ctrl+Mayús+L), o "Show as a table" en un
+  `strings.xml`, abre en una pestaña las cadenas, plurales y listas del APK, idioma a idioma. Se filtra por
+  nombre y valor (también letras que imitan a las latinas), se copia un valor, un rango o todo, Intro lleva a
+  su línea en el XML y Mayús+F12 busca quién la usa. El idioma que no es el de por defecto enseña también el
+  valor original.
 - **Notas en el código** (S3-05): `;` sobre una línea, como en IDA (o clic derecho, o el menú Edit), abre una
   caja ahí mismo; Intro guarda, Mayús+Intro hace otra línea y Esc cancela. La nota se ve al final de su línea,
   en Java y en smali, atada al símbolo y no al número de línea: sigue en su sitio al cerrar y abrir Forja y

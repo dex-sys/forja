@@ -4,11 +4,11 @@ import { isResourceId, RESOURCE_PREFIX } from '../project/tree/node-kinds';
 import { classIdName, type CodeViewKind } from './code-model';
 
 /**
- * A graph in a tab beside the classes, not a node of the tree: of a traced value (S3-16), of a
- * method's flow (S2-17) or of a class's calls (S2-18).
+ * A tab beside the classes that is not a node of the tree: a graph (of a traced value, S3-16, a
+ * method's flow, S2-17, or calls, S2-18) or the strings table (S2-11).
  */
 export interface GraphNode {
-  readonly what: 'trace' | 'flow' | 'calls' | 'ego';
+  readonly what: 'trace' | 'flow' | 'calls' | 'ego' | 'table';
   readonly id: `graph:${number}`;
   readonly kind: 'graph';
   /** The value's or the method's name, as the code writes it: from the APK. */

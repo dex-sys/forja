@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Compiled into resources.arsc by FixtureApk (S2-11). The first two are the ids of R$string. -->
+<resources>
+    <string name="app_name">Forja Strings</string>
+    <string name="greeting">Hello, &lt;b&gt;world&lt;/b&gt;</string>
+    <string name="farewell">Goodbye
+for now</string>
+    <string name="hostile">&lt;img src=x onerror="window.pwned=1"&gt;</string>
+    <string name="reversed">pay&#x202E;lanigiro</string>
+    <string name="api_url">https://example.invalid/api</string>
+    <string name="filler" count="300">Filler text</string>
+    <plurals name="days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string-array name="week">
+        <item>Monday</item>
+        <item>Tuesday</item>
+    </string-array>
+</resources>

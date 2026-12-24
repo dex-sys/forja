@@ -269,6 +269,23 @@ lo despliega como un paquete, y `resource/content(nodeId)` devuelve lo que guard
   Busca por nombre, o por ruta si la consulta lleva `/`.
 - **La app usa su propia gramática para XML y JSON**, como hace con smali, sin dependencias nuevas.
 
+**Tabla de strings, S2-11.** `resource/strings(locale, from)` devuelve los idiomas con su número de cadenas
+y un tramo de 5.000 filas del idioma pedido (`""`, el de por defecto): nombre, valor, tipo (cadena, plural o
+lista), fichero y línea, y el `nodeId` de su campo en `R` si alguna clase del APK lo tiene.
+- **Sale de los `res/values*/*.xml` que jadx genera** (`StringsTable`, leídos con StAX sin DTD ni entidades
+  externas). No decompila nada, va a los hilos compartidos y abrir o cerrar un proyecto la cancela.
+- **El valor es el texto del XML** sin escapar una vez: los escapes de Android (`\n`, `\"`) se quedan, y las
+  etiquetas de dentro, como texto.
+- **El campo de `R` se busca por el identificador** del recurso, porque los nombres pueden estar ofuscados.
+  Solo cuentan los campos que la clase tiene en el APK, no los que jadx le añade. Si R8 quitó `R`, no hay
+  usos que buscar.
+- **Límites:** 200.000 filas y 20 millones de caracteres por idioma (se dice cuántas faltan) y 10.000
+  caracteres por valor (la fila lo marca). No salen las cadenas cuyo valor empieza por `res/`: jadx no las
+  escribe en el XML.
+- **En la app** (`table/`) es una pestaña, una por proyecto, con la lista virtualizada. El estado (idioma,
+  filtro, selección) vive fuera de la vista, y el filtro va en trozos de 10 ms. Copiar usa el evento `copy`,
+  porque la sesión deniega la API del portapapeles.
+
 **Búsqueda global, S2-07.** `search/names` responde de una vez con los nombres que contienen el
 texto. `search/text(scope, from, to)` busca en un tramo del código o de los recursos:
 - **Por tramos, no por notificaciones.** Los elementos tienen un orden fijo. La respuesta trae lo

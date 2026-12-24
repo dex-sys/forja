@@ -53,6 +53,10 @@ public interface EngineApi {
     CompletableFuture<forja.protocol.SearchTextResult> searchText(
             forja.protocol.SearchTextParams params);
 
+    @JsonRequest("resource/strings")
+    CompletableFuture<forja.protocol.ResourceStringsResult> strings(
+            forja.protocol.ResourceStringsParams params);
+
     @JsonRequest("class/code")
     CompletableFuture<ClassCodeResult> classCode(ClassCodeParams params);
 

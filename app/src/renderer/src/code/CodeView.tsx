@@ -168,6 +168,8 @@ interface CodeViewProps {
   readonly onCallGraph: (target: CallGraphTarget) => void;
   /** Copy the Frida hook of a method, or say why not (S3-06). */
   readonly onFridaHook: (target: CallGraphTarget) => void;
+  /** Show this file's strings as a table (S2-11); absent for any other code. */
+  readonly onShowTable?: (() => void) | undefined;
   /** A jump within this code, about to happen (S2-03): `at` is where the caret goes. */
   readonly onJump: (at: number) => void;
   /** What the find bar looks for (S2-08); null while it is closed. */
@@ -195,6 +197,7 @@ export function CodeView({
   doc,
   reveal,
   onDefinition,
+  onShowTable,
   onFindUsages,
   onTrace,
   onFlow,
@@ -775,6 +778,13 @@ export function CodeView({
       {menu && (
         <CodeMenu
           menu={menu}
+          onShowTable={
+            onShowTable &&
+            (() => {
+              setMenu(null);
+              setTimeout(onShowTable, 0);
+            })
+          }
           onClose={() => {
             setMenu(null);
             // React Aria gives the focus back to what had it, but the editor is in a shadow

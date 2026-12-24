@@ -16,6 +16,7 @@ import { PROJECT_SUFFIX } from '@shared/project-file';
 import { formatProtocolVersion, PROTOCOL_VERSION } from '@shared/protocol';
 import { CodeChannels } from '@shared/code';
 import { CallsChannels } from '@shared/calls';
+import { TableChannels } from '@shared/table';
 import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { FlowChannels } from '@shared/flow';
 import { NoteChannels } from '@shared/notes';
@@ -62,6 +63,11 @@ import {
   parseCallsArgs,
   parseCallsCancelArgs,
 } from './project/calls-service';
+import {
+  parseStringsArgs,
+  parseStringsCancelArgs,
+  StringsService,
+} from './project/strings-service';
 import {
   NotesService,
   parseAnchorArgs,
@@ -143,6 +149,7 @@ const search = new SearchService({ engine, state: () => project.state });
 const trace = new TraceService({ engine, state: () => project.state });
 const flow = new FlowService({ engine, state: () => project.state });
 const calls = new CallsService({ engine, state: () => project.state });
+const table = new StringsService({ engine, state: () => project.state });
 const notes = new NotesService({ engine, state: () => project.state });
 
 // The licence texts of "About" (S3-10): where they are packaged, or in a build from source.
@@ -483,6 +490,12 @@ handleFromApp(CodeChannels.searchText, appUrl, parseSearchTextArgs, (id, scope, 
 );
 handleFromApp(CodeChannels.searchStop, appUrl, noArgs, () => {
   search.stop();
+});
+handleFromApp(TableChannels.strings, appUrl, parseStringsArgs, (request, locale, from) =>
+  table.get(request, locale, from),
+);
+handleFromApp(TableChannels.cancel, appUrl, parseStringsCancelArgs, (request) => {
+  table.cancel(request);
 });
 handleFromApp(TraceChannels.start, appUrl, parseTraceStartArgs, (classId, nodeId, start) =>
   trace.start(classId, nodeId, start),

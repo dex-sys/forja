@@ -32,6 +32,7 @@ npm run e2e:offline    # la suite sin red: falla si algo intenta conectarse (uti
 FORJA_E2E_CONTROL=1 npm run e2e:offline -- controls   # control: esta pasada tiene que fallar
 ```
 
+- `fixtureApk` construye también los APK del rastreo, los grafos y la tabla de strings (`forja-strings.apk`).
 - Las capturas quedan en `e2e/out/screens/`, el informe en `e2e/out/report/`.
 - Cada arranque usa un `HOME` nuevo. La caché (`e2e/out/cache`) se comparte, porque sin ella
   fontconfig indexa las fuentes en cada arranque.

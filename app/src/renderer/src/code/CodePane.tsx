@@ -63,6 +63,7 @@ import { NO_FIND, seedOf, type FindSpec } from './find';
 import { CodeFindBar, FIND_OPTION_KEYS } from './FindBar';
 import type { Visit } from './history';
 import { FileCard, ImageView, resourcePath } from './ResourceView';
+import { tableLocaleOf } from '../table/table-model';
 import { useClassCode, type ShownCode } from './useClassCode';
 
 /**
@@ -288,6 +289,8 @@ interface CodePaneProps {
     name: string | null,
     declared: readonly string[],
   ) => void;
+  /** Show the strings of a language as a table (S2-11). */
+  readonly onShowTable: (locale: string) => void;
   readonly ref?: Ref<CodePaneHandle>;
 }
 
@@ -335,6 +338,7 @@ export function CodePane({
   onFlow,
   onCalls,
   onCallGraph,
+  onShowTable,
   opening,
   onLeave,
   notes: store,
@@ -635,6 +639,15 @@ export function CodePane({
   // An image or a card: the find bar has no text to look in, and waits for the next text.
   const noText = !decompiling && !failure && file !== null && file.doc === null;
 
+  // A file of strings (S2-11) can be shown as a table, from its bar and its menu.
+  const tableLocale = isFile ? tableLocaleOf(onScreen.id) : null;
+  const showTable =
+    tableLocale === null
+      ? undefined
+      : () => {
+          onShowTable(tableLocale);
+        };
+
   let body;
   if (decompiling) {
     body = (
@@ -752,6 +765,7 @@ export function CodePane({
             notes={null}
         ref={editor}
         onCaret={onCaret}
+        onShowTable={showTable}
         doc={doc}
         reveal={reveal}
         onDefinition={onDefinition}
@@ -811,6 +825,11 @@ export function CodePane({
       <div className={cx(styles.bar)}>
         <HistoryNav history={history} />
         <Crumbs node={onScreen} names={names} />
+        {showTable && (
+          <div className={cx(styles.views)}>
+            <Button onPress={showTable}>{strings.table.showAsTable}</Button>
+          </div>
+        )}
         {!isFile && (
           <div className={cx(styles.views)}>
             <Segmented
