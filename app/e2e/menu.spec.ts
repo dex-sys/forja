@@ -504,6 +504,29 @@ test('a menu opened while the last one gives the focus back stays open', async (
   }
 });
 
+test('F10 right after the shortcuts sheet closes stays in the menu bar', async ({ launch }) => {
+  const { page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  await expect(code(page, 'Greeter.java')).toBeFocused();
+  await page.keyboard.press('F1');
+  const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(sheet).toBeVisible();
+  // Frames that take their time, as in a busy window.
+  await page.evaluate(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) =>
+      real(() => window.setTimeout(() => { f(performance.now()); }, 300));
+  });
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await page.keyboard.press('F10');
+  await page.waitForTimeout(1_000);
+  await expect(title(page, 'File')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(code(page, 'Greeter.java')).toBeFocused();
+});
+
 test('File opens, reopens a recent file and quits; narrow windows keep the bar', async ({
   launch,
 }) => {

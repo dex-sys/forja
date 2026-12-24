@@ -203,6 +203,8 @@ export function MarksPanel({ store, side, onSide, onOpen, onLeave, onClose }: Ma
   const focusRow = (key?: string) => {
     let tries = 0;
     const attempt = () => {
+      // Opening, and the user is on a row already, or elsewhere.
+      if (key === undefined && document.activeElement !== panel.current) return;
       const all = list.current?.querySelectorAll<HTMLElement>('[role=row][data-key]') ?? [];
       const row = [...all].find((r) => r.dataset.key === key) ?? (key === undefined ? all[0] : undefined);
       if (row) row.focus();
