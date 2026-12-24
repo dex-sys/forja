@@ -1,6 +1,6 @@
 // F6 and Shift+F6 (S2-12): round the areas on screen, marked with `data-area` in the DOM, whose
 // order is the order they are gone through.
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { nextArea } from './areas';
 import { overlayOpen } from './overlay';
 import { matches } from './shortcuts';
@@ -55,6 +55,8 @@ export interface AreaKeys {
   readonly giveBack: (el: HTMLElement | null, still?: () => boolean) => void;
   /** What F6 (1) and Shift+F6 (-1) do, for the menu bar (S2-23). */
   readonly step: (by: -1 | 1) => void;
+  /** Where the focus goes back to when it leaves the menu bar. */
+  readonly menuFromRef: RefObject<HTMLElement | null>;
 }
 
 /** F6 and Shift+F6. */
@@ -65,6 +67,7 @@ export function useAreaKeys(focus: AreaFocus): AreaKeys {
   });
   // What had the focus last in each area. The menu, tree and tabs keep their own current item.
   const lastRef = useRef(new Map<string, HTMLElement>());
+  const menuFromRef = useRef<HTMLElement | null>(null);
   const step = useCallback((by: -1 | 1) => {
     const last = lastRef.current;
     const areas = [...document.querySelectorAll<HTMLElement>('[data-area]')].filter(isThere);
@@ -113,9 +116,23 @@ export function useAreaKeys(focus: AreaFocus): AreaKeys {
   }, [step]);
   const giveBack = useCallback((el: HTMLElement | null, still?: () => boolean) => {
     if (!el) return;
+    // F10, Alt or a click may have gone to the menu bar by then: it gives it back on leaving.
+    let pressed = false;
+    const press = () => {
+      pressed = true;
+    };
+    window.addEventListener('keydown', press, true);
+    window.addEventListener('pointerdown', press, true);
     requestAnimationFrame(() => {
+      window.removeEventListener('keydown', press, true);
+      window.removeEventListener('pointerdown', press, true);
+      // An open menu is drawn out of the bar's area.
+      if (pressed && !still && document.activeElement?.closest('[data-menubar]')) {
+        menuFromRef.current ??= el;
+        return;
+      }
       if (el.isConnected && still?.() !== false) focusAgain(el, latest.current);
     });
   }, []);
-  return { giveBack, step };
+  return { giveBack, step, menuFromRef };
 }
