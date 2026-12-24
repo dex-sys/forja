@@ -54,6 +54,7 @@ final class Traces {
     private final RootNode root;
     private final Function<ClassNode, ICodeInfo> codeOf;
     private final Function<ClassNode, String> smaliOf;
+    private final Function<ClassNode, @Nullable ClassNode> listed;
 
     private @Nullable TraceCode code; // guarded by this, like the traces
     private final Map<Integer, DataTrace> traces =
@@ -67,14 +68,17 @@ final class Traces {
     /**
      * @param codeOf the Java of a top-level class
      * @param smaliOf its smali
+     * @param listed the top-level class of the tree that holds a class, or null
      */
     Traces(
             RootNode root,
             Function<ClassNode, ICodeInfo> codeOf,
-            Function<ClassNode, String> smaliOf) {
+            Function<ClassNode, String> smaliOf,
+            Function<ClassNode, @Nullable ClassNode> listed) {
         this.root = root;
         this.codeOf = codeOf;
         this.smaliOf = smaliOf;
+        this.listed = listed;
     }
 
     /**
@@ -284,7 +288,8 @@ final class Traces {
      */
     TracePlaceResult place(TracePoint point) {
         MethodNode mth = method(point.methodId());
-        ClassNode top = mth.getParentClass().getTopParentClass();
+        ClassNode top = listed.apply(mth.getParentClass());
+        if (top == null) throw new UnknownNodeException(point.methodId());
         var in = new MethodCode(mth);
         var place = new Place(mth, point.offset());
         ICodeInfo info = codeOf.apply(top);

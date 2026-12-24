@@ -2,6 +2,7 @@
 // Its state is the store's, so it can go away and come back as it was.
 import { Maximize, Minus, Plus } from 'lucide-react';
 import {
+  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -14,7 +15,13 @@ import {
   type Ref,
 } from 'react';
 import { CALLS_MAX } from '@shared/calls';
-import type { CallNode, TracePlaceResult, TracePoint } from '@shared/protocol';
+import {
+  DECLARATION,
+  type CallEdge,
+  type CallNode,
+  type TracePlaceResult,
+  type TracePoint,
+} from '@shared/protocol';
 import { HistoryNav, type HistoryButtons } from '../code/CodePane';
 import { FindBar } from '../code/FindBar';
 import { formatCount } from '../format';
@@ -28,6 +35,8 @@ import {
   detailsOf,
   functionTitle,
   hasFlow,
+  noneOf,
+  rowsOf,
   type CallsBox,
   type CallsDrawing,
   type CallsWay,
@@ -61,9 +70,7 @@ interface CallsPaneProps {
   /** How many times the focus was asked to come to the tab's content. */
   readonly focusRequest: number;
   readonly history: HistoryButtons;
-  /** A function's declaration. */
-  readonly onDeclaration: (node: CallNode) => void;
-  /** A place where a call is made. */
+  /** A function's declaration, or a place where a call is made. */
   readonly onOpen: (placed: TracePlaceResult) => void;
   readonly onFlow: (node: CallNode) => void;
   /** Esc: the focus goes back to the tree. */
@@ -76,7 +83,6 @@ export function CallsPane({
   behind,
   focusRequest,
   history,
-  onDeclaration,
   onOpen,
   onFlow,
   onLeave,
@@ -92,9 +98,9 @@ export function CallsPane({
   const shown = drawing?.boxes[current];
 
   // Stable handlers for the scene, so that panning redraws the transform alone.
-  const latest = useRef({ drawing, behind, onDeclaration, onOpen, onFlow, mounted: true });
+  const latest = useRef({ drawing, behind, onOpen, onFlow, mounted: true });
   useLayoutEffect(() => {
-    latest.current = { ...latest.current, drawing, behind, onDeclaration, onOpen, onFlow };
+    latest.current = { ...latest.current, drawing, behind, onOpen, onFlow };
   });
   /** The click that waits for a second one. */
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -131,10 +137,15 @@ export function CallsPane({
     const box = on?.boxes[i];
     return box?.kind === 'function' ? (on?.nodes[box.nodes[0] ?? -1] ?? null) : null;
   };
-  const openDeclaration = useCallback((node: CallNode) => {
-    const now = latest.current;
-    if (node.inApp && !now.behind) now.onDeclaration(node);
-  }, []);
+  // Asked as a place: its class may be one that jadx writes in another, and cannot be opened.
+  const openDeclaration = useCallback(
+    (node: CallNode) => {
+      if (node.inApp && !latest.current.behind) {
+        openPlace({ methodId: node.id, offset: DECLARATION });
+      }
+    },
+    [openPlace],
+  );
   const showFlow = useCallback(
     (i: number) => {
       stopWaiting();
@@ -163,6 +174,12 @@ export function CallsPane({
       }
     },
     [store, stopWaiting, openDeclaration],
+  );
+  const toggle = useCallback(
+    (id: string) => {
+      store.toggle(id);
+    },
+    [store],
   );
   const select = useCallback(
     (id: string) => {
@@ -404,16 +421,11 @@ export function CallsPane({
           {drawing && shown && (
             <Details
               drawing={drawing}
-              box={shown}
               index={current}
               onDeclaration={openDeclaration}
               onPlace={openPlace}
-              onFlow={() => {
-                showFlow(current);
-              }}
-              onToggle={() => {
-                store.toggle(shown.id);
-              }}
+              onFlow={showFlow}
+              onToggle={toggle}
             />
           )}
         </div>
@@ -493,10 +505,101 @@ function Notice({
   );
 }
 
-/** The selected box: every call of and to it, each a way to its place in the code. */
-function Details({
+/** The rows of a list of the details at first, and how many more each time. */
+const ROWS = 200;
+
+/** The calls one way of the box in the details. */
+function Ways({
+  ways,
+  none,
+  endOf,
+  onDeclaration,
+  onPlace,
+}: {
+  readonly ways: readonly CallsWay[];
+  /** What to say if there are none. */
+  readonly none: string;
+  /** Of a class's box, its function in the call: it is one of several. */
+  readonly endOf: (edge: CallEdge) => CallNode | undefined;
+  readonly onDeclaration: (node: CallNode) => void;
+  readonly onPlace: (point: TracePoint) => void;
+}) {
+  const [limit, setLimit] = useState(ROWS);
+  const list = useRef<HTMLUListElement>(null);
+  const rows = useMemo(() => rowsOf(ways), [ways]);
+  // The button may be gone once pressed: the focus goes to the first of the new rows.
+  useEffect(() => {
+    if (limit > ROWS) list.current?.children[limit - ROWS]?.querySelector('button')?.focus();
+  }, [limit]);
+  if (rows.length === 0) return <p className={cx(styles.none)}>{none}</p>;
+  const left = rows.length - limit;
+  return (
+    <>
+      <ul ref={list}>
+        {rows.slice(0, limit).map(({ way: { edge, other }, point, nth }, i) => {
+          const end = endOf(edge);
+          const kind =
+            edge.kind === 'implementation'
+              ? strings.calls.implementedBy
+              : edge.through
+                ? `${strings.calls.through}${edge.through}`
+                : null;
+          const small = [
+            kind,
+            edge.certain ? null : strings.trace.possible,
+            edge.places.length > 1 ? strings.trace.place(nth + 1, edge.places.length) : null,
+          ].filter((part) => part !== null);
+          return (
+            <li key={i}>
+              <button
+                type="button"
+                className={cx(styles.way)}
+                disabled={!point && !other.inApp}
+                onClick={() => {
+                  // A call with no place in the code, an implementation: to the function itself.
+                  if (point) onPlace(point);
+                  else onDeclaration(other);
+                }}
+              >
+                <span className="ident">
+                  {/* Our separator stays out of OddName, which would mark it as the APK's. */}
+                  {end && (
+                    <>
+                      <OddName text={functionTitle(end)} />
+                      {' · '}
+                    </>
+                  )}
+                  <OddName text={`${other.owner}.${functionTitle(other)}`} />
+                </span>
+                {small.length > 0 && (
+                  <small>
+                    <OddName text={small.join(', ')} />
+                  </small>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {left > 0 && (
+        <Button
+          onPress={() => {
+            setLimit(limit + ROWS);
+          }}
+        >
+          {strings.calls.moreWays(Math.min(left, ROWS))}
+        </Button>
+      )}
+    </>
+  );
+}
+
+/**
+ * The selected box: every call of and to it, each a way to its place in the code. Its props stay
+ * the same while the graph moves, so that panning does not draw its lists again.
+ */
+const Details = memo(function Details({
   drawing,
-  box,
   index,
   onDeclaration,
   onPlace,
@@ -504,76 +607,27 @@ function Details({
   onToggle,
 }: {
   readonly drawing: CallsDrawing;
-  readonly box: CallsBox;
   readonly index: number;
   readonly onDeclaration: (node: CallNode) => void;
   readonly onPlace: (point: TracePoint) => void;
-  readonly onFlow: () => void;
-  readonly onToggle: () => void;
+  readonly onFlow: (index: number) => void;
+  readonly onToggle: (id: string) => void;
 }) {
+  const { calledBy, calls } = useMemo(() => detailsOf(drawing, index), [drawing, index]);
+  const box = drawing.boxes[index];
+  if (!box) return null;
   const first = drawing.nodes[box.nodes[0] ?? -1];
   const node = box.kind === 'function' ? first : undefined;
-  const { calledBy, calls } = detailsOf(drawing, index);
-  // Of a class's box the function at this end is said too: it is one of several.
-  // Our separator stays out of OddName, which would mark it as a strange character of the APK's.
-  const nameOf = (other: CallNode, end: CallNode | undefined) => (
-    <>
-      {end && (
-        <>
-          <OddName text={functionTitle(end)} />
-          {' · '}
-        </>
-      )}
-      <OddName text={`${other.owner}.${functionTitle(other)}`} />
-    </>
+  const list = (ways: readonly CallsWay[], side: 'calledBy' | 'calls') => (
+    <Ways
+      key={`${box.id} ${side}`}
+      ways={ways}
+      none={noneOf(drawing, index, side)}
+      endOf={(edge) => (node ? undefined : drawing.nodes[side === 'calls' ? edge.from : edge.to])}
+      onDeclaration={onDeclaration}
+      onPlace={onPlace}
+    />
   );
-  const list = (ways: readonly CallsWay[], side: 'from' | 'to', none: string) => {
-    if (ways.length === 0) return <p className={cx(styles.none)}>{none}</p>;
-    return (
-      <ul>
-        {ways.flatMap(({ edge, other }, key) => {
-          const end = node ? undefined : drawing.nodes[edge[side]];
-          const kind =
-            edge.kind === 'implementation'
-              ? strings.calls.implementedBy
-              : edge.through
-                ? `${strings.calls.through}${edge.through}`
-                : null;
-          // A call with no place in the code, an implementation: to the function itself.
-          const places = edge.places.length > 0 ? edge.places : [null];
-          return places.map((point, i) => {
-            const small = [
-              kind,
-              edge.certain ? null : strings.trace.possible,
-              edge.places.length > 1 ? strings.trace.place(i + 1, edge.places.length) : null,
-            ].filter((part) => part !== null);
-            return (
-              <li key={`${String(key)} ${String(i)}`}>
-                <button
-                  type="button"
-                  className={cx(styles.way)}
-                  disabled={!point && !other.inApp}
-                  onClick={() => {
-                    if (point) onPlace(point);
-                    else onDeclaration(other);
-                  }}
-                >
-                  <span className="ident">
-                    {nameOf(other, end)}
-                  </span>
-                  {small.length > 0 && (
-                    <small>
-                      <OddName text={small.join(', ')} />
-                    </small>
-                  )}
-                </button>
-              </li>
-            );
-          });
-        })}
-      </ul>
-    );
-  };
   return (
     <aside className={cx(styles.side)} aria-label={strings.calls.details}>
       <h2 className="ident">
@@ -597,23 +651,37 @@ function Details({
           >
             {strings.calls.show}
           </Button>
-          {hasFlow(node) && <Button onPress={onFlow}>{strings.calls.flow}</Button>}
+          {hasFlow(node) && (
+            <Button
+              onPress={() => {
+                onFlow(index);
+              }}
+            >
+              {strings.calls.flow}
+            </Button>
+          )}
         </div>
       ) : (
-        <Button onPress={onToggle}>{box.open ? strings.calls.fold : strings.calls.unfold}</Button>
+        <Button
+          onPress={() => {
+            onToggle(box.id);
+          }}
+        >
+          {box.open ? strings.calls.fold : strings.calls.unfold}
+        </Button>
       )}
       {calledBy && (
         <>
           <h3>{strings.calls.calledBy}</h3>
-          {list(calledBy, 'to', strings.calls.nobody)}
+          {list(calledBy, 'calledBy')}
         </>
       )}
       {calls && (
         <>
           <h3>{strings.calls.calling}</h3>
-          {list(calls, 'from', strings.calls.nothing)}
+          {list(calls, 'calls')}
         </>
       )}
     </aside>
   );
-}
+});

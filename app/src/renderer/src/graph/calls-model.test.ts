@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import type { CallNode } from '@shared/protocol';
+import { strings } from '../strings';
 import { call, calls, fn, VAULT } from './calls-fixtures';
-import { ALL_CALLS, buildCalls, callColumns, detailsOf, type CallsDrawing } from './calls-model';
+import {
+  ALL_CALLS,
+  buildCalls,
+  callColumns,
+  detailsOf,
+  noneOf,
+  rowsOf,
+  type CallsDrawing,
+} from './calls-model';
 import { callsMove } from './calls-navigate';
 import { isMoveKey, type MoveKey } from './navigate';
 
@@ -226,6 +236,37 @@ describe('the details of a box', () => {
     const button = detailsOf(full, full.boxes.findIndex((b) => b.id === 'class:out:La/Button;'));
     expect(button.calls).toBeNull();
     expect(button.calledBy?.map((w) => w.other.name)).toEqual(['log']);
+  });
+
+  it('says why there are none, and never that nobody calls what a call may run', () => {
+    const none = (more: Partial<CallNode>, partial = false) => {
+      const drawing = buildCalls(calls([fn('run', more)], [], { partial }), ALL_CALLS, NONE);
+      return [noneOf(drawing, 0, 'calledBy'), noneOf(drawing, 0, 'calls')];
+    };
+    const { nobody, nobodyNamed, nobodyRead, notDrawn, nothing } = strings.calls;
+    expect(none({})).toEqual([nobody, nothing]);
+    expect(none({ notes: ['shared'] })).toEqual([nobodyNamed, nothing]);
+    expect(none({ notes: ['cut'] })).toEqual([notDrawn, notDrawn]);
+    expect(none({ notes: ['shared', 'cut'] })).toEqual([nobodyNamed, notDrawn]);
+    expect(none({}, true)).toEqual([nobodyRead, nothing]);
+  });
+
+  it('has a row for each place, or one for a call with none', () => {
+    const at = (offset: number) => ({ methodId: 'La/Vault;->a()V', offset });
+    const drawing = buildCalls(
+      calls([fn('a'), fn('b'), fn('c')], [
+        call(0, 1, { places: [at(2), at(5)] }),
+        call(0, 2, { kind: 'implementation' }),
+      ]),
+      ALL_CALLS,
+      NONE,
+    );
+    const rows = rowsOf(detailsOf(drawing, 0).calls ?? []);
+    expect(rows.map((r) => [r.way.other.name, r.point?.offset ?? null, r.nth])).toEqual([
+      ['b', 2, 0],
+      ['b', 5, 1],
+      ['c', null, 0],
+    ]);
   });
 });
 

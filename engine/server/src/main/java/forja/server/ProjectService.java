@@ -43,7 +43,9 @@ import forja.protocol.UsagesResult;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -109,29 +111,41 @@ public final class ProjectService {
     /**
      * Where the traces and the call graphs run, one at a time: they share what they read (S3-16).
      */
-    private final Executor tracer =
-            Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "forja-tracer");
-                t.setDaemon(true);
-                return t;
-            });
+    private final Executor tracer;
 
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
     private JadxProject current; // guarded by lock
     private volatile CompletableFuture<?> pendingOpen;
 
+    /** The {@code class/calls} under way. */
+    private final Set<CompletableFuture<?>> calls = ConcurrentHashMap.newKeySet();
+
     /** The symbol index being built for the open project: a new open or a close cancels it. */
     private volatile CompletableFuture<?> indexing;
 
     public ProjectService(Tasks tasks, JadxProject.Options options) {
-        this(tasks, options, newDecompilers(Runtime.getRuntime().availableProcessors()));
+        this(
+                tasks,
+                options,
+                newDecompilers(Runtime.getRuntime().availableProcessors()),
+                newTracer());
     }
 
-    /** With {@code decompilers} for {@code class/code} (tests hold them back). */
-    ProjectService(Tasks tasks, JadxProject.Options options, Executor decompilers) {
+    /** With threads for {@code class/code} and for {@code class/calls} (tests hold them back). */
+    ProjectService(
+            Tasks tasks, JadxProject.Options options, Executor decompilers, Executor tracer) {
         this.tasks = tasks;
         this.options = options;
         this.decompilers = decompilers;
+        this.tracer = tracer;
+    }
+
+    static ExecutorService newTracer() {
+        return Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "forja-tracer");
+            t.setDaemon(true);
+            return t;
+        });
     }
 
     /**
@@ -411,11 +425,15 @@ public final class ProjectService {
             return invalidParams("class/calls needs a classId.");
         }
         String id = params.classId();
-        return tasks.submit(
-                "Calls in " + id,
-                null,
-                tracer,
-                ctx -> withProject(p -> p.classCalls(id, ctx::checkCancelled)));
+        CompletableFuture<ClassCallsResult> answer =
+                tasks.submit(
+                        "Calls in " + id,
+                        null,
+                        tracer,
+                        ctx -> withProject(p -> p.classCalls(id, ctx::checkCancelled)));
+        calls.add(answer);
+        answer.whenComplete((r, e) -> calls.remove(answer));
+        return answer;
     }
 
     /**
@@ -589,6 +607,8 @@ public final class ProjectService {
 
     /** Makes {@code project} the current one and closes the previous project. */
     private void install(JadxProject project) {
+        // Their answer is of the old project, and one may go through all its code.
+        calls.forEach(c -> c.cancel(true));
         JadxProject old;
         lock.writeLock().lock(); // waits for the requests using the old project
         try {

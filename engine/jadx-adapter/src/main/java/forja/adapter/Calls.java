@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -48,13 +49,14 @@ final class Calls {
     /**
      * One function a call instruction may run.
      *
+     * @param among the functions it may run when they are too many to draw; else none
      * @param named the project's function the instruction names, or null
      */
     private record Call(
             Target to,
             boolean certain,
             @Nullable String through,
-            int implementations,
+            Set<MethodNode> among,
             @Nullable MethodNode named,
             int offset) {}
 
@@ -76,6 +78,12 @@ final class Calls {
     private final Map<String, Target> targets = new LinkedHashMap<>();
     private final Map<EdgeKey, Edge> edges = new LinkedHashMap<>();
     private final Map<String, Integer> implementations = new HashMap<>();
+
+    /** The ids of the class's functions that a call to one of too many may run. */
+    private final Set<String> shared = new HashSet<>();
+
+    /** The ids of the functions with an edge to one that the limit left out. */
+    private final Set<String> cut = new HashSet<>();
 
     private Calls(TraceCode code, Runnable checkCancelled) {
         this.code = code;
@@ -117,13 +125,22 @@ final class Calls {
             if (own.contains(m) || code.real(m) != m) continue;
             for (Call call : scan(m).calls) add(m, call, own);
         }
+        for (Scan scan : scans.values()) {
+            for (Call call : scan.calls) {
+                for (MethodNode m : call.among) {
+                    if (own.contains(m) && m != call.to.mth) shared.add(Ids.of(m));
+                }
+            }
+        }
         // A call that names an abstract function of the class is a call to it too.
         for (var scan : List.copyOf(scans.entrySet())) {
             for (Call call : scan.getValue().calls) {
                 MethodNode named = call.named;
                 if (named == null || !own.contains(named)) continue;
                 if (!named.getAccessFlags().isAbstract() || named.equals(call.to.mth)) continue;
-                edge(scan.getKey(), new Call(Target.of(named), true, null, 0, named, call.offset));
+                edge(
+                        scan.getKey(),
+                        new Call(Target.of(named), true, null, Set.of(), named, call.offset));
             }
         }
         for (MethodNode m : own) {
@@ -139,8 +156,8 @@ final class Calls {
 
     private void add(MethodNode from, Call call) {
         targets.putIfAbsent(call.to.id, call.to);
-        if (call.implementations > 0) {
-            implementations.merge(call.to.id, call.implementations, Math::max);
+        if (!call.among.isEmpty()) {
+            implementations.merge(call.to.id, call.among.size(), Math::max);
         }
         edge(from, call);
     }
@@ -217,7 +234,7 @@ final class Calls {
         if (targets.many() > 0) {
             // Too many to draw: the function the call names stands for them.
             Target to = named != null ? Target.of(named) : Target.of(targets.outside());
-            out.add(new Call(to, false, null, targets.many(), named, insn.offset));
+            out.add(new Call(to, false, null, targets.among(), named, insn.offset));
             return;
         }
         boolean certain = targets.one();
@@ -225,10 +242,11 @@ final class Calls {
             String through = null;
             if (named == null) through = through(FunctionName.of(ref));
             else if (named != m) through = through(FunctionName.of(named));
-            out.add(new Call(Target.of(m), certain, through, 0, named, insn.offset));
+            out.add(new Call(Target.of(m), certain, through, Set.of(), named, insn.offset));
         }
         if (targets.outside() != null) {
-            out.add(new Call(Target.of(targets.outside()), certain, null, 0, named, insn.offset));
+            var outside = Target.of(targets.outside());
+            out.add(new Call(outside, certain, null, Set.of(), named, insn.offset));
         }
     }
 
@@ -271,6 +289,13 @@ final class Calls {
         var kept = new ArrayList<Target>(mine);
         kept.addAll(others);
         List<Target> drawn = kept.subList(0, Math.min(total, MAX_NODES));
+        if (total > drawn.size()) {
+            var ids = drawn.stream().map(Target::id).collect(Collectors.toSet());
+            for (EdgeKey k : edges.keySet()) {
+                if (!ids.contains(k.from)) cut.add(k.to);
+                if (!ids.contains(k.to)) cut.add(k.from);
+            }
+        }
 
         var index = new HashMap<String, Integer>();
         var nodes = new ArrayList<CallNode>(drawn.size());
@@ -307,6 +332,8 @@ final class Calls {
         if (scan != null && scan.dynamic) notes.add(CallNode.DYNAMIC);
         if (code.of(t.mth).unreadable) notes.add(CallNode.UNREADABLE);
         if (code.answersOutside(t.mth)) notes.add(CallNode.OUTSIDE_CALLER);
+        if (shared.contains(t.id)) notes.add(CallNode.SHARED);
+        if (cut.contains(t.id)) notes.add(CallNode.CUT);
         String owner = Ids.of(t.mth.getMethodInfo().getDeclClass());
         return node(
                 t.id,

@@ -334,7 +334,13 @@ lienzo (`GraphStage`: zoom, arrastre, foco, teclas y minimapa); lo suyo son los 
   interfaz o una superclase lo dice (`through`), y las implementaciones de una función abstracta de la clase
   salen como aristas propias.
 - **La reflexión y lo que se enlaza al ejecutar no hacen aristas**: la función que lo hace lleva una nota.
+- **Lo que no se dibuja se dice en la función**, para que «nadie la llama» sea siempre cierto. Una llamada que
+  pueden responder más de 12 funciones solo lleva a la que nombra, y las de la clase que pueden responderla
+  llevan la nota `shared`. Las que pierden aristas por el límite llevan `cut`.
 - **Límite:** 1.500 funciones, primero las de la clase y después las de más llamadas. Se dice cuánto falta.
+- **Ir a la declaración es un `trace/place`** (`TracePoint.DECLARATION`): la clase de una lambda no está en el
+  árbol, y el motor sabe en cuál la escribe jadx.
+- **Abrir o cerrar un proyecto cancela** los `class/calls` en marcha, que si no lo harían esperar.
 
 **Vista de las llamadas, S2-18.** El mismo lienzo y las mismas formas que el rastreo (`calls-model`).
 - **Las otras clases van plegadas:** una caja por clase, a la izquierda las que llaman y a la derecha las

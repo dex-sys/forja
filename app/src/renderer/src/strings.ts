@@ -522,7 +522,7 @@ export const strings = {
     failed: (error: string) => `The calls could not be read: ${error}`,
     unfinished: 'The graph was not finished.',
     empty: 'This class has no functions.',
-    noCalls: 'No calls inside or outside',
+    noCalls: 'No calls to show',
     callIt: (n: number, count: string) =>
       `${count} ${n === 1 ? 'function calls' : 'functions call'} it`,
     called: (n: number, count: string) => `${count} ${n === 1 ? 'function' : 'functions'} called`,
@@ -536,6 +536,8 @@ export const strings = {
       dynamic: 'has calls linked when it runs',
       unreadable: 'its code cannot be read',
       outsideCaller: 'Android or a library calls it',
+      shared: 'one of many that a call may run',
+      cut: 'has calls not shown',
       many: (n: number) => `${String(n)} implementations`,
     },
     functions: (n: number, count: string) => `${count} ${n === 1 ? 'function' : 'functions'}.`,
@@ -550,11 +552,16 @@ export const strings = {
     calledBy: 'Calls it',
     calling: 'It calls',
     nobody: 'No function of the APK calls it.',
+    nobodyNamed:
+      'No call names it, but calls through its interface or parent class may run it. Too many functions can answer them to draw each one.',
+    nobodyRead: 'None found among the callers that could be read.',
+    notDrawn: 'If there are any, they are among the functions not shown.',
+    moreWays: (n: number) => `Show ${String(n)} more`,
     nothing: 'It calls no function.',
     spoken: {
       in: (owner: string) => `in ${owner}`,
       class: (name: string) => `Class ${name}`,
-      noCalls: 'no calls inside or outside',
+      noCalls: 'no calls to show',
       match: 'match',
       ways: (into: number, out: number) =>
         `${String(into)} ${into === 1 ? 'way' : 'ways'} in, ${String(out)} ${out === 1 ? 'way' : 'ways'} out`,

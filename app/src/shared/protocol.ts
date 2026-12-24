@@ -470,9 +470,12 @@ export const TRACE_MAX = 1500;
 /** A place in the bytecode, to ask `trace/place` for. */
 export interface TracePoint {
   readonly methodId: string;
-  /** The address of an instruction, or `-1 - n` for the parameter `n`. */
+  /** The address of an instruction, `-1 - n` for the parameter `n`, or `DECLARATION`. */
   readonly offset: number;
 }
+
+/** The `offset` of where the method is declared (TracePoint.DECLARATION). */
+export const DECLARATION = -0x80000000;
 
 export type TraceNodeKind = 'method' | 'constructor' | 'initializer' | 'field';
 
@@ -628,7 +631,11 @@ export type CallNodeNote =
   | 'reflection'
   | 'dynamic'
   | 'unreadable'
-  | 'outsideCaller';
+  | 'outsideCaller'
+  /** A call may run it that no edge says: it is one of too many functions that answer it. */
+  | 'shared'
+  /** It has calls whose other end the size limit left out. */
+  | 'cut';
 
 export interface CallNode {
   readonly id: string;

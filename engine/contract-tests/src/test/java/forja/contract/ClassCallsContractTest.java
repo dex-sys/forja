@@ -2,6 +2,7 @@ package forja.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import forja.adapter.InputException;
 import forja.adapter.JadxProject;
@@ -24,6 +25,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The calls of and to the functions of a class (S2-18): for the fixtures of {@code
@@ -227,6 +229,89 @@ class ClassCallsContractTest {
         assertThat(r.nodes().getFirst().implementations()).isEqualTo(13);
         // None of the thirteen is said to be called for sure by it.
         assertThat(edges(calls("Command7"))).isEmpty();
+    }
+
+    @Test
+    void aFunctionOneOfTooManySaysThatItMayBeCalled() {
+        // Shell.type calls Command.run, and 13 classes answer: none is drawn as called by it.
+        ClassCallsResult r = calls("Command7");
+        assertThat(edges(r)).isEmpty();
+        assertThat(nodes(r)).contains("Command7.run(), shared");
+        // A few are drawn, and there is nothing to add.
+        assertThat(nodes(calls("OnlyOne"))).contains("OnlyOne.go()");
+    }
+
+    @Test
+    void aFunctionWhoseCallsTheLimitLeftOutSaysSo(@TempDir Path dir) throws Exception {
+        var many = new StringBuilder(".class public La/Many;\n.super Ljava/lang/Object;\n");
+        var hub = new StringBuilder(".class public La/Hub;\n.super Ljava/lang/Object;\n");
+        hub.append(".method static all()V\n.registers 0\n");
+        for (int i = 0; i < 1_500; i++) {
+            many.append(
+                    ".method static m%d()V\n.registers 0\nreturn-void\n.end method\n".formatted(i));
+            hub.append("invoke-static {}, La/Many;->m%d()V\n".formatted(i));
+        }
+        hub.append("return-void\n.end method\n");
+        for (String name : List.of("one", "none")) {
+            hub.append(
+                    ".method static %s()V\n.registers 0\nreturn-void\n.end method\n"
+                            .formatted(name));
+        }
+        String rare =
+                """
+                .class public La/Rare;
+                .super Ljava/lang/Object;
+                .method static call()V
+                .registers 0
+                invoke-static {}, La/Hub;->one()V
+                return-void
+                .end method
+                """;
+        var files = new ArrayList<Path>();
+        for (String text : List.of(many.toString(), hub.toString(), rare)) {
+            files.add(Files.writeString(dir.resolve(files.size() + ".smali"), text));
+        }
+        try (var big = JadxProject.open(files, JadxProject.Options.defaults(), OpenListener.NONE)) {
+            ClassCallsResult r = big.classCalls("La/Hub;", NEVER);
+            assertThat(r.nodes()).hasSize(1_500);
+            assertThat(r.left()).isEqualTo(4);
+            assertThat(r.nodes().subList(0, 3))
+                    .extracting(CallNode::name, CallNode::notes)
+                    .containsExactly(
+                            tuple("all", List.of("cut")),
+                            tuple("none", List.of()),
+                            tuple("one", List.of("cut")));
+        }
+    }
+
+    /** The app goes to the declaration of any of them, also of a class jadx writes in another. */
+    @Test
+    void theDeclarationOfAFunctionIsAPlace() {
+        String hidden = PKG + "Hidden$$ExternalSyntheticLambda0;";
+        ClassCallsResult r = calls("Hidden");
+        assertThat(r.nodes()).extracting(CallNode::classId).contains(hidden);
+        assertThatThrownBy(() -> project.classCode(hidden))
+                .isInstanceOf(UnknownNodeException.class);
+        // Written as a lambda, in the class that uses it.
+        var close =
+                project.tracePlace(new TracePoint(hidden + "->close()V", TracePoint.DECLARATION));
+        assertThat(close.classId()).isEqualTo(PKG + "Hidden;");
+        assertThat(close.view()).isEqualTo("java");
+        assertThat(close.place().text()).isEqualTo("public final void close() {");
+        assertThat(close.place().from()).isEqualTo("public final void ".length());
+        for (String cls : CLASSES) {
+            for (CallNode n : project.classCalls(cls, NEVER).nodes()) {
+                if (!n.inApp()) continue;
+                var at = project.tracePlace(new TracePoint(n.id(), TracePoint.DECLARATION));
+                String name =
+                        switch (n.kind()) {
+                            case "constructor" -> at.view().equals("java") ? n.name() : "<init>";
+                            case "initializer" -> at.view().equals("java") ? "static" : "<clinit>";
+                            default -> n.name();
+                        };
+                assertThat(at.place().text()).as(n.id() + " in " + at.view()).contains(name);
+            }
+        }
     }
 
     @Test

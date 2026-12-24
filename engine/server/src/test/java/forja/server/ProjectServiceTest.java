@@ -621,6 +621,32 @@ class ProjectServiceTest {
     }
 
     @Test
+    void anotherProjectDoesNotWaitForTheCallsOfThisOne() throws Exception {
+        var held = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        try (var engine = new EngineHarness(null, held::add)) {
+            engine.engine
+                    .initialize(
+                            new InitializeParams(
+                                    ProtocolVersion.CURRENT.toString(),
+                                    new ClientInfo("test", "0")))
+                    .get(5, SECONDS);
+            var open = new OpenProjectParams(hello().toString(), null);
+            engine.engine.open(open).get(30, SECONDS);
+            var calls = engine.engine.classCalls(new ClassCallsParams(HELLO));
+            Runnable task = held.poll(5, SECONDS);
+            assertThat(task).isNotNull();
+            // One that cannot be opened leaves it alone.
+            var missing = new OpenProjectParams(tmp.resolve("gone.apk").toString(), null);
+            assertThat(errorCode(engine.engine.open(missing)))
+                    .isEqualTo(ErrorCodes.INPUT_UNREADABLE);
+            assertThat(calls).isNotDone();
+            engine.engine.open(open).get(30, SECONDS);
+            assertThat(errorCode(calls)).isEqualTo(ResponseErrorCode.RequestCancelled.getValue());
+            task.run();
+        }
+    }
+
+    @Test
     void servesTheFlowOfAMethod() throws Exception {
         String greet = HELLO + "->greet(Ljava/lang/String;)Ljava/lang/String;";
         assertThat(errorCode(h.engine.methodCfg(new MethodCfgParams(greet, "java"))))

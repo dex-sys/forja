@@ -31,11 +31,15 @@ final class EngineHarness implements AutoCloseable {
     private final PipedOutputStream toClient;
 
     EngineHarness() throws IOException {
-        this(null);
+        this(null, null);
     }
 
-    /** With {@code decompilers} for {@code class/code}, or the engine's own if {@code null}. */
     EngineHarness(Executor decompilers) throws IOException {
+        this(decompilers, null);
+    }
+
+    /** With threads for {@code class/code} and {@code class/calls}; the engine's own if null. */
+    EngineHarness(Executor decompilers, Executor tracer) throws IOException {
         var serverIn = new PipedInputStream(1 << 16);
         var clientIn = new PipedInputStream(1 << 16);
         toServer = new PipedOutputStream(serverIn);
@@ -47,10 +51,13 @@ final class EngineHarness implements AutoCloseable {
                 Main.launcher(
                         List.of(
                                 server,
-                                decompilers == null
-                                        ? new ProjectService(tasks, JadxProject.Options.defaults())
-                                        : new ProjectService(
-                                                tasks, JadxProject.Options.defaults(), decompilers),
+                                new ProjectService(
+                                        tasks,
+                                        JadxProject.Options.defaults(),
+                                        decompilers == null
+                                                ? ProjectService.newDecompilers(2)
+                                                : decompilers,
+                                        tracer == null ? ProjectService.newTracer() : tracer),
                                 new TextService(tasks),
                                 new TestService(tasks)),
                         serverIn,

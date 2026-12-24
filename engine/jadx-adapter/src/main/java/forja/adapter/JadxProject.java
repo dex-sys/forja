@@ -85,9 +85,9 @@ public final class JadxProject implements AutoCloseable {
         this.resources = new ResourceTree(jadx, id -> tree.find(id) != null);
         this.gate = new DecompileGate(sweepEvery, this::unloadProcessed);
         this.search = new ProjectSearch(tree, resources, cache, gate);
-        this.traces = new Traces(jadx.getRoot(), this::codeInfo, this::smali);
-        this.flows = new Flows(this::codeInfo, this::smali);
         this.hidden = hidden(tree);
+        this.traces = new Traces(jadx.getRoot(), this::codeInfo, this::smali, this::listed);
+        this.flows = new Flows(this::codeInfo, this::smali);
     }
 
     /**
@@ -307,12 +307,11 @@ public final class JadxProject implements AutoCloseable {
         if (arrow < 0) throw new UnknownNodeException(methodId);
         String classId = methodId.substring(0, arrow);
         ClassNode cls = tree.find(classId);
-        ClassNode top = cls == null ? null : cls.getTopParentClass();
         // The methods of the classes the tree leaves out are in the smali all the same.
         if (cls == null && classId.startsWith("L") && classId.endsWith(";")) {
             cls = jadx.getRoot().resolveRawClass(TraceCode.name(classId));
-            top = hidden.get(cls);
         }
+        ClassNode top = cls == null ? null : listed(cls);
         if (top == null) throw new UnknownNodeException(classId);
         MethodNode mth = cls.searchMethodByShortId(methodId.substring(arrow + 2));
         if (mth == null) throw new UnknownNodeException(methodId);
@@ -335,6 +334,11 @@ public final class JadxProject implements AutoCloseable {
         if (cls == null) throw new UnknownNodeException(classId);
         ClassNode found = cls;
         return traces.withCode(code -> Calls.of(code, found, classId, checkCancelled));
+    }
+
+    /** The top-level class of the tree whose code and smali hold {@code cls}; null if none does. */
+    private @Nullable ClassNode listed(ClassNode cls) {
+        return tree.find(Ids.of(cls)) == null ? hidden.get(cls) : cls.getTopParentClass();
     }
 
     /**

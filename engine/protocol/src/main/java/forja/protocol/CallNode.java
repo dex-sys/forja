@@ -15,8 +15,10 @@ import java.util.List;
  * @param implementations how many functions a call to it may run, when they are too many to be in
  *     the graph; else 0
  * @param notes {@code native}, {@code abstract}, {@code reflection} (it calls by reflection),
- *     {@code dynamic} (it has a call linked when it runs), {@code unreadable} and {@code
- *     outsideCaller} (Android or a library may call it)
+ *     {@code dynamic} (it has a call linked when it runs), {@code unreadable}, {@code
+ *     outsideCaller} (Android or a library may call it), {@code shared} (a call may run it that no
+ *     edge says: it names a function with too many implementations, this one of them) and {@code
+ *     cut} (it has calls whose other end the size limit left out)
  */
 public record CallNode(
         String id,
@@ -37,4 +39,6 @@ public record CallNode(
     public static final String DYNAMIC = "dynamic";
     public static final String UNREADABLE = "unreadable";
     public static final String OUTSIDE_CALLER = "outsideCaller";
+    public static final String SHARED = "shared";
+    public static final String CUT = "cut";
 }

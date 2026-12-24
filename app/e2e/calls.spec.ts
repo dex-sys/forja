@@ -94,7 +94,7 @@ test('from a function to the calls of its class and back, all with the keyboard'
   // Only what is in sight is drawn: all of it from here on.
   await page.keyboard.press('0');
   await expect(other(page, 'com.forja.calls.Crypto')).toHaveAttribute('aria-expanded', 'false');
-  await expect(graph(page).getByText('No calls inside or outside')).toBeVisible();
+  await expect(graph(page).getByText('No calls to show')).toBeVisible();
   await screen(page, '60-calls');
 
   // The keys move along the lines.
@@ -177,6 +177,47 @@ test('from a function to the calls of its class and back, all with the keyboard'
 
   await page.keyboard.press('Escape');
   await expect(page.locator(`aside [role=row][data-key="${VAULT}"]`)).toBeFocused();
+});
+
+test('what the graph cannot draw, it says', async ({ launch }) => {
+  const { page } = await launch({ from: CALLS_APK });
+  await projectOpen(page);
+  const open = async (name: string) => {
+    await openFromFilter(page, name, `Lcom/forja/calls/${name};`);
+    await expect(code(page, `${name}.java`)).toBeFocused();
+    await page.keyboard.press('Control+Shift+K');
+    await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
+    await expect(selected(page)).toBeFocused();
+  };
+
+  // A call to Command.run may run this one, of 13: that is not that nobody calls it.
+  await open('Command7');
+  await find(page, '.run');
+  await expect(details(page)).toContainText('one of many that a call may run');
+  await expect(details(page)).toContainText('No call names it, but calls through its interface');
+  await expect(details(page)).not.toContainText('No function of the APK calls it.');
+  await screen(page, '62-calls-shared');
+
+  // The class of a lambda is not in the tree: its function opens where jadx writes it.
+  await open('Hidden');
+  const lambda = graph(page).getByRole('button', { name: /Lambda0, 1 function calls it/ });
+  await lambda.press('e');
+  await expect(selected(page)).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(selected(page)).toHaveAccessibleName(/^close\(\)/);
+  await page.keyboard.press('Enter');
+  const hidden = code(page, 'Hidden.java');
+  await expect(hidden).toBeFocused();
+  await expect(activeLine(hidden)).toContainText('public final void close()');
+
+  // 240 calls of one function: 200 at first, and the focus goes on to the new ones.
+  await open('Busy');
+  await find(page, '.hub');
+  await expect(details(page).getByRole('listitem')).toHaveCount(200);
+  await details(page).getByRole('button', { name: 'Show 40 more' }).press('Enter');
+  await expect(details(page).getByRole('listitem')).toHaveCount(240);
+  await expect(details(page).getByRole('listitem').nth(200).getByRole('button')).toBeFocused();
+  await expect(details(page).getByRole('button', { name: /^Show \d+ more/ })).toHaveCount(0);
 });
 
 test('the context menu and the mouse: unfold, click, double click and the details', async ({

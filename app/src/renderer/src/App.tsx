@@ -819,9 +819,6 @@ export function App() {
                         onBack: () => travel?.(-1),
                         onForward: () => travel?.(1),
                       }}
-                      onDeclaration={({ id, classId, name }) => {
-                        openAt(classId, { nodeId: id, classId, name });
-                      }}
                       onOpen={openPlaced}
                       onFlow={({ id, name, owner }) => {
                         showFlow({ nodeId: id, name, owner, at: null });

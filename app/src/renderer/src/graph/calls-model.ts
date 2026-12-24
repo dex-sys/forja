@@ -37,7 +37,7 @@ export interface CallsBox extends Rect {
   readonly open: boolean;
   /** What Find looks in. */
   readonly search: string;
-  /** Of the functions with no calls inside or outside, under the rest. */
+  /** Of the functions with no calls to show, under the rest. */
   readonly grid: boolean;
 }
 
@@ -431,6 +431,31 @@ export function detailsOf(drawing: CallsDrawing, i: number): CallsDetails {
     calls: box?.side === 'out' ? null : ways('from'),
   };
 }
+
+/** Why the details of box `i` have no calls one way: that nobody calls it is not always so. */
+export function noneOf(drawing: CallsDrawing, i: number, side: keyof CallsDetails): string {
+  const words = strings.calls;
+  const notes = drawing.nodes[drawing.boxes[i]?.nodes[0] ?? -1]?.notes ?? [];
+  if (side === 'calledBy' && notes.includes('shared')) return words.nobodyNamed;
+  if (notes.includes('cut')) return words.notDrawn;
+  if (side === 'calls') return words.nothing;
+  return drawing.partial ? words.nobodyRead : words.nobody;
+}
+
+/** A row of the details: a place of a call, or the call itself if it has none. */
+export interface CallsRow {
+  readonly way: CallsWay;
+  readonly point: TracePoint | null;
+  /** Which of the call's places it is. */
+  readonly nth: number;
+}
+
+export const rowsOf = (ways: readonly CallsWay[]): CallsRow[] =>
+  ways.flatMap((way): CallsRow[] =>
+    way.edge.places.length > 0
+      ? way.edge.places.map((point, nth) => ({ way, point, nth }))
+      : [{ way, point: null, nth: 0 }],
+  );
 
 /** Whether there is a flow graph of it to show: code of the app's own. */
 export const hasFlow = (node: CallNode): boolean =>
