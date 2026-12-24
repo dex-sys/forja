@@ -11,6 +11,7 @@ import { TabPanel } from 'react-aria-components';
 import type { TracePlaceResult, UsagePlace } from '@shared/protocol';
 import { ENGINE_STOPPED } from '@shared/project';
 import { AboutDialog, type AboutDialogHandle } from './about/AboutDialog';
+import { SettingsDialog, type SettingsDialogHandle } from './settings/SettingsDialog';
 import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
 import { describeEngine } from './engine/engine-view';
@@ -322,6 +323,8 @@ export function App() {
   const sheet = useRef<ShortcutsSheetHandle>(null);
   // "About Forja" (S3-10), from the Help menu.
   const about = useRef<AboutDialogHandle>(null);
+  // Settings (S3-07), on every screen.
+  const settings = useRef<SettingsDialogHandle>(null);
   // The command palette (S2-06), on every screen too.
   const palette = useRef<CommandPaletteHandle>(null);
   const areas = useAreaKeys({
@@ -1556,6 +1559,7 @@ export function App() {
         },
         shortcuts: () => sheet.current?.open(),
         about: () => about.current?.open(),
+        settings: () => settings.current?.open(),
         palette: () => palette.current?.open(),
         ...shown?.run,
       },
@@ -1588,6 +1592,7 @@ export function App() {
       <DropZone />
       <ShortcutsSheet ref={sheet} onGiveBack={giveFocusBack} />
       <AboutDialog ref={about} onGiveBack={giveFocusBack} />
+      <SettingsDialog ref={settings} onGiveBack={giveFocusBack} />
       <CommandPalette
         ref={palette}
         read={readMenu}

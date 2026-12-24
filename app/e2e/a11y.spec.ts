@@ -292,6 +292,14 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await page.keyboard.press('Escape');
   await expect(about).toBeHidden();
 
+  // Settings (S3-07).
+  await page.keyboard.press('Control+,');
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await expect(settings.getByRole('switch', { name: 'Ligatures' })).toBeVisible();
+  await check('settings');
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+
   // The strings table (S2-11), with a language beside its default, its menu and its usages.
   await answerOpenDialog(app, STRINGS_APK);
   await page.keyboard.press('Control+o');

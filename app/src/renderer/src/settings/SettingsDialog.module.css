@@ -1,0 +1,175 @@
+/* Settings (S3-07): the frame of "About Forja". */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: var(--space-8);
+  background: rgba(5, 7, 9, 0.35);
+}
+.overlay[data-entering] {
+  animation: fade var(--motion-duration-base) var(--motion-ease-standard);
+}
+.modal {
+  width: min(720px, calc(100vw - 64px));
+  outline: none;
+}
+.modal[data-entering] {
+  animation: rise var(--motion-duration-base) var(--motion-ease-standard);
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 2 * var(--space-8));
+  overflow: hidden;
+  background: var(--color-bg-overlay);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-overlay);
+  outline: none;
+}
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--size-header);
+  padding: 0 var(--space-4) 0 var(--space-6);
+}
+.title {
+  margin: 0;
+  color: var(--color-fg-strong);
+  font-size: var(--size-md);
+  font-weight: var(--weight-semibold);
+}
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  cursor: pointer;
+  outline: none;
+}
+.close[data-hovered] {
+  background: var(--color-bg-hover);
+  color: var(--color-fg-strong);
+}
+.close[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+
+.body {
+  overflow: auto;
+  padding: 0 var(--space-6) var(--space-5);
+}
+.subhead {
+  margin: var(--space-5) 0 var(--space-3);
+  color: var(--color-fg-strong);
+  font-size: var(--size-xs);
+  font-weight: var(--weight-semibold);
+}
+.row {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  align-items: start;
+  padding: var(--space-3) 0;
+}
+.label {
+  line-height: 24px;
+}
+.control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.hint {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.number {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+}
+.number[data-focus-within] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.input {
+  width: 40px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg-strong);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+}
+.step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg-muted);
+  cursor: pointer;
+}
+.step[data-hovered] {
+  background: var(--color-bg-hover);
+  color: var(--color-fg-strong);
+}
+.step[data-disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+/* The code as the editor draws it. */
+.sample {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-5);
+  overflow: hidden;
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-editor);
+}
+.sample pre {
+  margin: 0;
+  color: var(--syntax-text);
+  font: var(--weight-regular) var(--code-size) / var(--code-line-height) var(--font-code);
+  font-feature-settings: var(--code-ligatures);
+}
+.problem {
+  margin: 0;
+  color: var(--color-warning);
+}
+.problem:not(:empty) {
+  margin-top: var(--space-4);
+}

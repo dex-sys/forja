@@ -28,8 +28,10 @@ export interface ProjectControllerDeps {
   readonly checkFile: (path: string) => Promise<FileCheck>;
   readonly remember: (entry: RecentEntry) => void;
   readonly now?: () => number;
-  /** The engine's heap, to say when it ran out of it. */
-  readonly heapMb?: number;
+  /** The heap the engine was started with, to say when it ran out of it. */
+  readonly heapMb?: () => number | null;
+  /** Whether the engine that is running was started with other settings than those of now (S3-07). */
+  readonly engineOutdated?: () => boolean;
 }
 
 /** A crash this soon after a restart counts with the one before it. */
@@ -160,6 +162,11 @@ export class ProjectController {
     });
 
     await this.#restarting;
+    // Only here: an engine with an APK on screen is never stopped by a change in Settings.
+    if (!this.#stale(attempt) && this.#deps.engineOutdated?.()) {
+      await this.#whileRestarting(this.#deps.engine.stop());
+    }
+    if (this.#stale(attempt)) return;
     const status = await this.#deps.engine.start();
     // Cancelled while the engine was starting: cancel() restarts it and shows the welcome
     // screen, with no failure (the start it cut short reports 'stopped').
@@ -372,7 +379,7 @@ export class ProjectController {
       this.#crashes = soon ? this.#crashes + 1 : 1;
       exit = { exitCode: s.exitCode, signal: s.signal };
       if (s.stderrTail.some((line) => line.includes('java.lang.OutOfMemoryError'))) {
-        outOfMemoryMb = this.#deps.heapMb;
+        outOfMemoryMb = this.#deps.heapMb?.() ?? undefined;
       }
     }
     this.#set({

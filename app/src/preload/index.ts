@@ -40,6 +40,7 @@ import { CodeChannels, type UsagesSearch } from '@shared/code';
 import { NoteChannels } from '@shared/notes';
 import { FlowChannels, type FlowAnswer, type FlowView } from '@shared/flow';
 import { TraceChannels, type TraceAnswer, type TraceExportAnswer } from '@shared/trace';
+import { SettingsChannels, type Settings, type SettingsView } from '@shared/settings';
 import { TreeChannels } from '@shared/tree';
 import { WindowChannels, type WindowState, type ZoomCommand } from '@shared/window';
 
@@ -287,6 +288,14 @@ const api = {
       >,
     cancel: (request: number): Promise<void> =>
       ipcRenderer.invoke(NoteChannels.cancel, request) as Promise<void>,
+  },
+  /** The settings of this computer (S3-07). */
+  settings: {
+    get: (): Promise<SettingsView> =>
+      ipcRenderer.invoke(SettingsChannels.get) as Promise<SettingsView>,
+    /** Answers once they are in the file, or could not be: `problem` says why. */
+    set: (settings: Settings): Promise<SettingsView> =>
+      ipcRenderer.invoke(SettingsChannels.set, settings) as Promise<SettingsView>,
   },
   /** "About Forja" (S3-10): versions and licences. */
   about: {

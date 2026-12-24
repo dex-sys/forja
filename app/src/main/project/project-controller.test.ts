@@ -119,6 +119,48 @@ function setup(checkFile: (p: string) => Promise<FileCheck> = ok) {
 }
 
 describe('ProjectController', () => {
+  it('starts an engine with the new memory for the next APK, before opening it (S3-07)', async () => {
+    const fake = fakeEngine();
+    const order: string[] = [];
+    let outdated = true;
+    fake.engine.stop.mockImplementation(() => {
+      order.push('stop');
+      outdated = false;
+      return Promise.resolve();
+    });
+    fake.engine.start.mockImplementation(() => {
+      order.push('start');
+      return Promise.resolve(READY);
+    });
+    const controller = new ProjectController({
+      engine: fake.engine,
+      checkFile: ok,
+      remember: vi.fn(),
+      engineOutdated: () => outdated,
+    });
+    const first = controller.open('/re/a.apk');
+    await flush();
+    expect(order).toEqual(['stop', 'start']);
+    fake.pending[0]?.resolve(result('a.apk'));
+    await first;
+    // The setting changes with an APK open: nothing happens to it until the next open.
+    outdated = true;
+    await flush();
+    expect(order).toEqual(['stop', 'start']);
+    expect(controller.state).toMatchObject({ kind: 'open', engine: 'ready' });
+    const second = controller.open('/re/b.apk');
+    await flush();
+    expect(order).toEqual(['stop', 'start', 'stop', 'start']);
+    fake.pending[1]?.resolve(result('b.apk'));
+    await second;
+    // The same memory: the engine is kept.
+    const third = controller.open('/re/c.apk');
+    await flush();
+    expect(order).toEqual(['stop', 'start', 'stop', 'start', 'start']);
+    fake.pending[2]?.resolve(result('c.apk'));
+    await third;
+  });
+
   it('opens a file, following the engine phases, and remembers it', async () => {
     const t = setup();
     const done = t.controller.open('/re/app.apk');
@@ -292,7 +334,7 @@ describe('ProjectController: the engine dies with a project open (S3-11)', () =>
       checkFile: ok,
       remember: vi.fn(),
       now: () => clock.now,
-      heapMb: 4096,
+      heapMb: () => 4096,
     });
     const done = controller.open('/re/app.apk');
     await flush();

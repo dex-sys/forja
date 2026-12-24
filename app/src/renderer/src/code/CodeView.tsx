@@ -6,6 +6,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import { matches } from '../shortcuts/shortcuts';
 import { cx } from '../ui/cx';
 import { deepActiveElement } from '../ui/focus';
+import { onCodeText } from '../ui/code-text';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import {
   codeState,
@@ -293,7 +294,12 @@ export function CodeView({
       gotoLine(created);
     });
     view.current = created;
+    // Settings (S3-07): the editor measures its lines again, or clicks would land on others.
+    const unsubscribe = onCodeText(() => {
+      created.requestMeasure();
+    });
     return () => {
+      unsubscribe();
       created.destroy();
       view.current = null;
     };
