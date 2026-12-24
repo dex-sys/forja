@@ -25,7 +25,7 @@ export interface TreeFilter {
  * Asks the engine for the filtered tree as the query changes. The main process cancels the
  * previous request, which answers `null` and is ignored here.
  */
-export function useTreeFilter(query: string): TreeFilter {
+export function useTreeFilter(query: string, renames = 0): TreeFilter {
   const [answer, setAnswer] = useState<FilterAnswer | null>(null);
   const trimmed = query.trim();
   // A filter that failed is asked again when the engine is back (S3-11).
@@ -69,7 +69,8 @@ export function useTreeFilter(query: string): TreeFilter {
       live = false;
       clearTimeout(timer);
     };
-  }, [trimmed, times]);
+    // A rename (S3-01) changes what the rows say and what matches.
+  }, [trimmed, times, renames]);
 
   return { active: trimmed !== '', answer: trimmed === '' ? null : answer };
 }

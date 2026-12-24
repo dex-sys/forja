@@ -35,6 +35,7 @@ import {
   type Definition,
   type UsageTarget,
   usageTargetOf,
+  renameTargetOf,
   externalCallAt,
   externalSmaliCallAt,
   type TraceSymbol,
@@ -377,6 +378,8 @@ export interface CodeActions {
   readonly flow: (method: FlowTarget) => void;
   /** The calls of a class (S2-18): Ctrl+Shift+K or the context menu. */
   readonly calls: (target: ClassSymbol) => void;
+  /** Rename the symbol at `pos` (S3-01): N, F2 or the context menu; it says why it cannot. */
+  readonly rename: (pos: number) => void;
   /** The call graph of a method (S2-19): Ctrl+Shift+G or the context menu. */
   readonly callGraph: (target: CallGraphTarget) => void;
   readonly fridaHook: (target: CallGraphTarget) => void;
@@ -478,6 +481,8 @@ export interface CodeMenuRequest {
   readonly note: { readonly pos: number; readonly drawn: boolean } | null;
   /** The line a bookmark would be put on, likewise. */
   readonly bookmark: { readonly pos: number; readonly drawn: boolean } | null;
+  /** Where "Rename…" acts; null where there is nothing to rename. */
+  readonly rename: number | null;
   /** The method to show the call graph of; null outside one. */
   readonly callGraph: MethodSymbol | null;
   /** The method to copy the Frida hook of; null where there can be none. */
@@ -504,6 +509,13 @@ function markRequest(
 function definitionAtPos(doc: CodeDocument, pos: number): Definition | null {
   const a = annotationAt(doc.annotations, pos);
   return a ? definitionOf(doc.code, a) : null;
+}
+
+/** Where renaming at `pos` renames something, if it does. */
+function renamableAt(doc: CodeDocument, pos: number): number | null {
+  if (doc.language !== 'java') return null;
+  const a = annotationAt(doc.annotations, pos);
+  return a && renameTargetOf(doc.code, a) ? pos : null;
 }
 
 /** What finding usages at `pos` searches for, if anything. */
@@ -583,6 +595,8 @@ export function symbolAtCaret(view: EditorView, doc: CodeDocument) {
     calls: classAt(doc.code, doc.annotations, head, doc.language),
     callGraph: callGraphAt(doc, head),
     fridaHook: methodOnly(fridaHookAt(doc, head)),
+    // Also where there is nothing to rename: it says why.
+    rename: doc.language === 'java' || doc.language === 'smali' ? head : null,
   };
 }
 
@@ -676,6 +690,7 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
       trace: traceAtPos(doc, head),
       flow: flowAtPos(view.state, doc, head),
       calls: classAt(doc.code, doc.annotations, head, doc.language),
+      rename: renamableAt(doc, head),
       note: markRequest(actions.noteAt, head),
       bookmark: markRequest(actions.bookmarkAt, head),
       callGraph: methodOnly(callGraphAt(doc, head)),
@@ -755,6 +770,13 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
     // ";", as in IDA: by the character typed, whatever keys give it.
     EditorView.domEventHandlers({
       keydown(e, view) {
+        // Smali answers too: it says where renaming is done.
+        const code = doc.language === 'java' || doc.language === 'smali';
+        if (code && matches(e, 'rename')) {
+          e.preventDefault();
+          if (!e.repeat) actions.rename(view.state.selection.main.head);
+          return true;
+        }
         if (!matches(e, 'note') || !actions.noteAt(0)) return false;
         e.preventDefault();
         actions.note(view.state.selection.main.head);
@@ -810,6 +832,7 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
         actions.openMenu({
           definition: a && definitionOf(doc.code, a),
           usages: a && usageTargetOf(doc.code, a),
+          rename: a ? renamableAt(doc, a[0]) : null,
           trace: traceAtPoint(view, doc, e.clientX, e.clientY),
           // The name under the pointer, or else the method around the point.
           flow: flowAtPos(

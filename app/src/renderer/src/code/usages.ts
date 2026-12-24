@@ -9,6 +9,8 @@ export interface UsagesRequest {
     readonly classNode: TreeNode;
     readonly places: readonly UsagePlace[];
   } | null;
+  /** The same search run again after a rename (S3-01): the focus stays where it is. */
+  readonly again?: boolean;
   /** Search every class, not only those jadx lists (after a partial result). */
   readonly everywhere?: boolean;
 }
@@ -60,4 +62,16 @@ export function stoppedFrom(progress: UsagesProgress): UsagesProgress {
     default:
       return progress;
   }
+}
+
+/**
+ * Whether a local's usages, read from the code of `classId`, are left with positions of before a
+ * rename: its class changed, and it is not the one whose code is brought up to date in place.
+ */
+export function lostLocal(
+  classId: string,
+  changed: ReadonlySet<string>,
+  onScreen: string | null,
+): boolean {
+  return changed.has(classId) && classId !== onScreen;
 }

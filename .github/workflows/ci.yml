@@ -36,6 +36,11 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Build (Spotless, compile, tests)
         run: ./gradlew build
+      # Only main writes the cache, and what a run does not use is dropped from it: without this,
+      # every other job asks Maven Central again for what these need, and is refused at times (429).
+      - name: What the other jobs need, for the cache
+        if: github.ref == 'refs/heads/main'
+        run: ./gradlew :server:installDist :server:jre :contract-tests:fixtureApk
       - name: Test reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

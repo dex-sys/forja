@@ -12,7 +12,7 @@ import {
   type RefObject,
 } from 'react';
 import { ENGINE_STOPPED, NOT_IN_APK } from '@shared/project';
-import type { TreeNode } from '@shared/protocol';
+import type { ClassCodeResult, TreeNode } from '@shared/protocol';
 import { engineStopped, useEngine } from '../engine/engine-life';
 import { formatCount, packageName } from '../format';
 import { keysOf, matches } from '../shortcuts/shortcuts';
@@ -34,7 +34,9 @@ import {
   enclosingJava,
   enclosingSmali,
   offsetOf,
+  annotationAt,
   placesOf,
+  renameTargetOf,
   resolvePlace,
   smaliClassPath,
   type CodeSpot,
@@ -69,7 +71,8 @@ import { FileCard, ImageView, resourcePath } from './ResourceView';
 import { HermesPane, type HermesPaneHandle } from '../table/HermesPane';
 import type { HermesStore } from '../table/hermes-store';
 import { tableLocaleOf } from '../table/table-model';
-import { useClassCode, type ShownCode } from './useClassCode';
+import { useClassCode, type ShownCode, type Stale } from './useClassCode';
+import type { RenameRequest } from '../rename/RenameBox';
 
 /**
  * Where the class on screen lives: its package, then the classes down to it. A file of the APK
@@ -233,6 +236,8 @@ function useDocument(shown: ShownCode | null) {
     };
     // An inner class shares its top-level class's code: show it where it is declared.
     const ownReveal = node.id === result.classId ? null : declarationOf(result.annotations, node.id);
+    // The same code with other names: where the user is, not where it was asked for.
+    if (shown.refresh) return { node, result, view, names, doc, reveal: 'keep' as const, missing: null };
     // A usage: where it is. A definition: where it is declared; jadx leaves some out (a
     // synthetic method, an inlined lambda): then the class, and a note that says so.
     if (target && 'at' in target) {
@@ -326,6 +331,12 @@ interface CodePaneProps {
   ) => void;
   /** Show the strings of a language as a table (S2-11). */
   readonly onShowTable: (locale: string) => void;
+  /** The classes whose code a rename changed (S3-01). */
+  readonly stale?: Stale | undefined;
+  /** Open the box that renames a symbol (S3-01). */
+  readonly onRename: (request: RenameRequest) => void;
+  /** The code of a class on screen was brought up to date after a rename. */
+  readonly onRefreshed?: (classId: string, code: ClassCodeResult) => void;
   /** The tables of a Hermes file (S3-14), kept by the app for the project. */
   readonly hermesOf: (nodeId: string) => HermesStore;
   readonly ref?: Ref<CodePaneHandle>;
@@ -378,6 +389,9 @@ export function CodePane({
   onCalls,
   onCallGraph,
   onShowTable,
+  stale,
+  onRename,
+  onRefreshed,
   hermesOf,
   opening,
   onLeave,
@@ -391,7 +405,7 @@ export function CodePane({
 }: CodePaneProps) {
   // The target goes with the request for its class, so the class on screen keeps its own while
   // the next one loads.
-  const code = useClassCode(node, view, target);
+  const code = useClassCode(node, view, target, stale);
   const engine = useEngine();
   const ready = useDocument(code.shown);
   const file = useFile(code.shown);
@@ -406,6 +420,7 @@ export function CodePane({
   const text = ready ?? (file?.doc ? { node: file.node, view: 'java' as const } : null);
   const readyRef = useRef(text);
   const onArriveRef = useRef(onArrive);
+  const onRefreshedRef = useRef(onRefreshed);
   // What switching views does, as of the latest render (S2-09), for the handle.
   const switchRef = useRef<() => void>(() => undefined);
   // Find and its steps, likewise (S2-23).
@@ -413,6 +428,7 @@ export function CodePane({
   useLayoutEffect(() => {
     readyRef.current = text;
     onArriveRef.current = onArrive;
+    onRefreshedRef.current = onRefreshed;
   });
   useEffect(() => {
     if (!ready) return;
@@ -423,6 +439,7 @@ export function CodePane({
     const top = java ? declarationOf(result.annotations, result.classId) : null;
     const name = top ? result.code.slice(top.from, top.to) : java ? classIdName(result.classId) : null;
     onArriveRef.current?.(node, result.classId, name, declared);
+    if (ready.reveal === 'keep') onRefreshedRef.current?.(result.classId, result);
   }, [ready]);
   const hermesPane = useRef<HermesPaneHandle>(null);
   useImperativeHandle(
@@ -843,6 +860,31 @@ export function CodePane({
           }}
           doc={ready.doc}
           reveal={ready.reveal}
+          busy={
+            code.refreshing
+              ? () => {
+                  setSaid({ text: strings.rename.updating, name: '', doc: ready.doc });
+                }
+              : undefined
+          }
+          onRename={(pos, rect) => {
+            const { doc, view } = ready;
+            const say = (text: string) => {
+              setSaid({ text, name: '', doc });
+            };
+            if (view === 'smali') {
+              say(strings.rename.inJava);
+              return;
+            }
+            const a = annotationAt(doc.annotations, pos);
+            const found = a && renameTargetOf(doc.code, a);
+            if (!found) {
+              say(a?.[2] === 'package' ? strings.rename.noPackages : strings.rename.noName);
+              return;
+            }
+            setSaid(null);
+            onRename({ ...found, rect, back: () => editor.current?.focus() });
+          }}
           onDefinition={onDefinition}
           onJump={(at) => {
             onJump({ node: ready.node, target: { at, view: ready.view } });
@@ -915,6 +957,7 @@ export function CodePane({
         onCalls={() => undefined}
         onCallGraph={() => undefined}
         onFridaHook={() => undefined}
+        onRename={() => undefined}
       />
     );
   } else if (file?.resource.show === 'hermes') {

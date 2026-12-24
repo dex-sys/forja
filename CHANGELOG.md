@@ -10,6 +10,24 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   acciones de la barra de menús, con su menú y sus teclas; se busca por nombre, menú, teclas u otras palabras
   ("xref", "cfg", "hook") e Intro la ejecuta sobre lo que tenía el foco. Las que ahora no se pueden hacer
   salen al final, atenuadas y diciendo dónde.
+- **Renombrar** (S3-01): N o F2 sobre una clase, un método, un campo, un parámetro o una variable del código (o
+  F2 en el árbol, el clic derecho o Edit > "Rename…") le da otro nombre, y cambia a la vez en todo el código, el
+  árbol, las pestañas, la búsqueda y los usos. Un método cambia con los que lo sobrescriben. Ctrl+Z y
+  Ctrl+Mayús+Z lo deshacen y rehacen, y la caja puede devolver el nombre original. Se guarda con el proyecto.
+  Smali, los hooks de Frida y los identificadores conservan los nombres del APK. Si un nombre no vale o ya está
+  cogido, o el método viene de Android, se dice por qué. Los grafos y las búsquedas ya abiertos conservan
+  todavía los nombres de antes.
+
+### Corregido
+- Una nota escrita y terminada con Intro muy deprisa, antes de que se abra su caja, ya no se queda sin guardar.
+
+## [0.3.0] - 2026-12-24
+
+Tercera versión (Sprint 3 y parte del 4): rastrear un dato por las funciones que recorre, ver el flujo y las
+llamadas en grafos, y guardar el análisis con notas, marcadores y sesión. Es una versión intermedia antes de
+la 1.0.0.
+
+### Añadido
 - **La sesión vuelve entera** (S3-03): al reabrir, el árbol tiene sus ramas abiertas, su selección (a la
   vista) y su filtro, y cada pestaña de código, además del cursor, la primera línea que se veía. Si una clase
   ya no está en el APK, su pestaña lo dice y ofrece cerrarla. Las pestañas de grafos todavía no se guardan.

@@ -76,6 +76,7 @@ import {
   parseNotesCancelArgs,
   parsePlacesArgs,
 } from './project/notes-service';
+import { parseRenameArgs } from './project/rename-service';
 import { parsePictureArgs, parsePictureNameArgs, PictureExport } from './project/picture-export';
 import { FlowService, parseFlowArgs, parseFlowCancelArgs } from './project/flow-service';
 import { exportTrace, parseTraceExportArgs } from './project/trace-export';
@@ -348,6 +349,7 @@ function collectWork(): Promise<void> {
 
 // Its listener before the one that tells the window, so that the work is being loaded by then.
 const work = new ProjectWork({
+  request: project.projectEngine.request,
   files: new ProjectFiles(join(app.getPath('userData'), 'projects')),
   controller: project,
   dialogs: workDialogs,
@@ -468,6 +470,9 @@ handleFromApp(ProjectChannels.collected, appUrl, parseCollectedArgs, (sent) => {
   if (sent) work.changed(...sent);
   collected?.();
 });
+handleFromApp(ProjectChannels.rename, appUrl, parseRenameArgs, (session, node, name) =>
+  work.rename(session, node, name),
+);
 handleFromApp(ProjectChannels.fileState, appUrl, noArgs, () => work.fileState);
 handleFromApp(ProjectChannels.save, appUrl, noArgs, () => work.save());
 handleFromApp(ProjectChannels.saveAs, appUrl, noArgs, () => work.saveAs());

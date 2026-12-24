@@ -1,4 +1,5 @@
 import type { TreeNode } from '@shared/protocol';
+import { isIn } from '../../code/code-model';
 import { engineStopped } from '../../engine/engine-life';
 import { ipcErrorMessage } from '../../ipc';
 import { isBranch, isResourceId } from './node-kinds';
@@ -37,6 +38,8 @@ export class TreeStore {
   readonly #slow = new Set<string>();
   /** Loads that found the engine stopped, to do when it is back (S3-11). */
   readonly #waiting = new Set<string>();
+  /** Loaded ones with old names, to read again when the engine is back (S3-01). */
+  readonly #old = new Set<string>();
   readonly #listeners = new Set<() => void>();
   #expanded: ReadonlySet<string> = new Set();
   /** Of a saved tree, what is still to expand (S3-03). */
@@ -70,9 +73,67 @@ export class TreeStore {
     return this.#expanded;
   }
 
+  /**
+   * `node` has another name, and the classes `changed` other code (S3-01). The nodes that show
+   * names of those are read again, keeping their rows until then; the collapsed ones are
+   * forgotten, to be read when they open.
+   */
+  refresh(node: string, changed: ReadonlySet<string>): Promise<void> {
+    // A renamed top-level class is a row of its package.
+    const pkg = node.includes('->') || node.includes('#') ? null : `pkg:${classPackage(node)}`;
+    const old = (id: string) => id === pkg || (!id.startsWith('pkg:') && isIn(id, changed));
+    const open: string[] = [];
+    for (const id of new Set([...this.#children.keys(), ...this.#loading.keys()])) {
+      if (!old(id)) continue;
+      if (this.#expanded.has(id)) open.push(id);
+      else if (!this.#loading.has(id)) this.#children.delete(id);
+    }
+    return this.#reload(open);
+  }
+
+  async #reload(ids: readonly string[]): Promise<void> {
+    for (let at = 0; at < ids.length; at += RESTORE_BATCH) {
+      if (at > 0) await this.#pause();
+      await Promise.all(ids.slice(at, at + RESTORE_BATCH).map((id) => this.#readAgain(id)));
+    }
+  }
+
+  async #readAgain(id: string): Promise<void> {
+    // A load under way may bring the old names: after it, once more.
+    await this.#loading.get(id);
+    this.#old.delete(id);
+    let children;
+    try {
+      children = await this.#load(id);
+    } catch (e) {
+      if (engineStopped(e)) this.#old.add(id);
+      return;
+    }
+    if (children === null) return;
+    const before = this.#children.get(id);
+    // A row whose node says the same keeps the object, and is not drawn again.
+    const kept = new Map(before?.map((n) => [n.id, n]));
+    const next = children.map((n) => {
+      const was = kept.get(n.id);
+      return was && sameNode(was, n) ? was : n;
+    });
+    if (before?.length === next.length && next.every((n, i) => n === before[i])) return;
+    this.#children.set(id, next);
+    this.#emitSoon();
+  }
+
   /** The children to show under a node: none while it is collapsed or still loading. */
   visibleChildren(nodeId: string): readonly TreeNode[] {
     return this.#expanded.has(nodeId) ? (this.#children.get(nodeId) ?? EMPTY) : EMPTY;
+  }
+
+  /** The node of a row, among the roots and what is loaded. */
+  node(id: string): TreeNode | null {
+    for (const level of [this.roots, ...this.#children.values()]) {
+      const found = level.find((n) => n.id === id);
+      if (found) return found;
+    }
+    return null;
   }
 
   /** Whether an expanded node has been loading for longer than SLOW_LOAD_MS. */
@@ -93,6 +154,7 @@ export class TreeStore {
 
   /** The engine is back: the nodes it could not load are expanded now. */
   engineBack(): void {
+    if (this.#old.size > 0) void this.#reload([...this.#old]);
     if (this.#wanted.size > 0) void this.restore([]);
     if (this.#waiting.size === 0) return;
     const ids = [...this.#waiting];
@@ -301,6 +363,11 @@ export class TreeStore {
     this.#lastEmit = this.#now();
     for (const listener of this.#listeners) listener();
   }
+}
+
+function sameNode(a: TreeNode, b: TreeNode): boolean {
+  const keys = Object.keys(a) as (keyof TreeNode)[];
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
 }
 
 /** `Lcom/a/B$C;` → `com.a` (the default package is ''). */

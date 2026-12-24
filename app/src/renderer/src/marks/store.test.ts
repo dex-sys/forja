@@ -132,3 +132,84 @@ describe('many names', () => {
     expect(store.snapshot().names.size).toBe(10_001);
   });
 });
+
+describe('renames', () => {
+  const done = (name: string | null, before: string | null) => ({
+    name: name ?? 'a',
+    before,
+    changed: ['La;'],
+    family: [],
+  });
+
+  it('undoes a rename asked just before, not the note before it', async () => {
+    const asked: (string | null)[] = [];
+    const rename = vi.fn((_node: string, name: string | null) => {
+      asked.push(name);
+      return Promise.resolve(done(name, asked.length === 1 ? null : 'token'));
+    });
+    const work = { notes: [], bookmarks: [], unread: 0, unreadBookmarks: 0 };
+    const store = new MarksStore(work, { send: vi.fn(), describe: () => Promise.resolve(null), rename });
+    store.write({ node: 'La;', offset: null }, 'mine');
+    const renaming = store.rename('La;', 'a', 'token');
+    expect(store.undo()).toBe(true);
+    await renaming;
+    await vi.waitFor(() => {
+      expect(asked).toEqual(['token', null]);
+    });
+    expect(textsOf(store)).toEqual(['mine']);
+    expect(store.snapshot().renamed.size).toBe(0);
+    expect(store.snapshot().edits.redo.map((s) => s.kind)).toEqual(['rename']);
+    expect(store.redo()).toBe(true);
+    await vi.waitFor(() => {
+      expect(asked).toEqual(['token', null, 'token']);
+    });
+  });
+
+  it('reads the names again when the engine is back, if a rename could not', async () => {
+    const named = (name: string) => [
+      { id: 'La;', kind: 'class', name, owner: name, classId: 'La;', top: name, pkg: '', params: null, order: 0 },
+    ];
+    const describeIds = vi
+      .fn<MarksApi['describe']>()
+      .mockResolvedValueOnce(named('a'))
+      .mockRejectedValueOnce(new Error('stopped'))
+      .mockResolvedValue(named('token'));
+    const store = new MarksStore(
+      { notes: [], bookmarks: [], unread: 0, unreadBookmarks: 0 },
+      { send: vi.fn(), describe: describeIds, rename: () => Promise.resolve(done('token', null)) },
+    );
+    await store.describe(['La;']);
+    await store.rename('La;', 'a', 'token');
+    await vi.waitFor(() => {
+      expect(describeIds).toHaveBeenCalledTimes(2);
+    });
+    store.retry();
+    await vi.waitFor(() => {
+      expect(store.snapshot().names.get('La;')?.name).toBe('token');
+    });
+  });
+
+  it('drops an undo that is refused, and keeps one that could not be asked', async () => {
+    const rename = vi
+      .fn<NonNullable<MarksApi['rename']>>()
+      .mockResolvedValueOnce(done('token', null))
+      .mockRejectedValueOnce(new Error('stopped'))
+      .mockResolvedValueOnce({ refused: 'taken' });
+    const failed = vi.fn();
+    const store = new MarksStore(
+      { notes: [], bookmarks: [], unread: 0, unreadBookmarks: 0 },
+      { send: vi.fn(), describe: () => Promise.resolve(null), rename, onRenameFailed: failed },
+    );
+    await store.rename('La;', 'a', 'token');
+    store.undo();
+    await vi.waitFor(() => {
+      expect(failed).toHaveBeenCalledTimes(1);
+    });
+    expect(store.snapshot().edits.undo).toHaveLength(1);
+    store.undo();
+    await vi.waitFor(() => {
+      expect(failed).toHaveBeenCalledTimes(2);
+    });
+    expect(store.snapshot().edits.undo).toHaveLength(0);
+  });
+});

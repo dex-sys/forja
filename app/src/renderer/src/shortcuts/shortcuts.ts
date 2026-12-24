@@ -88,6 +88,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('closeOthers', 'tabs', [['Ctrl', 'Shift', 'W']]),
 
   entry('switchView', 'code', [['Ctrl', 'Shift', 'S']]),
+  entry('rename', 'code', [['N'], ['F2']], WHERE.code),
   entry('note', 'code', [[';']], WHERE.code),
   entry('bookmark', 'code', [['Ctrl', 'F11']], WHERE.code),
   entry('undo', 'code', [['Ctrl', 'Z']], WHERE.notTyping),
@@ -130,6 +131,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('bookmarks', 'areas', [['Ctrl', 'Shift', 'B']]),
   entry('markEdit', 'areas', [['F2']], WHERE.marks),
   entry('markDelete', 'areas', [['Delete']], WHERE.marks),
+  entry('renameInTree', 'areas', [['F2']], WHERE.trees),
   entry('stepBack', 'areas', [['Esc']], WHERE.stepBack),
   entry('filter', 'areas', [['/']], WHERE.outsideFields),
   entry('rows', 'areas', [['↑'], ['↓']], WHERE.lists),

@@ -208,6 +208,24 @@ hay en pantalla y, si `open` es una de ellas, añade hasta `more` (100 como much
 aristas entre todas, cuántas quedan (`left`) y si no se pudieron leer todas las llamadas (`partial`). Cada
 función dice en `callers` y `callees` cuántas otras la llaman y llama (-1 si aún no está contado).
 
+**Renombrar, S3-01.** `node/rename` cambia solo el *alias* de jadx: los ids, el smali, la firma de Frida y
+las referencias `R` siguen con el nombre del APK. Protocolo 0.20.
+- **Sin `CodeData` de jadx:** su actualización recorre todas las clases en cada cambio y no quita alias. El
+  adaptador (`Renames`) cambia el alias del nodo, y una pasada propia (`UserNamesPass`) pone al decompilar los
+  nombres de las variables y repone los que jadx vuelve a elegir (constantes de un `enum` ofuscado).
+- **Con nada decompilando** (`DecompileGate` en exclusiva): se olvidan de la caché, de la búsqueda y de jadx
+  las clases que enseñan el nombre (`changed`), según las listas de usos del arranque (`UseLists`) y las de
+  ahora. No se decompila ninguna.
+- **Constantes globales:** jadx las escribe por su nombre donde aparece su valor y sus listas no ven esos
+  sitios. Al renombrar una, o la clase que la tiene, entran además en `changed` las clases cuyo código guardado
+  (caché y búsqueda) contiene el nombre antiguo.
+- **Esperar sin frenar:** el renombrado toma la puerta a intentos cortos, así que una clase que tarda minutos
+  lo retrasa a él, no a las demás lecturas; va en su propio hilo y se puede cancelar mientras espera.
+- **Árbol e índice de símbolos** se actualizan en el sitio; el índice busca por el nombre nuevo y el original.
+- **Variables:** su id es `<método>#arg:<n>` o `#var:<registro>:<versión>`, estable para la misma versión de
+  jadx. Renombrar una sí decompila su clase, para ver los nombres que ya hay y que jadx lo ha aplicado.
+- **Paquetes** no se renombran.
+
 **Usos (xrefs), S2-04.** Son dos métodos, para que la respuesta sea incremental y cancelable.
 - **`node/usages(nodeId)`:** devuelve las clases de primer nivel que usan el símbolo, según las
   listas que jadx calcula al cargar (`getUseIn()` de clases, métodos y campos). Para una clase
@@ -266,10 +284,15 @@ ocultar un método que se llama exactamente así (`run`).
 - **Historial:** cambiar de pestaña pasa por el mismo `go()` que los demás saltos, que guarda en
   la pestaña que se deja su cursor y su desplazamiento.
 
-**Renombrar.** `node/rename(nodeId, nombre)` añade un `JadxCodeRename` a `JadxCodeData` y
-llama a `reloadCodeData()`. Después recarga las clases afectadas (la del nodo más las de
-`getUseIn()`) y notifica `code/invalidated` con esos ids para que el renderer refresque las
-pestañas abiertas.
+**Renombrar en la ventana, S3-01.** El orden es siempre motor, fichero y ventana: si la respuesta se pierde, no
+se escribe nada, y al reiniciar todo dice el nombre de antes.
+- `ProjectWork.rename()` pregunta al motor de uno en uno, guarda el nombre en el proyecto y responde con el
+  anterior, las clases que cambian (`changed`) y los demás métodos de la familia.
+- Con `changed`, el código a la vista se pide otra vez sin moverse: el cursor sigue en el mismo símbolo, aunque
+  jadx añada líneas. Las otras pestañas lo piden al volver a ellas. El árbol pide solo las ramas que cambian.
+- Al abrir un proyecto o reiniciar el motor, `renames/set` va antes de que la ventana pida nada. Lo que el motor
+  no acepta sigue en el fichero, y se dice cuántos son.
+- Deshacer comparte pila con las notas y los marcadores, en el orden en que se hicieron.
 
 **Recursos, S2-10.** El árbol termina en un nodo `res:` con los ficheros del APK. `tree/children`
 lo despliega como un paquete, y `resource/content(nodeId)` devuelve lo que guarda un fichero:

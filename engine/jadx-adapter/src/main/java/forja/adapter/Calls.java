@@ -92,6 +92,12 @@ final class Calls {
     static final class Cache {
         private final Map<MethodNode, Scan> scans = new HashMap<>();
         private final Map<String, Callers> callers = new HashMap<>();
+
+        /** What was read holds names: forgotten when one changes. */
+        void clear() {
+            scans.clear();
+            callers.clear();
+        }
     }
 
     private record EdgeKey(String from, String to, String kind) {}

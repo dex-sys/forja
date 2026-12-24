@@ -6,11 +6,10 @@
 pensado para leer y navegar cómodamente y para usarse con el teclado.** 100 % local, sin red y
 sin telemetría.
 
-> **Estado:** segunda versión, [v0.2.0](https://github.com/dex-sys/forja/releases/tag/v0.2.0)
-> (Sprint 2): además de leer el código, se navega por él con definición, usos, búsqueda global,
-> pestañas, smali y recursos, todo con el teclado. El rastreo de un dato, los grafos y las
-> notas llegan en el Sprint 3. La imagen de arriba es la **maqueta aprobada** del design system, no
-> una captura.
+> **Estado:** tercera versión, [v0.3.0](https://github.com/dex-sys/forja/releases/tag/v0.3.0): además de leer
+> y navegar el código, se rastrea un dato por las funciones que recorre, se ven grafos de flujo y de
+> llamadas, y las notas, los marcadores y la sesión se guardan con el proyecto. Faltan para la 1.0.0
+> renombrar, que ya está en `main`, y los ajustes. La imagen de arriba es la **maqueta aprobada** del design system, no una captura.
 
 ## Qué es
 
@@ -28,8 +27,7 @@ No reimplementa ningún descompilador: todo el análisis lo hace jadx.
 
 Para Linux x86_64 (se prueba en Debian 13). Cada [release](https://github.com/dex-sys/forja/releases)
 publica un paquete `.deb`, el AppImage, `SHA256SUMS` y una atestación de procedencia de GitHub.
-No hace falta tener Java: los dos llevan el suyo. El `.deb` existe a partir de la versión
-siguiente a la 0.2.0.
+No hace falta tener Java: los dos llevan el suyo. El `.deb` existe desde la 0.3.0.
 
 ### Paquete .deb (Debian, Ubuntu)
 
@@ -54,10 +52,10 @@ actualizas la distribución desde una versión anterior, se crea al llegar el Ap
 # Integridad: el fichero es el publicado…
 sha256sum --ignore-missing -c SHA256SUMS
 # …y lo compiló el workflow de release de este repositorio, a partir de su código.
-gh attestation verify Forja-0.2.0-x86_64.AppImage --repo dex-sys/forja
+gh attestation verify Forja-0.3.0-x86_64.AppImage --repo dex-sys/forja
 
-chmod +x Forja-0.2.0-x86_64.AppImage
-./Forja-0.2.0-x86_64.AppImage              # o, con un fichero: ./Forja-…AppImage app.apk
+chmod +x Forja-0.3.0-x86_64.AppImage
+./Forja-0.3.0-x86_64.AppImage              # o, con un fichero: ./Forja-…AppImage app.apk
 ```
 
 `gh attestation` necesita GitHub CLI 2.49 o posterior, y Debian 13 trae la 2.46: instala la del

@@ -94,4 +94,10 @@ public final class Methods {
 
     /** The names of some classes, methods and fields, by their ids. */
     public static final String NODE_DESCRIBE = "node/describe";
+
+    /** Gives a class, method, field or variable another name, or its old one back (S3-01). */
+    public static final String NODE_RENAME = "node/rename";
+
+    /** All the names the user gave, sent once when a project opens. */
+    public static final String RENAMES_SET = "renames/set";
 }
