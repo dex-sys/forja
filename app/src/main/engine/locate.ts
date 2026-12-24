@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { MEMORY_GB } from '@shared/settings';
 import { type EngineCommand, EngineUnavailableError } from './engine-process';
 
 export interface LocateOptions {
@@ -8,14 +9,28 @@ export interface LocateOptions {
   readonly appPath: string;
   readonly resourcesPath: string;
   readonly env: NodeJS.ProcessEnv;
-  readonly totalMemoryBytes: number;
+  /** The engine's memory. */
+  readonly heapMb: number;
 }
 
 const MAIN_CLASS = 'forja.server.Main';
 const MAX_HEAP_MB = 4096;
 
-export function heapMb(totalMemoryBytes: number): number {
+/** What Forja gives the engine by itself: min(50 % of RAM, 4 GB) (RNF-07). */
+export function automaticMb(totalMemoryBytes: number): number {
   return Math.min(Math.floor(totalMemoryBytes / 2 / 2 ** 20), MAX_HEAP_MB);
+}
+
+/** What the user may choose here: up to 75 % of RAM, so that the rest still works. */
+export function memoryChoices(totalMemoryBytes: number): number[] {
+  return MEMORY_GB.filter((gb) => gb * 2 ** 30 <= totalMemoryBytes * 0.75);
+}
+
+/** The engine's memory for a setting; one with no room in this computer is as if not chosen. */
+export function heapMb(chosenGb: number | null, totalMemoryBytes: number): number {
+  return chosenGb !== null && memoryChoices(totalMemoryBytes).includes(chosenGb)
+    ? chosenGb * 1024
+    : automaticMb(totalMemoryBytes);
 }
 
 /**
@@ -26,7 +41,7 @@ export function heapMb(totalMemoryBytes: number): number {
  * - Java: `FORJA_JAVA`; else, packaged, the bundled JRE (`resources/engine/jre`, ADR-0003), never
  *   the system's: the person's Java (or its absence) must not matter; in development,
  *   `$JAVA_HOME/bin/java`, else `java` from the PATH.
- * - Heap: min(50 % of RAM, 4 GB) (RNF-07). Out of it, the engine ends and says so (ADR-0003).
+ * - Heap: the one given (RNF-07). Out of it, the engine ends and says so (ADR-0003).
  */
 export function engineCommand(o: LocateOptions): EngineCommand {
   const libDir =
@@ -56,7 +71,6 @@ export function engineCommand(o: LocateOptions): EngineCommand {
       : o.env.JAVA_HOME
         ? join(o.env.JAVA_HOME, 'bin', 'java')
         : 'java');
-  const heap = heapMb(o.totalMemoryBytes);
 
   return {
     command: java,
@@ -65,7 +79,7 @@ export function engineCommand(o: LocateOptions): EngineCommand {
       // JSON-RPC channel: send it to stderr (same flags as engine/server's start script).
       '-Xlog:disable',
       '-Xlog:all=warning:stderr',
-      `-Xmx${heap}m`,
+      `-Xmx${o.heapMb}m`,
       // Without the heap nothing is to be trusted: it ends, and Forja offers to restart it. The
       // second flag keeps the JVM's last line off stdout, which is the JSON-RPC channel.
       '-XX:+ExitOnOutOfMemoryError',

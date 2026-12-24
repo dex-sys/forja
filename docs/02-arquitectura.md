@@ -526,6 +526,21 @@ devuelve el foco, espera dos frames y **vuelve a leer el estado** antes de ejecu
 o Trace encuentran el cursor, los diálogos se abren (con la paleta delante no se abrirían) y lo que ya no se
 puede hacer no se hace. Un comando nuevo en `MENUS` aparece solo.
 
+### Ajustes (S3-07)
+
+Un solo `userData/settings.json` (0600) para toda la app: son de este ordenador, no del proyecto.
+`shared/settings.ts` dice qué hay, los valores por defecto y qué se acepta: un valor malo vuelve al suyo sin
+arrastrar a los demás. `main/settings.ts` lo lee una vez, antes de arrancar el motor (64 KB como mucho y solo un
+fichero normal; si algo falla, los valores por defecto), y lo escribe entero en cada cambio con `atomic-write`.
+Si no se puede escribir, el cambio vale hasta cerrar Forja y el diálogo dice por qué.
+- **Texto del código:** `ui/code-text.ts` cambia `--code-size` y `--code-line-height` en la raíz y avisa a los
+  editores para que midan otra vez. `main.tsx` lo aplica antes de pintar.
+- **Memoria del motor:** automática (la de RNF-07) o de 1 a 16 GB, hasta el 75 % de la RAM. Cambiarla no toca el
+  motor que tiene un APK abierto: al abrir el siguiente, `ProjectController` para el motor si se arrancó con otra
+  memoria, y «Restart engine» usa la nueva.
+
+Faltan las opciones de jadx (desofuscación, comentarios y código inconsistente) y el botón para reabrir el APK.
+
 ## 3. Identificadores estables
 
 Los `nodeId` se construyen con los **nombres originales (raw)** de jadx: clase

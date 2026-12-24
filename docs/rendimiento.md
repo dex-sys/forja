@@ -23,7 +23,8 @@ justo después de pintar una clase, así que **las pausas al abrir clases pueden
 - **Binary Eye abre en 3,5 s** frente a 3,1 s de jadx solo: son 0,4 s fijos que en un APK pequeño pesan más.
 - **RNF-02 compara con la carga de jadx, no con la ventana de jadx-gui.** Desde la segunda vez, jadx-gui puede abrir
   antes, porque guarda en disco parte de lo calculado. No se ha medido.
-- **La memoria del motor no se puede configurar todavía** (RNF-07): llega con los Ajustes (#33).
+- **Estas medidas son con la memoria automática del motor.** Desde #33 se puede cambiar en los Ajustes; no se ha medido
+  con otra.
 
 ## Qué ha mejorado ya
 

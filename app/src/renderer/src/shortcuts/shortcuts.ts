@@ -46,6 +46,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('saveProject', 'file', [['Ctrl', 'S']]),
   entry('exportTrace', 'file', [['Ctrl', 'E']], WHERE.trace),
   entry('exportImage', 'file', [['Ctrl', 'E']], WHERE.image),
+  entry('settings', 'file', [['Ctrl', ',']]),
   entry('exit', 'file', [['Ctrl', 'Q']]),
   entry('cancelOpen', 'file', [['Esc']], WHERE.opening),
 
@@ -210,6 +211,7 @@ const ALIASES: Readonly<Record<string, string>> = {
   PgUp: 'pageup page up',
   PgDn: 'pagedown page down',
   Ctrl: 'control',
+  ',': 'comma',
 };
 
 /**

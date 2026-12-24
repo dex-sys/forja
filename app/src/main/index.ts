@@ -21,14 +21,16 @@ import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { FlowChannels } from '@shared/flow';
 import { NoteChannels } from '@shared/notes';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
+import { SettingsChannels, type SettingsView } from '@shared/settings';
 import { TreeChannels } from '@shared/tree';
 import { WindowChannels, type ZoomCommand } from '@shared/window';
 import { Licences, parseLicenceArgs } from './about';
 import { APP_ENTRY } from './app-files';
 import { registerAppScheme, serveApp } from './app-protocol';
 import { EngineProcess } from './engine/engine-process';
-import { engineCommand, heapMb } from './engine/locate';
+import { automaticMb, engineCommand, heapMb, memoryChoices } from './engine/locate';
 import { noArgs } from './ipc-guards';
+import { parseSettingsArgs, SettingsFile } from './settings';
 import { fileFromArgv } from './project/cli';
 import { checkOpenable, OPENABLE_EXTENSIONS, parseOpenArgs } from './project/open-file';
 import { ProjectController } from './project/project-controller';
@@ -119,15 +121,23 @@ if (!primary && !refused) app.exit(0);
 registerAppScheme();
 lockDownWebContents(appUrl);
 
+// Read before the engine starts, which takes its memory from here (S3-07).
+const settings = new SettingsFile(app.getPath('userData'));
+const chosenHeapMb = () => heapMb(settings.current.memoryGb, totalmem());
+/** What the engine was last started with: the setting may have changed since. */
+let startedHeapMb: number | null = null;
+
 const engine = new EngineProcess(
-  () =>
-    engineCommand({
+  () => {
+    startedHeapMb = chosenHeapMb();
+    return engineCommand({
       isPackaged: app.isPackaged,
       appPath: app.getAppPath(),
       resourcesPath: process.resourcesPath,
       env: process.env,
-      totalMemoryBytes: totalmem(),
-    }),
+      heapMb: startedHeapMb,
+    });
+  },
   {
     client: { name: 'forja', version: app.getVersion() },
     onLog: (line) => {
@@ -135,6 +145,8 @@ const engine = new EngineProcess(
     },
   },
 );
+
+const engineRuns = () => engine.status.state === 'ready' || engine.status.state === 'starting';
 
 const recents = new RecentFiles(app.getPath('userData'), homedir());
 const remember = (entry: RecentEntry) => {
@@ -146,7 +158,8 @@ const project = new ProjectController({
   engine,
   checkFile: checkOpenable,
   remember,
-  heapMb: heapMb(totalmem()),
+  heapMb: () => startedHeapMb,
+  engineOutdated: () => engineRuns() && startedHeapMb !== chosenHeapMb(),
 });
 const tree = new TreeService({ engine: project.projectEngine, state: () => project.state });
 const code = new CodeService({ engine: project.projectEngine, state: () => project.state });
@@ -192,6 +205,14 @@ async function aboutInfo(): Promise<AboutInfo> {
     system: `${type()} ${release()} ${arch()}`,
   };
 }
+
+const settingsView = (): SettingsView => ({
+  settings: settings.current,
+  memoryGb: memoryChoices(totalmem()),
+  automaticMb: automaticMb(totalmem()),
+  runningMb: engineRuns() ? startedHeapMb : null,
+  problem: settings.problem,
+});
 
 let mainWindow: BrowserWindow | undefined;
 
@@ -438,6 +459,11 @@ handleFromApp(WindowChannels.toggleFullScreen, appUrl, noArgs, () => {
 handleFromApp(WindowChannels.close, appUrl, noArgs, () => {
   mainWindow?.close();
 });
+handleFromApp(SettingsChannels.get, appUrl, noArgs, settingsView);
+handleFromApp(SettingsChannels.set, appUrl, parseSettingsArgs, async (changed) => {
+  await settings.set(changed);
+  return settingsView();
+});
 handleFromApp(AboutChannels.info, appUrl, noArgs, aboutInfo);
 handleFromApp(AboutChannels.licences, appUrl, noArgs, () => licences.list());
 handleFromApp(AboutChannels.licence, appUrl, parseLicenceArgs, (id) => licences.text(id));
@@ -619,7 +645,7 @@ app.on('before-quit', (event) => {
         quitting = false;
         return;
       }
-      await engine.stop().finally(() => {
+      await Promise.all([engine.stop(), settings.settled()]).finally(() => {
         engineStopped = true;
         app.quit();
       });

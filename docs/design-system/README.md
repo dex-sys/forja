@@ -367,7 +367,10 @@ temas de sintaxis alternativos. Van al backlog si los pides.
   la matriz de estados de cada componente, los componentes en vivo y la tabla de contrastes.
   Solo existe en desarrollo: el build no lo incluye.
 - **Ligaduras:** `setCodeLigatures(true)` (`ui/ligatures.ts`) las activa para todo el código.
-  La opción persistente llega con Ajustes (S3-07).
+  La opción se guarda en los Ajustes.
+- **Ajustes (S3-07):** el marco de «Acerca de», con el foco en el primer ajuste. `Segmented` para elegir entre
+  pocas opciones (sin *tooltip* si la etiqueta ya lo dice todo), `Switch` para sí o no y un campo con − y + para el
+  tamaño. Cada cambio se aplica y se guarda al momento: no hay «Aceptar».
 - **CSP:** React Aria inyecta un `<style>` en línea que la CSP estricta bloquea. `index.html`
   lleva un marcador que lo evita y `base.css` incluye su regla; un test avisa si una versión
   nueva de React Aria cambia el identificador del que depende.
