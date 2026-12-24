@@ -5,6 +5,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-12-24
+
+Tercera versión (Sprint 3 y parte del 4): rastrear un dato por las funciones que recorre, ver el flujo y las
+llamadas en grafos, y guardar el análisis con notas, marcadores y sesión. Es una versión intermedia antes de
+la 1.0.0.
+
 ### Añadido
 - **La sesión vuelve entera** (S3-03): al reabrir, el árbol tiene sus ramas abiertas, su selección (a la
   vista) y su filtro, y cada pestaña de código, además del cursor, la primera línea que se veía. Si una clase
@@ -93,6 +99,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - Un fichero con una sola clase ya no dice "1 classes" (#123).
 - El rastreo de un dato y los grafos de llamadas ya no se paran en una función a la que se llama desde una
   clase interna o una lambda: el compilador pone una función suya en medio (`access$…`) y se perdía (#131).
+- "Find usages" ya no falla cuando el símbolo lo usa una lambda o una clase anónima. Pasaba con entre el 2 % y
+  el 6 % de los símbolos de una app real. El uso sale en la clase donde está escrita (#160).
 - Un menú de la barra abierto justo después de cerrar otro ya no se cierra solo.
 - Al abrir el panel de notas y marcadores, el foco ya no salta a la primera fila si el usuario ya está en otra:
   un Intro muy rápido se perdía (#146). Y F10 justo después de cerrar la hoja de atajos se queda en el menú, que

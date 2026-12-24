@@ -560,7 +560,7 @@ public final class JadxProject implements AutoCloseable {
      */
     public UsagesResult usages(String nodeId, boolean everywhere) {
         if (!Usages.searchable(nodeId)) throw new UnknownNodeException(String.valueOf(nodeId));
-        var found = Usages.classes(tree, jadx.getRoot(), nodeId, everywhere);
+        var found = Usages.classes(tree, this::listed, jadx.getRoot(), nodeId, everywhere);
         return new UsagesResult(
                 found.classes().stream().map(tree::classNode).toList(), found.partial());
     }
