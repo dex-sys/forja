@@ -4,9 +4,11 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
-import type { FileState, ProjectState, WorkAnswer } from '@shared/project';
+import type { FileState, ProjectState, RenameAnswer, WorkAnswer } from '@shared/project';
+import { Methods, MAX_RENAMES, type NodeRenameResult } from '@shared/protocol';
 import {
   applyMarks,
+  applyRename,
   bookmarksOf,
   isProjectPath,
   joinMarks,
@@ -16,6 +18,7 @@ import {
   parseMarkChange,
   parseUiWork,
   PROJECT_SUFFIX,
+  renamesOf,
   serializeProject,
   type MarkChange,
   type ProjectFile,
@@ -26,6 +29,7 @@ import type { FileCheck } from './open-file';
 import { inputPathFor, type Apk, type Loaded, type ProjectFiles } from './project-files';
 import { ProjectSaver, type SaverState } from './project-saver';
 import type { RecentEntry } from './recents';
+import { setAll, type EngineRequest } from './rename-service';
 
 /** How long quitting, or opening something else, waits for a write. */
 export const FLUSH_TIMEOUT_MS = 3000;
@@ -34,7 +38,10 @@ export interface WorkController {
   readonly state: ProjectState;
   open(path: string, rememberAs?: string): Promise<void>;
   refuse(name: string, message: string): void;
-  recover(sameFile: () => Promise<boolean>): Promise<boolean>;
+  recover(
+    sameFile: () => Promise<boolean>,
+    beforeReady?: (request: EngineRequest) => Promise<void>,
+  ): Promise<boolean>;
   onState(listener: (s: ProjectState) => void): unknown;
 }
 
@@ -58,6 +65,8 @@ export interface ProjectWorkDeps {
   readonly controller: WorkController;
   readonly dialogs: WorkDialogs;
   readonly checkFile: (path: string) => Promise<FileCheck>;
+  /** To the engine that holds the open project. */
+  readonly request: EngineRequest;
   /** Asks the window to send its work as it is now; resolves once it has, or will not. */
   readonly collect: () => Promise<void>;
   readonly versions: { readonly app: string; readonly protocol: string };
@@ -83,6 +92,16 @@ interface Pending {
   readonly loaded: Loaded;
 }
 
+/** The same names for the same symbols: the order of the entries says nothing by itself. */
+const sameRenames = (a: ProjectFile, b: ProjectFile) => {
+  const of = (file: ProjectFile) =>
+    JSON.stringify(renamesOf(file).renames.map((r) => [r.node, r.name, r.jadx]).sort());
+  return of(a) === of(b);
+};
+
+const notApplied = (n: number) =>
+  `${n === 1 ? '1 name was' : `${String(n)} names were`} not applied; ${n === 1 ? 'it is' : 'they are'} kept in the project.`;
+
 export async function sha256Of(path: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
@@ -101,6 +120,8 @@ export class ProjectWork {
   #current: Current | undefined;
   #pending: Pending | undefined;
   #attaching: Promise<unknown> = Promise.resolve();
+  /** One rename at a time, in the order asked: engine, then file (S3-01). */
+  #renaming: Promise<unknown> = Promise.resolve();
   /** A question or a "Save as" write under way, which settling waits for. */
   #asking: Promise<unknown> | undefined;
   /** Counts the changes between open and not: a load that one overtakes is dropped. */
@@ -144,7 +165,47 @@ export class ProjectWork {
       ...notesOf(file),
       bookmarks,
       unreadBookmarks: unread,
+      renames: renamesOf(file).renames,
+      unreadRenames: renamesOf(file).unread,
     };
+  }
+
+  /**
+   * Renames a symbol in the engine and then in the file; a lost answer writes nothing, so a
+   * restart gives the old name everywhere. `null` if `session` is not the open one any more.
+   */
+  rename(session: number, node: string, name: string | null): Promise<RenameAnswer | null> {
+    const done = this.#renaming.then(() => this.#rename(session, node, name));
+    this.#renaming = done.catch(() => undefined);
+    return done;
+  }
+
+  async #rename(
+    session: number,
+    node: string,
+    name: string | null,
+  ): Promise<RenameAnswer | null> {
+    const before = this.#current;
+    if (before?.session !== session) return null;
+    const { renames } = renamesOf(before.saver.file);
+    if (name !== null && renames.length >= MAX_RENAMES && !renames.some((r) => r.node === node)) {
+      return { refused: 'full' };
+    }
+    const result = await this.#deps.request<NodeRenameResult>(Methods.nodeRename, {
+      nodeId: node,
+      name,
+    });
+    // "Save as" keeps the session and takes another saver: the one of now.
+    const now = this.#current;
+    if (now?.session !== session) return null;
+    if (result.refused) {
+      const { reason, detail } = result.refused;
+      return { refused: reason, ...(detail != null && { detail }) };
+    }
+    const { changed, family } = result;
+    const applied = applyRename(now.saver.file, node, family, name, now.jadx);
+    now.saver.change((file) => applyRename(file, node, family, name, now.jadx).file);
+    return { name: result.name, before: applied.before, changed, family };
   }
 
   changed(session: number, ui: UiWork): void {
@@ -179,10 +240,22 @@ export class ProjectWork {
     if (state.kind !== 'open' || state.engine !== 'stopped') return;
     const now = this.#current;
     const turn = this.#turn;
-    const same = await controller.recover(async () => {
-      const check = await this.#deps.checkFile(state.path);
-      return check.ok && (await sha256Of(state.path).catch(() => null)) === state.project.sha256;
-    });
+    const same = await controller.recover(
+      async () => {
+        const check = await this.#deps.checkFile(state.path);
+        return check.ok && (await sha256Of(state.path).catch(() => null)) === state.project.sha256;
+      },
+      async (request) => {
+        const open = this.#current;
+        if (!open) return;
+        const { renames } = renamesOf(open.saver.file);
+        const left = await setAll(request, renames, open.jadx).catch(() => renames.length);
+        if (left > 0 && this.#current === open) {
+          this.#current = { ...open, notice: notApplied(left) };
+          this.#emit();
+        }
+      },
+    );
     if (same || turn !== this.#turn || this.#current !== now) return;
     // Gone, or changed: what opening it says then (#28).
     if (now && !this.#deps.files.isOwn(now.saver.path)) {
@@ -290,7 +363,9 @@ export class ProjectWork {
           done('late');
         }, this.#deps.flushTimeoutMs ?? FLUSH_TIMEOUT_MS);
       });
-      const written = await Promise.race([now.saver.flush(), late]);
+      // A rename under way is part of what there is to save.
+      const flushed = this.#renaming.then(() => now.saver.flush());
+      const written = await Promise.race([flushed, late]);
       clearTimeout(timer);
       if (written === true) return true;
       const { status, reason } = now.saver.state;
@@ -325,16 +400,27 @@ export class ProjectWork {
     const { saver } = now;
     if (saver.blocked !== undefined) {
       const loaded = await this.#deps.files.load(now.apk);
+      await this.#renaming;
       if (this.#current !== now || loaded.blocked !== undefined) return;
       // What could not be read, with what was opened meanwhile, for the window to take again.
       const joined = saver.dirty ? joinUi(loaded.file.ui, saver.file.ui) : loaded.file.ui;
+      const { renames } = renamesOf(saver.file);
+      const withMine = joinMarks(loaded.file, { notes: [], bookmarks: [], renames });
+      // Names the engine does not have yet: the APK is opened again, with all of them.
+      if (!this.#settling && !sameRenames(withMine, saver.file)) {
+        const { notes } = notesOf(saver.file);
+        const { bookmarks } = bookmarksOf(saver.file);
+        const file = joinMarks({ ...withMine, ui: joined }, { notes, bookmarks });
+        await this.#openAgain(now, { ...loaded, file, unwritten: true });
+        return;
+      }
       const next = this.#saverFor(now.apk, now.jadx, loaded);
       this.#current = { ...now, saver: next, session: ++this.#sessions, notice: loaded.notice };
       next.update(joined);
       const { notes } = notesOf(saver.file);
       const { bookmarks } = bookmarksOf(saver.file);
-      if (notes.length || bookmarks.length) {
-        next.change((file) => joinMarks(file, { notes, bookmarks }));
+      if (notes.length || bookmarks.length || renames.length) {
+        next.change((file) => joinMarks(file, { notes, bookmarks, renames }));
       }
       this.#emit();
       return;
@@ -403,6 +489,7 @@ export class ProjectWork {
     saver.change((f) => ({
       ...f,
       ui: mergeUi(f.ui, old.file.ui),
+      renames: old.file.renames,
       notes: old.file.notes,
       bookmarks: old.file.bookmarks,
     }));
@@ -458,14 +545,26 @@ export class ProjectWork {
       return;
     }
     if (generation !== this.#generation) return;
-    const saver = this.#saverFor(apk, state.project.jadxVersion, loaded);
+    // Before the window has anything to show: it waits for this.
+    const jadx = state.project.jadxVersion;
+    let notice = loaded.notice;
+    const { renames } = renamesOf(loaded.file);
+    try {
+      const left = await setAll(this.#deps.request, renames, jadx);
+      if (left > 0) notice = [notice, notApplied(left)].filter(Boolean).join(' ');
+    } catch {
+      // The project opens all the same, with its names still in the file.
+      notice = [notice, notApplied(renames.length)].filter(Boolean).join(' ');
+    }
+    if (generation !== this.#generation) return;
+    const saver = this.#saverFor(apk, jadx, loaded);
     this.#current = {
       saver,
       apk,
-      jadx: state.project.jadxVersion,
+      jadx,
       classCount: state.project.classCount,
       session: ++this.#sessions,
-      notice: loaded.notice,
+      notice,
     };
     this.#emit();
   }
@@ -534,18 +633,35 @@ export class ProjectWork {
     }
     const changed = opened.file.inputs[0].sha256 !== now.apk.sha256;
     if (changed && !(await dialogs.confirmChanged())) return false;
+    await this.#renaming;
     if (this.#current !== now) return false;
-    void now.saver.stop();
-    const saver = this.#saverFor(now.apk, now.jadx, {
+    const loaded = {
       path: now.saver.path,
       file: opened.file,
       stamp: opened.stamp,
       unwritten: changed,
-    });
+    };
+    // The engine only takes a whole set of names into a project it has just opened.
+    if (!this.#settling && !sameRenames(opened.file, now.saver.file)) {
+      await this.#openAgain(now, loaded);
+      return true;
+    }
+    void now.saver.stop();
+    const saver = this.#saverFor(now.apk, now.jadx, loaded);
     // A new session: the window takes the work again, and what it had on the way is dropped.
     this.#current = { ...now, saver, session: ++this.#sessions, notice: undefined };
     this.#emit();
     return true;
+  }
+
+  /**
+   * Opens the APK of the open project again, to show `loaded`. The old saver goes on until the
+   * open is under way: it may be refused.
+   */
+  async #openAgain(now: Current, loaded: Loaded): Promise<void> {
+    this.#pending = { apkPath: now.apk.path, loaded };
+    const own = this.#deps.files.isOwn(loaded.path);
+    await this.#deps.controller.open(now.apk.path, own ? undefined : loaded.path);
   }
 
   #emit(): void {

@@ -1,6 +1,11 @@
 // The open project as the main process sees it, and the recent files: sent to the renderer.
-import type { Bookmark, Note, UiWork } from './project-file';
-import type { OpenPhaseCode, ProjectSummary, TreeNode } from './protocol';
+import type { Bookmark, Note, Rename, UiWork } from './project-file';
+import type {
+  OpenPhaseCode,
+  ProjectSummary,
+  RenameRefusalReason,
+  TreeNode,
+} from './protocol';
 
 /** Why an open failed; the renderer picks the title, the message says what happened. */
 export type OpenFailureReason =
@@ -102,6 +107,8 @@ export const ProjectChannels = {
   workChanged: 'project:work-changed',
   /** Notes and bookmarks. Sent at once, unlike the tabs: one saved just before quitting is not lost. */
   marksChanged: 'project:marks-changed',
+  /** Renames one symbol, or with a null name takes the name back (S3-01). */
+  rename: 'project:rename',
   /** The main process asks for the work as it is now, before it saves it for good. */
   collect: 'project:collect',
   collected: 'project:collected',
@@ -121,7 +128,23 @@ export interface WorkAnswer {
   /** Entries of the file's notes, and bookmarks, that are not one; they stay in the file. */
   readonly unread: number;
   readonly unreadBookmarks: number;
+  readonly renames: readonly Rename[];
+  readonly unreadRenames: number;
 }
+
+/** What a rename did; `before` is the name the project had for the symbol, null for none. */
+export type RenameAnswer =
+  | {
+      readonly name: string;
+      readonly before: string | null;
+      readonly changed: readonly string[];
+      readonly family: readonly string[];
+    }
+  | {
+      /** `full`: the project has as many renames as it can keep. */
+      readonly refused: RenameRefusalReason | 'full';
+      readonly detail?: string;
+    };
 
 /** The open project's file, as the window shows it. Never a path. */
 export interface FileState {
