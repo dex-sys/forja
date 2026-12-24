@@ -14,6 +14,7 @@ la API de jadx en un único módulo (ADR-0005).
 ./gradlew build                      # Spotless, compilación, tests y reglas ArchUnit
 ./gradlew spotlessApply              # aplica el formato
 ./gradlew :server:installDist        # build/install/forja-engine (lo usa `npm run dev` de la app)
+./gradlew -q :jadx-adapter:loadBench -Papk=<apk>   # RNF-02: jadx solo frente a abrir en Forja (#34)
 ```
 
 ## Protocolo (versión 0.1)

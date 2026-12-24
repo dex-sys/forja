@@ -17,3 +17,22 @@ dependencies {
     compileOnly(libs.jetbrains.annotations)
     testCompileOnly(libs.jetbrains.annotations)
 }
+
+// The load benchmark (RNF-02): in its own source set, so no test or check run takes it. It runs
+// only when asked for: ./gradlew :jadx-adapter:loadBench -Papk=<file>
+val bench: SourceSet by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+configurations[bench.implementationConfigurationName].extendsFrom(configurations.implementation.get())
+configurations[bench.compileOnlyConfigurationName].extendsFrom(configurations.compileOnly.get())
+configurations[bench.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
+
+tasks.register<JavaExec>("loadBench") {
+    description = "Times jadx's load against Forja's opening of one APK (-Papk=<file>)."
+    classpath = bench.runtimeClasspath
+    mainClass = "forja.adapter.LoadBench"
+    // A relative path is from where gradlew was run, not from this module.
+    val from = gradle.startParameter.currentDir
+    args(providers.gradleProperty("apk").map { from.resolve(it).path }.getOrElse(""))
+}
