@@ -144,10 +144,12 @@ notas que se guardan. Las 13 historias del compromiso están fusionadas.
 | Guardar el proyecto, solo o en un fichero | Ctrl+S | [proyecto](screens/sprint-3/s3-02-project-restored.png) |
 
 - **Velocidad:** los 61 puntos del compromiso, sin recortes. El Sprint 2 dio 61 y el 1, 55.
-- **Calidad al cierre:** la app tiene 887 pruebas unitarias, el motor 502 y hay 104 de punta a punta. Se saltan
+- **Calidad al cierre:** la app tiene 887 pruebas unitarias, el motor 505 y hay 104 de punta a punta. Se saltan
   dos: una necesita un APK enorme y la otra, la app empaquetada.
 - **Defecto encontrado por el PO:** el rastreo se paraba en las funciones llamadas desde una clase interna
   (#131). Arreglado y comprobado con su APK.
+- **Defecto encontrado al cerrar:** «Find usages» fallaba con los símbolos que usa una lambda (#160): el 2 % en
+  Binary Eye y el 5,6 % en NewPipe. Arreglado. Venía de la 0.2.0.
 - **Sin comprobar:** los diálogos nativos a mano, un lector de pantalla y un escritorio distinto al del PO.
 - **Por encima de 50 ms:** abrir una clase muy grande en el grafo de llamadas (50 a 67 ms), una clase con
   1.000 notas (55 a 60 ms) y el árbol de una app enorme (hasta 215 ms). Van a #34.
@@ -165,7 +167,8 @@ Propuesta del equipo. El PO puede añadir puntos.
 
 **Qué fue mal**
 - **El PO encontró en minutos un fallo del rastreo** que 48 pruebas de contrato no cubrían: ninguna tenía una
-  llamada desde una clase interna, que en Android está por todas partes.
+  llamada desde una clase interna, que en Android está por todas partes. Con #160 pasó lo mismo: salió al
+  preguntar por todos los símbolos de dos APK reales, no en nuestras pruebas.
 - **Pruebas intermitentes tomadas por ruido.** Dos fallos sueltos de la CI tenían la misma causa en la app:
   una parte de la ventana movía el foco un instante tarde, cuando el usuario ya estaba en otro sitio. El
   primero se arregló en la prueba (#144) y volvió por otro lado (#146).
