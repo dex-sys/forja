@@ -169,7 +169,10 @@ function FailureBox({
       <div ref={boxRef} className={cx(styles.status)} role="alert">
         <TriangleAlert {...iconProps} className={cx(styles.alertIcon)} />
         <p className={cx(styles.statusTitle)}>{error}</p>
-        <Button onPress={onClose}>{strings.code.closeTab}</Button>
+        {/* As "Try again": with another class on its way, the tab on show is not this one. */}
+        <Button isDisabled={!canRetry} onPress={onClose}>
+          {strings.code.closeTab}
+        </Button>
       </div>
     );
   }

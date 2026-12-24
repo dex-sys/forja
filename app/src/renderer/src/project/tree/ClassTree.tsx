@@ -450,11 +450,13 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork }: ClassTreeProps)
   const showCount = useRef(0);
   const [scrollTo, setScrollTo] = useState<{ readonly id: string } | null>(null);
   // The saved work arrived (S3-03): its selection and filter at once, its expansion after.
-  const [taken, setTaken] = useState<SavedTree>();
+  const [taken, setTaken] = useState<SavedTree & { readonly replaces: boolean }>();
   if (saved && saved.session !== taken?.session) {
-    setTaken(saved);
-    if (saved.tree?.selected !== undefined) setSelected(saved.tree.selected);
-    if (saved.tree?.filter !== undefined) setQuery(saved.tree.filter);
+    // A later one (the file was read again) takes the place of all there was, even with nothing.
+    const replaces = taken !== undefined;
+    setTaken({ ...saved, replaces });
+    if (replaces || saved.tree?.selected !== undefined) setSelected(saved.tree?.selected ?? null);
+    if (replaces || saved.tree?.filter !== undefined) setQuery(saved.tree?.filter ?? '');
   }
   // Whether the project has a tree to keep: not until there is something to say of it.
   const keeps = useRef(false);
@@ -462,7 +464,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork }: ClassTreeProps)
   useEffect(() => {
     if (!taken) return;
     keeps.current = taken.tree !== undefined;
-    void store.restore(taken.tree?.expanded ?? []).then(() => {
+    void store.restore(taken.tree?.expanded ?? [], taken.replaces).then(() => {
       setRestored(taken);
     });
   }, [taken, store]);

@@ -81,7 +81,7 @@ tiene su propio formato `.jadx` (JSON con `projectVersion`, `files`, `codeData`,
 
 ### Enmienda (S3-03, 2026-12-24)
 
-- `ui.tree` es `{ "expanded": [...], "selected"?, "filter"? }` (hasta 2 000 ids, padres antes que hijos) y
+- `ui.tree` es `{ "expanded": [...], "selected"?, "filter"? }` (hasta 500 ids, padres antes que hijos) y
   cada pestaña puede llevar `top`, la primera línea a la vista. Sustituyen a `treeExpanded`.
 - `formatVersion` sigue en 1: todo es opcional y un Forja anterior conserva lo que no conoce al reescribir.
 - Son campos de comodidad: si uno está mal escrito se ignora (y no se vuelve a escribir), en vez de rechazar

@@ -62,8 +62,9 @@ renderer solo manda su parte (`ui`: las pestañas de código) y nunca ve una rut
   y la ruta del APK pasa las mismas comprobaciones que cualquier fichero que se abre.
 
 **La sesión, S3-03.** `ui` lleva además `tree` y la primera línea de cada pestaña (`top`). El árbol se
-restaura por niveles desde la raíz, de 20 en 20 nodos y cediendo entre tandas; los ids no dicen quién es su
-padre, así que solo se llega a lo que existe. Mientras no termina, lo que falta se sigue guardando. El scroll
+restaura por niveles desde la raíz: carga de 20 en 20 nodos y los enseña de 300 en 300 filas, cediendo entre
+tandas, porque lo que cuesta es dibujar cada fila nueva. Los ids no dicen quién es su padre, así que solo se
+llega a lo que existe. Mientras no termina, lo que falta se sigue guardando. El scroll
 no avisa al main: `top` viaja con el siguiente cambio y al salir. Un `tree/…` o `top` mal escrito se descarta
 sin rechazar el fichero.
 

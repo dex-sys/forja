@@ -311,7 +311,7 @@ se replanifica en su planning con la velocidad real)
 
 ### S3-03 · Criterios de aceptación
 
-1. Al reabrir, vuelven las ramas abiertas del árbol (hasta 2 000, padres antes que hijos, sin parar la
+1. Al reabrir, vuelven las ramas abiertas del árbol (hasta 500, padres antes que hijos, sin parar la
    ventana), el nodo seleccionado, a la vista, y el texto del filtro. Un nodo que ya no existe se salta.
 2. Cada pestaña de código vuelve con su cursor y su primera línea a la vista, y el foco en el código.
 3. La pestaña de una clase que el APK no tiene dice "This class is not in this APK." y se puede cerrar.

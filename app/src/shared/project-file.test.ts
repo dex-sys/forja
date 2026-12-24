@@ -3,6 +3,7 @@ import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import {
   FORMAT_VERSION,
+  joinUi,
   MAX_EXPANDED,
   MAX_PROJECT_BYTES,
   MAX_TABS,
@@ -14,6 +15,7 @@ import {
   serializeProject,
   type ProjectFile,
   type TabWork,
+  type UiWork,
   applyMarks,
   bookmarkOf,
   bookmarksOf,
@@ -477,5 +479,23 @@ describe('the session in ui (S3-03)', () => {
       tree: { expanded: [], width: 3 },
     });
     expect(mergeUi(old, { tabs: [tab], active: 0 }).tree).toEqual(old.tree);
+  });
+
+  it('joins the trees of a file that could be read at last, and of the work done meanwhile', () => {
+    const kept = {
+      tabs: [],
+      active: null,
+      tree: { expanded: ['pkg:a', 'pkg:b'], selected: 'La;', filter: 'a', width: 3 },
+    } as UiWork;
+    const now = { tabs: [], active: null, tree: { expanded: ['pkg:b', 'pkg:c'], selected: 'Lc;' } };
+    expect(joinUi(kept, now).tree).toEqual({
+      expanded: ['pkg:b', 'pkg:c', 'pkg:a'],
+      selected: 'Lc;',
+      filter: 'a',
+      width: 3,
+    });
+    expect(joinUi(kept, { tabs: [], active: null }).tree).toEqual(kept.tree);
+    const many = Array.from({ length: MAX_EXPANDED }, (_, i) => `pkg:p${String(i)}`);
+    expect(joinUi(kept, { ...now, tree: { expanded: many } }).tree?.expanded).toEqual(many);
   });
 });

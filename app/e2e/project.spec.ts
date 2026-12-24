@@ -330,6 +330,35 @@ test('the tree, the filter and the lines in sight come back too', async ({ launc
   await expect(treeRow(third.page, id('MainActivity'))).toHaveAttribute('aria-expanded', 'true');
 });
 
+test('"Reload it" takes the tree of the file in place of the one on screen', async ({ launch }) => {
+  const { app, page, home } = await launch();
+  await projectOpen(page);
+  await treeRow(page, 'pkg:com.forja').press('ArrowRight');
+  await treeRow(page, 'pkg:com.forja.demo').press('ArrowRight');
+  await expect(treeRow(page, id('LongList'))).toBeAttached();
+  const saved = () => {
+    const dir = profile(home);
+    return (existsSync(dir) ? readdirSync(dir) : []).map((f) => join(dir, f))[0] ?? '';
+  };
+  await expect
+    .poll(() => (saved() ? readFileSync(saved(), 'utf8') : ''), { timeout: 15_000 })
+    .toContain('pkg:com.forja.demo');
+
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () => Promise.resolve({ response: 0, checkboxChecked: false });
+  });
+  const file = JSON.parse(readFileSync(saved(), 'utf8')) as { ui: object };
+  writeFileSync(
+    saved(),
+    JSON.stringify({ ...file, ui: { ...file.ui, tree: { expanded: ['pkg:com.forja'] } } }),
+  );
+  // A change of the work on screen, so Forja saves and finds the file changed.
+  await filterField(page).fill('LongList');
+  await expect(filterField(page)).toHaveValue('', { timeout: 15_000 });
+  await expect(treeRow(page, 'pkg:com.forja')).toHaveAttribute('aria-expanded', 'true');
+  await expect(treeRow(page, 'pkg:com.forja.demo')).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('a tab of a class the APK does not have says so, and closes', async ({ launch }) => {
   const first = await launch();
   await projectOpen(first.page);

@@ -9,8 +9,8 @@ export const FORMAT_VERSION = 1;
 export const PROJECT_SUFFIX = '.forja.json';
 export const MAX_PROJECT_BYTES = 20 * 1024 * 1024;
 export const MAX_TABS = 200;
-/** Of the tree nodes kept expanded. */
-export const MAX_EXPANDED = 2000;
+/** Of the tree nodes kept expanded: with thousands of rows, each step of bringing them back is felt. */
+export const MAX_EXPANDED = 500;
 /** Of an id, a name, a path or a version. */
 export const MAX_TEXT = 4096;
 export const MAX_NOTES = 10_000;
@@ -606,7 +606,13 @@ export function newProject(input: ProjectInput, createdWith: CreatedWith): Proje
   };
 }
 
-/** `now`, with the tabs of `kept` that it does not have before its own. */
+/** Both trees: what is expanded in either, and the selection and filter of `now` if it has them. */
+function joinTree(kept: TreeWork, now: TreeWork): TreeWork {
+  const expanded = [...new Set([...now.expanded, ...kept.expanded])].slice(0, MAX_EXPANDED);
+  return { ...kept, ...now, expanded };
+}
+
+/** `now`, with the tabs of `kept` that it does not have before its own, and both trees. */
 export function joinUi(kept: UiWork, now: UiWork): UiWork {
   const open = new Set(now.tabs.map((t) => t.node));
   const room = Math.max(0, MAX_TABS - now.tabs.length);
@@ -614,7 +620,7 @@ export function joinUi(kept: UiWork, now: UiWork): UiWork {
   return {
     ...kept,
     tabs: [...before, ...now.tabs],
-    ...(now.tree && { tree: now.tree }),
+    ...(now.tree && { tree: kept.tree ? joinTree(kept.tree, now.tree) : now.tree }),
     active: now.active === null ? null : now.active + before.length,
   };
 }

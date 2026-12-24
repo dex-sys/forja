@@ -198,7 +198,7 @@
           "properties": {
             "expanded": {
               "type": "array",
-              "maxItems": 2000,
+              "maxItems": 500,
               "uniqueItems": true,
               "items": {
                 "type": "string",
