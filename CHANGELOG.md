@@ -20,6 +20,7 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   o una clase del grafo, y Mayús+flechas lo desplazan.
 
 ### Corregido
+- Un menú de la barra abierto justo después de cerrar otro ya no se cierra solo.
 - La ventana ya no se detiene más de 50 ms durante una búsqueda global (#88): el motor cede la CPU a la
   ventana y sus respuestas llevan 1.000 sitios como mucho.
 

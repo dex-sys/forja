@@ -222,6 +222,40 @@ test('the bar is one stop, opened by Alt or F10, with letters, arrows and Esc', 
   await expect(bar(page).locator(':focus')).toHaveCount(0);
 });
 
+test('a menu opened right after another was closed stays open', async ({ launch }) => {
+  const { page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  await expect(code(page, 'Greeter.java')).toBeFocused();
+  await title(page, 'Go').click();
+  await expect(menu(page, 'Go')).toBeVisible();
+  // A busy machine: what closing leaves for the next frames comes after the second click.
+  await page.evaluate(() => {
+    const own = window.requestAnimationFrame.bind(window);
+    const held: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (later) => held.push(later);
+    Object.assign(window, {
+      goOn: () => {
+        window.requestAnimationFrame = own;
+        for (const later of held) own(later);
+      },
+    });
+  });
+  await title(page, 'Go').click();
+  await expect(menu(page, 'Go')).toBeHidden();
+  await title(page, 'View').click();
+  await expect(menu(page, 'View')).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as { goOn: () => void }).goOn();
+  });
+  await settled(page);
+  await expect(menu(page, 'View')).toBeVisible();
+  // And what had the focus gets it back in the end.
+  await escape(page);
+  await escape(page);
+  await expect(code(page, 'Greeter.java')).toBeFocused();
+});
+
 test('each menu acts on what had the focus, and gives it back', async ({ launch }) => {
   const { app, page } = await launch();
   await projectOpen(page);
