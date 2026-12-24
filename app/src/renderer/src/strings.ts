@@ -81,6 +81,30 @@ export const strings = {
     shortcuts: 'Keyboard shortcuts',
     stringsTable: 'Strings table',
     about: 'About Forja',
+    palette: 'Command palette…',
+  },
+  /** The command palette (S2-06): Ctrl+Shift+P. */
+  palette: {
+    title: 'Command palette',
+    inputLabel: 'Type a command',
+    placeholder: 'Type a command',
+    listLabel: 'Commands',
+    none: (query: string) => `No command matches “${query}”.`,
+    noneGoTo: (keys: string) => `For classes and methods, press ${keys}.`,
+    count: (n: number) => `${String(n)} ${n === 1 ? 'command' : 'commands'}`,
+    run: 'Run',
+    otherKeys: 'Keys inside lists and graphs:',
+    /** Other words a command answers to, by its id. */
+    also: {
+      usages: 'xref references callers',
+      flow: 'cfg',
+      trace: 'taint dataflow',
+      note: 'comment',
+      fridaHook: 'hook snippet',
+      goTo: 'jump class method',
+      rename: 'name alias',
+      stringsTable: 'resources',
+    } as Partial<Record<string, string>>,
   },
   /** "About Forja" (S3-10): Help menu. */
   about: {
@@ -241,6 +265,7 @@ export const strings = {
       zoomReset: 'Actual size',
       fullScreen: 'Full screen',
       shortcuts: 'Show or hide this sheet',
+      palette: 'Show or hide the command palette',
     },
     /** Where a shortcut works, when not everywhere. */
     where: {

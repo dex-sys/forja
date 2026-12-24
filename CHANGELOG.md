@@ -6,6 +6,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Paleta de comandos** (S2-06): Ctrl+Mayús+P, o View > "Command palette…", con o sin APK. Tiene todas las
+  acciones de la barra de menús, con su menú y sus teclas; se busca por nombre, menú, teclas u otras palabras
+  ("xref", "cfg", "hook") e Intro la ejecuta sobre lo que tenía el foco. Las que ahora no se pueden hacer
+  salen al final, atenuadas y diciendo dónde.
 - **Renombrar** (S3-01): N o F2 sobre una clase, un método, un campo, un parámetro o una variable del código (o
   F2 en el árbol, el clic derecho o Edit > "Rename…") le da otro nombre, y cambia a la vez en todo el código, el
   árbol, las pestañas, la búsqueda y los usos. Un método cambia con los que lo sobrescriben. Ctrl+Z y

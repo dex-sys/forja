@@ -516,6 +516,16 @@ sus carpetas.
   principal solo lee lo que ha listado, dentro de carpetas fijas (los enlaces se resuelven) y hasta 1 MB. El
   HTML de Chromium no se muestra: solo se abre su carpeta.
 
+### Paleta de comandos (S2-06)
+
+Es la barra de menús aplanada: no hay un segundo registro de acciones, ni IPC, ni motor. `menu/commands.ts`
+tiene lo que comparten las dos: el estado de la pantalla aplicado a lo que tenía el foco (`stateFor`) y qué se
+puede hacer ahora (`canRun`); `menu/palette-rows.ts` aplana `MENUS`, filtra y ordena (puro); y
+`menu/CommandPalette.tsx` la dibuja. Al abrirse guarda el foco y lee el estado una vez. Al elegir, cierra,
+devuelve el foco, espera dos frames y **vuelve a leer el estado** antes de ejecutar, como el menú: así Copiar
+o Trace encuentran el cursor, los diálogos se abren (con la paleta delante no se abrirían) y lo que ya no se
+puede hacer no se hace. Un comando nuevo en `MENUS` aparece solo.
+
 ## 3. Identificadores estables
 
 Los `nodeId` se construyen con los **nombres originales (raw)** de jadx: clase
