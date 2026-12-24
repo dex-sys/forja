@@ -4,6 +4,7 @@ import {
   axeSource,
   caretIn,
   code,
+  codeRegion,
   engineOf,
   expect,
   id,
@@ -63,7 +64,9 @@ test('the pointer resting on a name shows its signature, until Esc or it leaves'
 
   // Esc, with the focus in the tree and the find bar open, closes only the tip.
   await editor.press('Control+f');
-  const find = page.getByRole('textbox', { name: 'Find in the code' });
+  const find = codeRegion(page)
+    .getByRole('search', { name: 'Find in the code' })
+    .getByRole('textbox', { name: 'Find' });
   await expect(find).toBeFocused();
   await treeRow(page, id('MainActivity')).focus();
   await name(editor, 'greet').hover();
@@ -80,9 +83,17 @@ test('I shows it at the caret, and says when there is no symbol', async ({ launc
   await page.mouse.move(5, 5);
   await caretIn(editor, 'greet');
   await page.mouse.move(5, 5);
+  // CodeMirror empties what it announces at once: every text it had is kept.
+  const announced = await page.locator('.cm-announced').evaluateHandle((el) => {
+    const texts: string[] = [];
+    new MutationObserver(() => texts.push(el.textContent.trim())).observe(el, { childList: true });
+    return texts;
+  });
   await editor.press('i');
   await expect(tip(page)).toHaveText('public String Greeter.greet(String)');
-  await expect(page.locator('.cm-announced')).toHaveText('public String Greeter.greet(String)');
+  await expect
+    .poll(async () => (await announced.jsonValue()).filter(Boolean))
+    .toEqual(['public String Greeter.greet(String)']);
   await editor.press('ArrowRight');
   await expect(tip(page)).toHaveCount(0);
 

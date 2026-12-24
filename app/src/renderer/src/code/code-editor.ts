@@ -344,13 +344,13 @@ const theme = EditorView.theme(
       strokeLinejoin: 'round',
     },
     '.cm-bookmark-nearest .cm-bookmark-icon': { fill: 'none', strokeDasharray: '2.5 1.5' },
-    // What a symbol is (S2-13): the app's surface for what floats, the code's font.
+    // What a symbol is (S2-13): as the app's tooltips, without their shadow, which would darken
+    // the very line it explains.
     '.cm-tooltip:has(.cm-symbol-tip)': {
       zIndex: '10',
-      border: 'none',
+      border: '1px solid var(--color-line-strong)',
       borderRadius: 'var(--radius-md)',
       backgroundColor: 'var(--color-bg-overlay)',
-      boxShadow: 'var(--elevation-overlay)',
     },
     '.cm-symbol-tip': {
       boxSizing: 'border-box',
