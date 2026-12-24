@@ -1,3 +1,4 @@
+import * as fs from 'node:fs/promises';
 import {
   chmod,
   mkdir,
@@ -13,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newProject, serializeProject, type ProjectFile } from '@shared/project-file';
+import { writeAtomic } from './atomic-write';
 import { inputPathFor, KEPT_UNUSED, ProjectFiles } from './project-files';
 
 const SHA = 'b'.repeat(64);
@@ -25,9 +27,9 @@ const project = (sha256 = SHA, path = 'a.apk'): ProjectFile => ({
 
 describe('inputPathFor', () => {
   it('is relative inside one tree, and absolute across trees', () => {
-    expect(inputPathFor('/home/ana/re/p.forja.json', '/home/ana/apks/a.apk')).toBe('../apks/a.apk');
-    expect(inputPathFor('/home/ana/p.forja.json', '/home/ana/a.apk')).toBe('a.apk');
-    expect(inputPathFor('/home/ana/p.forja.json', '/srv/apks/a.apk')).toBe('/srv/apks/a.apk');
+    expect(inputPathFor('/media/ana/re/p.forja.json', '/media/ana/apks/a.apk')).toBe('../apks/a.apk');
+    expect(inputPathFor('/media/ana/p.forja.json', '/media/ana/a.apk')).toBe('a.apk');
+    expect(inputPathFor('/media/ana/p.forja.json', '/srv/apks/a.apk')).toBe('/srv/apks/a.apk');
   });
 });
 
@@ -42,7 +44,7 @@ describe('ProjectFiles', () => {
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
   });
-  const apk = { path: '/home/ana/a.apk', sha256: SHA, size: 3 };
+  const apk = { path: '/media/ana/a.apk', sha256: SHA, size: 3 };
   const own = () => files.autoPath(SHA);
   const read = (path: string) => readFile(path, 'utf8');
   const listed = async () => (await readdir(files.dir)).sort();
@@ -177,5 +179,22 @@ describe('ProjectFiles', () => {
       ].sort(),
     );
     expect(await read(outside)).toBe(serializeProject(project()));
+  });
+
+  it('clears what a write that was cut left in the profile, and nothing else', async () => {
+    const other = join(files.dir, '.notes.tmp');
+    await writeFile(other, 'mine');
+    await expect(
+      writeAtomic(join(files.dir, 'x.forja.json'), 'x', {
+        files: {
+          ...fs,
+          rename: () => Promise.reject(new Error('cut')),
+          rm: () => Promise.resolve(),
+        },
+      }),
+    ).rejects.toThrow('cut');
+    expect((await listed()).filter((n) => n.endsWith('.tmp'))).toHaveLength(2);
+    await files.prune();
+    expect((await listed()).filter((n) => n.endsWith('.tmp'))).toEqual(['.notes.tmp']);
   });
 });

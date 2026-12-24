@@ -16,7 +16,7 @@ import {
   type ProjectInput,
   type Refusal,
 } from '@shared/project-file';
-import { stampOf, writeAtomic, type Stamp } from './atomic-write';
+import { isTemporaryName, stampOf, writeAtomic, type Stamp } from './atomic-write';
 
 export const LINK_FORMAT = 'forja-link';
 /** Automatic projects with nothing of the user's that are kept. */
@@ -258,12 +258,14 @@ export class ProjectFiles {
 
   /**
    * Removes the profile's projects with nothing made by the user, but the ones used last, and the
-   * links to files that are gone. Nothing outside the profile is ever touched.
+   * links to files that are gone, and what a write cut in the middle left. Before anything is
+   * written there. Nothing outside the profile is ever touched.
    */
   async prune(): Promise<void> {
     const names = await fs.readdir(this.dir).catch(() => []);
     const unused: { path: string; used: number }[] = [];
     for (const name of names) {
+      if (isTemporaryName(name)) await fs.rm(join(this.dir, name), { force: true });
       if (!name.endsWith(PROJECT_SUFFIX)) continue;
       const path = join(this.dir, name);
       const info = await fs.lstat(path).catch(() => null);

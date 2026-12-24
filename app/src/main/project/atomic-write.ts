@@ -24,6 +24,10 @@ export interface WriteOptions {
   readonly files?: AtomicFiles;
 }
 
+const temporaryName = () => `.${randomUUID()}.tmp`;
+/** What a write leaves beside the file if the app is killed in the middle of it. */
+export const isTemporaryName = (name: string): boolean => /^\.[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}\.tmp$/.test(name);
+
 /** The file a chain of symbolic links ends at: the link stays, its target is written. */
 async function followed(path: string, files: AtomicFiles): Promise<string> {
   let target = path;
@@ -42,7 +46,7 @@ export async function writeAtomic(
   { newMode = 0o666, files = fs }: WriteOptions = {},
 ): Promise<Stamp> {
   const target = await followed(path, files);
-  const temporary = join(dirname(target), `.${randomUUID()}.tmp`);
+  const temporary = join(dirname(target), temporaryName());
   let stamp;
   try {
     const old = await files.stat(target).catch(() => null);
