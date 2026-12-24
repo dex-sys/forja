@@ -3,16 +3,25 @@ package forja.contract;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import forja.adapter.JadxProject;
+import forja.adapter.OpenListener;
 import forja.adapter.TextMatcher;
 import forja.protocol.ClassCodeResult;
+import forja.protocol.NodeIds;
+import forja.protocol.TreeNode;
 import forja.protocol.UsagesResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Lazy decompilation with a bounded cache. */
 class CacheContractTest {
@@ -44,8 +53,7 @@ class CacheContractTest {
 
     /**
      * Forja does not keep jadx's usage graph (#34): what jadx copied of it into its nodes must
-     * outlive the unloading that searches do. Outer's code is left out: decompiled again, jadx no
-     * longer inlines its anonymous class, with the graph kept or not.
+     * outlive the unloading that searches do.
      */
     @Test
     void usagesAndCodeAreTheSameAfterASweep() {
@@ -62,21 +70,72 @@ class CacheContractTest {
             }
 
             assertThat(symbols.stream().map(p::usages).toList()).isEqualTo(usages);
-            assertThat(comparable(CLASSES.stream().map(p::classCode).toList()))
-                    .isEqualTo(comparable(code));
+            assertThat(CLASSES.stream().map(p::classCode).toList()).isEqualTo(code);
             assertThat(usages).anySatisfy(u -> assertThat(u.classes()).isNotEmpty());
         }
     }
 
     /**
-     * The code but for Outer's, and for why jadx renamed something: decompiling a class again it no
-     * longer says.
+     * jadx drops what it marked on a class when it loaded the APK each time it unloads it, which is
+     * as soon as it is written, and in a sweep (#165): decompiled again, its anonymous classes came
+     * out apart and the reasons of the renamed names were gone.
      */
-    private static List<String> comparable(List<ClassCodeResult> results) {
-        return results.stream()
-                .filter(r -> !r.classId().equals("Lcom/forja/fixtures/Outer;"))
-                .map(r -> r.code().replaceAll(", reason: [^\\n]*?(?= \\*/)", ""))
-                .toList();
+    @ParameterizedTest
+    @ValueSource(strings = {"/fixtures", "/calls", "/hidden", "/rename", "/renamed", "/overrides"})
+    void everyClassIsTheSameDecompiledAgain(String dir) throws Exception {
+        try (var p = open(dir)) {
+            List<String> classes = classes(p);
+            assertThat(classes).isNotEmpty();
+            List<ClassCodeResult> first = classes.stream().map(p::classCode).toList();
+            assertThat(p.cachedClasses()).isEqualTo(1);
+
+            assertThat(classes.stream().map(p::classCode).toList()).isEqualTo(first);
+
+            var nothing = TextMatcher.compile("no such text", false, false, false);
+            for (int from = 0; from < classes.size(); ) {
+                from = p.searchText(nothing, false, from, classes.size(), () -> {}).next();
+            }
+            assertThat(classes.stream().map(p::classCode).toList()).isEqualTo(first);
+        }
+    }
+
+    /** What the user reads after a rename is what was there, with the new name. */
+    @Test
+    void aRenamedClassKeepsItsAnonymousClassInside() {
+        try (var p = Fixtures.open()) {
+            String before = p.classCode(OUTER).code();
+            assertThat(before).contains("new Runnable() {").doesNotContain("AnonymousClass1");
+
+            p.rename(OUTER + "->task()Ljava/lang/Runnable;", "work");
+
+            assertThat(p.classCode(OUTER).code().lines())
+                    .filteredOn(l -> !l.contains("/* JADX INFO: renamed from: task"))
+                    .isEqualTo(before.replace("task()", "work()").lines().toList());
+        }
+    }
+
+    private static final String OUTER = "Lcom/forja/fixtures/Outer;";
+
+    /** Swept after every class, and only the last one's code kept. */
+    private static JadxProject open(String dir) throws Exception {
+        try (Stream<Path> files = Files.walk(Path.of(Fixtures.class.getResource(dir).toURI()))) {
+            return JadxProject.open(
+                    files.filter(f -> f.toString().endsWith(".smali")).sorted().toList(),
+                    new JadxProject.Options(1, 1, 1),
+                    OpenListener.NONE);
+        }
+    }
+
+    /** The top-level classes of the project's tree. */
+    private static List<String> classes(JadxProject p) {
+        var out = new ArrayList<String>();
+        var pending = new ArrayDeque<>(p.roots());
+        while (!pending.isEmpty()) {
+            TreeNode node = pending.remove();
+            if (node.id().startsWith("L")) out.add(node.id());
+            else if (!NodeIds.isResource(node.id())) pending.addAll(p.children(node.id()));
+        }
+        return out;
     }
 
     /**
