@@ -11,6 +11,8 @@ import java.util.List;
  * @param params types as {@code .overload} takes them: {@code int}, {@code java.lang.String},
  *     {@code [B}, {@code [Ljava.lang.String;}
  * @param returns the same, or {@code void}
+ * @param isGeneric whether the dex file keeps its generic signature: of a parameter {@code T} of a
+ *     constructor, Frida then says {@code java.lang.Object} and not its erased type
  * @param overloads how many methods of that name the class declares, this one included
  * @param sameParams whether another of them takes the same parameters and returns something else,
  *     so {@code .overload} cannot tell them apart
@@ -26,5 +28,6 @@ public record MethodSignatureResult(
         boolean isNative,
         boolean isConstructor,
         boolean isStaticInit,
+        boolean isGeneric,
         int overloads,
         boolean sameParams) {}

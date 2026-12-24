@@ -44,6 +44,15 @@ class MethodSignatureContractTest {
                                         "arrays([B[[I[Ljava/lang/String;[[L"
                                                 + "com/forja/sig/Outer$Inner$Deep;)[J"),
                                 empty("public constructor", "<init>(I)V"),
+                                empty("public constructor", "<init>(Ljava/lang/Number;)V")
+                                        .replace(
+                                                "    .registers",
+                                                "    .annotation system"
+                                                    + " Ldalvik/annotation/Signature;\n"
+                                                    + "        value = { \"<T:Ljava/lang/Number;\","
+                                                    + " \">(TT;)V\" }\n"
+                                                    + "    .end annotation\n"
+                                                    + "    .registers"),
                                 empty("static constructor", "<clinit>()V"),
                                 ".method public native fast(I)J\n.end method\n",
                                 empty("public", "over(I)V"),
@@ -143,6 +152,10 @@ class MethodSignatureContractTest {
         assertThat(constructor.name()).isEqualTo("<init>");
         assertThat(constructor.isConstructor()).isTrue();
         assertThat(constructor.isStaticInit()).isFalse();
+        assertThat(constructor.isGeneric()).isFalse();
+        var generic = of(C + "-><init>(Ljava/lang/Number;)V");
+        assertThat(generic.isGeneric()).isTrue();
+        assertThat(generic.params()).containsExactly("java.lang.Number");
         var clinit = of(C + "-><clinit>()V");
         assertThat(clinit.isStaticInit()).isTrue();
         assertThat(clinit.isConstructor()).isFalse();

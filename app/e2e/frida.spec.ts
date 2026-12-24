@@ -11,12 +11,12 @@ const clear = (app: ElectronApplication) =>
   app.evaluate(({ clipboard }) => clipboard.writeText('untouched'));
 /** The lines of a script that say which method it hooks. */
 const hooked = async (app: ElectronApplication) =>
-  (await clipboard(app)).split('\n').filter((l) => /Java\.use|const method =|^\/\/ com/.test(l));
+  (await clipboard(app)).split('\n').filter((l) => /Java\.use|^ {2}hook\(|^\/\/ com/.test(l));
 
 const GREET = [
   '// com.forja.demo.Greeter.greet(java.lang.String): java.lang.String',
   '  const cls = Java.use("com.forja.demo.Greeter");',
-  '  const method = cls["greet"].overload("java.lang.String");',
+  '  hook(cls["greet"].overload("java.lang.String"));',
 ];
 
 async function greeter(page: Page) {
@@ -61,6 +61,14 @@ test('from the keyboard, in Java and in smali, and on a name or around the caret
   await editor.press('Control+Shift+S');
   const smali = code(page, 'Greeter.smali');
   await expect(smali).toBeFocused();
+  // The call to outside the APK, in smali.
+  await clear(app);
+  await smali.getByText('concat', { exact: true }).click();
+  await smali.press('Control+Shift+H');
+  await expect(said(page)).toHaveText(
+    'A Frida hook is made for a method of the APK, and concat is not one.',
+  );
+  expect(await clipboard(app)).toBe('untouched');
   // Inside greet: the smali writes the static method before it.
   await smali.locator('.cm-line', { hasText: '"Hello, "' }).click();
   await smali.press('Control+Shift+H');
@@ -91,7 +99,7 @@ test('from the menus: a method, a static one, and nothing on a field', async ({ 
   await item(page).click();
   await expect(said(page)).toHaveText('Hook of brand copied.');
   await expect(editor).toBeFocused();
-  expect((await hooked(app))[2]).toBe('  const method = cls["brand"].overload();');
+  expect((await hooked(app))[2]).toBe('  hook(cls["brand"].overload());');
 });
 
 test('a constructor, an abstract method and a static initialiser', async ({ launch }) => {
@@ -107,7 +115,7 @@ test('a constructor, an abstract method and a static initialiser', async ({ laun
   expect(await hooked(app)).toEqual([
     '// com.forja.fixtures.Calc.$init(int): void',
     '  const cls = Java.use("com.forja.fixtures.Calc");',
-    '  const method = cls["$init"].overload("int");',
+    '  hook(cls["$init"].overload("int"));',
   ]);
   expect(await clipboard(app)).not.toContain('result');
 

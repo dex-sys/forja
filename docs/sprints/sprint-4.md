@@ -44,6 +44,7 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-24 | **El perfil se llama `io.github.dex-sys.forja`,** y llega solo si AppArmor 4 se instala después que Forja | `forja`: es el nombre que el usuario habría puesto al suyo para el AppImage, y se lo pisábamos | `packaging/deb/` |
 | 2026-12-24 | **La ficha del paquete (AppStream) va con licencia CC0-1.0.** Solo cubre ese fichero, no Forja | Apache-2.0: el validador de AppStream no la admite para la ficha | `metadata_license` en el `.metainfo.xml` |
 | 2026-12-24 | **El hook de Frida se copia; no se ejecuta ni se guarda.** Va con Ctrl+Mayús+H | Lanzar Frida desde Forja: necesita red local y un dispositivo, y Forja no se conecta a nada | `code/frida-hook.ts` |
+| 2026-12-24 | **Si Frida no distingue dos métodos, el script engancha los dos** y lo dice al arrancar | Elegir uno: podría ser el que no es, sin aviso | `code/frida-hook.ts` |
 | 2026-12-24 | **Un método abstracto o `<clinit>` no tiene hook,** y se dice por qué | Dar un script que fallaría al cargarlo | `code/frida-hook.ts` |
 
 ## Seguimiento

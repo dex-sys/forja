@@ -36,6 +36,7 @@ import {
   type UsageTarget,
   usageTargetOf,
   externalCallAt,
+  externalSmaliCallAt,
   type TraceSymbol,
   traceSymbolOf,
   methodAt,
@@ -518,10 +519,9 @@ export type CallGraphTarget = MethodSymbol | { readonly refused: string; readonl
 function callGraphAt(doc: CodeDocument, pos: number): CallGraphTarget | null {
   if (doc.language !== 'java' && doc.language !== 'smali') return null;
   // A call to outside the APK is about that function, not about the method it is in.
-  const outside =
-    doc.language === 'java' && !annotationAt(doc.annotations, pos)
-      ? externalCallAt(doc.code, pos)
-      : null;
+  const outside = annotationAt(doc.annotations, pos)
+    ? null
+    : (doc.language === 'java' ? externalCallAt : externalSmaliCallAt)(doc.code, pos);
   if (outside) {
     return { refused: strings.code.outsideMethod(outside.name), name: outside.name };
   }

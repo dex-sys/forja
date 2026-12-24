@@ -766,6 +766,8 @@ export interface MethodSignatureResult {
   readonly isNative: boolean;
   readonly isConstructor: boolean;
   readonly isStaticInit: boolean;
+  /** Its class file says generic types (`T`), which Frida may read instead of the erased ones. */
+  readonly isGeneric: boolean;
   /** How many methods of that name the class declares. */
   readonly overloads: number;
   /** Another has the same parameters: `.overload` cannot tell them apart. */

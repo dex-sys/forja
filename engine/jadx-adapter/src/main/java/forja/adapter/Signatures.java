@@ -1,6 +1,7 @@
 package forja.adapter;
 
 import forja.protocol.MethodSignatureResult;
+import jadx.api.plugins.input.data.attributes.JadxAttrType;
 import jadx.core.dex.info.MethodInfo;
 import jadx.core.dex.instructions.args.ArgType;
 import jadx.core.dex.nodes.MethodNode;
@@ -29,6 +30,7 @@ final class Signatures {
                 flags.isNative(),
                 info.getName().equals("<init>"),
                 info.isClassInit(),
+                mth.contains(JadxAttrType.SIGNATURE),
                 named.size(),
                 named.stream()
                                 .filter(m -> m.getArgumentsTypes().equals(info.getArgumentsTypes()))
