@@ -38,6 +38,7 @@ import {
   type TraceSymbol,
   type UsageTarget,
 } from './code-model';
+import type { FlowTarget } from './code-editor';
 import type { UsagesRequest } from './usages';
 import styles from './CodePane.module.css';
 import {
@@ -111,7 +112,7 @@ export function HistoryNav({ history }: { readonly history: HistoryButtons }) {
   );
 }
 
-const VIEW_OPTIONS = [
+export const VIEW_OPTIONS = [
   { id: 'java', label: strings.code.view.java, hint: strings.code.view.showJava },
   { id: 'smali', label: strings.code.view.smali, hint: strings.code.view.showSmali },
 ] as const;
@@ -243,6 +244,8 @@ interface CodePaneProps {
   readonly onFindUsages: (request: UsagesRequest) => void;
   /** Trace a value of the code on screen, in `classId`'s Java (S3-16). */
   readonly onTrace: (symbol: TraceSymbol & { readonly classId: string }) => void;
+  /** Show the flow graph of a method (S2-17). */
+  readonly onFlow: (method: FlowTarget) => void;
   /** How many times a class has been opened from the tree: each time, the focus comes here. */
   readonly opening: number;
   /** Esc in the pane: the focus goes back to the tree. */
@@ -303,6 +306,7 @@ export function CodePane({
   onDefinition,
   onFindUsages,
   onTrace,
+  onFlow,
   opening,
   onLeave,
   onJump,
@@ -603,6 +607,7 @@ export function CodePane({
           onTrace={(symbol) => {
             onTrace({ ...symbol, classId: ready.result.classId });
           }}
+          onFlow={onFlow}
         />
       </>
     );
@@ -627,6 +632,7 @@ export function CodePane({
         }}
         // A file of the APK has no values to trace: the editor never offers it there.
         onTrace={() => undefined}
+        onFlow={() => undefined}
       />
     );
   } else if (file) {

@@ -30,6 +30,8 @@ const FIXTURE = resolve(
 );
 /** The fixtures of the trace (engine/contract-tests/src/test/resources/trace), as an APK. */
 export const TRACE_APK = resolve(FIXTURE, '../forja-trace.apk');
+/** The methods of the flow graph (engine/contract-tests/src/test/resources/flow), as an APK. */
+export const FLOW_APK = resolve(FIXTURE, '../forja-flow.apk');
 const SCREENS = join(__dirname, 'out', 'screens');
 const CACHE = join(__dirname, 'out', 'cache');
 

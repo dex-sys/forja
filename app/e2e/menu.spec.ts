@@ -120,6 +120,7 @@ test('without a project the menus list everything and disable what cannot be don
       'Definition',
       'Find usages',
       'Trace this value',
+      'Show flow graph',
       'Filter classes and files',
     ],
     Tabs: ['Next', 'Previous', 'Move left', 'Move right', 'Keep open', 'Close', 'Close others'],
@@ -268,7 +269,7 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
     File: ['Export the trace…'],
     Edit: ['Copy'],
     View: ['Close usages panel'],
-    Go: ['Back', 'Forward', 'Definition', 'Find usages', 'Trace this value'],
+    Go: ['Back', 'Forward', 'Definition', 'Find usages', 'Trace this value', 'Show flow graph'],
     Tabs: ['Next', 'Previous', 'Move left', 'Move right', 'Close others'],
     Help: [],
   });

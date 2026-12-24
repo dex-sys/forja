@@ -42,7 +42,11 @@ import {
 import type { UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
-import { drawInWorker } from './graph/draw-client';
+import { drawInWorker, flowInWorker } from './graph/draw-client';
+import type { FlowTarget } from './code/code-editor';
+import { FlowPane } from './graph/FlowPane';
+import type { FlowText } from './graph/flow-model';
+import { FlowStore } from './graph/flow-store';
 import { TracePane, type TracePaneHandle } from './graph/TracePane';
 import { TraceStore } from './graph/trace-store';
 import { DropZone } from './project/DropZone';
@@ -126,9 +130,13 @@ function newSearchStore(): SearchStore {
   });
 }
 
-/** The traces of one project (S3-16), by the id of their tab's node. */
-function newTraces(project: string | null) {
-  return { project, stores: new Map<GraphNode['id'], TraceStore>() };
+/** The graphs of one project (S3-16, S2-17), by the id of their tab's node. */
+function newGraphs(project: string | null) {
+  return {
+    project,
+    stores: new Map<GraphNode['id'], TraceStore>(),
+    flows: new Map<GraphNode['id'], { readonly store: FlowStore; readonly owner: string }>(),
+  };
 }
 
 export function App() {
@@ -217,21 +225,24 @@ export function App() {
     [searchStore, openProject],
   );
 
-  // The traces (S3-16): each keeps its graph while its tab, or the history, may bring it back.
-  const [traced, setTraced] = useState(() => newTraces(null));
-  if (openProject !== null && openProject !== traced.project) setTraced(newTraces(openProject));
+  // The traces (S3-16) and flow graphs (S2-17): each keeps its graph while its tab, or the
+  // history, may bring it back.
+  const [traced, setTraced] = useState(() => newGraphs(null));
+  if (openProject !== null && openProject !== traced.project) setTraced(newGraphs(openProject));
   const traceCount = useRef(0);
   const tracePane = useRef<TracePaneHandle>(null);
   useEffect(
     () => () => {
       for (const store of traced.stores.values()) store.close();
+      for (const { store } of traced.flows.values()) store.close();
     },
     [traced],
   );
-  // A graph whose tab is gone, however it went: its trace goes too.
+  // A graph whose tab is gone, however it went: what it has under way goes too.
   useEffect(() => {
     const open = new Set(tabs?.set.tabs.map((t) => t.node.id));
     for (const [id, store] of traced.stores) if (!open.has(id)) store.close();
+    for (const [id, { store }] of traced.flows) if (!open.has(id)) store.close();
   }, [tabs, traced]);
   // The last code tab in front: its code stays behind a graph.
   const [lastCode, setLastCode] = useState<number | null>(null);
@@ -277,6 +288,7 @@ export function App() {
       // A graph (S3-16) covers the code, as Search does: what is behind takes no keys.
       const graph = active && !isCodeNode(active.node) ? active.node : null;
       const graphStore = graph ? traced.stores.get(graph.id) : undefined;
+      const flowGraph = graph ? traced.flows.get(graph.id) : undefined;
       const covered = searching || graph !== null;
       const coded = codeTabOf(tabsHere, lastCode);
       /** The tree knows nothing of graphs. */
@@ -420,8 +432,34 @@ export function App() {
         const id = `graph:${String(++traceCount.current)}` as GraphNode['id'];
         const store = new TraceStore(symbol, window.forja.trace, drawInWorker);
         traced.stores.set(id, store);
-        go({ node: { id, kind: 'graph', name: symbol.name, hasChildren: false }, target: null });
+        go({
+          node: { id, kind: 'graph', what: 'trace', name: symbol.name, hasChildren: false },
+          target: null,
+        });
         void store.run();
+      };
+      // A method's flow graph (S2-17): the same method goes to its tab, at the caret's block.
+      const showFlow = ({ nodeId, name, owner, at }: FlowTarget) => {
+        for (const tab of tabsHere.tabs) {
+          if (isCodeNode(tab.node)) continue;
+          const open = traced.flows.get(tab.node.id);
+          if (open?.store.method.id !== nodeId) continue;
+          open.store.reveal(at);
+          go({ node: tab.node, target: null });
+          return;
+        }
+        const id = `graph:${String(++traceCount.current)}` as GraphNode['id'];
+        const store = new FlowStore({ id: nodeId, name }, at, window.forja.flow, flowInWorker);
+        traced.flows.set(id, { store, owner });
+        go({
+          node: { id, kind: 'graph', what: 'flow', name, hasChildren: false },
+          target: null,
+        });
+        void store.load();
+      };
+      // From a block to its line in the code, in the view the line is of.
+      const openLine = (classId: string, { view, start: at, text }: FlowText) => {
+        openAt(classId, { at, view, expect: { text, from: 0, to: text.length } });
       };
       // From a graph to the code: a jump to the place, marked as a search's is.
       const openPlaced = ({ classId, view, place }: TracePlaceResult) => {
@@ -439,6 +477,11 @@ export function App() {
           return true;
         },
         switchView: () => {
+          if (flowGraph && !searching) {
+            const { store } = flowGraph;
+            void store.show(store.snapshot().view === 'java' ? 'smali' : 'java');
+            return true;
+          }
           if (!active || covered) return false;
           codePane.current?.switchView();
           return true;
@@ -490,7 +533,13 @@ export function App() {
         // A graph in front has its own Find (S3-18).
         if (graph && !searching) Object.assign(run, tracePane.current?.commands());
         // A file of the APK has one view (S2-10).
-        const view = !covered && active && active.node.kind !== 'file' ? active.view : null;
+        // A flow graph has both too (S2-17).
+        const view =
+          flowGraph && !searching
+            ? flowGraph.store.snapshot().view
+            : !covered && active && active.node.kind !== 'file'
+              ? active.view
+              : null;
         if (view !== null) {
           const to = (wanted: typeof view) => () => {
             if (wanted !== view) actions.switchView?.();
@@ -611,6 +660,7 @@ export function App() {
                       tree.current?.focus(coded?.node.id);
                     }}
                     onTrace={startTrace}
+                    onFlow={showFlow}
                     onJump={(to) => {
                       record(visit(historyHere, codePane.current?.here() ?? null, to));
                     }}
@@ -642,6 +692,28 @@ export function App() {
                         onForward: () => travel?.(1),
                       }}
                       onOpen={openPlaced}
+                      onLeave={() => {
+                        tree.current?.focus(undefined);
+                      }}
+                    />
+                  </div>
+                )}
+                {graph && flowGraph && (
+                  <div className={styles.search} data-behind={searching || undefined}>
+                    <FlowPane
+                      key={graph.id}
+                      store={flowGraph.store}
+                      name={graph.name}
+                      owner={flowGraph.owner}
+                      behind={searching}
+                      focusRequest={openings}
+                      history={{
+                        canGoBack: canGoBack(historyHere),
+                        canGoForward: canGoForward(historyHere),
+                        onBack: () => travel?.(-1),
+                        onForward: () => travel?.(1),
+                      }}
+                      onOpen={openLine}
                       onLeave={() => {
                         tree.current?.focus(undefined);
                       }}

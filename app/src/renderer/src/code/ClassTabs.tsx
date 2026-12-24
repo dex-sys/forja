@@ -276,7 +276,7 @@ export function ClassTabs({
                     openMenu(tab.id, e);
                   }}
                 >
-                  {graph && <span>{strings.trace.tab}</span>}
+                  {!isCodeNode(tab.node) && <span>{strings[tab.node.what].tab}</span>}
                   <span className={cx(styles.name, 'ident')}>
                     <OddName text={tab.name} />
                   </span>
@@ -326,7 +326,7 @@ export function ClassTabs({
 
 /** A tab's name for screen readers. */
 function spokenTab(tab: ClassTabItem): string {
-  const label = isCodeNode(tab.node) ? tab.name : strings.trace.spokenTab(tab.name);
+  const label = isCodeNode(tab.node) ? tab.name : strings[tab.node.what].spokenTab(tab.name);
   const name = tab.fixed ? label : strings.tabs.preview(label);
   return hasOdd(tab.name) ? strings.odd.named(name) : name;
 }

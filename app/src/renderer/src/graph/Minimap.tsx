@@ -3,12 +3,11 @@
 import { memo, useMemo, type PointerEvent as ReactPointerEvent } from 'react';
 import { cx } from '../ui/cx';
 import { minimapOf, shownRect, viewAt } from './minimap';
-import type { Box, Drawing } from './model';
 import styles from './TracePane.module.css';
-import type { Size, View } from './view-math';
+import type { Rect, Size, StageDrawing, View } from './view-math';
 
 interface MinimapProps {
-  readonly drawing: Drawing;
+  readonly drawing: StageDrawing;
   readonly view: View;
   readonly canvas: Size;
   readonly selected: string | null;
@@ -62,7 +61,7 @@ export function Minimap({ drawing, view, canvas, selected, found, onView }: Mini
   );
 }
 
-const rect = ({ x, y, width, height }: Box) =>
+const rect = ({ x, y, width, height }: Rect) =>
   `M${String(x)} ${String(y)}h${String(width)}v${String(height)}h${String(-width)}z`;
 
 /** The boxes, as few paths: moving the view draws none of them again. */
@@ -71,13 +70,13 @@ const Boxes = memo(function Boxes({
   selected,
   found,
 }: {
-  readonly drawing: Drawing;
+  readonly drawing: StageDrawing;
   readonly selected: string | null;
   readonly found: ReadonlySet<number>;
 }) {
   const all = useMemo(() => drawing.boxes.map(rect).join(''), [drawing]);
   const start = drawing.boxes[drawing.origin];
-  const chosen = drawing.boxes.find((box) => box.node.id === selected);
+  const chosen = drawing.boxes.find((box) => box.id === selected);
   return (
     <>
       <path d={all} />

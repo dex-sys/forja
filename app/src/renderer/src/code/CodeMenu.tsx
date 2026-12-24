@@ -12,6 +12,7 @@ export interface CodeMenuState {
   readonly canGoToDefinition: boolean;
   readonly canFindUsages: boolean;
   readonly canTrace: boolean;
+  readonly canShowFlow: boolean;
   readonly canCopy: boolean;
 }
 
@@ -20,6 +21,7 @@ interface CodeMenuProps {
   readonly onGoToDefinition: () => void;
   readonly onFindUsages: () => void;
   readonly onTrace: () => void;
+  readonly onFlow: () => void;
   readonly onCopy: () => void;
   readonly onClose: () => void;
 }
@@ -29,13 +31,14 @@ interface CodeMenuProps {
  * that do not apply where it opened disabled but listed, so they are always where they were.
  * React Aria gives it the menu's keys, and the focus goes back to the code when it closes.
  */
-export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onCopy, onClose }: CodeMenuProps) {
+export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow, onCopy, onClose }: CodeMenuProps) {
   // The point it opens at: an empty box there, for the popover to place itself against.
   const anchor = useRef<HTMLDivElement>(null);
   const disabled = [
     ...(menu.canGoToDefinition ? [] : ['definition']),
     ...(menu.canFindUsages ? [] : ['usages']),
     ...(menu.canTrace ? [] : ['trace']),
+    ...(menu.canShowFlow ? [] : ['flow']),
     ...(menu.canCopy ? [] : ['copy']),
   ];
   return (
@@ -60,6 +63,7 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onCopy
             if (key === 'definition') onGoToDefinition();
             else if (key === 'usages') onFindUsages();
             else if (key === 'trace') onTrace();
+            else if (key === 'flow') onFlow();
             else if (key === 'copy') onCopy();
           }}
         >
@@ -74,6 +78,10 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onCopy
           <MenuItem id="trace" textValue={strings.code.menu.trace} className={cx(styles.item)}>
             <Text slot="label">{strings.code.menu.trace}</Text>
             <Keyboard className={cx(styles.keys)}>{keysText('trace')}</Keyboard>
+          </MenuItem>
+          <MenuItem id="flow" textValue={strings.code.menu.flow} className={cx(styles.item)}>
+            <Text slot="label">{strings.code.menu.flow}</Text>
+            <Keyboard className={cx(styles.keys)}>{keysText('flow')}</Keyboard>
           </MenuItem>
           <Separator className={cx(styles.separator)} />
           <MenuItem id="copy" textValue={strings.code.menu.copy} className={cx(styles.item)}>

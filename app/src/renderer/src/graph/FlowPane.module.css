@@ -1,0 +1,154 @@
+/* The flow graph of a method (S2-17). The pane, its toolbar, canvas and foot are the trace's
+   (TracePane.module.css); these are the blocks and the lines. */
+
+/* Its size is flow-model.ts's: the padding, border and line height here add up to it. */
+.block {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 7px 10px;
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-overlay);
+  color: var(--syntax-text);
+  font-family: var(--font-code);
+  font-size: var(--size-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.line {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  line-height: 18px;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+.more {
+  color: var(--color-fg-muted);
+  font-family: var(--font-ui);
+}
+.block:hover {
+  border-color: var(--color-fg-subtle);
+}
+/* Where the method leaves: a heavier foot, and its tag. */
+.end {
+  border-bottom-color: var(--color-fg-subtle);
+  box-shadow: inset 0 -2px 0 var(--color-fg-subtle);
+}
+/* The entry: accent and its tag. Never colour alone. */
+.start,
+.start:hover {
+  border-color: var(--color-accent);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+.selected {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.tag {
+  position: absolute;
+  top: -9px;
+  right: 8px;
+  overflow: hidden;
+  padding: 0 var(--space-2);
+  background: var(--color-bg-editor);
+  color: var(--color-fg-muted);
+  font-family: var(--font-ui);
+  font-weight: var(--weight-medium);
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.start .tag {
+  color: var(--color-accent-text);
+}
+.looped .tag {
+  color: var(--color-warning);
+}
+
+/* The editor's colours (code/code-editor.ts), for the blocks. */
+.block :global(.tok-keyword) {
+  color: var(--syntax-keyword);
+}
+.block :global(.tok-type) {
+  color: var(--syntax-type);
+}
+.block :global(.tok-method) {
+  color: var(--syntax-method);
+}
+.block :global(.tok-field) {
+  color: var(--syntax-field);
+}
+.block :global(.tok-constant) {
+  color: var(--syntax-constant);
+}
+.block :global(.tok-number) {
+  color: var(--syntax-number);
+}
+.block :global(.tok-string) {
+  color: var(--syntax-string);
+}
+/* Not the editor's comment grey: on a block it would not reach 4.5:1. */
+.block :global(.tok-comment) {
+  color: var(--color-fg-muted);
+  font-style: italic;
+}
+.block :global(.tok-annotation) {
+  color: var(--syntax-annotation);
+}
+.block :global(.tok-punctuation) {
+  color: var(--syntax-punctuation);
+}
+
+/* Each way has its colour and, for yes, no and jump, its label. A loop's is heavier; an
+   exception's, dashed. */
+.plain {
+  --flow-line: var(--color-fg-subtle);
+}
+.yes {
+  --flow-line: var(--color-success);
+}
+.no {
+  --flow-line: var(--color-danger);
+}
+.loop {
+  --flow-line: var(--color-warning);
+}
+.way {
+  fill: none;
+  stroke: var(--flow-line);
+  stroke-width: 1.5;
+}
+.loop .way {
+  stroke-width: 2.5;
+}
+.throws .way {
+  stroke-dasharray: 5 4;
+}
+.head {
+  fill: var(--flow-line);
+}
+/* The ways of the selected block: the same colour, thicker. */
+.on .way {
+  stroke-width: 3;
+}
+.on.loop .way {
+  stroke-width: 4;
+}
+
+.label {
+  position: absolute;
+  padding: 0 var(--space-1);
+  background: var(--color-bg-editor);
+  color: var(--flow-line);
+  font-size: var(--size-xs);
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.label.plain {
+  color: var(--color-fg-muted);
+}

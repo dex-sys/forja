@@ -54,6 +54,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('definition', 'navigate', [['F12'], ['Ctrl', 'Click']], WHERE.code),
   entry('usages', 'navigate', [['Shift', 'F12']], WHERE.code),
   entry('trace', 'navigate', [['Ctrl', 'Shift', 'T']], WHERE.code),
+  entry('flow', 'navigate', [['Space']], WHERE.code),
   entry('back', 'navigate', [['Alt', '←'], ['Mouse back']]),
   entry('forward', 'navigate', [['Alt', '→'], ['Mouse forward']]),
   entry('goToLine', 'navigate', [['Ctrl', 'Alt', 'G']], WHERE.code),
@@ -84,20 +85,21 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('selectAll', 'code', [['Ctrl', 'A']], WHERE.code),
   entry('contextMenu', 'code', [['Shift', 'F10'], ['Menu']], WHERE.codeAndTabs),
 
-  entry('traceMove', 'trace', [['↑'], ['↓'], ['←'], ['→']], WHERE.trace),
-  entry('traceStart', 'trace', [['Home']], WHERE.trace),
-  entry('traceOpen', 'trace', [['Enter']], WHERE.trace),
-  entry('traceZoomIn', 'trace', [['+'], ['Ctrl', 'Wheel']], WHERE.trace),
-  entry('traceZoomOut', 'trace', [['-'], ['Ctrl', 'Wheel']], WHERE.trace),
-  entry('traceFit', 'trace', [['0']], WHERE.trace),
-  entry('traceFull', 'trace', [['1']], WHERE.trace),
+  entry('traceMove', 'trace', [['↑'], ['↓'], ['←'], ['→']], WHERE.graph),
+  entry('traceStart', 'trace', [['Home']], WHERE.graph),
+  entry('traceOpen', 'trace', [['Enter']], WHERE.graph),
+  entry('flowOpen', 'trace', [['Space']], WHERE.flow),
+  entry('traceZoomIn', 'trace', [['+'], ['Ctrl', 'Wheel']], WHERE.graph),
+  entry('traceZoomOut', 'trace', [['-'], ['Ctrl', 'Wheel']], WHERE.graph),
+  entry('traceFit', 'trace', [['0']], WHERE.graph),
+  entry('traceFull', 'trace', [['1']], WHERE.graph),
   entry('traceExpand', 'trace', [['E']], WHERE.trace),
   entry('traceMore', 'trace', [['Shift', 'E']], WHERE.trace),
   entry(
     'tracePan',
     'trace',
     [['Shift', '↑'], ['Shift', '↓'], ['Shift', '←'], ['Shift', '→']],
-    WHERE.trace,
+    WHERE.graph,
   ),
 
   // Alt alone is followed by the bar itself (menu/alt-key.ts): no combination matches it.
@@ -146,6 +148,7 @@ const EVENT_KEYS: Readonly<Record<string, string>> = {
   Esc: 'escape',
   PgUp: 'pageup',
   PgDn: 'pagedown',
+  Space: ' ',
 };
 
 const MODIFIERS = ['Ctrl', 'Shift', 'Alt'];

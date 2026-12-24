@@ -21,6 +21,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - **Exportar un rastreo** (S3-19): Ctrl+E, el botón del grafo o File > "Export the trace…" lo guardan en un
   fichero HTML que se abre en cualquier navegador, sin red. Lleva el grafo tal como se ve, con zoom, y dos
   tablas con sus funciones y sus pasos. Dice de qué APK es (nombre y SHA-256) y si el rastreo está completo.
+- **Grafo de flujo de un método** (S2-17): Espacio sobre un método, como en IDA (o clic derecho, o el menú Go),
+  abre en una pestaña sus bloques, de arriba abajo, con las líneas en ángulo recto. "yes" y "no" van con color y
+  etiqueta, los bucles resaltados y las excepciones discontinuas. Java o smali sin perder el bloque elegido, con
+  zoom, minimapa y todo con el teclado: flechas entre bloques, e Intro, Espacio o un clic van a su línea.
 
 ### Corregido
 - Un menú de la barra abierto justo después de cerrar otro ya no se cierra solo.

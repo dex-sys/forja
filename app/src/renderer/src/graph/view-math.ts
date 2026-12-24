@@ -78,6 +78,18 @@ export function regionOf(view: View, canvas: Size): Rect {
   return { x, y, width, height };
 }
 
+/** A box a graph's stage moves between, and draws in its minimap. */
+export interface StageBox extends Rect {
+  readonly id: string;
+}
+
+/** What a stage knows of a graph, whatever it is of: its size, its boxes and where it starts. */
+export interface StageDrawing extends Size {
+  /** The index of the box it starts in. */
+  readonly origin: number;
+  readonly boxes: readonly StageBox[];
+}
+
 export const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 

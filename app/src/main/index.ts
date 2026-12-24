@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, Menu, session } from 'electron';
 import { IpcChannels } from '@shared/engine-status';
 import { ProjectChannels } from '@shared/project';
 import { CodeChannels } from '@shared/code';
+import { FlowChannels } from '@shared/flow';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
 import { TreeChannels } from '@shared/tree';
 import { WindowChannels, type ZoomCommand } from '@shared/window';
@@ -32,6 +33,7 @@ import {
   parseTraceStartArgs,
   TraceService,
 } from './project/trace-service';
+import { FlowService, parseFlowArgs, parseFlowCancelArgs } from './project/flow-service';
 import { exportTrace, parseTraceExportArgs } from './project/trace-export';
 import { parseUsagesArgs, parseUsagesInArgs, UsagesService } from './project/usages-service';
 import { parseFilterArgs, parseNodeIdArgs, TreeService } from './project/tree-service';
@@ -105,6 +107,7 @@ const usages = new UsagesService({ engine, state: () => project.state });
 const symbols = new SymbolsService({ engine, state: () => project.state });
 const search = new SearchService({ engine, state: () => project.state });
 const trace = new TraceService({ engine, state: () => project.state });
+const flow = new FlowService({ engine, state: () => project.state });
 
 let mainWindow: BrowserWindow | undefined;
 
@@ -264,6 +267,12 @@ handleFromApp(TraceChannels.expand, appUrl, parseTraceExpandArgs, (id, nodeId, m
 handleFromApp(TraceChannels.close, appUrl, parseTraceArgs, (id) => trace.close(id));
 handleFromApp(TraceChannels.place, appUrl, parseTracePlaceArgs, (point) => trace.place(point));
 handleFromApp(TraceChannels.export, appUrl, parseTraceExportArgs, saveTrace);
+  handleFromApp(FlowChannels.get, appUrl, parseFlowArgs, (request, methodId, view) =>
+    flow.get(request, methodId, view),
+  );
+  handleFromApp(FlowChannels.cancel, appUrl, parseFlowCancelArgs, (request) => {
+    flow.cancel(request);
+  });
 handleFromApp(CodeChannels.characters, appUrl, parseCharactersArgs, (points) =>
   characterNames(engine, points),
 );

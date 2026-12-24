@@ -280,7 +280,8 @@ por las funciones del proyecto y responde con un grafo:
   clase que las contiene, y `classId` es el de esa.
 - **Las aristas** son de salto, de `switch` y de excepción. Las de excepción solo salen de bloques con
   una instrucción que Dalvik marca como capaz de lanzar.
-- **El código muerto se queda**, detrás de lo que se ejecuta.
+- **El código muerto se queda**, detrás de lo que se ejecuta. El `nop` que solo alinea los datos de un
+  `switch` o de un array, no.
 - **`back` marca las aristas que cierran un bucle.** Sin ellas el grafo no tiene ciclos.
 - **`holds` dice si la condición que enseña el bloque se cumple en esa arista.** El bytecode suele saltar
   cuando la condición de Java es falsa. En smali es la del salto. En Java se mira si cada camino cae
@@ -292,6 +293,18 @@ por las funciones del proyecto y responde con un grafo:
 - **Límites:** 1.000 bloques, los más cercanos a la entrada, y 200 líneas por bloque. Se dice cuánto falta.
 - **Hilos:** la vista Java puede decompilar y va con `class/code`. La de smali va con los compartidos.
   Se guardan los 32 últimos grafos.
+
+**Vista del grafo de flujo, S2-17** ([ADR-0007](adr/0007-grafo-de-flujo.md)). Comparte con el rastreo el
+lienzo (`GraphStage`: zoom, arrastre, foco, teclas y minimapa); lo suyo son los bloques y las líneas.
+- **El grafo cruza a la ventana como texto** (`flow:get`), como el del rastreo, y se cancela con `flow:cancel`.
+  El mismo worker mide las cajas y las coloca (`flow-model`, `flow-layout`); la ventana solo pinta lo que se ve,
+  y colorea el código de un bloque la primera vez que lo pinta, con la gramática del editor.
+- **La fila de un bloque es su camino más largo desde la entrada**, sin contar las aristas `back`. Una línea que
+  salta filas o sube tiene su carril, así que nunca pasa por debajo de una caja.
+- **"yes" y "no" salen solo de `holds`**, nunca de que el salto se tome: el bytecode salta a menudo cuando la
+  condición de Java es falsa. Sin `holds`, la arista que salta dice "jump".
+- **Las etiquetas de bloque** (Start, Loop, Case, Catch…) van sobre la caja a la que llega la línea, así que no
+  se tapan entre sí, y las líneas entran por su izquierda.
 
 ## 3. Identificadores estables
 
