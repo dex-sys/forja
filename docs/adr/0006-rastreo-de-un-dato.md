@@ -112,6 +112,26 @@ El 30 % llega al límite de 100, y es por los pasos posibles: en los 312 rastreo
 el 92 % de las aristas lo son. El 76 % de sus funciones no tiene paquete: son librerías ofuscadas, que no se
 reconocen por su nombre. Por eso el motor sigue primero lo cierto, y la vista podrá ocultar lo posible (#106). Con un límite de 2.000, el más lento de 100 rastreos al azar tardó 839 ms.
 
+## Grafos grandes (#107)
+
+El límite de 100 se amplía de 100 en 100, hasta 2.000. Medido en la app, ampliando un rastreo hasta el máximo:
+
+| | Binary Eye (7,5 MB) | Element (74 MB) |
+|---|---|---|
+| Abrir el APK | 4,2 s | 26,9 s |
+| Primer rastreo del proyecto | 0,9 s | 4,4 s |
+| Los demás, con límite 100: mediana y p90 | 4,3 y 19,5 ms (79) | 8,1 y 63,4 ms (270) |
+| El más lento de ellos | 88 ms | 6,1 s |
+| Cada ampliación de 100, de 100 a 2.000 | 0,11 a 0,38 s | 0,10 a 0,39 s |
+| Tareas de más de 50 ms al ampliar, mover y encajar | ninguna | ninguna |
+| Memoria del motor: APK abierto y final | 0,37 y 0,61 GB | 2,4 y 3,6 GB |
+
+- **Al abrir la pestaña del grafo sí hay alguna tarea de más de 50 ms:** 55 ms en Binary Eye, 67 y 54 ms en
+  Element, y hasta 116 ms en otras pruebas, casi siempre en el primer grafo de la sesión.
+- **Antes de hacer el dibujo en el worker,** a partir de unas 600 funciones cada ampliación paraba la ventana
+  de 50 a 128 ms: la mitad por recibir el grafo como objetos y la otra mitad por preparar el dibujo.
+- **Los segundos de Element** son pasos que no se parten; está en #114.
+
 ## Callbacks (#106)
 
 Si una función de fuera recibe el dato y un objeto al que Android puede llamar (una interfaz como
