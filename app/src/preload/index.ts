@@ -18,7 +18,7 @@ import {
   type TreeNode,
 } from '@shared/protocol';
 import { CodeChannels, type UsagesSearch } from '@shared/code';
-import { TraceChannels, type TraceAnswer } from '@shared/trace';
+import { TraceChannels, type TraceAnswer, type TraceExportAnswer } from '@shared/trace';
 import { TreeChannels } from '@shared/tree';
 import { WindowChannels, type WindowState, type ZoomCommand } from '@shared/window';
 
@@ -138,6 +138,9 @@ const api = {
       ipcRenderer.invoke(TraceChannels.close, trace) as Promise<void>,
     place: (point: TracePoint): Promise<TracePlaceResult | null> =>
       ipcRenderer.invoke(TraceChannels.place, point) as Promise<TracePlaceResult | null>,
+    /** Asks where to save the document of a trace (S3-19), and writes it. */
+    export: (html: string, name: string): Promise<TraceExportAnswer> =>
+      ipcRenderer.invoke(TraceChannels.export, html, name) as Promise<TraceExportAnswer>,
   },
   window: {
     state: (): Promise<WindowState | null> =>

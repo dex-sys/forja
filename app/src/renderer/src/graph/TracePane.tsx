@@ -1,6 +1,6 @@
 // The tab of a traced value (S3-16): a toolbar, the graph, the details of one function and a
 // legend. Its state is the store's, so it can go away and come back as it was.
-import { Check, Maximize, Minus, Plus } from 'lucide-react';
+import { Check, Download, Maximize, Minus, Plus } from 'lucide-react';
 import {
   useEffect,
   useImperativeHandle,
@@ -14,7 +14,12 @@ import {
   type Ref,
 } from 'react';
 import { ToggleButton } from 'react-aria-components';
-import { TRACE_MAX, type TracePlaceResult, type TracePoint } from '@shared/protocol';
+import {
+  TRACE_MAX,
+  type ProjectSummary,
+  type TracePlaceResult,
+  type TracePoint,
+} from '@shared/protocol';
 import { HistoryNav, type HistoryButtons } from '../code/CodePane';
 import { FindBar } from '../code/FindBar';
 import { formatCount } from '../format';
@@ -60,7 +65,7 @@ const DIRECTIONS = (['both', 'from', 'to'] as const).map((id) => ({
 
 export interface TracePaneHandle {
   /** What the menu bar can do in the graph now (S2-23). */
-  commands(): Partial<Record<'find' | 'findNext' | 'findPrevious', () => void>>;
+  commands(): Partial<Record<'find' | 'findNext' | 'findPrevious' | 'exportTrace', () => void>>;
 }
 
 interface TracePaneProps {
@@ -68,6 +73,8 @@ interface TracePaneProps {
   readonly store: TraceStore;
   /** The value's name. */
   readonly name: string;
+  /** The open APK: an exported graph says which it is of. */
+  readonly project: ProjectSummary;
   /** Another tab is in front of it (Search): answers that open code are dropped. */
   readonly behind: boolean;
   /** How many times the focus was asked to come to the tab's content. */
@@ -81,6 +88,7 @@ interface TracePaneProps {
 export function TracePane({
   store,
   name,
+  project,
   behind,
   focusRequest,
   history,
@@ -92,7 +100,7 @@ export function TracePane({
   const { drawing } = state;
   const pane = useRef<HTMLElement>(null);
   const canvas = useRef<GraphCanvasHandle>(null);
-  const [placeError, setPlaceError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const slow = useSlow(state.status === 'tracing');
 
   const current = drawing ? currentOf(drawing, state.selected) : 0;
@@ -112,16 +120,41 @@ export function TracePane({
   }, []);
   const open = (point: TracePoint | null) => {
     if (!point) return;
-    setPlaceError(null);
+    setProblem(null);
     store.place(point).then(
       (placed) => {
         const now = latest.current;
         if (placed && now.mounted && !now.behind) now.onOpen(placed);
       },
       (e: unknown) => {
-        setPlaceError(ipcErrorMessage(e));
+        setProblem(strings.trace.placeFailed(ipcErrorMessage(e)));
       },
     );
+  };
+
+  // To one HTML file (S3-19). The answer is of the drawing exported: another one takes it away.
+  const [exported, setExported] = useState<Drawing | null>(null);
+  const exporting = useRef(false);
+  const exportGraph = async () => {
+    if (!drawing || exporting.current) return;
+    exporting.current = true;
+    setProblem(null);
+    setExported(null);
+    try {
+      const html = await store.document({
+        name,
+        project,
+        forjaVersion: __FORJA_VERSION__,
+        date: new Date(),
+      });
+      if (html !== null && (await window.forja.trace.export(html, name)) === 'saved') {
+        setExported(drawing);
+      }
+    } catch (e) {
+      setProblem(strings.trace.exportFailed(ipcErrorMessage(e)));
+    } finally {
+      exporting.current = false;
+    }
   };
 
   // The focus comes to the graph when the tab does; while there is no graph yet the pane holds
@@ -203,16 +236,18 @@ export function TracePane({
             findPrevious: () => {
               stepFind(-1);
             },
+            exportTrace: () => void exportGraph(),
           }
         : {},
   }));
 
-  // Ctrl+F, F3 and Shift+F3; Esc closes the bar, or else goes back to the tree.
+  // Ctrl+F, F3 and Shift+F3, and Ctrl+E; Esc closes the bar, or else goes back to the tree.
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.nativeEvent.defaultPrevented) return;
     const previous = matches(e, 'findPrevious');
     if (matches(e, 'find')) openFind();
     else if (previous || matches(e, 'findNext')) stepFind(previous ? -1 : 1);
+    else if (matches(e, 'exportTrace')) void exportGraph();
     else if (e.key === 'Escape' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
       if (finding) closeFind();
       else onLeave();
@@ -294,6 +329,14 @@ export function TracePane({
           >
             <Maximize {...iconProps} />
           </IconButton>
+          <IconButton
+            label={strings.trace.exportButton}
+            shortcut={keysOf('exportTrace')}
+            isDisabled={!drawing}
+            onPress={() => void exportGraph()}
+          >
+            <Download {...iconProps} />
+          </IconButton>
         </div>
       </div>
       <div className={cx(styles.body)}>
@@ -368,17 +411,18 @@ export function TracePane({
         </div>
       </div>
       <div className={cx(styles.foot)}>
-        {placeError !== null && (
+        {problem !== null && (
           <span className={cx(styles.problem)} role="alert">
-            {strings.trace.placeFailed(placeError)}
+            {problem}
           </span>
         )}
-        {drawing && placeError === null && (
+        {drawing && problem === null && (
           // Not read out slice by slice: the count when it ends.
           <span role="status" aria-busy={state.status === 'tracing'}>
             {summary(drawing)}
           </span>
         )}
+        <span role="status">{exported !== null && exported === drawing && strings.trace.exported}</span>
         {canFollow && (
           <Followed
             label={strings.trace.showMore(SHOW_MORE)}

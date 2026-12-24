@@ -1,10 +1,10 @@
 // One worker for the app, made at the first drawing and reused (S3-16).
-import type { DrawRequest } from './draw.worker';
+import type { DrawAnswer, DrawRequest } from './draw.worker';
 import type { Drawing } from './model';
 import type { Drawer } from './trace-store';
 
 interface Waiting {
-  readonly resolve: (drawing: Drawing) => void;
+  readonly resolve: (text: string) => void;
   readonly reject: (error: Error) => void;
 }
 
@@ -14,15 +14,10 @@ let count = 0;
 
 function start(): Worker {
   const made = new Worker(new URL('./draw.worker.ts', import.meta.url), { type: 'module' });
-  made.onmessage = (e: MessageEvent<{ request: number; drawing: string }>) => {
-    const { request } = e.data;
-    const drawing = JSON.parse(e.data.drawing) as Drawing;
-    // Reading a big drawing takes a while, and showing it too: not in the same task.
-    setTimeout(() => {
-      // An answer nobody waits for is dropped.
-      waiting.get(request)?.resolve(drawing);
-      waiting.delete(request);
-    }, 0);
+  made.onmessage = (e: MessageEvent<DrawAnswer>) => {
+    // An answer nobody waits for is dropped.
+    waiting.get(e.data.request)?.resolve(e.data.text);
+    waiting.delete(e.data.request);
   };
   // It did not load, or it threw: whoever waits hears it, and the next drawing gets a new one.
   made.onerror = () => {
@@ -34,11 +29,20 @@ function start(): Worker {
   return made;
 }
 
-export const drawInWorker: Drawer = (graph, filter) =>
-  new Promise((resolve, reject) => {
+const ask = (message: Omit<DrawRequest, 'request'>) =>
+  new Promise<string>((resolve, reject) => {
     worker ??= start();
     const request = ++count;
     waiting.set(request, { resolve, reject });
-    const message: DrawRequest = { request, graph, filter };
-    worker.postMessage(message);
+    worker.postMessage({ request, ...message } satisfies DrawRequest);
   });
+
+export const drawInWorker: Drawer = {
+  draw: async (graph, filter) => {
+    const drawing = JSON.parse(await ask({ graph, filter })) as Drawing;
+    // Reading a big drawing takes a while, and showing it too: not in the same task.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return drawing;
+  },
+  document: (graph, filter, about) => ask({ graph, filter, about }),
+};

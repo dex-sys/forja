@@ -1,5 +1,7 @@
 // Tracing a value (S3-16): from the code to the graph and back, with the keyboard and the mouse.
-import type { Page } from '@playwright/test';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { ElectronApplication, Page } from '@playwright/test';
 import {
   caretIn,
   code,
@@ -47,6 +49,9 @@ const overlaps = (page: Page) =>
       });
     });
 
+/** How many functions there are, in the foot. */
+const summaryOf = (page: Page) => pane(page).getByRole('status').filter({ hasText: 'function' });
+
 /** Where the graph is: the pan and the zoom. */
 const view = (page: Page) =>
   graph(page).evaluate((el) => (el.firstElementChild as HTMLElement).style.transform);
@@ -80,7 +85,7 @@ test('a parameter, its graph and back, all with the keyboard', async ({ launch }
     '→ argument 1, ← returned',
     '→ argument 1, ← returned',
   ]);
-  await expect(pane(page).getByRole('status')).toHaveText('5 functions.');
+  await expect(summaryOf(page)).toHaveText('5 functions.');
   await screen(page, '40-trace');
 
   await page.keyboard.press('ArrowLeft');
@@ -236,7 +241,7 @@ test('possible paths and library functions off and on, with the keyboard', async
   const filters = pane(page).getByRole('group', { name: 'Show' });
   const possible = filters.getByRole('button', { name: 'Possible paths' });
   const libraries = filters.getByRole('button', { name: 'Library functions' });
-  const status = pane(page).getByRole('status');
+  const status = summaryOf(page);
   // Back from the graph: the zoom buttons, then the toggles.
   for (let i = 0; i < 10; i++) {
     if (await libraries.evaluate((el) => el === document.activeElement)) break;
@@ -284,8 +289,6 @@ async function traceWide(page: Page): Promise<void> {
   await caretIn(editor, 'value');
   await editor.press('Control+Shift+t');
 }
-
-const summaryOf = (page: Page) => pane(page).getByRole('status').filter({ hasText: 'function' });
 
 test('the limit, one branch and then all, with the keyboard', async ({ launch }) => {
   const { page } = await launch({ from: TRACE_APK });
@@ -451,4 +454,124 @@ test('seen before it ends, stopped and continued', async ({ launch }) => {
   });
   await expect(summaryOf(page)).toContainText('100 functions. The limit of 100');
   await expect(box(page, 'all')).toBeFocused();
+});
+
+/** Makes the "Save" dialogs answer `path`, or nothing; and keeps the name each one proposes. */
+async function answerSaveDialog(app: ElectronApplication, path: string | null): Promise<void> {
+  await app.evaluate(({ dialog }, chosen) => {
+    const seen = globalThis as unknown as { proposed: (string | undefined)[] };
+    seen.proposed = [];
+    dialog.showSaveDialog = ((_: unknown, options: { defaultPath?: string }) => {
+      seen.proposed.push(options.defaultPath);
+      return Promise.resolve({ canceled: chosen === null, filePath: chosen ?? '' });
+    }) as typeof dialog.showSaveDialog;
+  }, path);
+}
+
+test('exported to one HTML file that asks nothing of the network', async ({ launch }, info) => {
+  // Its name is HTML, as an APK may be called.
+  const bad = '<img src=x onerror=alert(1)>.apk';
+  copyFileSync(TRACE_APK, info.outputPath(bad));
+  const { app, page, home } = await launch({ from: info.outputPath(bad) });
+  await projectOpen(page);
+  await openFromFilter(page, 'Direct', id('Direct'));
+  const editor = code(page, 'Direct.java');
+  await caretIn(editor, 'str2', 1);
+  await editor.press('Control+Shift+t');
+  await expect(box(page, 'start')).toBeFocused();
+  const foot = pane(page).getByRole('status');
+
+  // Cancelled: nothing is written, nothing is said.
+  await answerSaveDialog(app, null);
+  await page.keyboard.press('Control+e');
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { proposed: string[] }).proposed))
+    .toEqual(['trace-str2.html']);
+  await expect(foot.last()).toHaveText('');
+
+  // It cannot be written there.
+  await answerSaveDialog(app, join(home, 'nowhere', 'trace.html'));
+  await page.keyboard.press('Control+e');
+  await expect(pane(page).getByRole('alert')).toContainText('The graph was not exported.');
+
+  const file = join(home, 'trace.html');
+  await answerSaveDialog(app, file);
+  await page.keyboard.press('Control+e');
+  await expect(foot.last()).toHaveText('Exported.');
+  await expect(pane(page).getByRole('alert')).toHaveCount(0);
+  await expect(box(page, 'start')).toBeFocused();
+  await screen(page, '51-trace-exported');
+
+  const text = readFileSync(file, 'utf8');
+  expect(text).toContain("default-src 'none'");
+  expect(text).not.toContain('<img');
+  // Nor where the APK was, nor any other place of the machine.
+  expect(text).not.toContain(home);
+  expect(text).not.toMatch(/https?:|file:/);
+
+  // In a browser window with nothing of the app: what it asks for is what is written down.
+  const opened = app.waitForEvent('window');
+  await app.evaluate(async ({ BrowserWindow, session }, path) => {
+    const seen = globalThis as unknown as { asked: string[] };
+    seen.asked = [];
+    const own = session.fromPartition('exported');
+    own.webRequest.onBeforeRequest((details, answer) => {
+      seen.asked.push(details.url);
+      answer({});
+    });
+    const win = new BrowserWindow({ webPreferences: { session: own, sandbox: true } });
+    win.setContentSize(1280, 800);
+    await win.loadFile(path);
+  }, file);
+  const doc = await opened;
+  const problems: string[] = [];
+  doc.on('console', (message) => problems.push(message.text()));
+  doc.on('dialog', (dialog) => {
+    problems.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await expect(doc.getByRole('heading', { level: 1 })).toHaveText('Trace of str2, in Direct.start');
+  await expect(doc.getByText(bad, { exact: true })).toBeVisible();
+  await expect(doc.locator('img')).toHaveCount(0);
+  const functions = await drawn(page);
+  await expect(doc.locator('#functions tbody tr')).toHaveCount(functions.length);
+
+  // Zoom and pan, with the keyboard and with the buttons.
+  const seenOf = () => doc.locator('#graph > svg').getAttribute('viewBox');
+  const before = await seenOf();
+  await doc.getByRole('group', { name: 'Where the value comes from and goes to' }).focus();
+  await doc.keyboard.press('+');
+  const near = await seenOf();
+  expect(near).not.toBe(before);
+  await doc.keyboard.press('ArrowRight');
+  expect(await seenOf()).not.toBe(near);
+  await doc.getByRole('button', { name: 'Fit' }).click();
+  expect(await seenOf()).toBe(before);
+  await screen(doc, '52-trace-document');
+  expect(problems).toEqual([]);
+  expect(await app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked)).toEqual([
+    expect.stringMatching(/^file:.*trace\.html$/),
+  ]);
+});
+
+test('exported from the menu bar and with the button', async ({ launch }) => {
+  const { app, page, home } = await launch({ from: TRACE_APK });
+  await projectOpen(page);
+  const item = page.getByRole('menuitem', { name: /^Export the trace/ });
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await openFromFilter(page, 'Direct', id('Direct'));
+  const editor = code(page, 'Direct.java');
+  await caretIn(editor, 'str2', 1);
+  await editor.press('Control+Shift+t');
+  await expect(box(page, 'start')).toBeFocused();
+  await answerSaveDialog(app, join(home, 'menu'));
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await item.click();
+  // The extension is the app's.
+  await expect.poll(() => existsSync(join(home, 'menu.html'))).toBe(true);
+  await answerSaveDialog(app, join(home, 'button.html'));
+  await pane(page).getByRole('button', { name: 'Export the graph as HTML…' }).click();
+  await expect.poll(() => existsSync(join(home, 'button.html'))).toBe(true);
 });

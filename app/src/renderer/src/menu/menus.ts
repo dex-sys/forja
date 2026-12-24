@@ -28,7 +28,7 @@ const item = (id: CommandId & ShortcutId): MenuCommand => ({ id, shortcut: id })
 const view = (id: 'java' | 'smali'): MenuCommand => ({ id, shortcut: 'switchView', mark: 'radio' });
 
 export const MENUS: readonly MenuSpec[] = [
-  { id: 'file', entries: [item('open'), 'recent', 'separator', item('exit')] },
+  { id: 'file', entries: [item('open'), 'recent', 'separator', item('exportTrace'), 'separator', item('exit')] },
   {
     id: 'edit',
     entries: [

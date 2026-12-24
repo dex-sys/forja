@@ -632,6 +632,7 @@ export function App() {
                       key={graph.id}
                       store={graphStore}
                       name={graph.name}
+                      project={project.project}
                       behind={searching}
                       focusRequest={openings}
                       history={{

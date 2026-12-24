@@ -258,6 +258,10 @@ por las funciones del proyecto y responde con un grafo:
 - **El grafo cruza a la ventana como texto.** Copiarlo objeto a objeto la paraba 100 ms con 2.000 funciones.
   Un worker lo lee y prepara todo el dibujo (filtros, columnas, sitio de cada caja y líneas); la ventana solo
   pinta lo que se ve.
+- **Exportar a HTML** (S3-19) no pasa por el motor. El worker del dibujo escribe el documento y el proceso
+  principal pregunta dónde y lo guarda entero o nada; la ventana no llega a saber la ruta. El documento lleva
+  su propia CSP (`default-src 'none'`), que solo admite su hoja de estilo y su script, los dos fijos, por su
+  hash. Los nombres del APK entran por una única plantilla que los escapa.
 - **`trace/place` lleva de vuelta al código** y se pide al hacer clic, porque puede decompilar una
   clase. Si jadx no escribe esa función en Java, da su sitio en el smali.
 - **Cuatro piezas:** `MethodCode` lee el bytecode de un método y sabe qué instrucción usa cada valor;

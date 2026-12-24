@@ -5,7 +5,11 @@ export const TraceChannels = {
   close: 'trace:close',
   place: 'trace:place',
   expand: 'trace:expand',
+  export: 'trace:export',
 } as const;
+
+/** How saving an exported trace (S3-19) ended. A failed write rejects. */
+export type TraceExportAnswer = 'saved' | 'cancelled';
 
 /**
  * The graph so far, for the renderer. `graph` is a TraceResult as text: thousands of functions,

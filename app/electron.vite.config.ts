@@ -12,6 +12,11 @@ import { cspForMeta, type CspMode } from './src/shared/csp';
 
 const shared = { '@shared': resolve(__dirname, 'src/shared') };
 
+/** The app's version for the renderer: an exported trace says what made it (S3-19). */
+const { version } = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as {
+  readonly version: string;
+};
+
 /** Content-Security-Policy of the renderer as a <meta> tag (src/shared/csp.ts). */
 function contentSecurityPolicy(): Plugin {
   let mode: CspMode = 'build';
@@ -96,6 +101,7 @@ export default defineConfig({
   preload: { resolve: { alias: shared }, plugins: [bundledPackages('preload')] },
   renderer: {
     resolve: { alias: shared },
+    define: { __FORJA_VERSION__: JSON.stringify(version) },
     plugins: [contentSecurityPolicy(), designTokens(), react(), bundledPackages('renderer')],
   },
 });
