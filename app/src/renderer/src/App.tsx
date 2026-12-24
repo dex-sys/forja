@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { TabPanel } from 'react-aria-components';
 import type { TracePlaceResult, UsagePlace } from '@shared/protocol';
 import type { OpenFailure } from '@shared/project';
+import { AboutDialog, type AboutDialogHandle } from './about/AboutDialog';
 import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
 import { describeEngine } from './engine/engine-view';
@@ -210,6 +211,8 @@ export function App() {
   let projectMenu: (() => MenuBarState) | null = null;
   // The shortcuts sheet (S2-12), on every screen.
   const sheet = useRef<ShortcutsSheetHandle>(null);
+  // "About Forja" (S3-10), from the Help menu.
+  const about = useRef<AboutDialogHandle>(null);
   const areas = useAreaKeys({
     menu: (area) => area.querySelector<HTMLElement>('[role=menuitem][tabindex="0"]')?.focus(),
     tree: () => tree.current?.focus(undefined),
@@ -1015,6 +1018,7 @@ export function App() {
           areas.step(-1);
         },
         shortcuts: () => sheet.current?.open(),
+        about: () => about.current?.open(),
         ...shown?.run,
       },
       ...(shown?.labels && { labels: shown.labels }),
@@ -1033,6 +1037,7 @@ export function App() {
       {screen}
       <DropZone />
       <ShortcutsSheet ref={sheet} onGiveBack={giveFocusBack} />
+      <AboutDialog ref={about} onGiveBack={giveFocusBack} />
     </>
   );
 }

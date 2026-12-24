@@ -49,9 +49,10 @@ export interface AreaKeys {
   /**
    * How an overlay gives the focus back to what had it before it opened, once it has gone (React
    * Aria gives it back to a shadow host, which cannot hold it). Nothing if that left the page
-   * meanwhile.
+   * meanwhile, or if `still`, asked at the moment of giving it, says no: another overlay may have
+   * opened by then.
    */
-  readonly giveBack: (el: HTMLElement | null) => void;
+  readonly giveBack: (el: HTMLElement | null, still?: () => boolean) => void;
   /** What F6 (1) and Shift+F6 (-1) do, for the menu bar (S2-23). */
   readonly step: (by: -1 | 1) => void;
 }
@@ -110,10 +111,10 @@ export function useAreaKeys(focus: AreaFocus): AreaKeys {
       window.removeEventListener('keydown', onKey, true);
     };
   }, [step]);
-  const giveBack = useCallback((el: HTMLElement | null) => {
+  const giveBack = useCallback((el: HTMLElement | null, still?: () => boolean) => {
     if (!el) return;
     requestAnimationFrame(() => {
-      if (el.isConnected) focusAgain(el, latest.current);
+      if (el.isConnected && still?.() !== false) focusAgain(el, latest.current);
     });
   }, []);
   return { giveBack, step };

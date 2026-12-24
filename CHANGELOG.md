@@ -12,6 +12,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   cuando jadx escribe el código de otra forma. El panel "Notes" (Ctrl+Mayús+N) las lista por clase, con
   filtro: Intro salta a la línea, F2 edita y Suprimir borra. Ctrl+Z y Ctrl+Mayús+Z deshacen y rehacen los
   cambios de notas. Se guardan con el proyecto.
+- **"About Forja"** (S3-10): Help > "About Forja" dice las versiones (Forja, motor, jadx, Java, Electron,
+  Chromium, Node.js y sistema), con "Copy details" para un informe de error, la atribución de jadx y la
+  dirección del proyecto como texto. Su pestaña Licences enseña, sin red, la licencia de cada componente que
+  se distribuye, con un filtro. La de Chromium no se muestra: se dice qué fichero es y se abre su carpeta. La
+  compilación falla si un paquete npm trae una licencia no permitida o una biblioteca no trae su texto.
 - **Proyecto** (S3-02): lo que se hace en un APK se guarda solo, y al volver a abrirlo vuelven sus pestañas,
   su orden, Java o smali, el cursor y la pestaña activa. File > "Save project as…" (Ctrl+S la primera vez) lo
   guarda en un `.forja.json` donde se quiera, con su [esquema](docs/forja-project.schema.json), y desde

@@ -1,13 +1,15 @@
-import { homedir, totalmem } from 'node:os';
-import { join } from 'node:path';
+import { arch, homedir, release, totalmem, type } from 'node:os';
+import { dirname, join } from 'node:path';
 import {
   app,
   BrowserWindow,
   dialog,
   Menu,
   session,
+  shell,
   type MessageBoxOptions,
 } from 'electron';
+import { AboutChannels, type AboutInfo } from '@shared/about';
 import { IpcChannels } from '@shared/engine-status';
 import { ProjectChannels } from '@shared/project';
 import { PROJECT_SUFFIX } from '@shared/project-file';
@@ -19,6 +21,7 @@ import { NoteChannels } from '@shared/notes';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
 import { TreeChannels } from '@shared/tree';
 import { WindowChannels, type ZoomCommand } from '@shared/window';
+import { Licences, parseLicenceArgs } from './about';
 import { APP_ENTRY } from './app-files';
 import { registerAppScheme, serveApp } from './app-protocol';
 import { EngineProcess } from './engine/engine-process';
@@ -134,6 +137,40 @@ const trace = new TraceService({ engine, state: () => project.state });
 const flow = new FlowService({ engine, state: () => project.state });
 const calls = new CallsService({ engine, state: () => project.state });
 const notes = new NotesService({ engine, state: () => project.state });
+
+// The licence texts of "About" (S3-10): where they are packaged, or in a build from source.
+const electronDir = app.isPackaged
+  ? dirname(app.getPath('exe'))
+  : join(app.getAppPath(), 'node_modules', 'electron', 'dist');
+const licences = new Licences(
+  {
+    licenses: app.isPackaged
+      ? join(process.resourcesPath, 'licenses')
+      : join(app.getAppPath(), 'build', 'licenses'),
+    jreLegal: app.isPackaged
+      ? join(process.resourcesPath, 'engine', 'jre', 'legal')
+      : join(app.getAppPath(), '..', 'engine', 'server', 'build', 'jre', 'legal'),
+    electron: electronDir,
+    electronLicence: app.isPackaged ? 'LICENSE.electron.txt' : 'LICENSE',
+  },
+  { electron: process.versions.electron, chromium: process.versions.chrome },
+);
+
+async function aboutInfo(): Promise<AboutInfo> {
+  const running = engine.status.state === 'ready' ? engine.status.engine : null;
+  const open = project.state.kind === 'open' ? project.state.project.jadxVersion : null;
+  return {
+    forja: app.getVersion(),
+    engine: running?.version ?? null,
+    jadx: open ?? (await licences.engineVersion('jadx-core')),
+    // Without the build suffix, as the status bar says it.
+    java: running?.javaVersion.split('+')[0] ?? null,
+    electron: process.versions.electron,
+    chromium: process.versions.chrome,
+    node: process.versions.node,
+    system: `${type()} ${release()} ${arch()}`,
+  };
+}
 
 let mainWindow: BrowserWindow | undefined;
 
@@ -365,6 +402,12 @@ handleFromApp(WindowChannels.toggleFullScreen, appUrl, noArgs, () => {
 });
 handleFromApp(WindowChannels.close, appUrl, noArgs, () => {
   mainWindow?.close();
+});
+handleFromApp(AboutChannels.info, appUrl, noArgs, aboutInfo);
+handleFromApp(AboutChannels.licences, appUrl, noArgs, () => licences.list());
+handleFromApp(AboutChannels.licence, appUrl, parseLicenceArgs, (id) => licences.text(id));
+handleFromApp(AboutChannels.showInFolder, appUrl, parseLicenceArgs, async (id) => {
+  shell.showItemInFolder(await licences.shippedFile(id));
 });
 handleFromApp(ProjectChannels.state, appUrl, noArgs, () => project.state);
 handleFromApp(ProjectChannels.openDialog, appUrl, noArgs, () => openWithDialog());

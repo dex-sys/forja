@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import allowed from './axe-allowed.json';
 import {
@@ -40,6 +42,11 @@ interface AxeResults {
     }[];
   }[];
 }
+
+// The inventory of the build under test, for the licences pane.
+test.beforeAll(() => {
+  execFileSync(process.execPath, [resolve(__dirname, '../scripts/third-party-notices.mjs')]);
+});
 
 async function audit(page: Page, state: string): Promise<Violation[]> {
   if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axeSource());
@@ -234,10 +241,27 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await check('shortcuts sheet');
   await page.keyboard.press('Escape');
 
+  // "About Forja" (S3-10), both panes; the licences with the inventory built above.
+  await page.keyboard.press('F10');
+  await page.keyboard.press('h');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  const about = page.getByRole('dialog', { name: 'About Forja' });
+  await expect(about.getByRole('button', { name: 'Copy details' })).toBeVisible();
+  await check('about');
+  await about.getByRole('tab', { name: 'Licences' }).click();
+  await expect(about.locator('pre')).toContainText('TERMS AND CONDITIONS');
+  await check('about, licences');
+  await page.keyboard.press('Escape');
+  await expect(about).toBeHidden();
+
   // The flow graph (S2-17), of an APK whose methods branch: yes, no, a loop and the tags.
   await answerOpenDialog(app, FLOW_APK);
   await page.keyboard.press('Control+o');
-  await expect(treeRow(page, 'Lcom/forja/flow/Shapes;').or(filterField(page))).toBeVisible();
+  // Open, and not only asked for: opening empties the filter.
+  await expect(page.getByRole('banner')).toContainText('forja-flow.apk');
+  await projectOpen(page);
   await openFromFilter(page, 'Shapes', 'Lcom/forja/flow/Shapes;');
   const shapes = code(page, 'Shapes.java');
   await expect(shapes).toBeFocused();
@@ -254,7 +278,8 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   // The calls of a class (S2-18): folded and unfolded classes, notes and tags.
   await answerOpenDialog(app, CALLS_APK);
   await page.keyboard.press('Control+o');
-  await expect(treeRow(page, 'Lcom/forja/calls/Vault;').or(filterField(page))).toBeVisible();
+  await expect(page.getByRole('banner')).toContainText('forja-calls.apk');
+  await projectOpen(page);
   await openFromFilter(page, 'Vault', 'Lcom/forja/calls/Vault;');
   await expect(code(page, 'Vault.java')).toBeFocused();
   // In the class: on its first line the caret is outside it.
