@@ -87,6 +87,11 @@ tiene su propio formato `.jadx` (JSON con `projectVersion`, `files`, `codeData`,
 - Son campos de comodidad: si uno está mal escrito se ignora (y no se vuelve a escribir), en vez de rechazar
   el fichero.
 
+### Ampliación (Sprint 5, decidida el 2026-12-24)
+
+El [ADR-0009](0009-proyecto-con-scripts.md) añade una carpeta al lado del fichero para los scripts de Frida, y
+`formatVersion: 2` en los proyectos que los tengan.
+
 ## Consecuencias
 
 - (+) El análisis se puede versionar y compartir sin compartir el APK.
