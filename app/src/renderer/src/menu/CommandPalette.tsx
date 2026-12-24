@@ -228,7 +228,9 @@ export function CommandPalette({
             : null;
       if (instead) {
         e.preventDefault();
-        e.stopPropagation();
+        // Immediate: the box is gone before the window's next listener, which would take the key as
+        // its own, with the focus nowhere.
+        e.stopImmediatePropagation();
         if (!e.repeat) handlers.run(instead);
         return;
       }
