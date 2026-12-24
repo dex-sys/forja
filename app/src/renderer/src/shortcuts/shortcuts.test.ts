@@ -24,7 +24,8 @@ const SHARED: Readonly<Record<string, readonly ShortcutId[]>> = {
   Esc: ['cancelOpen', 'goToClose', 'findClose', 'stepBack'],
   Enter: ['goToOpen', 'runSearch', 'findEnter', 'traceOpen', 'openRow'],
   // The same key there and back, as in IDA.
-  Space: ['flow', 'flowOpen'],
+  Space: ['flow', 'flowOpen', 'callsFlow'],
+  E: ['callsUnfold', 'traceExpand'],
   '↑': ['goToChoose', 'traceMove', 'rows'],
   '↓': ['goToChoose', 'toResults', 'traceMove', 'rows'],
   '←': ['traceMove', 'branches'],

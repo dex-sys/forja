@@ -412,11 +412,16 @@ export interface MethodSymbol {
 /** A line of a Java class that declares a class: not one that only opens an anonymous one. */
 const CLASS_HEADER = /(?:^|\s)(?:class|interface|@interface|enum|record)\s/;
 
-/** The method declaration whose body holds `pos` in jadx's Java, up to the class around it. */
-function methodBodyJava(
+/**
+ * The first declaration `pick` takes on the caret's line of jadx's Java or on a line above that is
+ * around it: indented less than all those seen. `pick` gets the declarations of the line and the
+ * line without its indentation, and says null to stop.
+ */
+function aroundJava(
   code: string,
   annotations: readonly CodeAnnotation[],
   pos: number,
+  pick: (list: readonly CodeAnnotation[], line: string) => CodeAnnotation | null | undefined,
 ): CodeAnnotation | null {
   const decls = declarationsByLine(code, annotations);
   let start = code.lastIndexOf('\n', pos - 1) + 1;
@@ -429,14 +434,45 @@ function methodBodyJava(
     const first = code.charAt(at);
     const blank = first === '\n' || first === '';
     if (!blank && (caretLine || spaces < limit)) {
-      const list = decls.get(start) ?? [];
-      const method = list.find((a) => a[2] === 'method');
-      if (method) return method;
       const end = code.indexOf('\n', at);
       const line = code.slice(at, end < 0 ? code.length : end);
-      if (list.some((a) => a[2] === 'class') && CLASS_HEADER.test(line)) return null;
+      const found = pick(decls.get(start) ?? [], line);
+      if (found !== undefined) return found;
       // A closing brace is inside what it closes, whose header is at its own depth.
       limit = caretLine && first === '}' ? spaces + 1 : spaces;
+    }
+    if (start === 0) return null;
+    start = code.lastIndexOf('\n', start - 2) + 1;
+  }
+}
+
+/** The class declared on a line that is a class's header. */
+const classOnHeader = (list: readonly CodeAnnotation[], line: string) =>
+  CLASS_HEADER.test(line) ? list.find((a) => a[2] === 'class') : undefined;
+
+/** The method declaration whose body holds `pos` in jadx's Java, up to the class around it. */
+function methodBodyJava(
+  code: string,
+  annotations: readonly CodeAnnotation[],
+  pos: number,
+): CodeAnnotation | null {
+  return aroundJava(code, annotations, pos, (list, line) => {
+    const method = list.find((a) => a[2] === 'method');
+    return method ?? (classOnHeader(list, line) ? null : undefined);
+  });
+}
+
+/** The `.class` declaration of the smali `pos` is in. */
+function classOfSmali(
+  code: string,
+  annotations: readonly CodeAnnotation[],
+  pos: number,
+): CodeAnnotation | null {
+  const decls = declarationsByLine(code, annotations);
+  for (let start = code.lastIndexOf('\n', pos - 1) + 1; ; ) {
+    if (code.startsWith('.class', start)) {
+      const found = decls.get(start)?.find((a) => a[2] === 'class');
+      if (found) return found;
     }
     if (start === 0) return null;
     start = code.lastIndexOf('\n', start - 2) + 1;
@@ -473,6 +509,56 @@ export function methodAt(
   // `this(…)` and `super(…)` are calls of a constructor, named by its class.
   if (KEYWORDS.has(name)) name = classIdName(classId);
   return { nodeId, name, owner, inside: found !== named || found[4] };
+}
+
+/** A class to show the calls of (S2-18). */
+export interface ClassSymbol {
+  readonly classId: string;
+  /** As the code writes it: from the APK. */
+  readonly name: string;
+  /** The id of its method the caret or pointer is in, to start there. */
+  readonly method: string | null;
+}
+
+/**
+ * The class a calls graph is shown of (S2-18): the one named at `pos` (a `new` names it too), or
+ * else the innermost one `pos` is in; out of all of them, as when a class was just opened, the one
+ * of the file. Only a class around has a method to start in: asked of a
+ * name, the graph is of that class and not of where the name is.
+ */
+export function classAt(
+  code: string,
+  annotations: readonly CodeAnnotation[],
+  pos: number,
+  view: string,
+): ClassSymbol | null {
+  if (view !== 'java' && view !== 'smali') return null;
+  const named = annotationAt(annotations, pos);
+  if (named) {
+    const [from, to, kind, nodeId, declaration] = named;
+    if (kind === 'class') return { classId: nodeId, name: nameOf(code, named), method: null };
+    const made = nodeId.indexOf('-><init>(');
+    const written = code.slice(from, to);
+    if (kind === 'method' && !declaration && made >= 0 && !KEYWORDS.has(written)) {
+      return { classId: nodeId.slice(0, made), name: written, method: null };
+    }
+  }
+  const around =
+    view === 'java'
+      ? // Any class declared on a line around: an anonymous one has no `class` header.
+        aroundJava(code, annotations, pos, (list) => list.find((a) => a[2] === 'class'))
+      : classOfSmali(code, annotations, pos);
+  if (!around) {
+    const top = annotations.find(([, , kind, , declaration]) => kind === 'class' && declaration);
+    return top ? { classId: top[3], name: nameOf(code, top), method: null } : null;
+  }
+  const classId = around[3];
+  const method = methodAt(code, annotations, pos, view)?.nodeId;
+  return {
+    classId,
+    name: view === 'java' ? code.slice(around[0], around[1]) : classIdName(classId),
+    method: method?.startsWith(`${classId}->`) ? method : null,
+  };
 }
 
 /** A line is cut around the name past this many characters (as the engine does). */

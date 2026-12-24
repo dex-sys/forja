@@ -2,6 +2,7 @@ package forja.adapter;
 
 import forja.adapter.MethodCode.Insn;
 import forja.adapter.MethodCode.Op;
+import forja.protocol.TracePoint;
 import jadx.api.ICodeInfo;
 import jadx.api.metadata.ICodeAnnotation;
 import jadx.api.metadata.ICodeNodeRef;
@@ -375,6 +376,7 @@ final class TracePlaces {
     int find(DataTrace.Place place, MethodCode in) {
         Body body = bodies.get(place.mth());
         if (body == null) return -1;
+        if (place.offset() == TracePoint.DECLARATION) return body.declaration;
         if (place.offset() < 0) {
             int reg = in.paramRegs[MethodCode.paramOf(place.offset())];
             for (var v : body.variables.entrySet()) {

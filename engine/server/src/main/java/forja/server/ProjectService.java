@@ -7,6 +7,8 @@ import forja.adapter.OpenListener;
 import forja.adapter.TextMatcher;
 import forja.adapter.UnknownNodeException;
 import forja.adapter.UnknownTraceException;
+import forja.protocol.ClassCallsParams;
+import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeParams;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.ErrorCodes;
@@ -41,7 +43,9 @@ import forja.protocol.UsagesResult;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -57,9 +61,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
- * tree/filter}, {@code class/code}, {@code class/smali}, {@code method/cfg}, {@code
- * resource/content}, {@code node/usages}, {@code node/usagesIn}, {@code symbols/search}, {@code
- * search/names}, {@code search/text} and {@code trace/*}. One project at a time.
+ * tree/filter}, {@code class/code}, {@code class/smali}, {@code class/calls}, {@code method/cfg},
+ * {@code resource/content}, {@code node/usages}, {@code node/usagesIn}, {@code symbols/search},
+ * {@code search/names}, {@code search/text} and {@code trace/*}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -104,30 +108,44 @@ public final class ProjectService {
     /** Where the text searches run, apart: the class the user opens must not queue behind one. */
     private final Executor searchers = newSearchers(Runtime.getRuntime().availableProcessors());
 
-    /** Where the traces run, one at a time: they share what they read (S3-16). */
-    private final Executor tracer =
-            Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "forja-tracer");
-                t.setDaemon(true);
-                return t;
-            });
+    /**
+     * Where the traces and the call graphs run, one at a time: they share what they read (S3-16).
+     */
+    private final Executor tracer;
 
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
     private JadxProject current; // guarded by lock
     private volatile CompletableFuture<?> pendingOpen;
 
+    /** The {@code class/calls} under way. */
+    private final Set<CompletableFuture<?>> calls = ConcurrentHashMap.newKeySet();
+
     /** The symbol index being built for the open project: a new open or a close cancels it. */
     private volatile CompletableFuture<?> indexing;
 
     public ProjectService(Tasks tasks, JadxProject.Options options) {
-        this(tasks, options, newDecompilers(Runtime.getRuntime().availableProcessors()));
+        this(
+                tasks,
+                options,
+                newDecompilers(Runtime.getRuntime().availableProcessors()),
+                newTracer());
     }
 
-    /** With {@code decompilers} for {@code class/code} (tests hold them back). */
-    ProjectService(Tasks tasks, JadxProject.Options options, Executor decompilers) {
+    /** With threads for {@code class/code} and for {@code class/calls} (tests hold them back). */
+    ProjectService(
+            Tasks tasks, JadxProject.Options options, Executor decompilers, Executor tracer) {
         this.tasks = tasks;
         this.options = options;
         this.decompilers = decompilers;
+        this.tracer = tracer;
+    }
+
+    static ExecutorService newTracer() {
+        return Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "forja-tracer");
+            t.setDaemon(true);
+            return t;
+        });
     }
 
     /**
@@ -398,6 +416,27 @@ public final class ProjectService {
     }
 
     /**
+     * The calls of and to the functions of a class (S2-18). It reads what the traces read, so it
+     * runs where they do.
+     */
+    @JsonRequest("class/calls")
+    public CompletableFuture<ClassCallsResult> classCalls(ClassCallsParams params) {
+        if (params == null || params.classId() == null) {
+            return invalidParams("class/calls needs a classId.");
+        }
+        String id = params.classId();
+        CompletableFuture<ClassCallsResult> answer =
+                tasks.submit(
+                        "Calls in " + id,
+                        null,
+                        tracer,
+                        ctx -> withProject(p -> p.classCalls(id, ctx::checkCancelled)));
+        calls.add(answer);
+        answer.whenComplete((r, e) -> calls.remove(answer));
+        return answer;
+    }
+
+    /**
      * A file of the APK's resources (S2-10). Nothing is decompiled: it runs on the shared workers.
      */
     @JsonRequest("resource/content")
@@ -568,6 +607,8 @@ public final class ProjectService {
 
     /** Makes {@code project} the current one and closes the previous project. */
     private void install(JadxProject project) {
+        // Their answer is of the old project, and one may go through all its code.
+        calls.forEach(c -> c.cancel(true));
         JadxProject old;
         lock.writeLock().lock(); // waits for the requests using the old project
         try {

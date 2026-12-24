@@ -251,6 +251,19 @@ final class TraceCode {
         return answers.computeIfAbsent(ref.id(), k -> answering(ref, named));
     }
 
+    /** What a call that names {@code mth} may run, on any object. */
+    Targets answering(MethodNode mth) {
+        var info = mth.getMethodInfo();
+        String shortId = info.getShortId();
+        var ref =
+                new Ref(
+                        Ids.of(info.getDeclClass()),
+                        info.getName(),
+                        MethodCode.params(shortId),
+                        shortId.substring(shortId.lastIndexOf(')') + 1));
+        return answers.computeIfAbsent(ref.id(), k -> answering(ref, mth.getParentClass()));
+    }
+
     /** What a call to {@code ref} may run, on any object: it is the same wherever it is. */
     private Targets answering(Ref ref, @Nullable ClassNode named) {
         MethodNode declared = named == null ? null : method(named, ref.shortId(), new HashSet<>());
@@ -532,7 +545,11 @@ final class TraceCode {
         return out;
     }
 
-    private Sites findCallers(MethodNode mth) {
+    /**
+     * The methods that may have a call that runs {@code mth}, or one that names it, once {@link
+     * #ready}.
+     */
+    Set<MethodNode> mayCall(MethodNode mth) {
         Set<MethodNode> in = new LinkedHashSet<>();
         for (MethodNode m : names(mth)) {
             // And to the names of what it overrides.
@@ -547,6 +564,11 @@ final class TraceCode {
             // Through Runnable, List and the like: jadx keeps no list of who uses those.
             if (Usages.canOverride(m)) in.addAll(outsideCalls.of(m.getMethodInfo().getShortId()));
         }
+        return in;
+    }
+
+    private Sites findCallers(MethodNode mth) {
+        Set<MethodNode> in = mayCall(mth);
         String name = mth.getName();
         int[] many = {0};
         Sites found =

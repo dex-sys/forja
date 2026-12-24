@@ -24,6 +24,7 @@ import {
   type TreeFilterResult,
   type TreeNode,
 } from '@shared/protocol';
+import { CallsChannels, type CallsAnswer } from '@shared/calls';
 import { CodeChannels, type UsagesSearch } from '@shared/code';
 import { FlowChannels, type FlowAnswer, type FlowView } from '@shared/flow';
 import { TraceChannels, type TraceAnswer, type TraceExportAnswer } from '@shared/trace';
@@ -177,6 +178,13 @@ const api = {
       ipcRenderer.invoke(FlowChannels.get, request, methodId, view) as Promise<FlowAnswer | null>,
     cancel: (request: number): Promise<void> =>
       ipcRenderer.invoke(FlowChannels.cancel, request) as Promise<void>,
+  },
+  /** The calls of a class (S2-18). `null`: cancelled, or another project opened. */
+  calls: {
+    get: (request: number, classId: string): Promise<CallsAnswer | null> =>
+      ipcRenderer.invoke(CallsChannels.get, request, classId) as Promise<CallsAnswer | null>,
+    cancel: (request: number): Promise<void> =>
+      ipcRenderer.invoke(CallsChannels.cancel, request) as Promise<void>,
   },
   window: {
     state: (): Promise<WindowState | null> =>

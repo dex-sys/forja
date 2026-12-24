@@ -6,7 +6,7 @@ import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
 import { describeEngine } from './engine/engine-view';
 import { useEngineStatus } from './engine/useEngineStatus';
-import { viewOfTarget, type CodeTarget, type TraceSymbol } from './code/code-model';
+import { viewOfTarget, type CodeTarget, type TraceSymbol, type ClassSymbol } from './code/code-model';
 import { classNodeOf, memberVisit } from './code/visits';
 import { ClassTabs } from './code/ClassTabs';
 import { CodePane, type CodePaneHandle } from './code/CodePane';
@@ -42,7 +42,9 @@ import {
 import type { UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
-import { drawInWorker, flowInWorker } from './graph/draw-client';
+import { CallsPane, type CallsPaneHandle } from './graph/CallsPane';
+import { CallsStore } from './graph/calls-store';
+import { callsInWorker, drawInWorker, flowInWorker } from './graph/draw-client';
 import type { FlowTarget } from './code/code-editor';
 import { FlowPane } from './graph/FlowPane';
 import type { FlowText } from './graph/flow-model';
@@ -139,6 +141,7 @@ function newGraphs(project: string | null) {
     project,
     stores: new Map<GraphNode['id'], TraceStore>(),
     flows: new Map<GraphNode['id'], { readonly store: FlowStore; readonly owner: string }>(),
+    calls: new Map<GraphNode['id'], CallsStore>(),
   };
 }
 
@@ -232,16 +235,18 @@ export function App() {
     [searchStore, openProject],
   );
 
-  // The traces (S3-16) and flow graphs (S2-17): each keeps its graph while its tab, or the
+  // The traces (S3-16), flow graphs (S2-17) and calls graphs (S2-18): each keeps its graph while its tab, or the
   // history, may bring it back.
   const [traced, setTraced] = useState(() => newGraphs(null));
   if (openProject !== null && openProject !== traced.project) setTraced(newGraphs(openProject));
   const traceCount = useRef(0);
   const tracePane = useRef<TracePaneHandle>(null);
+  const callsPane = useRef<CallsPaneHandle>(null);
   useEffect(
     () => () => {
       for (const store of traced.stores.values()) store.close();
       for (const { store } of traced.flows.values()) store.close();
+      for (const store of traced.calls.values()) store.close();
     },
     [traced],
   );
@@ -250,6 +255,7 @@ export function App() {
     const open = new Set(tabs?.set.tabs.map((t) => t.node.id));
     for (const [id, store] of traced.stores) if (!open.has(id)) store.close();
     for (const [id, { store }] of traced.flows) if (!open.has(id)) store.close();
+    for (const [id, store] of traced.calls) if (!open.has(id)) store.close();
   }, [tabs, traced]);
   // The last code tab in front: its code stays behind a graph.
   const [lastCode, setLastCode] = useState<number | null>(null);
@@ -320,6 +326,7 @@ export function App() {
       const graph = active && !isCodeNode(active.node) ? active.node : null;
       const graphStore = graph ? traced.stores.get(graph.id) : undefined;
       const flowGraph = graph ? traced.flows.get(graph.id) : undefined;
+      const callsStore = graph ? traced.calls.get(graph.id) : undefined;
       const covered = searching || graph !== null;
       const coded = codeTabOf(tabsHere, lastCode);
       /** The tree knows nothing of graphs. */
@@ -470,7 +477,12 @@ export function App() {
         void store.run();
       };
       // A method's flow graph (S2-17): the same method goes to its tab, at the caret's block.
-      const showFlow = ({ nodeId, name, owner, at }: FlowTarget) => {
+      const showFlow = ({
+        nodeId,
+        name,
+        owner,
+        at,
+      }: Omit<FlowTarget, 'at' | 'inside'> & { readonly at: FlowTarget['at'] | null }) => {
         for (const tab of tabsHere.tabs) {
           if (isCodeNode(tab.node)) continue;
           const open = traced.flows.get(tab.node.id);
@@ -484,6 +496,26 @@ export function App() {
         traced.flows.set(id, { store, owner });
         go({
           node: { id, kind: 'graph', what: 'flow', name, hasChildren: false },
+          target: null,
+        });
+        void store.load();
+      };
+      // A class's calls (S2-18): the same class goes to its tab, at the caret's function.
+      const showCalls = ({ classId, name, method }: ClassSymbol) => {
+        for (const tab of tabsHere.tabs) {
+          if (isCodeNode(tab.node)) continue;
+          const open = traced.calls.get(tab.node.id);
+          if (open?.of.id !== classId) continue;
+          open.reveal(method);
+          go({ node: tab.node, target: null });
+          return;
+        }
+        const id = `graph:${String(++traceCount.current)}` as GraphNode['id'];
+        const of = { id: classId, name };
+        const store = new CallsStore(of, method, window.forja.calls, callsInWorker);
+        traced.calls.set(id, store);
+        go({
+          node: { id, kind: 'graph', what: 'calls', name, hasChildren: false },
           target: null,
         });
         void store.load();
@@ -568,7 +600,9 @@ export function App() {
         const onTab = active !== null && !searching;
         if (!covered && active) Object.assign(run, codePane.current?.commands());
         // A graph in front has its own Find (S3-18).
-        if (graph && !searching) Object.assign(run, tracePane.current?.commands());
+        if (graph && !searching) {
+          Object.assign(run, tracePane.current?.commands(), callsPane.current?.commands());
+        }
         // A file of the APK has one view (S2-10).
         // A flow graph has both too (S2-17).
         const view =
@@ -710,6 +744,7 @@ export function App() {
                     }}
                     onTrace={startTrace}
                     onFlow={showFlow}
+                    onCalls={showCalls}
                     onJump={(to) => {
                       record(visit(historyHere, codePane.current?.here() ?? null, to));
                     }}
@@ -763,6 +798,31 @@ export function App() {
                         onForward: () => travel?.(1),
                       }}
                       onOpen={openLine}
+                      onLeave={() => {
+                        tree.current?.focus(undefined);
+                      }}
+                    />
+                  </div>
+                )}
+                {graph && callsStore && (
+                  <div className={styles.search} data-behind={searching || undefined}>
+                    <CallsPane
+                      ref={callsPane}
+                      key={graph.id}
+                      store={callsStore}
+                      name={graph.name}
+                      behind={searching}
+                      focusRequest={openings}
+                      history={{
+                        canGoBack: canGoBack(historyHere),
+                        canGoForward: canGoForward(historyHere),
+                        onBack: () => travel?.(-1),
+                        onForward: () => travel?.(1),
+                      }}
+                      onOpen={openPlaced}
+                      onFlow={({ id, name, owner }) => {
+                        showFlow({ nodeId: id, name, owner, at: null });
+                      }}
                       onLeave={() => {
                         tree.current?.focus(undefined);
                       }}

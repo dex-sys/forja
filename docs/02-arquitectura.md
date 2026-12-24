@@ -131,6 +131,9 @@ las clases que jadx pone dentro de ella), con anotaciones como las de `class/cod
 y las aristas entre ellos, con sus líneas en Java o en smali. Se explica en «Grafo de flujo», más
 abajo.
 
+**Llamadas de una clase, S2-18.** `class/calls(classId)` devuelve las funciones de la clase, las que
+las llaman, las que llaman y las aristas entre ellas. Se explica en «Llamadas de una clase», más abajo.
+
 **Usos (xrefs), S2-04.** Son dos métodos, para que la respuesta sea incremental y cancelable.
 - **`node/usages(nodeId)`:** devuelve las clases de primer nivel que usan el símbolo, según las
   listas que jadx calcula al cargar (`getUseIn()` de clases, métodos y campos). Para una clase
@@ -324,6 +327,30 @@ lienzo (`GraphStage`: zoom, arrastre, foco, teclas y minimapa); lo suyo son los 
   condición de Java es falsa. Sin `holds`, la arista que salta dice "jump".
 - **Las etiquetas de bloque** (Start, Loop, Case, Catch…) van sobre la caja a la que llega la línea, así que no
   se tapan entre sí, y las líneas entran por su izquierda.
+
+**Llamadas de una clase, S2-18.** `class/calls` usa el bytecode y las piezas del rastreo (`TraceCode`,
+`LibraryModel`):
+- **Solo las llamadas desde o hacia la clase**, no las de las demás entre sí. Una llamada a través de una
+  interfaz o una superclase lo dice (`through`), y las implementaciones de una función abstracta de la clase
+  salen como aristas propias.
+- **La reflexión y lo que se enlaza al ejecutar no hacen aristas**: la función que lo hace lleva una nota.
+- **Lo que no se dibuja se dice en la función**, para que «nadie la llama» sea siempre cierto. Una llamada que
+  pueden responder más de 12 funciones solo lleva a la que nombra, y las de la clase que pueden responderla
+  llevan la nota `shared`. Las que pierden aristas por el límite llevan `cut`.
+- **Límite:** 1.500 funciones, primero las de la clase y después las de más llamadas. Se dice cuánto falta.
+- **Ir a la declaración es un `trace/place`** (`TracePoint.DECLARATION`): la clase de una lambda no está en el
+  árbol, y el motor sabe en cuál la escribe jadx.
+- **Abrir o cerrar un proyecto cancela** los `class/calls` en marcha, que si no lo harían esperar.
+
+**Vista de las llamadas, S2-18.** El mismo lienzo y las mismas formas que el rastreo (`calls-model`).
+- **Las otras clases van plegadas:** una caja por clase, a la izquierda las que llaman y a la derecha las
+  llamadas. E, un clic o Intro la despliegan en sus funciones, en el mismo sitio.
+- **Las columnas son el camino más largo** desde las funciones que ninguna otra de la clase llama, sin las
+  que cierran un ciclo. Las que no tienen llamadas van juntas debajo.
+- **El motor responde una vez** (`calls:get`, `calls:cancel`): plegar y filtrar solo se vuelven a dibujar en
+  el worker.
+- **Un clic espera 250 ms** antes de ir al código, para que un doble clic abra el grafo de flujo sin pasar
+  por él. Con el teclado no espera.
 
 ## 3. Identificadores estables
 

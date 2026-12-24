@@ -121,6 +121,7 @@ test('without a project the menus list everything and disable what cannot be don
       'Find usages',
       'Trace this value',
       'Show flow graph',
+      'Show calls in the class',
       'Filter classes and files',
     ],
     Tabs: ['Next', 'Previous', 'Move left', 'Move right', 'Keep open', 'Close', 'Close others'],
@@ -264,12 +265,20 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   const editor = code(page, 'Greeter.java');
   await expect(editor).toBeFocused();
 
-  // One class just opened: nothing selected, nothing under the caret, nowhere to go back to.
+  // One class just opened: nothing selected, nothing under the caret, nowhere to go back to. Its
+  // calls can be shown: they need no name under the caret.
   expect(await disabled(page, '36-menu-project')).toEqual({
     File: ['Export the trace…'],
     Edit: ['Copy'],
     View: ['Close usages panel'],
-    Go: ['Back', 'Forward', 'Definition', 'Find usages', 'Trace this value', 'Show flow graph'],
+    Go: [
+      'Back',
+      'Forward',
+      'Definition',
+      'Find usages',
+      'Trace this value',
+      'Show flow graph',
+    ],
     Tabs: ['Next', 'Previous', 'Move left', 'Move right', 'Close others'],
     Help: [],
   });

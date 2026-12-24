@@ -1,16 +1,24 @@
 // Find in the graph (S3-18): the functions drawn whose name, class or package has the text.
-import { classOf, type Box, type Drawing } from './model';
+import type { Point } from './layout';
+import { classOf, type Box } from './model';
 
 /** The order of the drawing: by column, then top to bottom. */
-const before = (a: Box, b: Box): number => a.x - b.x || a.y - b.y;
+const before = (a: Point, b: Point): number => a.x - b.x || a.y - b.y;
+
+/** What a trace's box is found by. */
+export const tracedName = (box: Box): string => `${classOf(box.node)}.${box.node.name}`;
 
 /** The boxes that match, in the order of the drawing. */
-export function findBoxes(drawing: Drawing, text: string): readonly number[] {
+export function findBoxes<B extends Point>(
+  drawing: { readonly boxes: readonly B[] },
+  text: string,
+  nameOf: (box: B) => string,
+): readonly number[] {
   const wanted = text.toLowerCase();
   if (wanted === '') return [];
   return drawing.boxes
     .map((box, i) => ({ box, i }))
-    .filter(({ box }) => `${classOf(box.node)}.${box.node.name}`.toLowerCase().includes(wanted))
+    .filter(({ box }) => nameOf(box).toLowerCase().includes(wanted))
     .sort((a, b) => before(a.box, b.box))
     .map(({ i }) => i);
 }
@@ -20,7 +28,7 @@ export function findBoxes(drawing: Drawing, text: string): readonly number[] {
  * previous, `0` that box or the next (as the text is typed).
  */
 export function matchFrom(
-  drawing: Drawing,
+  drawing: { readonly boxes: readonly Point[] },
   matches: readonly number[],
   from: number,
   dir: -1 | 0 | 1,

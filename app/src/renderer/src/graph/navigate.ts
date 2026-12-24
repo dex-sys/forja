@@ -1,5 +1,13 @@
 // The keys that move between the boxes (S3-16): along the lines, and within a column.
-import { waysOf, type Drawing } from './model';
+import { waysOf } from './model';
+import type { Rect } from './view-math';
+
+/** What the keys need of a drawing: its boxes, and which of them a line joins. */
+export interface Joined {
+  readonly origin: number;
+  readonly boxes: readonly Rect[];
+  readonly edges: readonly { readonly from: number; readonly to: number }[];
+}
 
 export type MoveKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown' | 'Home';
 
@@ -11,7 +19,7 @@ export function isMoveKey(key: string): key is MoveKey {
  * The box the key goes to from box `from`, or null: ← → one it is joined to on that side (the
  * nearest in height), whichever way the value goes; ↑ ↓ the next in the column; Home the start.
  */
-export function moveFrom(drawing: Drawing, from: number, key: MoveKey): number | null {
+export function moveFrom(drawing: Joined, from: number, key: MoveKey): number | null {
   if (key === 'Home') return drawing.origin;
   const here = drawing.boxes[from];
   if (!here) return null;

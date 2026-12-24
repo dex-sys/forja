@@ -22,6 +22,7 @@ import {
   type ScrollSpot,
   type TraceSymbol,
   type UsageTarget,
+  type ClassSymbol,
 } from './code-model';
 import { CodeMenu, type CodeMenuState } from './CodeMenu';
 import styles from './CodeView.module.css';
@@ -29,7 +30,7 @@ import { findMatches, matchAt, matchToward, NO_MATCHES, type FindSpec } from './
 
 /** What the menu bar can do with the code as it is now (S2-23): absent is what it cannot. */
 export type CodeCommands = Partial<
-  Record<'copy' | 'selectAll' | 'goToLine' | 'definition' | 'usages' | 'trace' | 'flow', () => void>
+  Record<'copy' | 'selectAll' | 'goToLine' | 'definition' | 'usages' | 'trace' | 'flow' | 'calls', () => void>
 >;
 
 export interface CodeViewHandle {
@@ -80,6 +81,8 @@ interface CodeViewProps {
   readonly onTrace: (symbol: TraceSymbol) => void;
   /** Show the flow graph of a method (S2-17). */
   readonly onFlow: (method: FlowTarget) => void;
+  /** Show the calls of a class (S2-18). */
+  readonly onCalls: (target: ClassSymbol) => void;
   /** A jump within this code, about to happen (S2-03): `at` is where the caret goes. */
   readonly onJump: (at: number) => void;
   /** What the find bar looks for (S2-08); null while it is closed. */
@@ -109,6 +112,7 @@ export function CodeView({
   onFindUsages,
   onTrace,
   onFlow,
+  onCalls,
   onJump,
   find,
   findOpenStep,
@@ -126,6 +130,7 @@ export function CodeView({
         readonly usages: UsageTarget | null;
         readonly trace: TraceSymbol | null;
         readonly flow: FlowTarget | null;
+        readonly calls: ClassSymbol | null;
       })
     | null
   >(null);
@@ -174,6 +179,7 @@ export function CodeView({
     onFindUsages,
     onTrace,
     onFlow,
+    onCalls,
     onJump,
     onFindStatus,
     onCloseFind,
@@ -188,6 +194,7 @@ export function CodeView({
       onFindUsages,
       onTrace,
       onFlow,
+      onCalls,
       onJump,
       onFindStatus,
       onCloseFind,
@@ -254,6 +261,9 @@ export function CodeView({
     flow: (method) => {
       latest.current.onFlow(method);
     },
+    calls: (target) => {
+      latest.current.onCalls(target);
+    },
     closeFind: () => latest.current.onCloseFind(),
     caretMoved: () => {
       latest.current.onCaret?.();
@@ -261,7 +271,7 @@ export function CodeView({
     findMoved: (current) => {
       report(current);
     },
-    openMenu: ({ definition, usages, trace, flow, canCopy, x, y }) => {
+    openMenu: ({ definition, usages, trace, flow, calls, canCopy, x, y }) => {
       const box = frame.current?.getBoundingClientRect();
       if (!box) return;
       setMenu({
@@ -272,6 +282,8 @@ export function CodeView({
         trace,
         flow,
         canShowFlow: flow !== null,
+        calls,
+        canShowCalls: calls !== null,
         canGoToDefinition: definition !== null,
         canFindUsages: usages !== null,
         canTrace: trace !== null,
@@ -335,7 +347,7 @@ export function CodeView({
       commands: () => {
         const current = view.current;
         if (!current) return {};
-        const { definition, usages, trace, flow } = symbolAtCaret(current, latest.current.doc);
+        const { definition, usages, trace, flow, calls } = symbolAtCaret(current, latest.current.doc);
         const selected = current.state.selection.ranges.some((r) => !r.empty);
         return {
           selectAll: () => {
@@ -372,6 +384,11 @@ export function CodeView({
           ...(flow && {
             flow: () => {
               actions.current.flow(flow);
+            },
+          }),
+          ...(calls && {
+            calls: () => {
+              actions.current.calls(calls);
             },
           }),
         };
@@ -465,6 +482,15 @@ export function CodeView({
             if (flow) {
               setTimeout(() => {
                 actions.current.flow(flow);
+              }, 0);
+            }
+          }}
+          onCalls={() => {
+            setMenu(null);
+            const { calls } = menu;
+            if (calls) {
+              setTimeout(() => {
+                actions.current.calls(calls);
               }, 0);
             }
           }}

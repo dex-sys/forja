@@ -14,6 +14,7 @@ import { codeLabel, isUnseen } from '../ui/odd-chars';
 import { columnsOf } from './columns';
 import { filterGraph, hiddenWays, type Filter, type Graph, type HiddenWays } from './filter';
 import { layoutGraph, type Layout, type LayoutOptions, type Point } from './layout';
+import type { Rect } from './view-math';
 
 export const BOX_WIDTH = { min: 120, max: 280 };
 export const GAPS: LayoutOptions = { columnGap: 160, rowGap: 24 };
@@ -28,6 +29,8 @@ export interface Box {
 
 /** One way of a line's label. */
 export interface LabelPart {
+  /** The app's words before `text`. */
+  readonly lead?: string;
   /** `→` or `←` (`↓`, `↑` in a column) on a line that goes both ways; else ''. */
   readonly arrow: string;
   readonly text: string;
@@ -94,25 +97,31 @@ export function plainText(text: string): string {
   return Array.from(text, (c) => (isUnseen(c) ? codeLabel(c.codePointAt(0) ?? 0) : c)).join('');
 }
 
+/** What names a function or a field: a trace's node and a call graph's have it. */
+export type Named = Pick<
+  TraceNode,
+  'kind' | 'name' | 'owner' | 'packageName' | 'library' | 'params'
+>;
+
 /** The box's first line. A library's function says whose it is: its class is not the second. */
-export function titleOf(node: TraceNode): string {
+export function titleOf(node: Named): string {
   if (node.kind === 'constructor') return strings.trace.constructed(node.name);
   return node.library ? `${node.owner}.${node.name}` : node.name;
 }
 
 /** The function with its class, where no second line says it: two of one name must be told apart. */
-export const pathOf = (node: TraceNode): string =>
+export const pathOf = (node: Named): string =>
   node.kind === 'constructor' ? titleOf(node) : `${node.owner}.${node.name}`;
 
-export const subtitleOf = (node: TraceNode): string =>
+export const subtitleOf = (node: Named): string =>
   node.library ? node.packageName : node.owner;
 
 /** The class with its package. */
-export const classOf = (node: TraceNode): string =>
+export const classOf = (node: Named): string =>
   node.packageName ? `${node.packageName}.${node.owner}` : node.owner;
 
 /** All of it, for the tooltip of a box whose texts may be cut. */
-export function fullName(node: TraceNode): string {
+export function fullName(node: Named): string {
   return plainText(`${titleOf(node)}${node.params ?? ''} · ${classOf(node)}`);
 }
 
@@ -161,25 +170,37 @@ export function wayText(edge: TraceEdge): { readonly text: string; readonly code
  * lines (TracePane.module.css): the layout needs both before anything is drawn.
  */
 export function boxSize(node: TraceNode): { width: number; height: number } {
+  return sizeOf(titleOf(node), subtitleOf(node), node.cuts.map(cutText));
+}
+
+/** The size of a box with those two lines and, under them, `notes`. */
+export function sizeOf(
+  title: string,
+  subtitle: string,
+  notes: readonly string[],
+): { width: number; height: number } {
   const longest = Math.max(
-    titleOf(node).length * 7.8,
-    subtitleOf(node).length * 7.2,
-    ...node.cuts.map((c) => cutText(c).length * 6.3),
+    title.length * 7.8,
+    subtitle.length * 7.2,
+    ...notes.map((note) => note.length * 6.3),
   );
   return {
     width: Math.round(Math.min(BOX_WIDTH.max, Math.max(BOX_WIDTH.min, longest + 24))),
-    height: 49 + (node.cuts.length > 0 ? 9 + 15 * node.cuts.length : 0),
+    height: 49 + (notes.length > 0 ? 9 + 15 * notes.length : 0),
   };
 }
 
-interface Pair {
+export interface Pair {
   readonly a: number;
   readonly b: number;
   readonly edges: number[];
 }
 
 /** The edges between each two boxes, `a` being the one of the lower column. */
-function pairsOf({ edges }: Graph, columns: readonly number[]): Pair[] {
+export function pairsOf(
+  edges: readonly { readonly from: number; readonly to: number }[],
+  columns: readonly number[],
+): Pair[] {
   const pairs = new Map<string, Pair>();
   edges.forEach((e, i) => {
     const swap = (columns[e.from] ?? 0) > (columns[e.to] ?? 0);
@@ -205,9 +226,9 @@ function level(p: Point, q: Point): string {
 const head = (p: Point, way: 1 | -1) => `M ${at(p)} l ${String(-8 * way)} -4 v 8 z`;
 
 /** The path of a line, the arrowheads it may have at each end, and where its label goes. */
-function shape(
-  a: Box,
-  b: Box,
+export function shape(
+  a: Rect,
+  b: Rect,
   points: readonly Point[],
 ): {
   readonly path: string;
@@ -310,7 +331,7 @@ export function drawingFrom(
 export function buildDrawing(result: TraceResult, filter: Filter): Drawing {
   const graph = filterGraph(result, filter);
   const columns = columnsOf(graph);
-  const pairs = pairsOf(graph, columns);
+  const pairs = pairsOf(graph.edges, columns);
   const placed = layoutGraph(
     graph.nodes.map((node, i) => ({ id: String(i), ...boxSize(node), column: columns[i] ?? 0 })),
     pairs.map((p) => ({ from: String(p.a), to: String(p.b) })),
@@ -324,7 +345,10 @@ export function buildDrawing(result: TraceResult, filter: Filter): Drawing {
 }
 
 /** How many ways into and out of each box, at once: a graph has thousands of both. */
-export function wayCounts(drawing: Drawing): readonly { into: number; out: number }[] {
+export function wayCounts(drawing: {
+  readonly boxes: readonly unknown[];
+  readonly edges: readonly { readonly from: number; readonly to: number }[];
+}): readonly { into: number; out: number }[] {
   const counts = drawing.boxes.map(() => ({ into: 0, out: 0 }));
   for (const { from, to } of drawing.edges) {
     const a = counts[from];
@@ -336,11 +360,11 @@ export function wayCounts(drawing: Drawing): readonly { into: number; out: numbe
 }
 
 /** The ways into box `i` (or out of it), each with the box at the other end. */
-export function waysOf(
-  drawing: Drawing,
+export function waysOf<E extends { readonly from: number; readonly to: number }, B>(
+  drawing: { readonly edges: readonly E[]; readonly boxes: readonly B[] },
   i: number,
   side: 'in' | 'out',
-): { readonly edge: TraceEdge; readonly other: Box }[] {
+): { readonly edge: E; readonly other: B }[] {
   return drawing.edges.flatMap((edge) => {
     if ((side === 'in' ? edge.to : edge.from) !== i) return [];
     const other = drawing.boxes[side === 'in' ? edge.from : edge.to];

@@ -40,6 +40,8 @@ import {
   traceSymbolOf,
   methodAt,
   type MethodSymbol,
+  classAt,
+  type ClassSymbol,
 } from './code-model';
 import { oddMarks } from './odd-marks';
 import { EDITOR_SPECIALS } from '../ui/odd-chars';
@@ -320,6 +322,8 @@ export interface CodeActions {
   readonly trace: (symbol: TraceSymbol) => void;
   /** The flow graph of a method (S2-17): Space or the context menu. */
   readonly flow: (method: FlowTarget) => void;
+  /** The calls of a class (S2-18): Ctrl+Shift+K or the context menu. */
+  readonly calls: (target: ClassSymbol) => void;
   /** Open the context menu at a point on screen, for the symbol there (or at the caret). */
   readonly openMenu: (menu: CodeMenuRequest) => void;
   /** Esc in the code: close the find bar (S2-08). False if it was not open. */
@@ -402,6 +406,8 @@ export interface CodeMenuRequest {
   readonly trace: TraceSymbol | null;
   /** The method to show the flow graph of; null outside one. */
   readonly flow: FlowTarget | null;
+  /** The class to show the calls of; null outside one. */
+  readonly calls: ClassSymbol | null;
   /** Whether there is a selection to copy. */
   readonly canCopy: boolean;
   /** Where to open, in the window's coordinates. */
@@ -454,6 +460,7 @@ export function symbolAtCaret(view: EditorView, doc: CodeDocument) {
     usages: usagesAtPos(doc, head),
     trace: traceAtPos(doc, head),
     flow: flowAtPos(view.state, doc, head),
+    calls: classAt(doc.code, doc.annotations, head, doc.language),
   };
 }
 
@@ -546,6 +553,7 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
       usages: usagesAtPos(doc, head),
       trace: traceAtPos(doc, head),
       flow: flowAtPos(view.state, doc, head),
+      calls: classAt(doc.code, doc.annotations, head, doc.language),
       canCopy: hasSelection(view),
       x: visible ? caret.left : Math.max(seen.left, content.left),
       y: visible ? caret.bottom : seen.top,
@@ -586,6 +594,16 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
           const method = flowAtPos(view.state, doc, view.state.selection.main.head);
           if (method) actions.flow(method);
           return method !== null;
+        },
+      },
+      {
+        // Before the editor's own Ctrl+Shift+K, which deletes a line: ours goes first.
+        key: 'Mod-Shift-k',
+        run: (view) => {
+          const head = view.state.selection.main.head;
+          const target = classAt(doc.code, doc.annotations, head, doc.language);
+          if (target) actions.calls(target);
+          return target !== null;
         },
       },
       { key: 'Shift-F10', run: atCaret },
@@ -637,6 +655,12 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
             view.state,
             doc,
             a ? a[0] : (view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? 0),
+          ),
+          calls: classAt(
+            doc.code,
+            doc.annotations,
+            a ? a[0] : (view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? 0),
+            doc.language,
           ),
           canCopy: hasSelection(view),
           x: e.clientX,
