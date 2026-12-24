@@ -40,6 +40,7 @@ export function paletteRows(
     menu.entries.flatMap((entry) => {
       if (typeof entry !== 'object') return [];
       const { id } = entry;
+      if (id === 'palette') return []; // it is open already
       const own = entry.shortcut === undefined ? undefined : shortcut(entry.shortcut);
       const label = state.labels?.[id] ?? strings.menu[id];
       const name = strings.menu[menu.id];

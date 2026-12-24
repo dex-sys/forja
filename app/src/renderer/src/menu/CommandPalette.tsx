@@ -185,6 +185,13 @@ export function CommandPalette({
   useEffect(() => {
     // On the way down, before the editor.
     const onKey = (e: KeyboardEvent) => {
+      // The box says F1 has more: it gives way to the sheet.
+      if (shown.current && matches(e, 'shortcuts')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) handlers.run('shortcuts');
+        return;
+      }
       if (!matches(e, 'palette')) return;
       e.preventDefault();
       e.stopPropagation();

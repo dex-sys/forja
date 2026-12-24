@@ -4,7 +4,10 @@ import type { MenuBarState } from './MenuBar';
 import { MENUS, type CommandId } from './menus';
 import { paletteRows } from './palette-rows';
 
-const commands = MENUS.flatMap((m) => m.entries.filter((e) => typeof e === 'object'));
+/** All but the palette itself. */
+const commands = MENUS.flatMap((m) => m.entries.filter((e) => typeof e === 'object')).filter(
+  (c) => c.id !== 'palette',
+);
 
 /** A screen on which everything, or only `ids`, can be done. */
 const state = (ids: readonly CommandId[] = commands.map((c) => c.id)): MenuBarState => ({

@@ -67,6 +67,17 @@ test('runs a command on what had the focus', async ({ launch }) => {
   await expect(about).toBeHidden();
   await expect(editor).toBeFocused();
 
+  // F1, which the box announces, opens the shortcuts in its place.
+  await page.keyboard.press('Control+Shift+P');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('F1');
+  await expect(palette(page)).toBeHidden();
+  const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(editor).toBeFocused();
+
   // Ctrl+P is still go to.
   await page.keyboard.press('Control+p');
   const goTo = page.getByRole('dialog', { name: 'Go to class or symbol' });
