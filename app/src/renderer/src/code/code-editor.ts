@@ -17,7 +17,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { tags as t, tagHighlighter } from '@lezer/highlight';
-import type { CodeAnnotation } from '@shared/protocol';
+import type { CodeAnnotation, NodeDescription } from '@shared/protocol';
 import { matchAt, matchesIn, NO_MATCHES, type Matches } from './find';
 import { grammar, smaliGrammar } from './grammar';
 import { json, xml } from './markup-language';
@@ -47,6 +47,7 @@ import {
 } from './code-model';
 import { bookmarkGutter, noteMarks, type PlacedNote } from './code-marks';
 import { oddMarks } from './odd-marks';
+import { symbolTip } from './symbol-tip';
 import { matches } from '../shortcuts/shortcuts';
 import { EDITOR_SPECIALS } from '../ui/odd-chars';
 import { strings } from '../strings';
@@ -343,6 +344,27 @@ const theme = EditorView.theme(
       strokeLinejoin: 'round',
     },
     '.cm-bookmark-nearest .cm-bookmark-icon': { fill: 'none', strokeDasharray: '2.5 1.5' },
+    // What a symbol is (S2-13): the app's surface for what floats, the code's font.
+    '.cm-tooltip:has(.cm-symbol-tip)': {
+      zIndex: '10',
+      border: 'none',
+      borderRadius: 'var(--radius-md)',
+      backgroundColor: 'var(--color-bg-overlay)',
+      boxShadow: 'var(--elevation-overlay)',
+    },
+    '.cm-symbol-tip': {
+      boxSizing: 'border-box',
+      maxWidth: 'min(640px, 90vw)',
+      padding: 'var(--space-3) var(--space-5)',
+      color: 'var(--color-fg-muted)',
+      fontFamily: 'var(--font-code)',
+      fontSize: 'var(--size-sm)',
+      lineHeight: '1.5',
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
+    },
+    '.cm-symbol-tip > div': { unicodeBidi: 'isolate' },
+    '.cm-symbol-tip > div:first-child': { color: 'var(--color-fg-strong)' },
     // Ctrl over a symbol that leads somewhere: it reads as a link (S2-02).
     '.cm-definition-link': {
       textDecoration: 'underline',
@@ -383,6 +405,8 @@ export interface CodeActions {
   /** The call graph of a method (S2-19): Ctrl+Shift+G or the context menu. */
   readonly callGraph: (target: CallGraphTarget) => void;
   readonly fridaHook: (target: CallGraphTarget) => void;
+  /** What a class, method or field is (S2-13); null if the engine cannot say. */
+  readonly describe: (id: string) => Promise<NodeDescription | null>;
   /** Open the context menu at a point on screen, for the symbol there (or at the caret). */
   readonly openMenu: (menu: CodeMenuRequest) => void;
   /** Write or edit a note on the line of `pos` (S3-05): `;` or the context menu. */
@@ -920,6 +944,9 @@ export function codeState(doc: CodeDocument, actions: CodeActions): EditorState 
         : [],
       indentGuides(indentLevels(doc.code)),
       definitions(doc, actions),
+      doc.language === 'java' || doc.language === 'smali'
+        ? symbolTip(doc, (id) => actions.describe(id))
+        : [],
       noteMarks((placed) => {
         actions.openNote(placed);
       }),

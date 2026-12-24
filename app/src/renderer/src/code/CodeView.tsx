@@ -30,7 +30,7 @@ import {
   type MethodSymbol,
 } from './code-model';
 import type { Note } from '@shared/project-file';
-import type { NoteAnchor } from '@shared/protocol';
+import type { NodeDescription, NoteAnchor } from '@shared/protocol';
 import { onSaveDrafts } from '../marks/drafts';
 import { NoteBox } from '../marks/NoteBox';
 import type { NoteTarget } from '../marks/store';
@@ -199,6 +199,8 @@ interface CodeViewProps {
   readonly onCallGraph: (target: CallGraphTarget) => void;
   /** Copy the Frida hook of a method, or say why not (S3-06). */
   readonly onFridaHook: (target: CallGraphTarget) => void;
+  /** What a symbol is, for its tip (S2-13); null if the engine cannot say. */
+  readonly describe: (id: string) => Promise<NodeDescription | null>;
   /** Show this file's strings as a table (S2-11); absent for any other code. */
   readonly onShowTable?: (() => void) | undefined;
   /** A jump within this code, about to happen (S2-03): `at` is where the caret goes. */
@@ -235,6 +237,7 @@ export function CodeView({
   onCalls,
   onCallGraph,
   onFridaHook,
+  describe,
   onJump,
   find,
   findOpenStep,
@@ -312,6 +315,7 @@ export function CodeView({
     onCalls,
     onCallGraph,
     onFridaHook,
+    describe,
     onJump,
     onFindStatus,
     onCloseFind,
@@ -332,6 +336,7 @@ export function CodeView({
       onCalls,
       onCallGraph,
       onFridaHook,
+      describe,
       onJump,
       onFindStatus,
       onCloseFind,
@@ -559,6 +564,7 @@ export function CodeView({
     findMoved: (current) => {
       report(current);
     },
+    describe: (id) => latest.current.describe(id),
     openMenu: ({ definition, usages, trace, flow, calls, callGraph, fridaHook, rename, note, bookmark, canCopy, x, y }) => {
       const box = frame.current?.getBoundingClientRect();
       if (!box) return;
