@@ -274,7 +274,7 @@ export const strings = {
     noRecent: 'Files you open appear here.',
     remove: (name: string) => `Remove ${name} from recent files`,
     missing: 'File not found',
-    classes: (n: string) => `${n} classes`,
+    classes: (n: number, formatted: string) => `${formatted} ${n === 1 ? 'class' : 'classes'}`,
   },
   opening: {
     title: 'Opening',
@@ -302,7 +302,7 @@ export const strings = {
     hint: 'APK, DEX, JAR, AAR and the other formats jadx reads.',
   },
   workbench: {
-    classes: (n: string) => `${n} classes`,
+    classes: (n: number, formatted: string) => `${formatted} ${n === 1 ? 'class' : 'classes'}`,
     placeholder: 'Open a class from the tree: click it, or select it and press Enter.',
     defaultPackage: '(default package)',
   },
