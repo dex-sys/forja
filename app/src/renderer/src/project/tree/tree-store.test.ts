@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterNode, TreeNode } from '@shared/protocol';
 import { ENGINE_STOPPED } from '@shared/project';
-import { countMarked, filterExpandedKeys, firstMatch, pathTo } from './tree-filter';
+import { countMarked, filterExpandedKeys, firstMatch, firstRows, pathTo } from './tree-filter';
 import { ipcErrorMessage } from '../../ipc';
-import { LOAD_BATCH_MS, RESTORE_ROWS, SLOW_LOAD_MS, TreeStore } from './tree-store';
+import { LOAD_BATCH_MS, RESTORE_ROWS, ROWS_AT_ONCE, SLOW_LOAD_MS, TreeStore } from './tree-store';
 
 const pkg = (id: string, classes = 1): TreeNode => ({
   id: `pkg:${id}`,
@@ -456,5 +456,169 @@ describe('after a rename (S3-01)', () => {
     // Nothing new: the same list, and nothing to draw.
     await store.refresh('Lcom/a/B;', new Set(['Lcom/a/B;']));
     expect(store.visibleChildren('pkg:com.a')).toBe(after);
+  });
+});
+
+describe('TreeStore, rows in parts (S3-08)', () => {
+  const many = (prefix: string, n: number) =>
+    Array.from({ length: n }, (_, i) => cls(`${prefix}${String(i)}`));
+
+  /** A store whose timers run by hand, and the rows its tree shows at each notice. */
+  function parts(children: Record<string, readonly TreeNode[]>) {
+    const timers: (() => void)[] = [];
+    const store = new TreeStore(
+      [pkg('p')],
+      (id) => Promise.resolve(children[id] ?? []),
+      (fn) => timers.push(fn),
+    );
+    const rows = () => {
+      const count = (nodes: readonly TreeNode[]): number =>
+        nodes.reduce((n, node) => n + 1 + count(store.visibleChildren(node.id)), 0);
+      return count(store.roots) - 1;
+    };
+    const seen: number[] = [];
+    store.subscribe(() => seen.push(rows()));
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    /** Runs what is scheduled until nothing is. */
+    const run = async () => {
+      await settle();
+      while (timers.length > 0) {
+        timers.shift()?.();
+        await settle();
+      }
+    };
+    /** The most rows that one notice of `seen` added, from `before` on. */
+    const largest = (before = 0) =>
+      Math.max(...seen.map((n, i) => n - (i === 0 ? before : (seen[i - 1] ?? 0))));
+    return { store, timers, seen, rows, settle, run, largest };
+  }
+
+  it('shows a large package a part at a time, whole and in order at the end', async () => {
+    const all = many('C', 2639);
+    const { store, seen, run, largest } = parts({ 'pkg:p': all });
+    store.setExpanded(['pkg:p']);
+    await run();
+    expect(largest()).toBe(ROWS_AT_ONCE);
+    expect(seen.at(-1)).toBe(2639);
+    expect(store.visibleChildren('pkg:p')).toEqual(all);
+    expect(store.filling).toBe(false);
+  });
+
+  it('counts the rows of the open packages under the one that opens', async () => {
+    const inner = ['a', 'b', 'c'].map((n) => pkg(`p.${n}`));
+    const { store, seen, rows, run, largest } = parts({
+      'pkg:p': inner,
+      ...Object.fromEntries(inner.map((p) => [p.id, many(p.name, 300)])),
+    });
+    store.setExpanded(['pkg:p', ...inner.map((p) => p.id)]);
+    await run();
+    expect(rows()).toBe(903);
+    store.toggle('pkg:p');
+    expect(rows()).toBe(0);
+    seen.length = 0;
+    store.toggle('pkg:p');
+    await run();
+    expect(largest()).toBe(ROWS_AT_ONCE);
+    expect(rows()).toBe(903);
+  });
+
+  it('stops filling what is collapsed', async () => {
+    const { store, timers, run } = parts({ 'pkg:p': many('C', 2639) });
+    store.setExpanded(['pkg:p']);
+    await new Promise((r) => setTimeout(r, 0));
+    while (!store.filling) timers.shift()?.();
+    store.toggle('pkg:p');
+    expect(store.filling).toBe(false);
+    await run();
+    expect(store.visibleChildren('pkg:p')).toEqual([]);
+  });
+
+  it('reveals a class once its row is there', async () => {
+    const all = many('C', 1000);
+    const { store, run } = parts({ 'pkg:p': all });
+    let atEnd = -1;
+    void store.reveal(['pkg:p']).then(() => {
+      atEnd = store.visibleChildren('pkg:p').length;
+    });
+    await run();
+    expect(atEnd).toBe(1000);
+  });
+
+  it('gives the same array while a part does not change', async () => {
+    const { store, run, settle } = parts({ 'pkg:p': many('C', 1000) });
+    store.setExpanded(['pkg:p']);
+    await settle();
+    const part = store.visibleChildren('pkg:p');
+    expect(part).toHaveLength(ROWS_AT_ONCE);
+    expect(store.visibleChildren('pkg:p')).toBe(part);
+    await run();
+    expect(store.visibleChildren('pkg:p')).not.toBe(part);
+    expect(store.visibleChildren('pkg:p')).toBe(store.visibleChildren('pkg:p'));
+  });
+
+  it('fills again from the start when it comes back to the screen', async () => {
+    const { store, seen, rows, run, largest } = parts({ 'pkg:p': many('C', 1000) });
+    store.setExpanded(['pkg:p']);
+    await run();
+    store.hold();
+    expect(rows()).toBe(0);
+    // Off the screen nothing fills, and a reveal does not wait for it; `filled` does.
+    await expect(store.reveal(['pkg:p'])).resolves.toBe(true);
+    let filled = false;
+    void store.filled().then(() => (filled = true));
+    await run();
+    expect(rows()).toBe(0);
+    expect(filled).toBe(false);
+    seen.length = 0;
+    store.release();
+    await run();
+    expect(seen[0]).toBe(ROWS_AT_ONCE);
+    expect(largest()).toBe(ROWS_AT_ONCE);
+    expect(rows()).toBe(1000);
+    expect(filled).toBe(true);
+  });
+
+  it('keeps its count when its names are read again', async () => {
+    let names = 'Old';
+    const timers: (() => void)[] = [];
+    const store = new TreeStore(
+      [pkg('p')],
+      () => Promise.resolve(many('C', 1000).map((c) => ({ ...c, name: `${names}${c.name}` }))),
+      (fn) => timers.push(fn),
+    );
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    store.setExpanded(['pkg:p']);
+    await settle();
+    expect(store.visibleChildren('pkg:p')).toHaveLength(ROWS_AT_ONCE);
+    names = 'New';
+    await store.refresh('Lp/C0;', new Set());
+    await settle();
+    expect(store.visibleChildren('pkg:p')).toHaveLength(ROWS_AT_ONCE);
+    expect(store.visibleChildren('pkg:p')[0]?.name).toBe('NewC0');
+  });
+});
+
+describe('firstRows (S3-08)', () => {
+  const f = (node: TreeNode, children: FilterNode[] = []): FilterNode => ({ node, children });
+  const a = f(pkg('a'), [f(cls('A1')), f(cls('A2'))]);
+  const b = f(pkg('b'), [f(cls('B1')), f(cls('B2'))]);
+  const roots = [a, b, f(cls('C'))];
+  const count = (nodes: readonly FilterNode[]): number =>
+    nodes.reduce((n, node) => n + 1 + count(node.children), 0);
+
+  it('takes the first rows in tree order, and branches that fit as they are', () => {
+    const [first, cut, ...rest] = firstRows(roots, 5);
+    expect(first).toBe(a);
+    expect(rest).toEqual([]);
+    expect(cut?.node).toBe(b.node);
+    expect(cut?.children).toEqual([b.children[0]]);
+    expect(cut?.children[0]).toBe(b.children[0]);
+  });
+
+  it('adds one row for each more of room, and ends with the very tree', () => {
+    for (let room = 0; room <= 7; room++) expect(count(firstRows(roots, room))).toBe(room);
+    expect(firstRows(roots, 7)).toBe(roots);
+    expect(firstRows(roots, 100)).toBe(roots);
+    expect(firstRows([], 0)).toEqual([]);
   });
 });
