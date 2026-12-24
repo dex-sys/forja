@@ -309,6 +309,18 @@ se replanifica en su planning con la velocidad real)
 8. La ruta del APK es relativa cuando se puede (mismo árbol), para mover juntos proyecto y APK.
 9. Ningún dato sale del equipo; los ficheros del perfil son 0600.
 
+### S2-11 · Criterios de aceptación
+
+*(PO delegado, 2026-12-24)*
+
+1. Una pestaña "Strings" lista las cadenas, plurales y listas del APK, virtualizada, sin parar la ventana.
+2. Se filtra por nombre, por valor o por los dos, sin distinguir mayúsculas.
+3. Se copia un valor, el nombre, `R.string.…`, un rango o todo lo filtrado.
+4. Todo se hace con el teclado.
+5. Se ve cada idioma del APK, con el valor por defecto al lado.
+6. De una cadena se va a su línea en el XML y a dónde se usa.
+7. Los nombres y valores del APK se pintan como texto, con los caracteres ocultos marcados.
+
 ### S3-05 · Criterios de aceptación
 
 Del PO:

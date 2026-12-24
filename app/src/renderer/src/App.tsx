@@ -43,6 +43,7 @@ import {
 import type { UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
+import { isResourceId } from './project/tree/node-kinds';
 import { CallsPane, type CallsPaneHandle } from './graph/CallsPane';
 import { CallsStore } from './graph/calls-store';
 import { EgoPane, type EgoPaneHandle } from './graph/EgoPane';
@@ -96,9 +97,15 @@ import { nextRequest } from './notes/useNotePlaces';
 import type { Note } from '@shared/project-file';
 import type { NodeDescription } from '@shared/protocol';
 import { PanelSplitter } from './ui/PanelSplitter';
+import { StringsPane, type StringsPaneHandle } from './table/StringsPane';
+import { resourceName } from './table/table-model';
+import { TableStore } from './table/table-store';
+import type { StringRow } from '@shared/protocol';
 import { Welcome } from './welcome/Welcome';
 
 const USAGES_PANEL_ID = 'forja-usages';
+/** The splitter over the panel, in pixels. */
+const SPLITTER = 1;
 /** Height of the usages panel (S2-04), for this session. */
 const USAGES_HEIGHT = { initial: 240, min: 96, max: 640 };
 
@@ -159,6 +166,8 @@ function newGraphs(project: string | null) {
     flows: new Map<GraphNode['id'], { readonly store: FlowStore; readonly owner: string }>(),
     calls: new Map<GraphNode['id'], CallsStore>(),
     egos: new Map<GraphNode['id'], EgoStore>(),
+    // One strings table (S2-11): closed, its state stays for when it is opened again.
+    tables: new Map<GraphNode['id'], TableStore>(),
   };
 }
 
@@ -223,9 +232,11 @@ export function App() {
     main: (area) => {
       // Search and the screens without a project: their first field or button.
       if (area.hasAttribute('data-code')) codePane.current?.focus();
-      // A graph's box before the buttons of its toolbar.
+      // A graph's box, or the strings table's row, before the buttons of its toolbar.
       else {
-        const box = area.querySelector<HTMLElement>('[data-box][tabindex="0"]');
+        const box = area.querySelector<HTMLElement>(
+          '[data-box][tabindex="0"], [role=row][tabindex="0"]',
+        );
         (box ?? area.querySelector<HTMLElement>('input, button'))?.focus();
       }
     },
@@ -272,12 +283,14 @@ export function App() {
   const callsPane = useRef<CallsPaneHandle>(null);
   const egoPane = useRef<EgoPaneHandle>(null);
   const flowPane = useRef<FlowPaneHandle>(null);
+  const tablePane = useRef<StringsPaneHandle>(null);
   useEffect(
     () => () => {
       for (const store of traced.stores.values()) store.close();
       for (const { store } of traced.flows.values()) store.close();
       for (const store of traced.calls.values()) store.close();
       for (const store of traced.egos.values()) store.close();
+      for (const store of traced.tables.values()) store.close();
     },
     [traced],
   );
@@ -288,6 +301,7 @@ export function App() {
     for (const [id, { store }] of traced.flows) if (!open.has(id)) store.close();
     for (const [id, store] of traced.calls) if (!open.has(id)) store.close();
     for (const [id, store] of traced.egos) if (!open.has(id)) store.close();
+    for (const [id, store] of traced.tables) if (!open.has(id)) store.close();
   }, [tabs, traced]);
   // The last code tab in front: its code stays behind a graph.
   const [lastCode, setLastCode] = useState<number | null>(null);
@@ -365,7 +379,11 @@ export function App() {
       const flowGraph = graph ? traced.flows.get(graph.id) : undefined;
       const callsStore = graph ? traced.calls.get(graph.id) : undefined;
       const egoStore = graph ? traced.egos.get(graph.id) : undefined;
+      const table = graph ? traced.tables.get(graph.id) : undefined;
       const covered = searching || graph !== null;
+      // The usages panel stays in reach under the strings table (S2-11), which asks for it.
+      const panelCovered = covered && !(table && !searching);
+      const hasResources = project.roots.some((n) => n.kind === 'resources');
       const coded = codeTabOf(tabsHere, lastCode);
       /** The tree knows nothing of graphs. */
       const showInTree = (node: TabNode) => {
@@ -501,7 +519,14 @@ export function App() {
         return true;
       };
       const openAt = (classId: string, target: CodeTarget) => {
-        go({ node: classNodeOf(classId), target });
+        // A file of the APK (S2-10) is not a class: its node is the file's.
+        const name = classId.slice(classId.lastIndexOf('/') + 1);
+        go({
+          node: isResourceId(classId)
+            ? { id: classId, kind: 'file', name, hasChildren: false, type: 'xml' }
+            : classNodeOf(classId),
+          target,
+        });
       };
       const notesShown = notesOpen === projectKey && notes !== null;
       const closeNotes = () => {
@@ -606,6 +631,35 @@ export function App() {
         });
         void store.load();
       };
+      // The strings table (S2-11): one per project; `locale`: the language to show in it.
+      const showTable = (locale: string | null) => {
+        let [id] = traced.tables.keys();
+        if (id) {
+          if (locale !== null) traced.tables.get(id)?.setLocale(locale);
+        } else {
+          id = `graph:${String(++traceCount.current)}` as GraphNode['id'];
+          traced.tables.set(id, new TableStore(window.forja.table, locale));
+        }
+        go({
+          node: { id, kind: 'graph', what: 'table', name: '', hasChildren: false },
+          target: null,
+        });
+      };
+      // From a row to its line in the XML (the XML as resource/content serves it).
+      const openString = ({ file, line }: StringRow) => {
+        openAt(file, { at: 0, view: 'java', position: { line, column: 1 }, restored: true });
+      };
+      const findStringUsages = (row: StringRow) => {
+        if (!row.field) return;
+        setNotesOpen(null);
+        setUsages({
+          project: projectKey,
+          request: {
+            target: { nodeId: row.field, name: resourceName(row), kind: 'field' },
+            local: null,
+          },
+        });
+      };
       // From a block to its line in the code, in the view the line is of.
       const openLine = (classId: string, { view, start: at, text }: FlowText) => {
         openAt(classId, { at, view, expect: { text, from: 0, to: text.length } });
@@ -655,12 +709,18 @@ export function App() {
           });
           return true;
         },
+        stringsTable: () => {
+          if (!hasResources) return false;
+          showTable(null);
+          return true;
+        },
         closeUsages: () => {
-          if ((!usagesHere && !notesShown) || covered) return false;
+          // Notes hidden under the strings table are not what is closed.
+          if ((!usagesHere && (!notesShown || covered)) || panelCovered) return false;
           const inPanel = document.activeElement?.closest('[data-usages]') != null;
           setUsages(undefined);
           setNotesOpen(null);
-          if (inPanel) codePane.current?.focus();
+          if (inPanel) (table ? tablePane : codePane).current?.focus();
           return true;
         },
         notes: () => {
@@ -697,6 +757,7 @@ export function App() {
           goTo: actions.goTo,
           search: actions.search,
           filter: () => tree.current?.focusFilter(),
+          ...(hasResources && { stringsTable: actions.stringsTable }),
         };
         // The code behind Search or a graph is out of reach, as its keys are.
         const onTab = active !== null && !searching;
@@ -709,6 +770,7 @@ export function App() {
             callsPane.current?.commands(),
             egoPane.current?.commands(),
             flowPane.current?.commands(),
+            tablePane.current?.commands(),
           );
         }
         // A file of the APK has one view (S2-10).
@@ -726,7 +788,7 @@ export function App() {
           run.java = to('java');
           run.smali = to('smali');
         }
-        if ((usagesHere || notesShown) && !covered) run.closeUsages = actions.closeUsages;
+        if ((usagesHere || (notesShown && !covered)) && !panelCovered) run.closeUsages = actions.closeUsages;
         if (!covered) run.notes = actions.notes;
         const steps = notes?.snapshot().edits;
         if (!covered && steps?.undo.length) run.undo = () => notes?.undo();
@@ -864,6 +926,7 @@ export function App() {
                     onFlow={showFlow}
                     onCalls={showCalls}
                     onCallGraph={showCallGraph}
+                    onShowTable={showTable}
                     onJump={(to) => {
                       record(visit(historyHere, codePane.current?.here() ?? null, to));
                     }}
@@ -974,6 +1037,35 @@ export function App() {
                     />
                   </div>
                 )}
+                {graph && table && (
+                  <div
+                    className={styles.search}
+                    data-behind={searching || undefined}
+                    // Over the code alone: the usages panel stays under it.
+                    style={
+                      usagesHere && !notesShown ? { bottom: usagesHeight + SPLITTER } : undefined
+                    }
+                  >
+                    <StringsPane
+                      ref={tablePane}
+                      key={graph.id}
+                      store={table}
+                      behind={searching}
+                      focusRequest={openings}
+                      history={{
+                        canGoBack: canGoBack(historyHere),
+                        canGoForward: canGoForward(historyHere),
+                        onBack: () => travel?.(-1),
+                        onForward: () => travel?.(1),
+                      }}
+                      onOpen={openString}
+                      onFindUsages={findStringUsages}
+                      onLeave={() => {
+                        tree.current?.focus(undefined);
+                      }}
+                    />
+                  </div>
+                )}
                 {searchHere.open && (
                   <div className={styles.search} data-behind={!searching || undefined}>
                     <SearchPane
@@ -992,7 +1084,12 @@ export function App() {
               </TabPanel>
             </ClassTabs>
             {(usagesHere !== undefined || notesShown) && (
-              <div className={styles.below} data-behind={covered || undefined} data-usages>
+              <div
+                className={styles.below}
+                // The notes are of the code: hidden with it.
+                data-behind={panelCovered || (covered && notesShown) || undefined}
+                data-usages
+              >
                 <PanelSplitter
                   orientation="horizontal"
                   reversed
@@ -1024,11 +1121,11 @@ export function App() {
                           openAt(classId, { at: place.start });
                         }}
                         onLeave={() => {
-                          codePane.current?.focus();
+                          (table ? tablePane : codePane).current?.focus();
                         }}
                         onClose={() => {
                           setUsages(undefined);
-                          codePane.current?.focus();
+                          (table ? tablePane : codePane).current?.focus();
                         }}
                         onSearchEverywhere={() => {
                           setUsages({ project: projectKey, request: { ...usagesHere, everywhere: true } });

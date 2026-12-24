@@ -35,6 +35,9 @@ public final class Methods {
     /** A file of the APK's resources (S2-10): its text, its image or what it is. */
     public static final String RESOURCE_CONTENT = "resource/content";
 
+    /** The strings of one language of the APK, a slice at a time (S2-11). */
+    public static final String RESOURCE_STRINGS = "resource/strings";
+
     /** The classes that use a class, a method or a field (S2-04). */
     public static final String NODE_USAGES = "node/usages";
 

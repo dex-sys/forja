@@ -18,6 +18,7 @@ import {
   type NoteAnchor,
   type NotePlace,
   type ResourceContentResult,
+  type ResourceStringsResult,
   type SearchQuery,
   type SearchTextResult,
   type TextScope,
@@ -31,6 +32,7 @@ import {
   type TreeNode,
 } from '@shared/protocol';
 import { CallsChannels, type CallsAnswer } from '@shared/calls';
+import { TableChannels } from '@shared/table';
 import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { CodeChannels, type UsagesSearch } from '@shared/code';
 import { NoteChannels } from '@shared/notes';
@@ -201,6 +203,18 @@ const api = {
       ipcRenderer.invoke(PictureChannels.choose, name) as Promise<PictureChosen | null>,
     save: (file: number, image: string | Uint8Array): Promise<void> =>
       ipcRenderer.invoke(PictureChannels.save, file, image) as Promise<void>,
+  },
+  /** The strings table (S2-11). `null`: cancelled, or another project opened. */
+  table: {
+    strings: (request: number, locale: string, from: number): Promise<ResourceStringsResult | null> =>
+      ipcRenderer.invoke(
+        TableChannels.strings,
+        request,
+        locale,
+        from,
+      ) as Promise<ResourceStringsResult | null>,
+    cancel: (request: number): Promise<void> =>
+      ipcRenderer.invoke(TableChannels.cancel, request) as Promise<void>,
   },
   /** The calls of a class (S2-18). `null`: cancelled, or another project opened. */
   calls: {

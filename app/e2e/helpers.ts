@@ -34,6 +34,8 @@ export const TRACE_APK = resolve(FIXTURE, '../forja-trace.apk');
 export const FLOW_APK = resolve(FIXTURE, '../forja-flow.apk');
 /** The classes of the calls graph (engine/contract-tests/src/test/resources/calls), as an APK. */
 export const CALLS_APK = resolve(FIXTURE, '../forja-calls.apk');
+/** A table of strings in three languages, one read through its field of R (S2-11). */
+export const STRINGS_APK = resolve(FIXTURE, '../forja-strings.apk');
 const SCREENS = join(__dirname, 'out', 'screens');
 const CACHE = join(__dirname, 'out', 'cache');
 

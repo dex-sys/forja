@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -249,6 +250,23 @@ final class ResourceTree {
             log.warn("jadx could not decode the Manifest", e);
             return "";
         }
+    }
+
+    /** A {@code res/values} file jadx made from the table, its text as {@link #content} has it. */
+    record ValuesFile(String path, Supplier<String> text) {}
+
+    /** The files of one type the table has, one for each configuration. */
+    List<ValuesFile> valuesFiles() {
+        return built().files.values().stream()
+                .filter(e -> e.text != null)
+                .map(e -> new ValuesFile(e.path, () -> unixLines(e.text.getText().getCodeStr())))
+                .toList();
+    }
+
+    /** Whether the APK has a table that jadx could not decode. */
+    boolean tableFailed() {
+        return built().files.values().stream()
+                .anyMatch(e -> e.type.equals(ResourceType.TABLE) && e.text == null);
     }
 
     /**

@@ -46,6 +46,8 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-24 | **El hook de Frida se copia; no se ejecuta ni se guarda.** Va con Ctrl+Mayús+H | Lanzar Frida desde Forja: necesita red local y un dispositivo, y Forja no se conecta a nada | `code/frida-hook.ts` |
 | 2026-12-24 | **Si Frida no distingue dos métodos, el script engancha los dos** y lo dice al arrancar | Elegir uno: podría ser el que no es, sin aviso | `code/frida-hook.ts` |
 | 2026-12-24 | **Un método abstracto o `<clinit>` no tiene hook,** y se dice por qué | Dar un script que fallaría al cargarlo | `code/frida-hook.ts` |
+| 2026-12-24 | **La tabla de strings lee los XML que genera jadx,** no el `resources.arsc` | Leer la tabla binaria aparte: sería un segundo lector que mantener. Se pierden las cadenas que empiezan por `res/` | `StringsTable.java` |
+| 2026-12-24 | **Los escapes de Android (`\n`, `\"`) se ven tal cual** | Interpretarlos: lo copiado dejaría de ser lo que hay en el XML | `ValuesXml.java` |
 
 ## Seguimiento
 
@@ -55,3 +57,4 @@ La fila de #36 está en el [Sprint 3](sprint-3.md#seguimiento), que es donde se 
 |---|---|---|---|
 | 2026-12-24 | #35 Paquete .deb | Hecho | `npm run dist` hace el AppImage y el .deb (135 MB). Instala el icono, la entrada del menú y "Abrir con Forja" para los APK, sin pasar a ser el programa por defecto. Instalado, abierto sin red y desinstalado en un contenedor de Debian 13. Sin probar: Ubuntu, Debian 12 y un escritorio de verdad. |
 | 2026-12-24 | #32 Hook de Frida | Hecho | Ctrl+Mayús+H, el clic derecho o el menú Edit copian un script que engancha el método, con sus nombres originales y su sobrecarga ([menú](screens/sprint-4/s3-06-hook-menu.png), [copiado](screens/sprint-4/s3-06-hook-copied.png)). **Sin probar con Frida de verdad ni en un dispositivo.** |
+| 2026-12-24 | #23 Tabla de strings | Hecho | Ctrl+Mayús+L abre las cadenas del APK, idioma a idioma, con filtro, copia y salto al XML o a sus usos ([tabla](screens/sprint-4/s2-11-strings.png), [filtrada](screens/sprint-4/s2-11-strings-filtered.png)). Copiar 200.000 filas de una vez para la ventana 67 ms, por encima de los 50. |

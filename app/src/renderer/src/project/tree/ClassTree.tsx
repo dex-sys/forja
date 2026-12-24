@@ -745,7 +745,8 @@ function useFilterKey(inputRef: RefObject<HTMLInputElement | null>) {
         t instanceof HTMLElement &&
         (t.closest('input, textarea') !== null ||
           (t.isContentEditable && t.getAttribute('aria-readonly') !== 'true'));
-      if (typing) return;
+      // A pane with a filter of its own takes "/" for it (S2-11).
+      if (typing || (t instanceof HTMLElement && t.closest('[data-own-filter]'))) return;
       e.preventDefault();
       e.stopPropagation();
       focusField(inputRef.current);

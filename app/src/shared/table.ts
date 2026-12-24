@@ -1,0 +1,12 @@
+// The strings table (S2-11; main ↔ renderer).
+
+/** IPC channels of the strings table. */
+export const TableChannels = {
+  strings: 'table:strings',
+  cancel: 'table:cancel',
+} as const;
+
+/** A language's qualifier is a part of a folder's name. */
+export const MAX_LOCALE = 100;
+/** The engine gives no more rows of a language than this (StringsTable.MAX_ROWS). */
+export const MAX_STRING_ROWS = 200_000;

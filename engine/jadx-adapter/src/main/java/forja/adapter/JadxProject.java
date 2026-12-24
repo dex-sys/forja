@@ -11,6 +11,7 @@ import forja.protocol.NoteAnchor;
 import forja.protocol.NotePlace;
 import forja.protocol.OpenPhase;
 import forja.protocol.ResourceContentResult;
+import forja.protocol.ResourceStringsResult;
 import forja.protocol.SearchTextResult;
 import forja.protocol.SymbolSearchResult;
 import forja.protocol.TracePlaceResult;
@@ -75,6 +76,7 @@ public final class JadxProject implements AutoCloseable {
     private final PackageTree tree;
     private final ResourceTree resources;
     private final DecompileGate gate;
+    private final StringsTable strings;
     private final ProjectSearch search;
 
     /** See {@link #methodCalls}. */
@@ -97,6 +99,7 @@ public final class JadxProject implements AutoCloseable {
         this.tree =
                 new PackageTree(jadx.getClasses().stream().map(JavaClass::getClassNode).toList());
         this.resources = new ResourceTree(jadx, id -> tree.find(id) != null);
+        this.strings = new StringsTable(jadx, resources, tree);
         this.gate = new DecompileGate(sweepEvery, this::unloadProcessed);
         this.search = new ProjectSearch(tree, resources, cache, gate);
         this.hidden = hidden(tree);
@@ -219,6 +222,14 @@ public final class JadxProject implements AutoCloseable {
      */
     public ResourceContentResult resourceContent(String nodeId) {
         return resources.content(nodeId);
+    }
+
+    /**
+     * The strings of one language (S2-11), from the {@code from}th row: a slice of them, and how
+     * many rows each language has.
+     */
+    public ResourceStringsResult strings(String locale, int from, Runnable checkCancelled) {
+        return strings.strings(locale, from, checkCancelled);
     }
 
     /**

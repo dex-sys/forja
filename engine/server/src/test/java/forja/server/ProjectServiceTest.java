@@ -29,6 +29,7 @@ import forja.protocol.OpenProjectParams;
 import forja.protocol.ProgressParams;
 import forja.protocol.ProtocolVersion;
 import forja.protocol.Range;
+import forja.protocol.ResourceStringsParams;
 import forja.protocol.SearchNamesParams;
 import forja.protocol.SearchTextParams;
 import forja.protocol.SearchTextResult;
@@ -341,6 +342,23 @@ class ProjectServiceTest {
                                     h.engine.resourceContent(
                                             new forja.protocol.ResourceContentParams(bad))))
                     .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
+    }
+
+    @Test
+    void servesTheStrings() throws Exception {
+        var ask = new ResourceStringsParams("", 0);
+        assertThat(errorCode(h.engine.strings(ask))).isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+
+        var none = h.engine.strings(ask).get(30, SECONDS);
+        assertThat(none.locales()).isEmpty();
+        assertThat(none.strings()).isEmpty();
+        for (var bad :
+                new ResourceStringsParams[] {
+                    null, new ResourceStringsParams(null, 0), new ResourceStringsParams("", -1)
+                }) {
+            assertThat(errorCode(h.engine.strings(bad))).isEqualTo(ErrorCodes.INVALID_PARAMS);
         }
     }
 

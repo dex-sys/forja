@@ -32,6 +32,8 @@ interface CodeMenuProps {
   readonly onFridaHook: () => void;
   readonly onCopy: () => void;
   readonly onNote: () => void;
+  /** In a file of strings only (S2-11). */
+  readonly onShowTable?: (() => void) | undefined;
   readonly onClose: () => void;
 }
 
@@ -40,7 +42,7 @@ interface CodeMenuProps {
  * that do not apply where it opened disabled but listed, so they are always where they were.
  * React Aria gives it the menu's keys, and the focus goes back to the code when it closes.
  */
-export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow, onCalls, onCallGraph, onFridaHook, onCopy, onNote, onClose }: CodeMenuProps) {
+export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow, onCalls, onCallGraph, onFridaHook, onCopy, onNote, onShowTable, onClose }: CodeMenuProps) {
   // The point it opens at: an empty box there, for the popover to place itself against.
   const anchor = useRef<HTMLDivElement>(null);
   const noteLabel = menu.note === 'edit' ? strings.code.menu.editNote : strings.code.menu.addNote;
@@ -83,6 +85,7 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
             else if (key === 'fridaHook') onFridaHook();
             else if (key === 'copy') onCopy();
             else if (key === 'note') onNote();
+            else if (key === 'table') onShowTable?.();
           }}
         >
           <MenuItem id="definition" textValue={strings.code.menu.goToDefinition} className={cx(styles.item)}>
@@ -109,6 +112,11 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
             <Text slot="label">{strings.code.menu.callGraph}</Text>
             <Keyboard className={cx(styles.keys)}>{keysText('callGraph')}</Keyboard>
           </MenuItem>
+          {onShowTable && (
+            <MenuItem id="table" textValue={strings.table.showAsTable} className={cx(styles.item)}>
+              <Text slot="label">{strings.table.showAsTable}</Text>
+            </MenuItem>
+          )}
           <MenuItem id="note" textValue={noteLabel} className={cx(styles.item)}>
             <Text slot="label">{noteLabel}</Text>
             <Keyboard className={cx(styles.keys)}>{keysText('note')}</Keyboard>

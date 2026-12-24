@@ -40,6 +40,10 @@
   height: 24px;
   min-height: 24px;
 }
+.views > button {
+  height: 24px;
+  min-height: 24px;
+}
 /* Java or smali (S2-09), at the right end of the bar. */
 .views {
   flex: none;

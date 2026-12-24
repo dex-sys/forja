@@ -1,0 +1,195 @@
+/* The strings table (S2-11): bar, notices, grid and the selected value. */
+.pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-bg-editor);
+  outline: var(--size-focus-width) solid transparent;
+  outline-offset: calc(-1 * var(--size-focus-width));
+}
+/* It holds the focus while there is no row to hold it. */
+.pane:focus-visible {
+  outline-color: var(--color-focus-ring);
+}
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+/* The same size as the code's bar. */
+.bar button {
+  min-height: 24px;
+}
+.filter {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.locale {
+  flex: none;
+  max-width: 200px;
+  height: 24px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  color: var(--color-fg-default);
+  font-family: var(--font-ui);
+  font-size: var(--size-xs);
+}
+.locale:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.count {
+  flex: none;
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  font-variant-numeric: tabular-nums;
+}
+.notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-5);
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-line-subtle);
+  color: var(--color-fg-default);
+  font-size: var(--size-sm);
+}
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.empty {
+  margin: 0;
+  padding: var(--space-5);
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+}
+.grid {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.canvas {
+  position: relative;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(160px, 32%) minmax(0, 1fr);
+  height: 24px;
+}
+.head {
+  flex: none;
+  /* The columns over the list's, which gives room to its scrollbar. */
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  border-bottom: 1px solid var(--color-line-subtle);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.item {
+  position: absolute;
+  inset-inline: 0;
+  outline: none;
+  cursor: default;
+}
+.item:hover:not([data-selected]) {
+  background: var(--color-bg-hover);
+}
+.item[data-selected] {
+  background: var(--color-bg-selected);
+}
+.item:focus {
+  background: var(--color-bg-selected-focus);
+}
+.item:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 0 var(--space-4);
+}
+.text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+.name {
+  color: var(--color-fg-strong);
+  font-size: var(--size-sm);
+}
+.value {
+  color: var(--syntax-text);
+  font-family: var(--font-code);
+  font-size: var(--size-sm);
+  font-feature-settings: var(--code-ligatures);
+}
+.kind {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-fg-muted);
+  font-family: var(--font-ui);
+  font-size: var(--size-xs);
+}
+.match {
+  border-radius: var(--radius-xs);
+  background: var(--syntax-match-current);
+  color: var(--color-fg-strong);
+}
+.detail {
+  flex: none;
+  max-height: 30%;
+  overflow: auto;
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--color-line-subtle);
+  outline: none;
+  user-select: text;
+}
+.detail:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  margin: 0 0 var(--space-2);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.reference {
+  color: var(--color-fg-strong);
+}
+.whole {
+  margin: 0 0 var(--space-3);
+  color: var(--syntax-text);
+  font-family: var(--font-code);
+  font-size: var(--size-sm);
+  font-feature-settings: var(--code-ligatures);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

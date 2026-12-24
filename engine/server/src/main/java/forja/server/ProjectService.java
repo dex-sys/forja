@@ -31,6 +31,8 @@ import forja.protocol.OpenProjectResult;
 import forja.protocol.ProjectSummary;
 import forja.protocol.ResourceContentParams;
 import forja.protocol.ResourceContentResult;
+import forja.protocol.ResourceStringsParams;
+import forja.protocol.ResourceStringsResult;
 import forja.protocol.SearchNamesParams;
 import forja.protocol.SearchTextParams;
 import forja.protocol.SearchTextResult;
@@ -73,9 +75,9 @@ import org.slf4j.LoggerFactory;
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
  * tree/filter}, {@code class/code}, {@code class/smali}, {@code class/calls}, {@code method/calls},
- * {@code method/signature}, {@code method/cfg}, {@code resource/content}, {@code node/usages},
- * {@code node/usagesIn}, {@code symbols/search}, {@code search/names}, {@code search/text} and
- * {@code trace/*}. One project at a time.
+ * {@code method/signature}, {@code method/cfg}, {@code resource/content}, {@code resource/strings},
+ * {@code node/usages}, {@code node/usagesIn}, {@code symbols/search}, {@code search/names}, {@code
+ * search/text} and {@code trace/*}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -129,8 +131,11 @@ public final class ProjectService {
     private JadxProject current; // guarded by lock
     private volatile CompletableFuture<?> pendingOpen;
 
-    /** The {@code class/calls} and {@code method/calls} under way. */
-    private final Set<CompletableFuture<?>> calls = ConcurrentHashMap.newKeySet();
+    /**
+     * The {@code class/calls}, {@code method/calls} and {@code resource/strings} under way: a new
+     * project cancels them.
+     */
+    private final Set<CompletableFuture<?>> slow = ConcurrentHashMap.newKeySet();
 
     /** The symbol index being built for the open project: a new open or a close cancels it. */
     private volatile CompletableFuture<?> indexing;
@@ -530,8 +535,8 @@ public final class ProjectService {
                         null,
                         tracer,
                         ctx -> withProject(p -> p.classCalls(id, ctx::checkCancelled)));
-        calls.add(answer);
-        answer.whenComplete((r, e) -> calls.remove(answer));
+        slow.add(answer);
+        answer.whenComplete((r, e) -> slow.remove(answer));
         return answer;
     }
 
@@ -553,8 +558,8 @@ public final class ProjectService {
                                 withProject(p ->
                                         p.methodCalls(
                                                 shown, open, callers, more, ctx::checkCancelled)));
-        calls.add(answer);
-        answer.whenComplete((r, e) -> calls.remove(answer));
+        slow.add(answer);
+        answer.whenComplete((r, e) -> slow.remove(answer));
         return answer;
     }
 
@@ -590,6 +595,27 @@ public final class ProjectService {
         }
         String id = params.nodeId();
         return tasks.submit("Read " + id, null, ctx -> withProject(p -> p.resourceContent(id)));
+    }
+
+    /**
+     * The strings of one language (S2-11), a slice at a time. Nothing is decompiled: it runs on the
+     * shared workers.
+     */
+    @JsonRequest("resource/strings")
+    public CompletableFuture<ResourceStringsResult> strings(ResourceStringsParams params) {
+        if (params == null || params.locale() == null || params.from() < 0) {
+            return invalidParams("resource/strings needs a locale and a row to start from.");
+        }
+        String locale = params.locale();
+        int from = params.from();
+        CompletableFuture<ResourceStringsResult> answer =
+                tasks.submit(
+                        "Strings",
+                        null,
+                        ctx -> withProject(p -> p.strings(locale, from, ctx::checkCancelled)));
+        slow.add(answer);
+        answer.whenComplete((r, e) -> slow.remove(answer));
+        return answer;
     }
 
     /**
@@ -752,7 +778,7 @@ public final class ProjectService {
     /** Makes {@code project} the current one and closes the previous project. */
     private void install(JadxProject project) {
         // Their answer is of the old project, and one may go through all its code.
-        calls.forEach(c -> c.cancel(true));
+        slow.forEach(c -> c.cancel(true));
         JadxProject old;
         lock.writeLock().lock(); // waits for the requests using the old project
         try {

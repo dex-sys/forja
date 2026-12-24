@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 17 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 18 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -41,6 +41,7 @@ export const Methods = {
   classCode: 'class/code',
   classSmali: 'class/smali',
   resourceContent: 'resource/content',
+  resourceStrings: 'resource/strings',
   nodeUsages: 'node/usages',
   nodeUsagesIn: 'node/usagesIn',
   symbolsSearch: 'symbols/search',
@@ -322,6 +323,40 @@ export interface ResourceContentResult {
   readonly data?: string | null;
   /** Where it is in the APK, when jadx restored a shortened name (`res/-1.xml`). */
   readonly apkPath?: string | null;
+}
+
+export type StringKind = 'string' | 'plural' | 'array';
+
+/** A language of the APK: its qualifier (`''` for the default) and its rows (S2-11). */
+export interface StringLocale {
+  readonly id: string;
+  readonly count: number;
+}
+
+/** A string of a language, a quantity of a plural (`days[one]`) or an item of an array. */
+export interface StringRow {
+  readonly name: string;
+  /** As the XML holds it, its entities read: Android's own escapes stay. */
+  readonly value: string;
+  readonly kind: StringKind;
+  /** Its line (from 1) in what resource/content serves for `file`. */
+  readonly line: number;
+  readonly file: string;
+  /** Its field in an `R` class of the APK; absent without one. */
+  readonly field?: string | null;
+  /** The value was cut at 10,000 characters. */
+  readonly cut?: boolean | null;
+}
+
+/** `resource/strings` (S2-11): a slice of the strings of one language. */
+export interface ResourceStringsResult {
+  readonly locales: readonly StringLocale[];
+  readonly strings: readonly StringRow[];
+  readonly total: number;
+  /** Rows of this language that the limits left out. */
+  readonly left: number;
+  /** Files of it that could not be read whole. */
+  readonly unread: number;
 }
 
 /** Result of node/usages: the top-level classes whose code may use the symbol (S2-04). */

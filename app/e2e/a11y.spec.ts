@@ -13,6 +13,7 @@ import {
   filterField,
   CALLS_APK,
   FLOW_APK,
+  STRINGS_APK,
   id,
   openFromFilter,
   projectOpen,
@@ -255,6 +256,28 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await check('about, licences');
   await page.keyboard.press('Escape');
   await expect(about).toBeHidden();
+
+  // The strings table (S2-11), with a language beside its default, its menu and its usages.
+  await answerOpenDialog(app, STRINGS_APK);
+  await page.keyboard.press('Control+o');
+  await expect(treeRow(page, 'Lcom/forja/strings/Screen;').or(filterField(page))).toBeVisible();
+  await projectOpen(page);
+  await page.keyboard.press('Control+Shift+L');
+  const table = page.getByRole('region', { name: 'Strings table' });
+  await expect(table.locator('[role=row][data-key]:focus')).toContainText('app_name');
+  await check('strings table');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Shift+F12');
+  await expect(page.getByRole('region', { name: 'Usages' })).toContainText('Screen');
+  await check('strings table, usages');
+  await page.keyboard.press('Shift+Escape');
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menu', { name: 'String actions' })).toBeVisible();
+  await check('strings table, menu');
+  await page.keyboard.press('Escape');
+  await table.getByRole('combobox', { name: 'Language' }).selectOption('es');
+  await expect(table.getByRole('status')).toHaveText('2 strings');
+  await check('strings table, another language');
 
   // The flow graph (S2-17), of an APK whose methods branch: yes, no, a loop and the tags.
   await answerOpenDialog(app, FLOW_APK);
