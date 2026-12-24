@@ -32,5 +32,7 @@ tasks.register<JavaExec>("loadBench") {
     description = "Times jadx's load against Forja's opening of one APK (-Papk=<file>)."
     classpath = bench.runtimeClasspath
     mainClass = "forja.adapter.LoadBench"
-    args(providers.gradleProperty("apk").getOrElse(""))
+    // A relative path is from where gradlew was run, not from this module.
+    val from = gradle.startParameter.currentDir
+    args(providers.gradleProperty("apk").map { from.resolve(it).path }.getOrElse(""))
 }

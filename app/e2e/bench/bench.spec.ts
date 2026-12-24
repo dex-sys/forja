@@ -156,10 +156,15 @@ async function scenario(
   return { longestMs: Math.max(...each), each, ms };
 }
 
+/** An open that never painted counts as the slowest, so no percentile looks better than it is. */
 function summary(samples: readonly (number | null)[]) {
-  const ms = samples.filter((s) => s !== null).sort((a, b) => a - b);
-  const at = (p: number) => Math.round(ms[Math.max(0, Math.ceil((p / 100) * ms.length) - 1)] ?? NaN);
-  return { n: samples.length, p50: at(50), p95: at(95), max: at(100), failures: samples.length - ms.length };
+  const ms = samples.map((s) => s ?? Infinity).sort((a, b) => a - b);
+  const at = (p: number) => {
+    const value = ms[Math.max(0, Math.ceil((p / 100) * ms.length) - 1)] ?? NaN;
+    return value === Infinity ? 'timeout' : Math.round(value);
+  };
+  const failures = samples.filter((s) => s === null).length;
+  return { n: samples.length, p50: at(50), p95: at(95), max: at(100), failures };
 }
 
 /** A seeded shuffle (mulberry32): the same classes in every run. */
@@ -261,11 +266,8 @@ async function openClass(page: Page, cls: Picked) {
   );
   await row.click();
   const ms = await page.evaluate(() => (window as unknown as BenchWindow).forjaAwaited);
-  const tasks = await page.evaluate(
-    (since) => (window as unknown as BenchWindow).forjaTasks.filter((t) => t.start >= since),
-    from,
-  );
-  return { ms, tasks };
+  // Once the window is quiet: a task just after the paint is this open's too.
+  return { ms, tasks: await tasksSince(page, from) };
 }
 
 /** A figure of /proc/<pid>/status, in MB. */
@@ -311,14 +313,20 @@ async function symbolSearch(page: Page, query: string) {
   await expect(box).toBeHidden();
 }
 
-/** Turns one scope of the search on, and the others off. */
+/** Turns one scope of the search on, and the others off, without searching. */
 async function onlyScope(page: Page, name: string) {
+  // After a search, a change of scope searches again: not with nothing to look for.
+  await page
+    .getByRole('region', { name: 'Search the APK' })
+    .getByRole('textbox', { name: 'Search for' })
+    .fill('');
   const scopes = page.getByRole('group', { name: 'Search in' });
   const scope = (other: string) => scopes.getByRole('button', { name: other });
   if ((await scope(name).getAttribute('aria-pressed')) !== 'true') await scope(name).click();
   for (const other of ['Names', 'Code', 'Resources'].filter((o) => o !== name)) {
     if ((await scope(other).getAttribute('aria-pressed')) === 'true') await scope(other).click();
   }
+  await tasksSince(page, await now(page));
 }
 
 async function textSearch(page: Page, query: string) {
