@@ -11,7 +11,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from 'react';
-import { ENGINE_STOPPED } from '@shared/project';
+import { ENGINE_STOPPED, NOT_IN_APK } from '@shared/project';
 import type { TreeNode } from '@shared/protocol';
 import { engineStopped, useEngine } from '../engine/engine-life';
 import { formatCount, packageName } from '../format';
@@ -141,6 +141,7 @@ function FailureBox({
   error,
   canRetry,
   onRetry,
+  onClose,
   boxRef,
 }: {
   readonly view: CodeViewKind;
@@ -150,6 +151,7 @@ function FailureBox({
   readonly error: string;
   readonly canRetry: boolean;
   readonly onRetry: () => void;
+  readonly onClose: () => void;
   readonly boxRef: RefObject<HTMLDivElement | null>;
 }) {
   useHandOffFocus(boxRef);
@@ -158,6 +160,16 @@ function FailureBox({
     return (
       <div ref={boxRef} className={cx(styles.status)} role="status">
         <p className={cx(styles.statusTitle)}>{error}</p>
+      </div>
+    );
+  }
+  // Asking again would not bring it (S3-03).
+  if (error === NOT_IN_APK) {
+    return (
+      <div ref={boxRef} className={cx(styles.status)} role="alert">
+        <TriangleAlert {...iconProps} className={cx(styles.alertIcon)} />
+        <p className={cx(styles.statusTitle)}>{error}</p>
+        <Button onPress={onClose}>{strings.code.closeTab}</Button>
       </div>
     );
   }
@@ -188,7 +200,11 @@ function FailureBox({
 function revealSpot(code: string, spot: CodeSpot) {
   const at = spot.restored && spot.position ? offsetOf(code, spot.position) : spot.at;
   const from = spot.expect ? resolvePlace(code, at, spot.expect) : at;
-  return { from, scroll: spot.scroll };
+  const scroll =
+    spot.restored && spot.top !== undefined
+      ? { line: offsetOf(code, { line: spot.top, column: 1 }), offset: 0 }
+      : spot.scroll;
+  return { from, scroll };
 }
 
 /**
@@ -285,6 +301,8 @@ interface CodePaneProps {
   readonly onLeave: () => void;
   /** The project's notes and bookmarks (S3-05, S3-04). */
   readonly notes: MarksStore | null;
+  /** Closes the tab of a class the APK does not have (S3-03). */
+  readonly onClose: () => void;
   /** The caret moved (S3-02): cheap, as it is called for every move. */
   readonly onCaret?: () => void;
   /** A jump within the code on screen (S2-03): the history counts it. */
@@ -357,6 +375,7 @@ export function CodePane({
   onLeave,
   notes: store,
   onCaret,
+  onClose,
   onJump,
   history,
   onArrive,
@@ -778,6 +797,7 @@ export function CodePane({
           code.retry();
           takeFocus();
         }}
+        onClose={onClose}
         boxRef={failureBox}
       />
     );

@@ -237,6 +237,8 @@ export interface CodeSpot {
   readonly expect?: ExpectedPlace;
   /** `at` as a line and a column, as the project file keeps it (S3-02). */
   readonly position?: Position;
+  /** The first line in sight, from 1, as the project file keeps it (S3-03). */
+  readonly top?: number;
   /** Read from the project file: `position` says where, and `at` nothing. */
   readonly restored?: boolean;
 }

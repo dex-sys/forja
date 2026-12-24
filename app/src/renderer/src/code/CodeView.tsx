@@ -806,6 +806,7 @@ export function CodeView({
           at: head,
           position: { line: at.number, column: head - at.from + 1 },
           scroll: { line: line.from, offset: Math.min(0, line.top - top) + below },
+          top: current.state.doc.lineAt(line.from).number,
         };
       },
     }),

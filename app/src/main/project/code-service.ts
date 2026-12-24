@@ -1,4 +1,4 @@
-import type { ProjectState } from '@shared/project';
+import { NOT_IN_APK, type ProjectState } from '@shared/project';
 import {
   ErrorCodes,
   Methods,
@@ -87,6 +87,10 @@ export class CodeService {
       return abort.signal.aborted || !this.#stillOpen(project) ? null : result;
     } catch (e) {
       if (abort.signal.aborted || isCancelled(e)) return null;
+      // A tab of another version of the APK (S3-03).
+      if (isUnknown(e) && method !== Methods.resourceContent) {
+        throw new Error(NOT_IN_APK, { cause: e });
+      }
       throw e;
     } finally {
       if (this.#current === abort) this.#current = undefined;

@@ -2,11 +2,15 @@
 // may come from someone else, so everything in it is checked and limited; fields this version does
 // not know are kept, and written back as they were.
 
+import { MAX_FILTER_QUERY } from './tree';
+
 export const PROJECT_FORMAT = 'forja-project';
 export const FORMAT_VERSION = 1;
 export const PROJECT_SUFFIX = '.forja.json';
 export const MAX_PROJECT_BYTES = 20 * 1024 * 1024;
 export const MAX_TABS = 200;
+/** Of the tree nodes kept expanded. */
+export const MAX_EXPANDED = 2000;
 /** Of an id, a name, a path or a version. */
 export const MAX_TEXT = 4096;
 export const MAX_NOTES = 10_000;
@@ -31,12 +35,23 @@ export interface TabWork {
   /** Where the caret was, both from 1. */
   readonly line?: number;
   readonly column?: number;
+  /** The first line in sight, from 1 (S3-03). */
+  readonly top?: number;
+}
+
+/** The class tree as it was left (S3-03). */
+export interface TreeWork {
+  /** Ids of the expanded nodes, parents before their children. */
+  readonly expanded: readonly string[];
+  readonly selected?: string;
+  readonly filter?: string;
 }
 
 export interface UiWork {
   readonly tabs: readonly TabWork[];
   /** Index in `tabs`. */
   readonly active: number | null;
+  readonly tree?: TreeWork;
 }
 
 /** A note on a symbol, or on an instruction of a method (S3-05). */
@@ -165,14 +180,38 @@ function checkTree(value: unknown): void {
   }
 }
 
+const isText = (v: unknown, max = MAX_TEXT): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= max && !v.includes('\0');
+
+/** An optional field: what is wrong in it is left out, and never costs the rest of the file. */
+function treeOf(v: unknown): TreeWork | undefined {
+  if (!isObject(v)) return undefined;
+  const { expanded, selected, filter, ...unknown } = v;
+  const ids = new Set<string>();
+  for (const id of Array.isArray(expanded) ? (expanded as unknown[]) : []) {
+    if (ids.size === MAX_EXPANDED) break;
+    if (isText(id)) ids.add(id);
+  }
+  return {
+    ...unknown,
+    expanded: [...ids],
+    ...(isText(selected) && { selected }),
+    ...(isText(filter, MAX_FILTER_QUERY) && { filter }),
+  };
+}
+
+const isLine = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 && v <= MAX_POSITION;
+
 function tabOf(v: unknown): TabWork {
-  const raw = object(v, 'a tab');
+  const { top, ...raw } = object(v, 'a tab');
   const kind = TAB_KINDS.find((k) => k === raw.kind);
   if (!kind) throw new Damaged('a tab is of no known kind');
   if (raw.view !== 'java' && raw.view !== 'smali') throw new Damaged('a tab has no known view');
   if (typeof raw.fixed !== 'boolean') throw new Damaged('a tab does not say if it is fixed');
   return {
     ...raw,
+    ...(isLine(top) && { top }),
     node: text(raw.node, "a tab's node", 1),
     kind,
     name: text(raw.name, "a tab's name"),
@@ -184,16 +223,18 @@ function tabOf(v: unknown): TabWork {
 }
 
 function uiOf(v: unknown): UiWork {
-  const raw = object(v, 'ui');
+  const { tree: kept, ...raw } = object(v, 'ui');
   const tabs = list(raw.tabs, 'tabs', MAX_TABS).map(tabOf);
   const active =
     raw.active === null || raw.active === undefined
       ? null
       : count(raw.active, 'the active tab', 0, tabs.length - 1);
-  return { ...raw, tabs, active };
+  const tree = treeOf(kept);
+  return { ...raw, tabs, active, ...(tree && { tree }) };
 }
 
-const TAB_FIELDS = ['node', 'kind', 'name', 'view', 'fixed', 'line', 'column'];
+const TAB_FIELDS = ['node', 'kind', 'name', 'view', 'fixed', 'line', 'column', 'top'];
+const TREE_FIELDS = ['expanded', 'selected', 'filter'];
 
 /**
  * The `ui` the renderer sends: the same limits, and nothing but the fields it knows. `null` if it
@@ -204,7 +245,10 @@ export function parseUiWork(value: unknown): UiWork | null {
     const ui = uiOf(value);
     const only = (o: object, fields: readonly string[]) =>
       Object.keys(o).every((k) => fields.includes(k));
-    if (!only(ui, ['tabs', 'active']) || !ui.tabs.every((t) => only(t, TAB_FIELDS))) return null;
+    if (!only(ui, ['tabs', 'active', 'tree']) || !ui.tabs.every((t) => only(t, TAB_FIELDS))) {
+      return null;
+    }
+    if (ui.tree && !only(ui.tree, TREE_FIELDS)) return null;
     return ui;
   } catch (e) {
     if (e instanceof Damaged) return null;
@@ -514,7 +558,14 @@ function ordered(value: object, known: readonly string[]): Raw {
 }
 
 export function orderedUi(ui: UiWork): Raw {
-  return ordered({ ...ui, tabs: ui.tabs.map((t) => ordered(t, TAB_FIELDS)) }, ['tabs', 'active']);
+  return ordered(
+    {
+      ...ui,
+      tabs: ui.tabs.map((t) => ordered(t, TAB_FIELDS)),
+      ...(ui.tree && { tree: ordered(ui.tree, TREE_FIELDS) }),
+    },
+    ['tabs', 'active', 'tree'],
+  );
 }
 
 /** The text of the file: it goes to git, so the same project is always written the same way. */
@@ -563,6 +614,7 @@ export function joinUi(kept: UiWork, now: UiWork): UiWork {
   return {
     ...kept,
     tabs: [...before, ...now.tabs],
+    ...(now.tree && { tree: now.tree }),
     active: now.active === null ? null : now.active + before.length,
   };
 }
@@ -570,13 +622,16 @@ export function joinUi(kept: UiWork, now: UiWork): UiWork {
 /** `next` from the renderer, over what the file had: the fields only the file knows stay. */
 export function mergeUi(old: UiWork, next: UiWork): UiWork {
   const before = new Map(old.tabs.map((t) => [t.node, t]));
+  const unknown = Object.entries(old.tree ?? {}).filter(([key]) => !TREE_FIELDS.includes(key));
   return {
     ...old,
+    ...(next.tree && { tree: { ...Object.fromEntries(unknown), ...next.tree } }),
     active: next.active,
     tabs: next.tabs.map((t) => {
       const kept: Raw = { ...before.get(t.node) };
       delete kept.line;
       delete kept.column;
+      delete kept.top;
       return { ...kept, ...t };
     }),
   };

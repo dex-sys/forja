@@ -296,7 +296,7 @@ se replanifica en su planning con la velocidad real)
 *(PO delegado, 2026-12-24)*
 
 1. Lo que se hace en un APK se guarda solo: cerrar y abrir Forja devuelve las pestañas, las vistas y las
-   posiciones. *(Las ramas abiertas del árbol, con S3-03.)*
+   posiciones. *(Las ramas abiertas del árbol: S3-03.)*
 2. "Save project as…" escribe un `.forja.json` donde se diga; desde entonces el autoguardado (2 s tras el
    último cambio, y al cerrar) va ahí.
 3. Abrir un `.forja.json` (diálogo, arrastrar, línea de órdenes, recientes) abre su APK con él.
@@ -308,6 +308,19 @@ se replanifica en su planning con la velocidad real)
    tests.
 8. La ruta del APK es relativa cuando se puede (mismo árbol), para mover juntos proyecto y APK.
 9. Ningún dato sale del equipo; los ficheros del perfil son 0600.
+
+### S3-03 · Criterios de aceptación
+
+1. Al reabrir, vuelven las ramas abiertas del árbol (hasta 2 000, padres antes que hijos, sin parar la
+   ventana), el nodo seleccionado, a la vista, y el texto del filtro. Un nodo que ya no existe se salta.
+2. Cada pestaña de código vuelve con su cursor y su primera línea a la vista, y el foco en el código.
+3. La pestaña de una clase que el APK no tiene dice "This class is not in this APK." y se puede cerrar.
+4. Un proyecto de un Forja anterior se abre, y uno de este lo abre un Forja anterior (`formatVersion` 1).
+   Un campo nuevo mal escrito se ignora sin perder nada más.
+5. El scroll no provoca guardados: la primera línea se guarda con el siguiente cambio y al salir.
+
+Fuera: las pestañas de grafos (issue aparte), los paneles, el historial de Atrás/Adelante, los resultados de
+búsqueda y el texto de Ctrl+F.
 
 ### S2-11 · Criterios de aceptación
 

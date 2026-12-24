@@ -12,6 +12,9 @@ export const SLOW_LOAD_MS = 150;
 /** Loads that finish within this window of the last notice share the next one. */
 export const LOAD_BATCH_MS = 50;
 
+/** Nodes of a saved tree that are loaded and expanded together (S3-03). */
+export const RESTORE_BATCH = 20;
+
 const EMPTY: readonly TreeNode[] = Object.freeze([]);
 
 /**
@@ -33,6 +36,9 @@ export class TreeStore {
   readonly #waiting = new Set<string>();
   readonly #listeners = new Set<() => void>();
   #expanded: ReadonlySet<string> = new Set();
+  /** Of a saved tree, what is still to expand (S3-03). */
+  #wanted = new Set<string>();
+  #restoring: Promise<void> | null = null;
   #failure: { readonly nodeId: string; readonly message: string } | null = null;
   #emitScheduled = false;
   #lastEmit = Number.NEGATIVE_INFINITY;
@@ -83,6 +89,7 @@ export class TreeStore {
 
   /** The engine is back: the nodes it could not load are expanded now. */
   engineBack(): void {
+    if (this.#wanted.size > 0) void this.restore([]);
     if (this.#waiting.size === 0) return;
     const ids = [...this.#waiting];
     this.#waiting.clear();
@@ -90,9 +97,67 @@ export class TreeStore {
     this.setExpanded([...this.#expanded, ...ids]);
   }
 
+  /**
+   * Expands the nodes of a saved tree (S3-03), a level at a time, so parents before their
+   * children, and a few at a time, so the window stays free between them. A node the tree does not
+   * have is never reached. Stopped by a load that fails; engineBack goes on with it.
+   */
+  restore(ids: readonly string[]): Promise<void> {
+    for (const id of ids) this.#wanted.add(id);
+    this.#restoring ??= this.#restore().finally(() => {
+      this.#restoring = null;
+    });
+    return this.#restoring;
+  }
+
+  async #restore(): Promise<void> {
+    const queue = [...this.roots];
+    for (let at = 0; at < queue.length && this.#wanted.size > 0; ) {
+      const batch: TreeNode[] = [];
+      for (; at < queue.length && batch.length < RESTORE_BATCH; at++) {
+        const node = queue[at];
+        if (!node) continue;
+        if (this.#wanted.has(node.id)) batch.push(node);
+        // Expanded already (by the user, or a reveal): what it holds may be wanted.
+        else if (this.#expanded.has(node.id)) queue.push(...(this.#children.get(node.id) ?? EMPTY));
+      }
+      if (batch.length === 0) continue;
+      await new Promise<void>((done) => this.#schedule(done, 0));
+      const loaded = await Promise.all(batch.map((n) => this.#ensureLoaded(n.id)));
+      // Collapsed by the user while it loaded: not wanted any more.
+      const open = batch.filter((n, i) => loaded[i] && this.#wanted.has(n.id));
+      if (open.length > 0) {
+        this.#expanded = new Set([...this.#expanded, ...open.map((n) => n.id)]);
+        this.#emit();
+      }
+      for (const node of open) {
+        this.#wanted.delete(node.id);
+        queue.push(...(this.#children.get(node.id) ?? EMPTY));
+      }
+      if (loaded.includes(false)) return;
+    }
+    // What is left is not in this APK.
+    this.#wanted.clear();
+  }
+
+  /** What the project keeps: the nodes seen expanded, level by level, and those still to come. */
+  expandedToKeep(max: number): string[] {
+    const keep = new Set<string>();
+    const queue = [...this.roots];
+    for (let at = 0; at < queue.length && keep.size < max; at++) {
+      const node = queue[at];
+      if (!node || !this.#expanded.has(node.id)) continue;
+      keep.add(node.id);
+      for (const child of this.#children.get(node.id) ?? EMPTY) queue.push(child);
+    }
+    for (const id of this.#wanted) if (keep.size < max) keep.add(id);
+    return [...keep];
+  }
+
   /** Applies React Aria's new set of expanded keys; loads what was just expanded. */
   setExpanded(keys: Iterable<string>): void {
     const next = new Set(keys);
+    for (const id of this.#expanded) if (!next.has(id)) this.#wanted.delete(id);
     this.#expanded = next;
     this.#emit();
     for (const id of next) if (!this.#children.has(id)) void this.#ensureLoaded(id);

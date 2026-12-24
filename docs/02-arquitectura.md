@@ -61,6 +61,12 @@ renderer solo manda su parte (`ui`: las pestañas de código) y nunca ve una rut
   se rechazan las claves `__proto__`, `constructor` y `prototype`, los campos que no se conocen se conservan,
   y la ruta del APK pasa las mismas comprobaciones que cualquier fichero que se abre.
 
+**La sesión, S3-03.** `ui` lleva además `tree` y la primera línea de cada pestaña (`top`). El árbol se
+restaura por niveles desde la raíz, de 20 en 20 nodos y cediendo entre tandas; los ids no dicen quién es su
+padre, así que solo se llega a lo que existe. Mientras no termina, lo que falta se sigue guardando. El scroll
+no avisa al main: `top` viaja con el siguiente cambio y al salir. Un `tree/…` o `top` mal escrito se descarta
+sin rechazar el fichero.
+
 **La vida del motor con un proyecto abierto, S3-11.** El proyecto es del main y de la ventana; el motor es
 desechable. El estado `open` lleva `engine`: `ready`, `stopped` o `reopening`, y `life`, cuántas veces se ha
 reabierto. Solo un cierre de verdad vuelve a `none`.

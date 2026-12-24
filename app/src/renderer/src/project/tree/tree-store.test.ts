@@ -348,3 +348,46 @@ describe('TreeStore.pathTo', () => {
     expect(await tree.pathTo('res:res/values/colors.xml')).toBeNull();
   });
 });
+
+describe('TreeStore, a saved tree (S3-03)', () => {
+  const inner: TreeNode = pkg('com.a.in');
+
+  it('expands parents before their children and skips what is not there', async () => {
+    const { store, pending, timers, settle } = setup();
+    const step = async (id: string, children: readonly TreeNode[]) => {
+      while (timers.length) timers.shift()?.();
+      await settle();
+      pending.get(id)?.resolve(children);
+      await settle();
+    };
+    const done = store.restore(['pkg:com.a.in', 'pkg:gone', 'pkg:com.a']);
+    expect(store.expandedToKeep(10)).toEqual(['pkg:com.a.in', 'pkg:gone', 'pkg:com.a']);
+    expect(pending.size).toBe(0); // off the first paint
+    await step('pkg:com.a', [inner, cls('A')]);
+    expect([...store.expanded]).toEqual(['pkg:com.a']);
+    await step('pkg:com.a.in', []);
+    await done;
+    expect([...store.expanded]).toEqual(['pkg:com.a', 'pkg:com.a.in']);
+    expect(store.expandedToKeep(10)).toEqual(['pkg:com.a', 'pkg:com.a.in']);
+    expect([...pending.keys()]).toEqual(['pkg:com.a', 'pkg:com.a.in']);
+    expect(store.expandedToKeep(1)).toEqual(['pkg:com.a']);
+  });
+
+  it('goes on when the engine is back, and keeps what is still to come', async () => {
+    const { store, pending, timers, settle } = setup();
+    const run = async () => {
+      while (timers.length) timers.shift()?.();
+      await settle();
+    };
+    const done = store.restore(['pkg:com.a']);
+    await run();
+    pending.get('pkg:com.a')?.reject(new Error(ENGINE_STOPPED));
+    await done;
+    expect(store.expandedToKeep(10)).toEqual(['pkg:com.a']);
+    store.engineBack();
+    await run();
+    pending.get('pkg:com.a')?.resolve([cls('A')]);
+    await settle();
+    expect(store.visibleChildren('pkg:com.a')).toEqual([cls('A')]);
+  });
+});

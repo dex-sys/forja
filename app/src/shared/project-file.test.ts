@@ -3,6 +3,7 @@ import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import {
   FORMAT_VERSION,
+  MAX_EXPANDED,
   MAX_PROJECT_BYTES,
   MAX_TABS,
   MAX_TEXT,
@@ -412,5 +413,69 @@ describe('the bookmarks of a file', () => {
       bookmarks: [at('d', 1, 3), at('e', 2, 3), at('f', 3, 3), at('g', 4, 3)],
     });
     expect(bookmarksOf(joinedFile).bookmarks.map((b) => b.id)).toEqual(['a', 'c', 'e', 'g']);
+  });
+});
+
+describe('the session in ui (S3-03)', () => {
+  const uiOfFile = (ui: unknown) => fileOf(JSON.stringify(withUi(ui))).ui;
+  const withTree = (tree: unknown) => uiOfFile({ tabs: [tab], active: 0, tree });
+
+  it('reads the tree and the first line in sight, and writes them back', () => {
+    const ui = {
+      tabs: [{ ...tab, top: 30 }],
+      active: 0,
+      tree: { expanded: ['pkg:a', 'pkg:a.b'], selected: 'La/b/C;', filter: 'C' },
+    };
+    const written = serializeProject(fileOf(JSON.stringify(withUi(ui))));
+    expect(fileOf(written).ui).toEqual(ui);
+    expect(parseUiWork(ui)).toEqual(ui);
+  });
+
+  it('keeps at most 2000 expanded ids, each once, the first ones', () => {
+    const ids = Array.from({ length: MAX_EXPANDED + 5 }, (_, i) => `pkg:p${String(i)}`);
+    expect(withTree({ expanded: ['pkg:p0', ...ids] }).tree?.expanded).toEqual(
+      ids.slice(0, MAX_EXPANDED),
+    );
+  });
+
+  it('leaves out what is wrong in them, and nothing else', () => {
+    const long = 'x'.repeat(MAX_TEXT + 1);
+    for (const tree of [null, 7, 'open', []]) {
+      const ui = withTree(tree);
+      expect(ui.tree).toBeUndefined();
+      expect(ui.tabs).toEqual([tab]);
+    }
+    expect(withTree({ expanded: 'pkg:a', selected: 4, filter: 'x'.repeat(201) }).tree).toEqual({
+      expanded: [],
+    });
+    expect(withTree({ expanded: [1, '', long, 'a\0', 'pkg:a'], selected: long }).tree).toEqual({
+      expanded: ['pkg:a'],
+    });
+    for (const top of [0, -1, 1.5, '3', null, 2e9]) {
+      expect(uiOfFile({ tabs: [{ ...tab, top }], active: 0 }).tabs).toEqual([tab]);
+    }
+  });
+
+  it('opens a file of an older Forja, which has neither', () => {
+    expect(uiOfFile({ tabs: [tab], active: 0 })).toEqual({ tabs: [tab], active: 0 });
+  });
+
+  it('refuses a tree from the window with a field it does not know', () => {
+    expect(parseUiWork({ tabs: [], active: null, tree: { expanded: [], extra: 1 } })).toBeNull();
+  });
+
+  it('puts the new tree over the old one, keeping the fields only the file knows', () => {
+    const old = {
+      tabs: [{ ...tab, top: 9 }],
+      active: 0,
+      tree: { expanded: ['pkg:a'], selected: 'La;', filter: 'a', width: 3 },
+    };
+    const next = { tabs: [tab], active: 0, tree: { expanded: [] } };
+    expect(mergeUi(old, next)).toEqual({
+      tabs: [tab],
+      active: 0,
+      tree: { expanded: [], width: 3 },
+    });
+    expect(mergeUi(old, { tabs: [tab], active: 0 }).tree).toEqual(old.tree);
   });
 });

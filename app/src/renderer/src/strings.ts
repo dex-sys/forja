@@ -399,6 +399,7 @@ export const strings = {
       showSmali: 'Show smali',
     },
     retry: 'Try again',
+    closeTab: 'Close',
     /** CodeMirror's go to line (Ctrl+Alt+G), by the phrases it asks for. */
     phrases: { 'Go to line': 'Go to line', go: 'Go', close: 'Close' },
     /** The context menu of the code (S2-02). */

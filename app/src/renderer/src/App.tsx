@@ -365,10 +365,15 @@ export function App() {
         : emptyHistory,
     });
   }
+  // Back where the user was, in the code (S3-03): the pane holds the focus until it is there.
+  useEffect(() => {
+    if (restored !== null) codePane.current?.focus();
+  }, [restored]);
   const caretMoved = useWorkSync({
     session: openProject !== null && restored === work?.session ? restored : null,
     set: tabs?.project === openProject ? tabs.set : noTabs,
     here: () => codePane.current?.here() ?? null,
+    tree: () => tree.current?.work(),
   });
   // The engine of the project on screen (S3-11).
   const ready = project.kind !== 'open' || project.engine === 'ready';
@@ -1028,6 +1033,12 @@ export function App() {
               key={projectKey}
               ref={tree}
               roots={project.roots}
+              saved={
+                work?.session === restored
+                  ? { session: work.session, tree: work.ui.tree }
+                  : undefined
+              }
+              onWork={caretMoved}
               onOpen={(node, how) => {
                 // A member (S2-20) opens its class at its declaration, like a definition.
                 const to = memberVisit(node) ?? { node, target: null };
@@ -1088,6 +1099,9 @@ export function App() {
                     opening={openings}
                     notes={marks}
                     onCaret={caretMoved}
+                    onClose={() => {
+                      if (coded) close(coded.id);
+                    }}
                     onLeave={() => {
                       tree.current?.focus(coded?.node.id);
                     }}
