@@ -17,6 +17,8 @@ const openState = (project: ProjectSummary): Extract<ProjectState, { kind: 'open
   path: `/apps/${project.name}`,
   project,
   roots: [],
+  engine: 'ready',
+  life: 0,
 });
 const NODE: TreeNode = { id: 'LA;', kind: 'class', name: 'A', hasChildren: false };
 const RESULT: TreeFilterResult = { roots: [], matches: 0, truncated: false };

@@ -17,6 +17,21 @@ export interface OpenFailure {
   readonly message: string;
 }
 
+/** What a request says while the engine is stopped or reopening (S3-11). */
+export const ENGINE_STOPPED = 'The engine is stopped. Restart it to go on.';
+
+/** Why the open project has no engine (S3-11). */
+export interface EngineStop {
+  /** How the process ended; not there if the user cancelled the reopening. */
+  readonly exit?: { readonly exitCode: number | null; readonly signal: string | null };
+  /** Crashes in a row, each within a minute of the last restart. */
+  readonly crashes: number;
+  /** The heap it had, if it ran out of it. */
+  readonly outOfMemoryMb?: number;
+  /** Why the last restart did not bring the project back. */
+  readonly problem?: string;
+}
+
 export type ProjectState =
   | { readonly kind: 'none'; readonly failure?: OpenFailure }
   | {
@@ -35,8 +50,20 @@ export type ProjectState =
       readonly path: string;
       readonly project: ProjectSummary;
       readonly roots: readonly TreeNode[];
+      /** `ready` only while the engine holds this project; the window keeps it either way. */
+      readonly engine: 'ready' | 'stopped' | 'reopening';
+      /** How many times it has been reopened in a new engine. */
+      readonly life: number;
+      /** Why the engine is not ready. */
+      readonly stop?: EngineStop | undefined;
+      /** The reopening under way. */
+      readonly reopening?:
+        | { readonly phase: OpenPhaseCode | null; readonly startedAt: number }
+        | undefined;
       /** Another file was refused before reaching the engine: this project stays open. */
-      readonly failure?: OpenFailure;
+      readonly failure?: OpenFailure | undefined;
+      /** Which refusal `failure` is: it is sent again with every other change of the state. */
+      readonly refusal?: number | undefined;
     };
 
 /** A recently opened file, as the welcome screen shows it. */
@@ -63,6 +90,8 @@ export const ProjectChannels = {
   /** A file of the recent list, and only one of them. */
   openRecent: 'project:open-recent',
   cancelOpen: 'project:cancel-open',
+  /** Restarts the engine and opens the project on screen in it again (S3-11). */
+  recover: 'project:recover',
   recents: 'recents:list',
   removeRecent: 'recents:remove',
   recentsChanged: 'recents:changed',

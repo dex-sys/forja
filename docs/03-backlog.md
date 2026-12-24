@@ -372,6 +372,21 @@ Fuera: notas en recursos o en el manifiesto, en los bloques del grafo de flujo y
 4. Un método abstracto, `<clinit>` o de fuera del APK no tiene hook, y se dice por qué.
 5. Probado con fixtures contra un `Java` falso; falta probarlo en un dispositivo.
 
+### S3-11 · Criterios de aceptación
+
+*(PO delegado, 2026-12-24)*
+
+1. Si el motor se cae con un proyecto abierto, todo sigue en pantalla: código, pestañas, árbol, grafos y
+   notas. El código se lee, se selecciona, se copia y se busca en él; las notas que ya están se editan.
+2. Lo que necesita el motor lo dice en su sitio ("The engine is stopped. Restart it to go on."), sin diálogos.
+3. "Restart engine" reabre el mismo APK sin cambiar de pantalla, con su fase, el tiempo y "Cancel". Al volver:
+   las mismas pestañas, posiciones, árbol, filtro y notas; lo que esperaba se carga; se anuncia una vez y el
+   foco queda donde estaba. Todo con el teclado.
+4. Si el APK ha cambiado o no está, se pregunta como al abrir un proyecto (S3-02).
+5. Nunca se reinicia solo. A la tercera caída seguida (cada una a menos de 60 s del reinicio) se dice; si fue
+   por memoria, también, con el heap que tenía.
+6. El autoguardado y las notas siguen con el motor parado y nunca escriben un proyecto vacío.
+
 ---
 
 ## Backlog futuro: épicas "Ambicioso" (no se implementan ahora)

@@ -1,5 +1,6 @@
 // The state of one call graph opened by hand (S2-19), outside React, like the others: it outlives
 // its tab. What the engine says is kept, so taking boxes away, Undo and Redo only draw again.
+import { ENGINE_STOPPED } from '@shared/project';
 import { AROUND_MAX, AROUND_MORE, type CallsAnswer } from '@shared/calls';
 import type { CallEdge, CallNode, CallsWayName, MethodCallsResult } from '@shared/protocol';
 import { ipcErrorMessage } from '../ipc';
@@ -410,6 +411,12 @@ export class EgoStore {
     this.#run++;
     this.#queue = [];
     this.#cancel();
+  }
+
+  /** The engine is back (S3-11): what it could not answer is asked again. */
+  engineBack(): void {
+    const { status, error } = this.#state;
+    if (status === 'failed' && error === ENGINE_STOPPED) void this.retry();
   }
 
   /** Its tab closed, or its project went: what is drawn stays, for the history to bring back. */

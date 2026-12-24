@@ -1,4 +1,6 @@
 import type { TreeNode } from '@shared/protocol';
+import { engineStopped } from '../../engine/engine-life';
+import { ipcErrorMessage } from '../../ipc';
 import { isBranch, isResourceId } from './node-kinds';
 
 /** Loads the children of a node; `null` when the project changed meanwhile. */
@@ -27,6 +29,8 @@ export class TreeStore {
   readonly #children = new Map<string, readonly TreeNode[]>();
   readonly #loading = new Map<string, Promise<boolean>>();
   readonly #slow = new Set<string>();
+  /** Loads that found the engine stopped, to do when it is back (S3-11). */
+  readonly #waiting = new Set<string>();
   readonly #listeners = new Set<() => void>();
   #expanded: ReadonlySet<string> = new Set();
   #failure: { readonly nodeId: string; readonly message: string } | null = null;
@@ -75,6 +79,15 @@ export class TreeStore {
     if (this.#failure === null) return;
     this.#failure = null;
     this.#emit();
+  }
+
+  /** The engine is back: the nodes it could not load are expanded now. */
+  engineBack(): void {
+    if (this.#waiting.size === 0) return;
+    const ids = [...this.#waiting];
+    this.#waiting.clear();
+    this.#failure = null;
+    this.setExpanded([...this.#expanded, ...ids]);
   }
 
   /** Applies React Aria's new set of expanded keys; loads what was just expanded. */
@@ -161,7 +174,8 @@ export class TreeStore {
       const next = new Set(this.#expanded);
       next.delete(nodeId);
       this.#expanded = next;
-      this.#failure = { nodeId, message: e instanceof Error ? e.message : String(e) };
+      this.#failure = { nodeId, message: ipcErrorMessage(e) };
+      if (engineStopped(e)) this.#waiting.add(nodeId);
       return false;
     } finally {
       this.#loading.delete(nodeId);

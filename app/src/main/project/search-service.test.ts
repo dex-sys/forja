@@ -21,6 +21,8 @@ const openState = (project: ProjectSummary): ProjectState => ({
   path: `/apps/${project.name}`,
   project,
   roots: [],
+  engine: 'ready',
+  life: 0,
 });
 const QUERY: SearchQuery = { query: ' key ', matchCase: true, wholeWord: false, regex: false };
 

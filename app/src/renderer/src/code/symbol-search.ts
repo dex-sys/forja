@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SymbolHit, SymbolSearchResult } from '@shared/protocol';
+import { useEngine } from '../engine/engine-life';
+import { ipcErrorMessage } from '../ipc';
 import type { Definition } from './code-model';
 
 /** Where a hit leads: its declaration, in the class that holds it. */
@@ -31,6 +33,8 @@ export function useSymbolSearch(query: string): SymbolSearch {
   // The latest answer, for whichever query it was: shown until the next one arrives.
   const [answer, setAnswer] = useState<Exclude<SymbolSearch, { kind: 'empty' | 'searching' }>>();
   const asked = useRef(0);
+  // What failed without the engine is asked again when it is back (S3-11).
+  const { life } = useEngine();
   const trimmed = query.trim();
   useEffect(() => {
     const ask = ++asked.current;
@@ -41,10 +45,10 @@ export function useSymbolSearch(query: string): SymbolSearch {
       },
       (e: unknown) => {
         if (ask !== asked.current) return;
-        setAnswer({ kind: 'failed', message: e instanceof Error ? e.message : String(e) });
+        setAnswer({ kind: 'failed', message: ipcErrorMessage(e) });
       },
     );
-  }, [trimmed]);
+  }, [trimmed, life]);
   if (trimmed.length === 0) return { kind: 'empty' };
   return answer ?? { kind: 'searching' };
 }

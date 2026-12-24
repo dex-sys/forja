@@ -16,6 +16,8 @@ const openState = (project: ProjectSummary): ProjectState => ({
   path: `/apps/${project.name}`,
   project,
   roots: [],
+  engine: 'ready',
+  life: 0,
 });
 const A: TreeNode = { id: 'Lcom/a/A;', kind: 'class', name: 'A', hasChildren: false };
 

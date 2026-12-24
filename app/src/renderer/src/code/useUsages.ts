@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { ENGINE_STOPPED } from "@shared/project";
+import { engineStopped, useEngine } from "../engine/engine-life";
 import { ipcErrorMessage } from "../ipc";
 import {
   sortGroups,
@@ -38,6 +40,14 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
     partial: false,
   });
   const stopRef = useRef<() => void>(() => undefined);
+  // A search the engine stopped under is run again when it is back (S3-11).
+  const { life } = useEngine();
+  const [again, setAgain] = useState({ life, times: 0 });
+  if (again.life !== life) {
+    const lost = state.progress.kind === "failed" && state.progress.error === ENGINE_STOPPED;
+    setAgain({ life, times: again.times + (lost ? 1 : 0) });
+  }
+  const { times } = again;
 
   useEffect(() => {
     if (!request) return;
@@ -134,7 +144,18 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
                 order,
               );
             }
-          } catch {
+          } catch (e) {
+            if (engineStopped(e)) {
+              // Every class left would fail the same: the search failed, not them.
+              if (!isLive()) return;
+              run.live = false;
+              setState((s) =>
+                s.of === request
+                  ? { ...s, progress: { kind: "failed", error: ENGINE_STOPPED } }
+                  : s,
+              );
+              return;
+            }
             failed++;
           }
           done++;
@@ -160,7 +181,7 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
       if (run.live) void window.forja.code.stopUsages();
       run.live = false;
     };
-  }, [request]);
+  }, [request, times]);
 
   const current = state.of === request ? state : null;
   return {

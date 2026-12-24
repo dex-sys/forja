@@ -1,5 +1,6 @@
 // The state of the search of one project (S2-07), outside React: the pane subscribes to it, so
 // results arriving redraw the pane and nothing else, and it outlives the tab being closed.
+import { ENGINE_STOPPED } from '@shared/project';
 import { DEFAULT_OPTIONS, isRunnable, seedQuery, toggleFlag, toggleScope } from './options';
 import type { Flag, SearchOptions, SearchScopes } from './options';
 import { decideExpansion } from './model';
@@ -20,6 +21,8 @@ export class SearchStore {
   readonly #api: SearchApi;
   readonly #listeners = new Set<() => void>();
   #running: { stop(): void } | null = null;
+  /** What the last search was of. */
+  #asked: { readonly query: string; readonly options: SearchOptions } | undefined;
   /** A search of the code has gone to its end. */
   #codeSearched = false;
   #state: SearchSnapshot = {
@@ -79,6 +82,7 @@ export class SearchStore {
   run(): void {
     const { query, options } = this.#state;
     if (!isRunnable(query)) return;
+    this.#asked = { query, options };
     // The old one stops first: its stop must not reach the new one.
     this.#running?.stop();
     this.#set({ expansion: new Map(), firstCode: options.scopes.code && !this.#codeSearched });
@@ -88,8 +92,22 @@ export class SearchStore {
     });
   }
 
+  /** By the user, or with its tab: it is not one to repeat when the engine is back. */
   stop(): void {
+    this.#asked = undefined;
     this.#running?.stop();
+  }
+
+  /** The engine stopped (S3-11): the next one has decompiled nothing. */
+  engineLost(): void {
+    this.#codeSearched = false;
+  }
+
+  /** The engine is back: the search it stopped under is run again, if it is still what is asked. */
+  engineBack(): void {
+    const { run, query, options } = this.#state;
+    if (run?.error !== ENGINE_STOPPED) return;
+    if (this.#asked?.query === query && this.#asked.options === options) this.run();
   }
 
   /** The user opened or closed rows: `open` holds every open key. */

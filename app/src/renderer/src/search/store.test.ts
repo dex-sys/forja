@@ -1,3 +1,4 @@
+import { ENGINE_STOPPED } from '@shared/project';
 import { describe, expect, it, vi } from 'vitest';
 import { answer, fakeApi, group } from './fake-api';
 import { SearchStore } from './store';
@@ -44,6 +45,40 @@ describe('SearchStore', () => {
     });
     store.run();
     expect(store.snapshot().firstCode).toBe(false);
+  });
+
+  describe('when the engine is back', () => {
+    const lost = async () => {
+      const t = setup();
+      t.store.setQuery('password');
+      t.store.run();
+      await tick();
+      t.names[0]?.reject(new Error(ENGINE_STOPPED));
+      await vi.waitFor(() => {
+        expect(t.store.snapshot().run?.error).toBe(ENGINE_STOPPED);
+      });
+      return t;
+    };
+
+    it('runs again the search it took with it', async () => {
+      const { store, count } = await lost();
+      store.engineBack();
+      expect(count.started).toBe(2);
+    });
+
+    it('does not search for what is being typed instead', async () => {
+      const { store, count } = await lost();
+      store.setQuery('to');
+      store.engineBack();
+      expect(count.started).toBe(1);
+    });
+
+    it('does not search for a tab that was closed', async () => {
+      const { store, count } = await lost();
+      store.stop();
+      store.engineBack();
+      expect(count.started).toBe(1);
+    });
   });
 
   it('a changed query takes back the complaint about the regex', async () => {

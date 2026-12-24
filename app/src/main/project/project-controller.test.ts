@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EngineStatus } from '@shared/engine-status';
-import type { ProjectState } from '@shared/project';
+import { ENGINE_STOPPED, type ProjectState } from '@shared/project';
 import { ErrorCodes, type OpenProjectResult, type ProgressParams } from '@shared/protocol';
 import type { FileCheck } from './open-file';
-import { describeOpenError, ProjectController } from './project-controller';
+import { CRASH_LOOP_MS, describeOpenError, ProjectController } from './project-controller';
 
 const READY: EngineStatus = {
   state: 'ready',
@@ -57,6 +57,7 @@ function fakeEngine() {
           };
         }),
     ),
+    stop: vi.fn(() => Promise.resolve()),
     request: <R,>(_method: string, params?: object, signal?: AbortSignal): Promise<R> =>
       new Promise<R>((resolve, reject) => {
         pending.push({
@@ -254,16 +255,6 @@ describe('ProjectController', () => {
     expect(t.controller.state).toMatchObject({ kind: 'open', path: '/re/b.apk' });
   });
 
-  it('closes the project when the engine goes away', async () => {
-    const t = setup();
-    const done = t.controller.open('/re/app.apk');
-    await flush();
-    t.pending[0]?.resolve(result('app.apk'));
-    await done;
-    t.status({ state: 'crashed', exitCode: 137, signal: null, stderrTail: [] });
-    expect(t.controller.state).toMatchObject({ kind: 'none', failure: { reason: 'engineStopped' } });
-  });
-
   it('fails clearly when the engine is not running', async () => {
     const t = setup();
     t.engine.startStatus = { state: 'unavailable', message: 'no java' };
@@ -283,5 +274,204 @@ describe('describeOpenError', () => {
       { reason: 'engineStopped', message: 'The engine stopped while opening a.apk.' },
     );
     expect(describeOpenError(new Error('EPIPE'), 'a.apk').reason).toBe('engineStopped');
+  });
+});
+
+describe('ProjectController: the engine dies with a project open (S3-11)', () => {
+  const crash = (stderrTail: readonly string[] = []): EngineStatus => ({
+    state: 'crashed',
+    exitCode: null,
+    signal: 'SIGKILL',
+    stderrTail,
+  });
+
+  async function opened(clock = { now: 1000 }) {
+    const fake = fakeEngine();
+    const controller = new ProjectController({
+      engine: fake.engine,
+      checkFile: ok,
+      remember: vi.fn(),
+      now: () => clock.now,
+      heapMb: 4096,
+    });
+    const done = controller.open('/re/app.apk');
+    await flush();
+    fake.pending[0]?.resolve(result('app.apk'));
+    await done;
+    const now = () => {
+      const state = controller.state;
+      if (state.kind !== 'open') throw new Error(`not open: ${state.kind}`);
+      return state;
+    };
+    /** Restart and, once the engine is asked to open, answer it. */
+    const restart = async (answer = result('app.apk')) => {
+      const recovering = controller.recover();
+      await flush();
+      fake.pending.at(-1)?.resolve(answer);
+      await recovering;
+    };
+    return { ...fake, controller, now, restart, clock };
+  }
+
+  it('keeps the project on screen, stopped, and says how the engine ended', async () => {
+    const t = await opened();
+    const before = t.now();
+    t.status(crash());
+    expect(t.now()).toMatchObject({
+      engine: 'stopped',
+      life: 0,
+      stop: { exit: { signal: 'SIGKILL' }, crashes: 1 },
+    });
+    // The same object: what is asked of it now still counts, and fails saying why.
+    expect(t.now().project).toBe(before.project);
+    await expect(t.controller.projectEngine.request('class/code')).rejects.toThrow(ENGINE_STOPPED);
+  });
+
+  it('a request the engine had when it died fails saying it is stopped', async () => {
+    const t = await opened();
+    const asked = t.controller.projectEngine.request('class/code');
+    t.status(crash());
+    t.pending.at(-1)?.reject(new Error('Pending response rejected'));
+    await expect(asked).rejects.toThrow(ENGINE_STOPPED);
+  });
+
+  it('opens the same APK again, as a new engine life', async () => {
+    const t = await opened();
+    const before = t.now().project;
+    t.status(crash());
+    const recovering = t.controller.recover();
+    expect(t.now()).toMatchObject({ engine: 'reopening', reopening: { phase: null } });
+    // The engine starting up is not it stopping.
+    t.status({ state: 'starting' });
+    expect(t.now().engine).toBe('reopening');
+    await flush();
+    const asked = t.pending.at(-1);
+    expect(asked?.params.path).toBe('/re/app.apk');
+    t.progress(asked?.params.progressToken ?? '', 'loading');
+    expect(t.now().reopening?.phase).toBe('loading');
+    await expect(t.controller.projectEngine.request('class/code')).rejects.toThrow(ENGINE_STOPPED);
+    asked?.resolve(result('app.apk'));
+    await expect(recovering).resolves.toBe(true);
+    expect(t.now()).toMatchObject({ engine: 'ready', life: 1 });
+    expect(t.now().stop).toBeUndefined();
+    expect(t.now().reopening).toBeUndefined();
+    expect(t.now().project).not.toBe(before);
+  });
+
+  it('does not ask the engine when the APK is another now', async () => {
+    const t = await opened();
+    t.status(crash());
+    await expect(t.controller.recover(() => Promise.resolve(false))).resolves.toBe(false);
+    expect(t.pending).toHaveLength(1);
+    expect(t.now()).toMatchObject({ engine: 'stopped', stop: { crashes: 1 } });
+  });
+
+  it('stays stopped, saying why, when the APK cannot be opened again', async () => {
+    const t = await opened();
+    t.status(crash());
+    const recovering = t.controller.recover();
+    await flush();
+    t.pending.at(-1)?.reject(new RpcError(ErrorCodes.InputUnreadable, 'app.apk is damaged.'));
+    await recovering;
+    expect(t.now()).toMatchObject({ engine: 'stopped', stop: { problem: 'app.apk is damaged.' } });
+    // The next try does not carry the old reason along.
+    void t.controller.recover();
+    expect(t.now().stop?.problem).toBeUndefined();
+  });
+
+  it('does not take an APK that was written over meanwhile', async () => {
+    const t = await opened();
+    t.status(crash());
+    const other = result('app.apk');
+    await t.restart({ ...other, project: { ...other.project, sha256: 'y' } });
+    expect(t.now()).toMatchObject({ engine: 'stopped' });
+    expect(t.now().stop?.problem).toContain('changed');
+  });
+
+  it('cancelling stops the engine and leaves the project stopped, not crashed', async () => {
+    const t = await opened();
+    t.status(crash());
+    const recovering = t.controller.recover();
+    await flush();
+    const asked = t.pending.at(-1);
+    await t.controller.cancel();
+    expect(t.engine.stop).toHaveBeenCalledOnce();
+    expect(asked?.signal?.aborted).toBe(true);
+    asked?.resolve(result('app.apk'));
+    await recovering;
+    expect(t.now()).toMatchObject({ engine: 'stopped', life: 0, stop: { crashes: 0 } });
+    expect(t.now().stop?.exit).toBeUndefined();
+  });
+
+  it('a crash while reopening ends it, and counts', async () => {
+    const t = await opened();
+    t.status(crash());
+    const recovering = t.controller.recover();
+    await flush();
+    t.status(crash());
+    t.pending.at(-1)?.reject(new Error('disposed'));
+    await recovering;
+    expect(t.now()).toMatchObject({ engine: 'stopped', stop: { crashes: 2 } });
+    expect(t.now().stop?.problem).toBeUndefined();
+  });
+
+  it('counts crashes that follow a restart closely, and starts again after a quiet minute', async () => {
+    const t = await opened();
+    for (const count of [1, 2, 3]) {
+      t.status(crash());
+      expect(t.now().stop?.crashes).toBe(count);
+      t.clock.now += 1000;
+      await t.restart();
+      t.clock.now += 1000;
+    }
+    t.clock.now += CRASH_LOOP_MS;
+    t.status(crash());
+    expect(t.now().stop?.crashes).toBe(1);
+    // Nothing restarts by itself.
+    expect(t.now().engine).toBe('stopped');
+    expect(t.engine.restart).not.toHaveBeenCalled();
+  });
+
+  it('says it ran out of memory when the engine said so', async () => {
+    const t = await opened();
+    t.status(crash(['Terminating due to java.lang.OutOfMemoryError: Java heap space']));
+    expect(t.now().stop?.outOfMemoryMb).toBe(4096);
+  });
+
+  it('another APK can be opened while stopped, and while reopening', async () => {
+    const t = await opened();
+    t.status(crash());
+    const recovering = t.controller.recover();
+    await flush();
+    const old = t.pending.at(-1);
+    const other = t.controller.open('/re/b.apk');
+    await flush();
+    expect(old?.signal?.aborted).toBe(true);
+    old?.resolve(result('app.apk'));
+    await recovering;
+    t.pending.at(-1)?.resolve(result('b.apk'));
+    await other;
+    expect(t.controller.state).toMatchObject({
+      kind: 'open',
+      path: '/re/b.apk',
+      engine: 'ready',
+      life: 0,
+    });
+  });
+
+  it('a file refused while stopped leaves the project as it is', async () => {
+    const t = await opened();
+    t.status(crash());
+    t.controller.refuse('x.txt', 'Not an app.');
+    expect(t.now()).toMatchObject({ engine: 'stopped', failure: { name: 'x.txt' }, refusal: 1 });
+  });
+
+  it('tells a file refused again from the same refusal sent again', async () => {
+    const t = await opened();
+    t.controller.refuse('x.txt', 'Not an app.');
+    t.status(crash());
+    expect(t.now()).toMatchObject({ engine: 'stopped', refusal: 1 });
+    t.controller.refuse('x.txt', 'Not an app.');
+    expect(t.now()).toMatchObject({ refusal: 2 });
   });
 });

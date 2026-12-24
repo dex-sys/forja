@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterNode, TreeNode } from '@shared/protocol';
+import { ENGINE_STOPPED } from '@shared/project';
 import { countMarked, filterExpandedKeys, firstMatch, pathTo } from './tree-filter';
 import { ipcErrorMessage } from '../../ipc';
 import { LOAD_BATCH_MS, SLOW_LOAD_MS, TreeStore } from './tree-store';
@@ -167,6 +168,21 @@ describe('TreeStore', () => {
     pending.clear();
     store.toggle('pkg:com.a');
     expect([...pending.keys()]).toEqual(['pkg:com.a']);
+  });
+
+  it('expands, once the engine is back, what it could not load without it (S3-11)', async () => {
+    const { store, pending, settle } = setup();
+    store.setExpanded(['pkg:com.a']);
+    pending.get('pkg:com.a')?.reject(new Error(ENGINE_STOPPED));
+    await settle();
+    expect(store.failure?.message).toBe(ENGINE_STOPPED);
+    pending.clear();
+    store.engineBack();
+    expect(store.failure).toBeNull();
+    expect([...pending.keys()]).toEqual(['pkg:com.a']);
+    pending.get('pkg:com.a')?.resolve([cls('A')]);
+    await settle();
+    expect(store.visibleChildren('pkg:com.a')).toEqual([cls('A')]);
   });
 
   it('reveals a path by loading and expanding each step in order', async () => {

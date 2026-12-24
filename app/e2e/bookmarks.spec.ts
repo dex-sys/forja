@@ -309,6 +309,8 @@ test('with the mouse: the flags’ column, the menus and the panel', async ({ la
   await menu('Edit', 'Redo the bookmark change');
   await expect(flags(page)).toHaveCount(0);
   await menu('Edit', 'Undo the last bookmark change');
+  // The menu acts once it has gone: a press before that would be the one undone.
+  await expect(flags(page)).toHaveCount(1);
   await pressGutter(page, 'concat');
   await expect(flags(page)).toHaveCount(2);
 

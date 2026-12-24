@@ -51,6 +51,8 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-24 | **Notas y marcadores comparten panel, fichero y deshacer** | Un panel aparte: dos listas de lo mismo que mantener y otra zona de la ventana ocupada | `marks/` y `project/edits.ts` |
 | 2026-12-24 | **Alt+AvPág sigue desde el último marcador visitado,** no desde el cursor | Desde el cursor: tras moverse por el código, "siguiente" repetiría o saltaría marcadores | `marks/list.ts` (`stepFrom`) |
 | 2026-12-24 | **Como mucho 10.000 marcadores por proyecto,** con nombres de 200 caracteres | Sin límite: el fichero viene de fuera y podría traer millones | `shared/project-file.ts` |
+| 2026-12-24 | **Si el motor se cae, el usuario lo reinicia; Forja no lo hace sola** | Reinicio automático: un APK que tumba el motor lo haría caer una y otra vez | `ProjectController.recover` |
+| 2026-12-24 | **Con el motor parado se leen las 30 últimas clases vistas** | Guardar todas: gastaría memoria justo cuando puede faltar | `code/useClassCode.ts` |
 
 ## Seguimiento
 
@@ -62,4 +64,5 @@ La fila de #36 está en el [Sprint 3](sprint-3.md#seguimiento), que es donde se 
 | 2026-12-24 | #32 Hook de Frida | Hecho | Ctrl+Mayús+H, el clic derecho o el menú Edit copian un script que engancha el método, con sus nombres originales y su sobrecarga ([menú](screens/sprint-4/s3-06-hook-menu.png), [copiado](screens/sprint-4/s3-06-hook-copied.png)). **Sin probar con Frida de verdad ni en un dispositivo.** |
 | 2026-12-24 | #23 Tabla de strings | Hecho | Ctrl+Mayús+L abre las cadenas del APK, idioma a idioma, con filtro, copia y salto al XML o a sus usos ([tabla](screens/sprint-4/s2-11-strings.png), [filtrada](screens/sprint-4/s2-11-strings-filtered.png)). Copiar 200.000 filas de una vez para la ventana 67 ms, por encima de los 50. |
 | 2026-12-24 | #30 Marcadores | Hecho | Ctrl+F11 marca la línea y Alt+AvPág / Alt+RePág las recorren; se listan junto a las notas (Ctrl+Mayús+B) y se guardan en el proyecto ([código](screens/sprint-4/s3-04-bookmarks.png), [panel](screens/sprint-4/s3-04-bookmarks-panel.png)). Con 1.000 marcadores y el panel abierto, saltar al siguiente dejó alguna tarea de 50 a 59 ms. |
+| 2026-12-24 | #37 Recuperación del motor | Hecho | Si el motor se cae, el código, las pestañas, el árbol y las notas siguen en pantalla ([parado](screens/sprint-4/s3-11-engine-stopped.png)), y "Restart engine" reabre el mismo APK sin cambiar de pantalla ([reabriendo](screens/sprint-4/s3-11-engine-reopening.png)). Probado matando el proceso; la falta de memoria, solo con pruebas unitarias. |
 | 2026-12-24 | #90 y #123, mantenimiento | Hecho | En "Go to class or symbol" el texto llega al contraste mínimo ([captura](screens/sprint-4/90-go-to-symbol.png)), y un fichero con una clase ya no dice "1 classes". |

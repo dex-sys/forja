@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import type { EngineStatus } from '@shared/engine-status';
-import type { OpenFailure, ProjectState } from '@shared/project';
+import { ENGINE_STOPPED, type EngineStop, type OpenFailure, type ProjectState } from '@shared/project';
 import {
   ErrorCodes,
   Methods,
@@ -17,6 +17,7 @@ import type { RecentEntry } from './recents';
 export interface ProjectEngine {
   start(): Promise<EngineStatus>;
   restart(): Promise<EngineStatus>;
+  stop(): Promise<void>;
   request<R>(method: string, params?: object, signal?: AbortSignal): Promise<R>;
   onProgress(listener: (p: ProgressParams) => void): () => void;
   onStatus(listener: (s: EngineStatus) => void): () => void;
@@ -27,7 +28,14 @@ export interface ProjectControllerDeps {
   readonly checkFile: (path: string) => Promise<FileCheck>;
   readonly remember: (entry: RecentEntry) => void;
   readonly now?: () => number;
+  /** The engine's heap, to say when it ran out of it. */
+  readonly heapMb?: number;
 }
+
+/** A crash this soon after a restart counts with the one before it. */
+export const CRASH_LOOP_MS = 60_000;
+
+type OpenState = Extract<ProjectState, { kind: 'open' }>;
 
 interface Attempt {
   readonly token: string;
@@ -67,6 +75,10 @@ export class ProjectController {
   /** The restart of a cancel, which a new open waits for. */
   #restarting: Promise<unknown> | undefined;
   #next = 1;
+  #crashes = 0;
+  #refusals = 0;
+  /** The last restart of the open project: when it was asked for, or when it was back. */
+  #restartedAt: number | undefined;
   readonly #listeners = new Set<(s: ProjectState) => void>();
   readonly #deps: ProjectControllerDeps;
   readonly #now: () => number;
@@ -86,6 +98,22 @@ export class ProjectController {
     return this.#state;
   }
 
+  /**
+   * The engine as the open project's services use it: while it is stopped or reopening, every
+   * request fails saying so, also those it had when it died.
+   */
+  readonly projectEngine = {
+    request: async <R>(method: string, params?: object, signal?: AbortSignal): Promise<R> => {
+      if (this.#down()) throw new Error(ENGINE_STOPPED);
+      try {
+        return await this.#deps.engine.request<R>(method, params, signal);
+      } catch (e) {
+        if (this.#down()) throw new Error(ENGINE_STOPPED, { cause: e });
+        throw e;
+      }
+    },
+  };
+
   onState(listener: (s: ProjectState) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -95,7 +123,7 @@ export class ProjectController {
   refuse(name: string, message: string): void {
     const failure: OpenFailure = { name, reason: 'unreadable', message };
     const state = this.#state;
-    if (state.kind === 'open') this.#set({ ...state, failure });
+    if (state.kind === 'open') this.#set({ ...state, failure, refusal: ++this.#refusals });
     else if (state.kind === 'none') this.#set({ kind: 'none', failure });
     // While another file is opening, that open goes on and this one is dropped.
   }
@@ -120,6 +148,8 @@ export class ProjectController {
       cancelled: false,
     };
     this.#attempt = attempt;
+    this.#crashes = 0;
+    this.#restartedAt = undefined;
     this.#set({
       kind: 'opening',
       path,
@@ -163,7 +193,14 @@ export class ProjectController {
     }
     // An answer that beat the cancel to the engine still dies with the restart cancel() makes.
     if (this.#stale(attempt)) return;
-    this.#finish(attempt, { kind: 'open', path, project: result.project, roots: result.roots });
+    this.#finish(attempt, {
+      kind: 'open',
+      path,
+      project: result.project,
+      roots: result.roots,
+      engine: 'ready',
+      life: 0,
+    });
     this.#deps.remember({
       path: rememberAs ?? path,
       name: rememberAs === undefined ? result.project.name : basename(rememberAs),
@@ -174,6 +211,94 @@ export class ProjectController {
   }
 
   /**
+   * Starts the engine again and opens the project on screen in it, keeping it on screen (S3-11).
+   * Never rejects. `sameFile` is asked first: whether the APK is still the one that was opened.
+   * False if it is not: the project stays stopped, for the caller to open what there is.
+   */
+  async recover(sameFile: () => Promise<boolean> = () => Promise.resolve(true)): Promise<boolean> {
+    const before = this.#state;
+    if (before.kind !== 'open' || before.engine !== 'stopped') return true;
+    const attempt: Attempt = {
+      token: `open-${String(this.#next++)}`,
+      abort: new AbortController(),
+      cancelled: false,
+    };
+    this.#attempt = attempt;
+    this.#restartedAt = this.#now();
+    // Without why the last try failed.
+    const { exit, crashes = 0, outOfMemoryMb } = before.stop ?? {};
+    const stop: EngineStop = {
+      crashes,
+      ...(exit && { exit }),
+      ...(outOfMemoryMb !== undefined && { outOfMemoryMb }),
+    };
+    this.#set({
+      ...before,
+      stop,
+      engine: 'reopening',
+      reopening: { phase: null, startedAt: this.#now() },
+      failure: undefined,
+    });
+    if (!(await sameFile())) {
+      if (this.#stale(attempt)) return true;
+      this.#giveUp(attempt);
+      return false;
+    }
+    await this.#restarting;
+    if (this.#stale(attempt)) return true;
+    const status = await this.#deps.engine.start();
+    if (this.#stale(attempt)) return true;
+    if (status.state !== 'ready') {
+      this.#giveUp(attempt, 'message' in status ? status.message : 'The engine did not start.');
+      return true;
+    }
+    let result: OpenProjectResult;
+    try {
+      const params: OpenProjectParams = { path: before.path, progressToken: attempt.token };
+      result = await this.#deps.engine.request<OpenProjectResult>(
+        Methods.projectOpen,
+        params,
+        attempt.abort.signal,
+      );
+    } catch (e) {
+      if (!this.#stale(attempt)) {
+        this.#giveUp(attempt, describeOpenError(e, before.project.name).message);
+      }
+      return true;
+    }
+    if (this.#stale(attempt)) return true;
+    // Written over since it was checked: the next restart finds out.
+    if (result.project.sha256 !== before.project.sha256) {
+      this.#giveUp(attempt, `${before.project.name} changed while it was being reopened.`);
+      return true;
+    }
+    this.#restartedAt = this.#now();
+    const now = this.#state as OpenState;
+    this.#finish(attempt, {
+      kind: 'open',
+      path: before.path,
+      // A new object: what was asked of the engine before is not taken for an answer of this one.
+      project: result.project,
+      roots: result.roots,
+      engine: 'ready',
+      life: before.life + 1,
+      ...(now.failure && { failure: now.failure, refusal: now.refusal }),
+    });
+    return true;
+  }
+
+  /** The reopening ended without the project: it stays on screen, stopped. */
+  #giveUp(attempt: Attempt, problem?: string): void {
+    const state = this.#state;
+    if (state.kind !== 'open') return;
+    const stop: EngineStop = {
+      ...(state.stop ?? { crashes: this.#crashes }),
+      ...(problem !== undefined && { problem }),
+    };
+    this.#finish(attempt, { ...state, engine: 'stopped', stop, reopening: undefined });
+  }
+
+  /**
    * Cancels the open in progress. jadx cannot interrupt its load, so the engine is restarted
    * (spike S1-03): that also closes any previous project, and the welcome screen comes back.
    * Once the answer has arrived there is nothing to cancel: the project is open.
@@ -181,43 +306,81 @@ export class ProjectController {
   async cancel(): Promise<void> {
     const attempt = this.#attempt;
     const state = this.#state;
-    if (!attempt || state.kind !== 'opening' || attempt.cancelled) return;
+    if (!attempt || attempt.cancelled) return;
+    if (state.kind === 'open' && state.engine === 'reopening') {
+      attempt.cancelled = true;
+      attempt.abort.abort();
+      this.#attempt = undefined;
+      // By the user, not a crash: the project stays as it was before "Restart engine".
+      this.#set({ ...state, engine: 'stopped', stop: { crashes: 0 }, reopening: undefined });
+      await this.#whileRestarting(this.#deps.engine.stop());
+      return;
+    }
+    if (state.kind !== 'opening') return;
     attempt.cancelled = true;
     attempt.abort.abort();
     this.#set({ ...state, cancelling: true });
-    const restarting = this.#deps.engine.restart();
+    await this.#whileRestarting(this.#deps.engine.restart());
+    if (this.#attempt === attempt) this.#finish(attempt, { kind: 'none' });
+  }
+
+  async #whileRestarting(restarting: Promise<unknown>): Promise<void> {
     this.#restarting = restarting;
     try {
       await restarting;
     } finally {
       if (this.#restarting === restarting) this.#restarting = undefined;
     }
-    if (this.#attempt === attempt) this.#finish(attempt, { kind: 'none' });
   }
 
   #onProgress(p: ProgressParams): void {
     const state = this.#state;
-    if (state.kind !== 'opening' || p.token !== this.#attempt?.token) return;
+    if (p.token !== this.#attempt?.token) return;
     const phase = p.value.message;
-    if (p.value.kind === 'report' && phase !== undefined && PHASES.has(phase)) {
-      this.#set({ ...state, phase: phase as OpenPhaseCode });
+    if (p.value.kind !== 'report' || phase === undefined || !PHASES.has(phase)) return;
+    if (state.kind === 'opening') this.#set({ ...state, phase: phase as OpenPhaseCode });
+    else if (state.kind === 'open' && state.reopening) {
+      this.#set({ ...state, reopening: { ...state.reopening, phase: phase as OpenPhaseCode } });
     }
   }
 
   #onEngineStatus(s: EngineStatus): void {
-    // A project lives in the engine process: when the process goes, so does the project.
+    // The project stays on screen when its engine goes (S3-11). While reopening, the engine
+    // starting is not it going: only a crash is.
     const state = this.#state;
-    if (s.state !== 'ready' && state.kind === 'open') {
-      const name = state.project.name;
-      this.#set({
-        kind: 'none',
-        failure: {
-          name,
-          reason: 'engineStopped',
-          message: `The engine stopped and ${name} was closed. Open it again once the engine is back.`,
-        },
-      });
+    if (s.state === 'ready' || state.kind !== 'open' || state.engine === 'stopped') return;
+    if (state.engine === 'reopening') {
+      if (s.state !== 'crashed') return;
+      if (this.#attempt) {
+        this.#attempt.cancelled = true;
+        this.#attempt = undefined;
+      }
     }
+    let exit: EngineStop['exit'];
+    let outOfMemoryMb: number | undefined;
+    if (s.state === 'crashed') {
+      const soon =
+        this.#restartedAt !== undefined && this.#now() - this.#restartedAt < CRASH_LOOP_MS;
+      this.#crashes = soon ? this.#crashes + 1 : 1;
+      exit = { exitCode: s.exitCode, signal: s.signal };
+      if (s.stderrTail.some((line) => line.includes('java.lang.OutOfMemoryError'))) {
+        outOfMemoryMb = this.#deps.heapMb;
+      }
+    }
+    this.#set({
+      ...state,
+      engine: 'stopped',
+      reopening: undefined,
+      stop: {
+        crashes: this.#crashes,
+        ...(exit && { exit }),
+        ...(outOfMemoryMb !== undefined && { outOfMemoryMb }),
+      },
+    });
+  }
+
+  #down(): boolean {
+    return this.#state.kind === 'open' && this.#state.engine !== 'ready';
   }
 
   /**

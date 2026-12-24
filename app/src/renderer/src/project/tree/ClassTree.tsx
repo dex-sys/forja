@@ -42,6 +42,7 @@ import { countMarked, filterExpandedKeys, firstMatch, pathTo } from './tree-filt
 import { TreeLayout } from './tree-layout';
 import { isBranch } from './node-kinds';
 import { TreeStore } from './tree-store';
+import { useEngine } from '../../engine/engine-life';
 import { useTreeFilter } from './useTreeFilter';
 
 /** Fixed row height of trees and lists (design system §4, `--size-row`). */
@@ -358,6 +359,10 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
     }),
     [open, store],
   );
+  const { life } = useEngine();
+  useEffect(() => {
+    if (life > 0) store.engineBack();
+  }, [life, store]);
   const expanded = useSyncExternalStore(store.subscribe, () => store.expanded);
   const failure = useSyncExternalStore(store.subscribe, () => store.failure);
 

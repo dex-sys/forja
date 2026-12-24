@@ -1,3 +1,4 @@
+import { ENGINE_STOPPED } from '@shared/project';
 import type { TracePlaceResult, TraceResult } from '@shared/protocol';
 import type { TraceAnswer } from '@shared/trace';
 import { describe, expect, it, vi } from 'vitest';
@@ -77,6 +78,34 @@ describe('the trace store', () => {
     expect(run.store.snapshot().status).toBe('stopped');
     expect(boxes(run.store)).toEqual(['o']);
     expect(run.asked).toHaveLength(2);
+  });
+
+  it('keeps its drawing when the engine stops, and never uses its number again (S3-11)', async () => {
+    const run = fake();
+    void run.store.run();
+    await reply(run, 0, first);
+    run.asked[1]?.reject(new Error(ENGINE_STOPPED));
+    await settle();
+    run.store.engineLost();
+    expect(run.store.snapshot().status).toBe('lost');
+    expect(boxes(run.store)).toEqual(['o']);
+    void run.store.expand(null, 100);
+    run.store.close();
+    // The next engine may have given number 1 to another trace.
+    expect(run.closed).toEqual([]);
+    expect(run.calls).toEqual([['more', 1]]);
+  });
+
+  it('a trace that found the engine stopped is made when it is back (S3-11)', async () => {
+    const run = fake();
+    void run.store.run();
+    run.asked[0]?.reject(new Error(ENGINE_STOPPED));
+    await settle();
+    run.store.engineLost();
+    run.store.engineBack();
+    await reply(run, 1, whole);
+    await reply(run, 1, whole);
+    expect(run.store.snapshot().status).toBe('done');
   });
 
   it('closes a trace that starts after its tab closed', async () => {

@@ -16,6 +16,8 @@ const openState = (project: ProjectSummary): Extract<ProjectState, { kind: 'open
   path: `/apps/${project.name}`,
   project,
   roots: [],
+  engine: 'ready',
+  life: 0,
 });
 const CODE: ClassCodeResult = {
   classId: 'Lcom/a/A;',

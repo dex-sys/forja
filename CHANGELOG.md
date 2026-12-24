@@ -6,6 +6,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Si el motor se cae, no se pierde nada** (S3-11): el código, las pestañas, el árbol, los grafos y las notas
+  siguen en pantalla, y el código se puede leer, seleccionar y buscar. Un aviso ofrece "Restart engine", que
+  vuelve a abrir el mismo APK sin cambiar de pantalla (con "Cancel") y pide otra vez lo que se quedó
+  esperando. Si el APK ya no está o ha cambiado, se avisa como al abrir un proyecto. Si se cae tres veces
+  seguidas, o sin memoria, se dice. Nunca se reinicia solo. Un motor sin memoria ahora termina
+  (`-XX:+ExitOnOutOfMemoryError`, ADR-0003) en vez de quedarse a medias.
 - **Marcadores** (S3-04): Ctrl+F11 sobre una línea (o un clic a la izquierda de su número, el clic derecho o el
   menú Edit) pone o quita un marcador, en Java y en smali. Alt+AvPág y Alt+RePág van al siguiente y al anterior,
   también de otra clase, y dicen "Bookmark 3 of 12". El panel de notas tiene ahora dos lados, Notes y

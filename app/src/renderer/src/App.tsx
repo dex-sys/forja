@@ -2,13 +2,14 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 import { TabPanel } from 'react-aria-components';
 import type { TracePlaceResult, UsagePlace } from '@shared/protocol';
-import type { OpenFailure } from '@shared/project';
+import { ENGINE_STOPPED } from '@shared/project';
 import { AboutDialog, type AboutDialogHandle } from './about/AboutDialog';
 import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
@@ -75,6 +76,8 @@ import {
   type TabKey,
 } from './project/useAppShortcuts';
 import { useProjectState, useRecentFiles } from './project/useProjectState';
+import { EngineContext, engineStopped } from './engine/engine-life';
+import { RecoveryBanner } from './engine/RecoveryBanner';
 import { ProjectNotice } from './project/ProjectNotice';
 import { useWorkSync } from './project/useWorkSync';
 import { restore } from './project/work';
@@ -207,7 +210,7 @@ export function App() {
   const engine = describeEngine(useEngineStatus());
   const { state: project, work, file: projectFile } = useProjectState();
   const recents = useRecentFiles();
-  const [dismissed, setDismissed] = useState<OpenFailure | undefined>();
+  const [dismissed, setDismissed] = useState<number>();
   // The open classes (S2-01), for the project they were opened in.
   const [tabs, setTabs] = useState<{ readonly project: string; readonly set: TabSet<CodeTarget> }>();
   // The session whose saved work is in the tabs (S3-02).
@@ -269,6 +272,7 @@ export function App() {
   const about = useRef<AboutDialogHandle>(null);
   const areas = useAreaKeys({
     menu: (area) => area.querySelector<HTMLElement>('[role=menuitem][tabindex="0"]')?.focus(),
+    banner: (area) => area.querySelector('button')?.focus(),
     tree: () => tree.current?.focus(undefined),
     tabs: (area) => area.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus(),
     main: (area) => {
@@ -366,6 +370,31 @@ export function App() {
     set: tabs?.project === openProject ? tabs.set : noTabs,
     here: () => codePane.current?.here() ?? null,
   });
+  // The engine of the project on screen (S3-11).
+  const ready = project.kind !== 'open' || project.engine === 'ready';
+  const life = project.kind === 'open' ? project.life : 0;
+  const engineLife = useMemo(() => ({ ready, life }), [ready, life]);
+  useEffect(() => {
+    if (ready) return;
+    // The traces are numbers in the engine that went.
+    for (const store of traced.stores.values()) store.engineLost();
+    searchStore.engineLost();
+  }, [ready, traced, searchStore]);
+  // What was waiting for the engine and is still on screen is asked again.
+  useEffect(() => {
+    if (life === 0 || !ready) return;
+    const open = new Set(tabs?.set.tabs.map((t) => t.node.id));
+    for (const [id, store] of traced.stores) if (open.has(id)) store.engineBack();
+    for (const [id, { store }] of traced.flows) if (open.has(id)) store.engineBack();
+    for (const [id, store] of traced.calls) if (open.has(id)) store.engineBack();
+    for (const [id, store] of traced.egos) if (open.has(id)) store.engineBack();
+    for (const [id, store] of traced.tables) if (open.has(id)) store.engineBack();
+    searchStore.engineBack();
+  }, [life, ready, tabs, traced, searchStore]);
+  const markNames = marksOf?.store;
+  useEffect(() => {
+    if (life > 0) markNames?.retry();
+  }, [life, markNames]);
   const front = tabs ? activeTab(tabs.set) : null;
   if (front && isCodeNode(front.node) && front.id !== lastCode) setLastCode(front.id);
 
@@ -402,7 +431,7 @@ export function App() {
       );
       break;
     case 'open': {
-      const { failure } = project;
+      const { failure, refusal } = project;
       // The same file keeps its tree; another file (or the same path, changed) gets a new one.
       const projectKey = `${project.path}\n${project.project.sha256}`;
       const tabsHere = tabs?.project === projectKey ? tabs.set : noTabs;
@@ -600,14 +629,25 @@ export function App() {
         turn = ++markTurn.current,
       ) => {
         const anchors = [{ node, offset: offset ?? null }];
+        let stopped = !ready;
         const at = async (view: 'java' | 'smali') => {
+          if (stopped) return null;
           const asked = window.forja.notes.places(nextRequest(), classId, view, anchors);
-          return (await asked.catch(() => null))?.[0] ?? null;
+          const places = await asked.catch((e: unknown) => {
+            stopped ||= engineStopped(e);
+            return null;
+          });
+          return places?.[0] ?? null;
         };
         const java = await at('java');
         const smali = java?.exact ? null : await at('smali');
         const jump = still(turn);
         if (!jump) return;
+        // Its line is not known without the engine (S3-11): not its class instead.
+        if (stopped) {
+          if (marks) sayOfBookmarks(marks, ENGINE_STOPPED);
+          return;
+        }
         const view = smali?.exact || !java ? 'smali' : 'java';
         const start = (view === 'java' ? java : smali)?.start;
         // With neither, its class says what is wrong with it.
@@ -622,6 +662,11 @@ export function App() {
       // Alt+PageDown and Alt+PageUp (S3-04): through them all, in the order of the panel.
       const stepBookmark = async (store: MarksStore, by: -1 | 1) => {
         const turn = ++markTurn.current;
+        // Where the keys go on from stays: nothing was gone to.
+        if (!ready) {
+          sayOfBookmarks(store, ENGINE_STOPPED);
+          return;
+        }
         const nodes = () => store.snapshot().edits.bookmarks.map((b) => b.node);
         if (nodes().length === 0) {
           sayOfBookmarks(store, strings.bookmarks.none);
@@ -951,7 +996,11 @@ export function App() {
           }
           banner={
             <>
-              {engineAlert}
+              {/* Not the engine's alert: its restart would not bring the project back. */}
+              {project.engine !== 'ready' && <RecoveryBanner state={project} />}
+              <p className="visually-hidden" role="status">
+                {project.engine === 'ready' && project.life > 0 ? strings.engine.back : ''}
+              </p>
               {projectFile.notice !== undefined && projectFile.session !== noticed && (
                 <div className={styles.notice}>
                   <ProjectNotice
@@ -962,12 +1011,12 @@ export function App() {
                   />
                 </div>
               )}
-              {failure && failure !== dismissed && (
+              {failure && refusal !== dismissed && (
                 <div className={styles.notice}>
                   <FailureNotice
                     failure={failure}
                     onDismiss={() => {
-                      setDismissed(failure);
+                      setDismissed(refusal);
                     }}
                   />
                 </div>
@@ -1314,11 +1363,11 @@ export function App() {
   });
 
   return (
-    <>
+    <EngineContext value={engineLife}>
       {screen}
       <DropZone />
       <ShortcutsSheet ref={sheet} onGiveBack={giveFocusBack} />
       <AboutDialog ref={about} onGiveBack={giveFocusBack} />
-    </>
+    </EngineContext>
   );
 }
