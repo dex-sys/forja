@@ -43,6 +43,8 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-24 | **El perfil de AppArmor se instala solo si el sistema lo entiende** (Ubuntu 23.10 o posterior), y si falla no impide instalar | Instalarlo siempre: en Debian 12 daría un error. No instalarlo: en Ubuntu, Forja no arrancaría | `packaging/deb/postinst` |
 | 2026-12-24 | **El perfil se llama `io.github.dex-sys.forja`,** y llega solo si AppArmor 4 se instala después que Forja | `forja`: es el nombre que el usuario habría puesto al suyo para el AppImage, y se lo pisábamos | `packaging/deb/` |
 | 2026-12-24 | **La ficha del paquete (AppStream) va con licencia CC0-1.0.** Solo cubre ese fichero, no Forja | Apache-2.0: el validador de AppStream no la admite para la ficha | `metadata_license` en el `.metainfo.xml` |
+| 2026-12-24 | **El hook de Frida se copia; no se ejecuta ni se guarda.** Va con Ctrl+Mayús+H | Lanzar Frida desde Forja: necesita red local y un dispositivo, y Forja no se conecta a nada | `code/frida-hook.ts` |
+| 2026-12-24 | **Un método abstracto o `<clinit>` no tiene hook,** y se dice por qué | Dar un script que fallaría al cargarlo | `code/frida-hook.ts` |
 
 ## Seguimiento
 
@@ -51,3 +53,4 @@ La fila de #36 está en el [Sprint 3](sprint-3.md#seguimiento), que es donde se 
 | Fecha | Historia | Estado | Nota |
 |---|---|---|---|
 | 2026-12-24 | #35 Paquete .deb | Hecho | `npm run dist` hace el AppImage y el .deb (135 MB). Instala el icono, la entrada del menú y "Abrir con Forja" para los APK, sin pasar a ser el programa por defecto. Instalado, abierto sin red y desinstalado en un contenedor de Debian 13. Sin probar: Ubuntu, Debian 12 y un escritorio de verdad. |
+| 2026-12-24 | #32 Hook de Frida | Hecho | Ctrl+Mayús+H, el clic derecho o el menú Edit copian un script que engancha el método, con sus nombres originales y su sobrecarga ([menú](screens/sprint-4/s3-06-hook-menu.png), [copiado](screens/sprint-4/s3-06-hook-copied.png)). **Sin probar con Frida de verdad ni en un dispositivo.** |

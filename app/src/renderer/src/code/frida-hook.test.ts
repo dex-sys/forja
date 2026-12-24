@@ -1,0 +1,211 @@
+import type { MethodSignatureResult } from '@shared/protocol';
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it } from 'vitest';
+import { fridaHook } from './frida-hook';
+
+const signature = (over: Partial<MethodSignatureResult> = {}): MethodSignatureResult => ({
+  methodId: 'Lcom/a/B$C;->decrypt(Ljava/lang/String;[B)Ljava/lang/String;',
+  className: 'com.a.B$C',
+  name: 'decrypt',
+  params: ['java.lang.String', '[B'],
+  returns: 'java.lang.String',
+  isStatic: false,
+  isAbstract: false,
+  isNative: false,
+  isConstructor: false,
+  isStaticInit: false,
+  overloads: 1,
+  sameParams: false,
+  ...over,
+});
+
+interface Hooked {
+  method?: { implementation?: (this: unknown, ...args: unknown[]) => unknown };
+}
+
+/**
+ * The script run against a fake `Java`, in a context of its own with nothing else: what it uses,
+ * which method it hooks, and what calling the hook does.
+ */
+function run(script: string, returnTypes: readonly string[] = [], params: readonly string[] = []) {
+  const logs: unknown[][] = [];
+  const used: string[] = [];
+  const picked: { name: string; overload: readonly string[] | number }[] = [];
+  const calls: { self: unknown; args: unknown[] }[] = [];
+  const hooked: Hooked = {};
+  let result: unknown = 'out';
+  const method = () => ({
+    call(self: unknown, ...args: unknown[]) {
+      calls.push({ self, args });
+      return result;
+    },
+  });
+  const cls = new Proxy(
+    {},
+    {
+      get: (_, name: string) => ({
+        overload: (...types: string[]) => {
+          picked.push({ name, overload: types });
+          const found: NonNullable<Hooked['method']> & ReturnType<typeof method> = method();
+          return (hooked.method = found);
+        },
+        overloads: returnTypes.map((className, i) => ({
+          ...method(),
+          returnType: { className },
+          argumentTypes: params.map((p) => ({ className: p })),
+          set implementation(f: (this: unknown, ...args: unknown[]) => unknown) {
+            picked.push({ name, overload: i });
+            hooked.method = { implementation: f };
+          },
+        })),
+      }),
+    },
+  );
+  const globals: Record<string, unknown> = {
+    Java: {
+      perform: (f: () => void) => {
+        f();
+      },
+      use: (name: string) => {
+        used.push(name);
+        return cls;
+      },
+    },
+    console: { log: (...line: unknown[]) => logs.push(line) },
+  };
+  const before = Object.keys(globals);
+  runInNewContext(script, globals);
+  return {
+    used,
+    picked,
+    calls,
+    logs,
+    /** What the script left in the global object. */
+    added: Object.keys(globals).filter((k) => !before.includes(k)),
+    invoke(self: unknown, args: unknown[], returns: unknown = 'out') {
+      result = returns;
+      return hooked.method?.implementation?.apply(self, args);
+    },
+  };
+}
+
+const SHOW = `
+  function show(value) {
+    if (value === null || value === undefined) return String(value);
+    if (typeof value !== "object" || typeof value.length !== "number") return String(value);
+    const items = [];
+    for (let i = 0; i < value.length && i < 64; i++) items.push(show(value[i]));
+    const more = value.length > 64 ? ", ..." : "";
+    return "[" + items.join(", ") + more + "] (" + value.length + " items)";
+  }
+});
+`;
+const WARNING = '// Made by Forja. Use it only on apps you are allowed to test.\n';
+
+describe('the Frida hook of a method', () => {
+  it('writes a method, a constructor and a void one as expected', () => {
+    expect(fridaHook(signature())).toBe(
+      `// com.a.B$C.decrypt(java.lang.String, [B): java.lang.String
+${WARNING}Java.perform(function () {
+  const cls = Java.use("com.a.B$C");
+  const method = cls["decrypt"].overload("java.lang.String", "[B");
+  method.implementation = function (a0, a1) {
+    console.log("com.a.B$C.decrypt", show(a0), show(a1));
+    const result = method.call(this, a0, a1);
+    console.log("com.a.B$C.decrypt returned", show(result));
+    return result;
+  };
+${SHOW}`,
+    );
+    expect(
+      fridaHook(signature({ name: '<init>', isConstructor: true, params: ['int'], returns: 'void' })),
+    ).toBe(
+      `// com.a.B$C.$init(int): void
+${WARNING}Java.perform(function () {
+  const cls = Java.use("com.a.B$C");
+  const method = cls["$init"].overload("int");
+  method.implementation = function (a0) {
+    console.log("com.a.B$C.$init", show(a0));
+    method.call(this, a0);
+  };
+${SHOW}`,
+    );
+    expect(fridaHook(signature({ name: 'wipe', params: [], returns: 'void', isStatic: true }))).toBe(
+      `// com.a.B$C.wipe(): void
+${WARNING}Java.perform(function () {
+  const cls = Java.use("com.a.B$C");
+  const method = cls["wipe"].overload();
+  method.implementation = function () {
+    console.log("com.a.B$C.wipe");
+    method.call(this);
+  };
+${SHOW}`,
+    );
+  });
+
+  it('hooks the overload asked for, forwards the arguments, returns the result and logs', () => {
+    const hook = run(fridaHook(signature()));
+    expect(hook.used).toEqual(['com.a.B$C']);
+    expect(hook.picked).toEqual([{ name: 'decrypt', overload: ['java.lang.String', '[B'] }]);
+    const self = {};
+    expect(hook.invoke(self, ['key', [1, 2]], 'plain')).toBe('plain');
+    expect(hook.calls).toEqual([{ self, args: ['key', [1, 2]] }]);
+    expect(hook.logs).toEqual([
+      ['com.a.B$C.decrypt', 'key', '[1, 2] (2 items)'],
+      ['com.a.B$C.decrypt returned', 'plain'],
+    ]);
+  });
+
+  it('logs null and no more than 64 items of an array', () => {
+    const hook = run(fridaHook(signature()));
+    hook.invoke(null, [null, Array.from({ length: 70 }, (_, i) => i)], null);
+    expect(hook.logs[0]?.[1]).toBe('null');
+    expect(hook.logs[0]?.[2]).toMatch(/^\[0, 1, .*, 63, \.\.\.\] \(70 items\)$/);
+    expect(hook.logs[1]?.[1]).toBe('null');
+  });
+
+  it('logs no result of a constructor or a void method', () => {
+    for (const over of [{ name: '<init>', isConstructor: true }, { returns: 'void' }]) {
+      const hook = run(fridaHook(signature({ params: [], ...over })));
+      hook.invoke({}, []);
+      expect(hook.calls).toHaveLength(1);
+      expect(hook.logs).toHaveLength(1);
+    }
+  });
+
+  it('picks by the return type when the parameters do not tell two apart', () => {
+    const script = fridaHook(signature({ sameParams: true, overloads: 2 }));
+    const hook = run(script, ['java.lang.Object', 'java.lang.String'], ['java.lang.String', '[B']);
+    expect(hook.picked).toEqual([{ name: 'decrypt', overload: 1 }]);
+    expect(hook.invoke({}, ['k', []], 'r')).toBe('r');
+  });
+
+  it.each([
+    ['a quote', 'a"); Java.use("x'],
+    ['a backslash', 'a\\'],
+    ['a line break', 'a\nJava.use("x");'],
+    ['a carriage return', 'a\rJava.use("x");'],
+    ['U+2028', 'a\u2028Java.use("x");'],
+    ['the end of a comment', 'a*/Java.use("x");/*'],
+    ['a template', 'a${Java.use("x")}`'],
+    ['the end of a script tag', 'a</script>'],
+    ['bidi and look-alikes', 'a\u202egnp.\u0430'],
+    ['a surrogate pair and a lone one', 'a\u{1d44e}\udc00'],
+    ['__proto__', '__proto__'],
+  ])('is only that method for a name with %s', (_, odd) => {
+    const script = fridaHook(
+      signature({ className: odd, name: odd, params: [odd], returns: odd }),
+    );
+    expect(script).toMatch(/^[\n\x20-\x7e]*$/);
+    expect(script).not.toContain('</');
+    // Comments aside, the names are only inside strings: the header is still one line.
+    expect(script.split('\n')[1]).toBe(WARNING.trimEnd());
+    const hook = run(script);
+    expect(hook.used).toEqual([odd]);
+    expect(hook.picked).toEqual([{ name: odd, overload: [odd] }]);
+    expect(hook.added).toEqual([]);
+    hook.invoke({}, ['v']);
+    expect(hook.used).toEqual([odd]);
+    expect(hook.logs[0]).toEqual([`${odd}.${odd}`, 'v']);
+  });
+});

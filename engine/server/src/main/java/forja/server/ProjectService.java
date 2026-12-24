@@ -16,6 +16,8 @@ import forja.protocol.MethodCallsParams;
 import forja.protocol.MethodCallsResult;
 import forja.protocol.MethodCfgParams;
 import forja.protocol.MethodCfgResult;
+import forja.protocol.MethodSignatureParams;
+import forja.protocol.MethodSignatureResult;
 import forja.protocol.NodeDescribeParams;
 import forja.protocol.NodeDescribeResult;
 import forja.protocol.NodeIds;
@@ -71,9 +73,9 @@ import org.slf4j.LoggerFactory;
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
  * tree/filter}, {@code class/code}, {@code class/smali}, {@code class/calls}, {@code method/calls},
- * {@code method/cfg}, {@code resource/content}, {@code node/usages}, {@code node/usagesIn}, {@code
- * symbols/search}, {@code search/names}, {@code search/text} and {@code trace/*}. One project at a
- * time.
+ * {@code method/signature}, {@code method/cfg}, {@code resource/content}, {@code node/usages},
+ * {@code node/usagesIn}, {@code symbols/search}, {@code search/names}, {@code search/text} and
+ * {@code trace/*}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -489,6 +491,17 @@ public final class ProjectService {
                 ctx ->
                         withProject(
                                 p -> new NodeDescribeResult(p.describe(ids, ctx::checkCancelled))));
+    }
+
+    /** A method as a Frida script names it (S3-06). Nothing is decompiled. */
+    @JsonRequest("method/signature")
+    public CompletableFuture<MethodSignatureResult> methodSignature(MethodSignatureParams params) {
+        if (params == null || params.methodId() == null) {
+            return invalidParams("method/signature needs a methodId.");
+        }
+        String id = params.methodId();
+        return tasks.submit(
+                "Signature of " + id, null, ctx -> withProject(p -> p.methodSignature(id)));
     }
 
     private static boolean isView(String view) {

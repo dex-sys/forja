@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 16 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 17 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -57,6 +57,7 @@ export const Methods = {
   notePlaces: 'note/places',
   nodeDescribe: 'node/describe',
   methodCalls: 'method/calls',
+  methodSignature: 'method/signature',
   textCharacters: 'text/characters',
 } as const;
 
@@ -748,6 +749,27 @@ export interface NodeDescription {
 /** Answer of `node/describe`: one for each id, null for one the APK does not have. */
 export interface NodeDescribeResult {
   readonly nodes: readonly (NodeDescription | null)[];
+}
+
+/** `method/signature` (S3-06): a method as a Frida script names it. Raw names, as at run time. */
+export interface MethodSignatureResult {
+  readonly methodId: string;
+  /** As `Java.use` takes it: `com.a.B$C`. */
+  readonly className: string;
+  /** As the dex file has it: a constructor is `<init>`. */
+  readonly name: string;
+  /** As `.overload` takes them: `int`, `java.lang.String`, `[B`. */
+  readonly params: readonly string[];
+  readonly returns: string;
+  readonly isStatic: boolean;
+  readonly isAbstract: boolean;
+  readonly isNative: boolean;
+  readonly isConstructor: boolean;
+  readonly isStaticInit: boolean;
+  /** How many methods of that name the class declares. */
+  readonly overloads: number;
+  /** Another has the same parameters: `.overload` cannot tell them apart. */
+  readonly sameParams: boolean;
 }
 
 /** Which side of a function `method/calls` opens. */

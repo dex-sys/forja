@@ -20,7 +20,9 @@ import { cx, iconProps } from '../ui/cx';
 import { NamedIn, OddName } from '../ui/OddName';
 import { Segmented } from '../ui/Segmented';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
-import type { CodeDocument } from './code-editor';
+import type { CallGraphTarget, CodeDocument } from './code-editor';
+import { copyText } from './copy-text';
+import { fridaHook } from './frida-hook';
 import {
   classIdName,
   classPath,
@@ -450,12 +452,48 @@ export function CodePane({
   );
 
   // Find in the code (S2-08). It stays open, with its text and options, from class to class.
-  /** Why "Show call graph" did nothing, for the code it was asked in. */
-  const [refused, setRefused] = useState<{
-    readonly refused: string;
+  /**
+   * What "Show call graph" or "Copy as Frida hook" say under the crumbs, for the code they were
+   * asked in: why they did nothing, or that the hook is copied.
+   */
+  const [said, setSaid] = useState<{
+    readonly text: string;
     readonly name: string;
     readonly doc: CodeDocument;
   } | null>(null);
+
+  // The last hook asked for: an earlier one that answers late is not copied.
+  const hookAsked = useRef(0);
+  const copyHook = (target: CallGraphTarget, doc: CodeDocument) => {
+    const asked = ++hookAsked.current;
+    const say = (text: string) => {
+      setSaid({ text, name: target.name, doc });
+    };
+    if ('refused' in target) {
+      say(target.refused);
+      return;
+    }
+    setSaid(null);
+    // Another class, tab or APK on screen by now: the clipboard is left as it is.
+    const stale = () => {
+      const on = readyRef.current;
+      return asked !== hookAsked.current || !on || !('doc' in on) || on.doc !== doc;
+    };
+    window.forja.code.signature(target.nodeId).then(
+      (signature) => {
+        if (signature === null || stale()) return;
+        const { name } = target;
+        if (signature === 'unknown') say(strings.code.hook.outside(name));
+        else if (signature.isStaticInit) say(strings.code.hook.staticInit);
+        else if (signature.isAbstract) say(strings.code.hook.abstract(name));
+        else if (copyText(fridaHook(signature))) say(strings.code.hook.copied(name));
+        else say(strings.code.hook.failed(name));
+      },
+      () => {
+        if (!stale()) say(strings.code.hook.failed(target.name));
+      },
+    );
+  };
 
   const [find, setFind] = useState<{
     readonly open: boolean;
@@ -648,13 +686,9 @@ export function CodePane({
             />
           </p>
         )}
-        {refused?.doc === ready.doc && (
+        {said?.doc === ready.doc && (
           <p className={cx(styles.note)} role="status">
-            {refused.name ? (
-              <NamedIn sentence={refused.refused} name={refused.name} />
-            ) : (
-              refused.refused
-            )}
+            {said.name ? <NamedIn sentence={said.text} name={said.name} /> : said.text}
           </p>
         )}
         <CodeView
@@ -662,7 +696,7 @@ export function CodePane({
           ref={editor}
           onCaret={() => {
             // What was said was about where the caret was.
-            setRefused(null);
+            setSaid(null);
             onCaret?.();
           }}
           doc={ready.doc}
@@ -698,11 +732,15 @@ export function CodePane({
           onFlow={onFlow}
           onCalls={onCalls}
           onCallGraph={(target) => {
-            if ('refused' in target) setRefused({ ...target, doc: ready.doc });
-            else {
-              setRefused(null);
+            if ('refused' in target) {
+              setSaid({ text: target.refused, name: target.name, doc: ready.doc });
+            } else {
+              setSaid(null);
               onCallGraph(target);
             }
+          }}
+          onFridaHook={(target) => {
+            copyHook(target, ready.doc);
           }}
         />
       </>
@@ -733,6 +771,7 @@ export function CodePane({
         onFlow={() => undefined}
         onCalls={() => undefined}
         onCallGraph={() => undefined}
+        onFridaHook={() => undefined}
       />
     );
   } else if (file) {

@@ -4,6 +4,7 @@ import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.MethodCallsResult;
 import forja.protocol.MethodCfgResult;
+import forja.protocol.MethodSignatureResult;
 import forja.protocol.NodeDescription;
 import forja.protocol.NodeIds;
 import forja.protocol.NoteAnchor;
@@ -335,6 +336,25 @@ public final class JadxProject implements AutoCloseable {
         MethodNode mth = cls.searchMethodByShortId(methodId.substring(arrow + 2));
         if (mth == null) throw new UnknownNodeException(methodId);
         return flows.of(top, mth, view, checkCancelled);
+    }
+
+    /**
+     * A method as a Frida script names it (S3-06), of any class of the APK. Nothing is decompiled.
+     *
+     * @throws UnknownNodeException if the id is not one of a method of the APK
+     */
+    public MethodSignatureResult methodSignature(String methodId) {
+        int arrow = methodId.indexOf("->");
+        String classId = arrow < 0 ? "" : methodId.substring(0, arrow);
+        // The classes the tree leaves out run all the same.
+        ClassNode cls =
+                classId.length() > 2 && NodeIds.isClass(classId)
+                        ? jadx.getRoot().resolveRawClass(TraceCode.name(classId))
+                        : null;
+        MethodNode mth =
+                cls == null ? null : cls.searchMethodByShortId(methodId.substring(arrow + 2));
+        if (mth == null) throw new UnknownNodeException(methodId);
+        return Signatures.of(methodId, mth);
     }
 
     /**

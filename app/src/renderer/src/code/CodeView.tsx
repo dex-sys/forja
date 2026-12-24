@@ -49,6 +49,7 @@ export type CodeCommands = Partial<
     | 'flow'
     | 'calls'
     | 'callGraph'
+    | 'fridaHook'
     | 'note',
     () => void
   >
@@ -165,6 +166,8 @@ interface CodeViewProps {
   readonly onCalls: (target: ClassSymbol) => void;
   /** Show the call graph of a method, or say why not (S2-19). */
   readonly onCallGraph: (target: CallGraphTarget) => void;
+  /** Copy the Frida hook of a method, or say why not (S3-06). */
+  readonly onFridaHook: (target: CallGraphTarget) => void;
   /** A jump within this code, about to happen (S2-03): `at` is where the caret goes. */
   readonly onJump: (at: number) => void;
   /** What the find bar looks for (S2-08); null while it is closed. */
@@ -197,6 +200,7 @@ export function CodeView({
   onFlow,
   onCalls,
   onCallGraph,
+  onFridaHook,
   onJump,
   find,
   findOpenStep,
@@ -218,6 +222,7 @@ export function CodeView({
         readonly calls: ClassSymbol | null;
         readonly notePos: number | null;
         readonly callGraph: MethodSymbol | null;
+        readonly fridaHook: MethodSymbol | null;
       })
     | null
   >(null);
@@ -268,6 +273,7 @@ export function CodeView({
     onFlow,
     onCalls,
     onCallGraph,
+    onFridaHook,
     onJump,
     onFindStatus,
     onCloseFind,
@@ -285,6 +291,7 @@ export function CodeView({
       onFlow,
       onCalls,
       onCallGraph,
+      onFridaHook,
       onJump,
       onFindStatus,
       onCloseFind,
@@ -452,6 +459,9 @@ export function CodeView({
     callGraph: (target) => {
       latest.current.onCallGraph(target);
     },
+    fridaHook: (target) => {
+      latest.current.onFridaHook(target);
+    },
     closeFind: () => latest.current.onCloseFind(),
     caretMoved: () => {
       latest.current.onCaret?.();
@@ -459,7 +469,7 @@ export function CodeView({
     findMoved: (current) => {
       report(current);
     },
-    openMenu: ({ definition, usages, trace, flow, calls, callGraph, note, canCopy, x, y }) => {
+    openMenu: ({ definition, usages, trace, flow, calls, callGraph, fridaHook, note, canCopy, x, y }) => {
       const box = frame.current?.getBoundingClientRect();
       if (!box) return;
       setMenu({
@@ -474,6 +484,8 @@ export function CodeView({
         canShowCalls: calls !== null,
         callGraph,
         canShowCallGraph: callGraph !== null,
+        fridaHook,
+        canCopyFridaHook: fridaHook !== null,
         canGoToDefinition: definition !== null,
         canFindUsages: usages !== null,
         canTrace: trace !== null,
@@ -628,7 +640,7 @@ export function CodeView({
       commands: () => {
         const current = view.current;
         if (!current) return {};
-        const { definition, usages, trace, flow, calls, callGraph } = symbolAtCaret(
+        const { definition, usages, trace, flow, calls, callGraph, fridaHook } = symbolAtCaret(
           current,
           latest.current.doc,
         );
@@ -684,6 +696,11 @@ export function CodeView({
           ...(callGraph && {
             callGraph: () => {
               actions.current.callGraph(callGraph);
+            },
+          }),
+          ...(fridaHook && {
+            fridaHook: () => {
+              actions.current.fridaHook(fridaHook);
             },
           }),
         };
@@ -830,6 +847,17 @@ export function CodeView({
             if (callGraph) {
               setTimeout(() => {
                 actions.current.callGraph(callGraph);
+              }, 0);
+            }
+          }}
+          onFridaHook={() => {
+            setMenu(null);
+            const { fridaHook } = menu;
+            if (fridaHook) {
+              setTimeout(() => {
+                // It opens nothing: the focus is the code's again, as after Copy.
+                view.current?.focus();
+                actions.current.fridaHook(fridaHook);
               }, 0);
             }
           }}

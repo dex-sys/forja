@@ -365,6 +365,7 @@ export interface CodeActions {
   readonly calls: (target: ClassSymbol) => void;
   /** The call graph of a method (S2-19): Ctrl+Shift+G or the context menu. */
   readonly callGraph: (target: CallGraphTarget) => void;
+  readonly fridaHook: (target: CallGraphTarget) => void;
   /** Open the context menu at a point on screen, for the symbol there (or at the caret). */
   readonly openMenu: (menu: CodeMenuRequest) => void;
   /** Write or edit a note on the line of `pos` (S3-05): `;` or the context menu. */
@@ -459,6 +460,8 @@ export interface CodeMenuRequest {
   readonly note: { readonly pos: number; readonly drawn: boolean } | null;
   /** The method to show the call graph of; null outside one. */
   readonly callGraph: MethodSymbol | null;
+  /** The method to copy the Frida hook of; null where there can be none. */
+  readonly fridaHook: MethodSymbol | null;
   /** Whether there is a selection to copy. */
   readonly canCopy: boolean;
   /** Where to open, in the window's coordinates. */
@@ -526,6 +529,23 @@ function callGraphAt(doc: CodeDocument, pos: number): CallGraphTarget | null {
   return method ?? { refused: strings.code.noMethod, name: '' };
 }
 
+/**
+ * The method a Frida hook is made for (S3-06), the one of the call graph; or why there is none.
+ * That it is abstract or outside the APK, only the engine knows.
+ */
+function fridaHookAt(doc: CodeDocument, pos: number): CallGraphTarget | null {
+  const target = callGraphAt(doc, pos);
+  if (!target) return null;
+  if ('refused' in target) {
+    const { name } = target;
+    const refused = name ? strings.code.hook.outside(name) : strings.code.hook.noMethod;
+    return { refused, name };
+  }
+  return target.nodeId.includes('-><clinit>(')
+    ? { refused: strings.code.hook.staticInit, name: '' }
+    : target;
+}
+
 const methodOnly = (target: CallGraphTarget | null) =>
   target && !('refused' in target) ? target : null;
 
@@ -539,6 +559,7 @@ export function symbolAtCaret(view: EditorView, doc: CodeDocument) {
     flow: flowAtPos(view.state, doc, head),
     calls: classAt(doc.code, doc.annotations, head, doc.language),
     callGraph: callGraphAt(doc, head),
+    fridaHook: methodOnly(fridaHookAt(doc, head)),
   };
 }
 
@@ -634,6 +655,7 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
       calls: classAt(doc.code, doc.annotations, head, doc.language),
       note: noteRequest(actions, head),
       callGraph: methodOnly(callGraphAt(doc, head)),
+      fridaHook: methodOnly(fridaHookAt(doc, head)),
       canCopy: hasSelection(view),
       x: visible ? caret.left : Math.max(seen.left, content.left),
       y: visible ? caret.bottom : seen.top,
@@ -692,6 +714,15 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
         run: (view) => {
           const target = callGraphAt(doc, view.state.selection.main.head);
           if (target) actions.callGraph(target);
+          return target !== null;
+        },
+      },
+      {
+        // Where there is no method it says why.
+        key: 'Mod-Shift-h',
+        run: (view) => {
+          const target = fridaHookAt(doc, view.state.selection.main.head);
+          if (target) actions.fridaHook(target);
           return target !== null;
         },
       },
@@ -766,6 +797,9 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
           ),
           callGraph: methodOnly(
             callGraphAt(doc, a ? a[0] : (view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? 0)),
+          ),
+          fridaHook: methodOnly(
+            fridaHookAt(doc, a ? a[0] : (view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? 0)),
           ),
           canCopy: hasSelection(view),
           x: e.clientX,

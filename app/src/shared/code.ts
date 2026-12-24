@@ -5,6 +5,8 @@ export const CodeChannels = {
   classCode: 'code:class',
   /** The smali of a class (S2-09). */
   classSmali: 'code:smali',
+  /** A method as a Frida script names it (S3-06). */
+  signature: 'code:signature',
   /** A file of the APK's resources (S2-10). */
   resourceContent: 'code:resource',
   /** Find usages (S2-04): start a search, search one class, stop. */
