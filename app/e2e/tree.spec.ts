@@ -109,6 +109,14 @@ test('a package of thousands of classes comes in parts, in the tree and in the f
   await expect(row('2638')).toBeFocused();
   await expect(row('2638')).toBeInViewport();
 
+  // Out of the filter from its field: the same class.
+  await filterField(page).fill('Many');
+  await expect(tree(page)).toHaveAccessibleName('Classes and files matching Many');
+  await filterField(page).press('Escape');
+  await expect(tree(page)).toHaveAccessibleName('Classes');
+  await expect(row('2638')).toBeFocused();
+  await expect(row('2638')).toBeInViewport();
+
   // Closed and open again.
   await row('2638').press('Home');
   await expect(root).toBeFocused();
@@ -117,14 +125,7 @@ test('a package of thousands of classes comes in parts, in the tree and in the f
   await root.press('ArrowRight');
   await expect(row('0000')).toBeVisible();
   await expect.poll(wholeHeight).toBeGreaterThan(2639 * 24);
+  // The last row of the tree is another root's: the class is just above.
   await root.press('End');
-  await expect(row('2638')).toBeFocused();
-
-  // Out of the filter from its field: the same class.
-  await filterField(page).fill('Many');
-  await expect(tree(page)).toHaveAccessibleName('Classes and files matching Many');
-  await filterField(page).press('Escape');
-  await expect(tree(page)).toHaveAccessibleName('Classes');
-  await expect(row('2638')).toBeFocused();
   await expect(row('2638')).toBeInViewport();
 });
