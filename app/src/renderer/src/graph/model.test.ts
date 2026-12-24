@@ -1,3 +1,4 @@
+import { TRACE_MAX } from '@shared/protocol';
 import { describe, expect, it } from 'vitest';
 import { ALL } from './filter';
 import { edge, node, result } from './fixtures';
@@ -74,5 +75,19 @@ describe('the drawing', () => {
 
   it('spells out what cannot be seen in an attribute', () => {
     expect(plainText('a\u202Eb')).toBe('aU+202Eb');
+  });
+
+  it('says whether the limit was reached, and whether there is room for more', () => {
+    const some = (n: number, limit: number) => {
+      const nodes = Array.from({ length: n }, (_, i) =>
+        node(`n${String(i)}`, { origin: i === 0, cuts: i === 0 ? [{ why: 'limit', count: 3 }] : [] }),
+      );
+      return buildDrawing(result(nodes, [], true, 1, limit), ALL).limited;
+    };
+    expect(some(2, 2)).toEqual({ limit: 2, left: 3, reached: true, room: true });
+    // One branch was followed to its end near the most: the others still fit.
+    expect(some(2, TRACE_MAX)).toEqual({ limit: TRACE_MAX, left: 3, reached: false, room: true });
+    expect(some(TRACE_MAX, TRACE_MAX)).toMatchObject({ reached: true, room: false });
+    expect(buildDrawing(result([node('a')], []), ALL).limited).toBeNull();
   });
 });

@@ -238,11 +238,13 @@ export function GraphCanvas({
     };
   }, []);
 
-  const press = useRef<{ x: number; y: number; view: View } | null>(null);
+  /** Where the button went down, and where the pointer was last. */
+  const press = useRef<{ x: number; y: number; lastX: number; lastY: number } | null>(null);
   const dragged = useRef(false);
   const onPointerDown = (e: ReactPointerEvent) => {
     dragged.current = false;
-    if (e.button === 0 && view) press.current = { x: e.clientX, y: e.clientY, view };
+    if (e.button !== 0) return;
+    press.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY };
   };
   const onPointerMove = (e: ReactPointerEvent) => {
     const from = press.current;
@@ -252,14 +254,17 @@ export function GraphCanvas({
       press.current = null;
       return;
     }
-    const dx = e.clientX - from.x;
-    const dy = e.clientY - from.y;
     if (!dragged.current) {
-      if (Math.hypot(dx, dy) <= DRAG_START_PX) return;
+      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) <= DRAG_START_PX) return;
       dragged.current = true;
       e.currentTarget.setPointerCapture(e.pointerId);
     }
-    onView({ ...from.view, x: from.view.x + dx, y: from.view.y + dy }, false);
+    const now = latest.current.view;
+    if (!now) return;
+    // From where it is now, not from where the drag began: a graph that grows meanwhile moves the
+    // view to stay in place.
+    onView({ ...now, x: now.x + e.clientX - from.lastX, y: now.y + e.clientY - from.lastY }, false);
+    press.current = { ...from, lastX: e.clientX, lastY: e.clientY };
   };
   const onPointerEnd = () => {
     press.current = null;

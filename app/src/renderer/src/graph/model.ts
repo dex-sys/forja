@@ -1,6 +1,13 @@
 // From a trace to what is drawn (S3-16): the size and texts of each box, the lines and their
 // labels. Pure: buildDrawing runs in a worker, away from the window.
-import type { TraceCut, TraceEdge, TraceNode, TracePoint, TraceResult } from '@shared/protocol';
+import {
+  TRACE_MAX,
+  type TraceCut,
+  type TraceEdge,
+  type TraceNode,
+  type TracePoint,
+  type TraceResult,
+} from '@shared/protocol';
 import { strings } from '../strings';
 import { codeLabel, isUnseen } from '../ui/odd-chars';
 import { columnsOf } from './columns';
@@ -65,6 +72,10 @@ export interface Limited {
   /** The most functions the trace may have, and how many ways out of them it left. */
   readonly limit: number;
   readonly left: number;
+  /** Whether it has that many. With fewer, only one branch was followed. */
+  readonly reached: boolean;
+  /** Whether a graph may have more than this one: see TRACE_MAX. */
+  readonly room: boolean;
 }
 
 /** The functions a node's limit left out. */
@@ -73,7 +84,8 @@ export const leftOut = (node: TraceNode): number =>
 
 function limitedOf({ nodes, limit }: TraceResult): Limited | null {
   const left = nodes.reduce((n, node) => n + leftOut(node), 0);
-  return left > 0 ? { limit, left } : null;
+  if (left === 0) return null;
+  return { limit, left, reached: nodes.length >= limit, room: nodes.length < TRACE_MAX };
 }
 
 /** A name from the APK for an attribute, where nothing can mark it: the unseen spelled out. */

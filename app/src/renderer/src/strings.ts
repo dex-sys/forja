@@ -363,6 +363,7 @@ export const strings = {
     followIt: 'Follow it',
     showMore: (n: number) => `Show ${String(n)} more`,
     atLimit: (limit: string, left: string) => `The limit of ${limit} leaves out ${left} more.`,
+    notShown: (n: number, left: string) => `${left} more ${n === 1 ? 'is' : 'are'} not shown.`,
     atMost: (limit: string, left: string) =>
       `${limit} is the most a graph can have: it leaves out ${left} more.`,
     findRegion: 'Find in the graph',

@@ -310,9 +310,23 @@ test('the limit, one branch and then all, with the keyboard', async ({ launch })
   expect(after?.x).toBeCloseTo(before?.x ?? 0, 0);
   expect(after?.y).toBeCloseTo(before?.y ?? 0, 0);
 
+  // Dragged while it grows: the graph stays under the pointer.
+  const canvas = await graph(page).boundingBox();
+  if (!canvas) throw new Error('No graph');
+  const at = { x: canvas.x + 40, y: canvas.y + 40 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 30, at.y + 10);
   await page.keyboard.press('Shift+E');
   await expect(summaryOf(page)).toHaveText('163 functions.');
   await expect(right).toBeFocused();
+  const grown = await right.boundingBox();
+  await page.mouse.move(at.x + 50, at.y + 15);
+  await expect
+    .poll(async () => ((await right.boundingBox())?.x ?? 0) - (grown?.x ?? 0))
+    .toBeCloseTo(20, 0);
+  expect(((await right.boundingBox())?.y ?? 0) - (grown?.y ?? 0)).toBeCloseTo(5, 0);
+  await page.mouse.up();
   await expect(pane(page).getByRole('button', { name: /^(Show 100 more|Follow it)$/ })).toHaveCount(0);
   await screen(page, '48-trace-expanded');
 });

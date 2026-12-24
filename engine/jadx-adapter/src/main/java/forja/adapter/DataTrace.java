@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -96,8 +95,9 @@ final class DataTrace {
         @Nullable Place enter;
 
         final Map<Cut, Integer> cuts = new EnumMap<>(Cut.class);
-        final Set<String> left = new HashSet<>(); // the functions left out: Cut.LIMIT
-        final Set<Step> stopped = new LinkedHashSet<>(); // what they were left out of
+
+        /** The functions left out, and by how many steps: {@link Cut#LIMIT}. */
+        final Map<String, Integer> left = new HashMap<>();
 
         private Node(
                 String id,
@@ -186,6 +186,83 @@ final class DataTrace {
     /** What a field holds, where a trace starts. */
     private record Start(FieldNode fld, Node node) implements Step {}
 
+    /** Steps to do. What is certain first: at the limit, it is what the graph must hold. */
+    private static final class Steps {
+        private final ArrayDeque<Step> sure = new ArrayDeque<>();
+        private final ArrayDeque<Step> possible = new ArrayDeque<>();
+
+        void add(Step s) {
+            (certain(s) ? sure : possible).add(s);
+        }
+
+        /** Those of {@code other}, that has none then. */
+        void take(Steps other) {
+            sure.addAll(other.sure);
+            possible.addAll(other.possible);
+            other.sure.clear();
+            other.possible.clear();
+        }
+
+        boolean isEmpty() {
+            return sure.isEmpty() && possible.isEmpty();
+        }
+
+        ArrayDeque<Step> next() {
+            return sure.isEmpty() ? possible : sure;
+        }
+    }
+
+    /**
+     * What there was no room for: the steps that found it, to do again, and where each function
+     * would hang. A step may leave out several, at more than one node.
+     */
+    private static final class LeftOut {
+        private record Where(Node from, String id) {}
+
+        private final Map<Step, Set<Where>> steps = new LinkedHashMap<>();
+        private final Map<String, Set<Step>> byId = new HashMap<>();
+
+        void add(Step step, Node from, String id) {
+            var where = steps.computeIfAbsent(step, k -> new LinkedHashSet<>());
+            if (!where.add(new Where(from, id))) return;
+            byId.computeIfAbsent(id, k -> new LinkedHashSet<>()).add(step);
+            from.left.merge(id, 1, Integer::sum);
+            count(from);
+        }
+
+        List<Step> all() {
+            return List.copyOf(steps.keySet());
+        }
+
+        /** The steps that left something out at {@code node}. */
+        List<Step> at(Node node) {
+            return steps.entrySet().stream()
+                    .filter(e -> e.getValue().stream().anyMatch(w -> w.from == node))
+                    .map(Map.Entry::getKey)
+                    .toList();
+        }
+
+        /** The steps that left out the function {@code id}. */
+        List<Step> of(String id) {
+            return List.copyOf(byId.getOrDefault(id, Set.of()));
+        }
+
+        /** {@code step} is to be done again: nothing is left out by it any more. */
+        void remove(Step step) {
+            for (Where w : steps.remove(step)) {
+                Set<Step> in = byId.get(w.id);
+                if (in != null && in.remove(step) && in.isEmpty()) byId.remove(w.id);
+                w.from.left.computeIfPresent(w.id, (id, n) -> n == 1 ? null : n - 1);
+                count(w.from);
+            }
+        }
+
+        private static void count(Node node) {
+            if (node.left.isEmpty()) node.cuts.remove(Cut.LIMIT);
+            else node.cuts.put(Cut.LIMIT, node.left.size());
+        }
+    }
+
     private final TraceCode code;
     private int limit;
     private final Map<String, Node> nodes = new LinkedHashMap<>();
@@ -194,10 +271,21 @@ final class DataTrace {
     private final Map<FieldNode, Boolean> fieldsAhead = new HashMap<>();
     private final Map<FieldNode, Boolean> fieldsBehind = new HashMap<>();
 
-    /** What is certain is followed first: at the limit, it is what the graph must hold. */
-    private final ArrayDeque<Step> sure = new ArrayDeque<>();
+    /** What comes of the function {@link #expand} was asked for: before anything else. */
+    private final Steps asked = new Steps();
 
-    private final ArrayDeque<Step> possible = new ArrayDeque<>();
+    private final Steps steps = new Steps();
+
+    /**
+     * Steps that left out a function another one has added since. They are linked to what there is
+     * and add nothing: nobody asked to follow them.
+     */
+    private final Steps links = new Steps();
+
+    private final LeftOut leftOut = new LeftOut();
+
+    /** The queue of the step under way: what comes of it goes there too. */
+    private Steps queue = steps;
 
     /** The step under way. All may run again: what they find is only added once. */
     private Step now;
@@ -234,7 +322,7 @@ final class DataTrace {
         var origin = new Node(id, ref, null, fld, fld.isStatic(), false);
         origin.origin = true;
         trace.nodes.put(id, origin);
-        trace.sure.add(new Start(fld, origin));
+        trace.steps.add(new Start(fld, origin));
         return trace;
     }
 
@@ -253,17 +341,18 @@ final class DataTrace {
      * @return whether there is something to follow there
      */
     boolean expand(@Nullable String id, int more, int most) {
-        List<Node> from = new ArrayList<>();
-        for (Node n : nodes.values()) {
-            if (!n.stopped.isEmpty() && (id == null || n.id.equals(id))) from.add(n);
-        }
-        if (from.isEmpty() || nodes.size() >= most) return false;
+        if (nodes.size() >= most) return false;
+        Node node = id == null ? null : nodes.get(id);
+        if (id != null && node == null) return false;
+        List<Step> again = node == null ? leftOut.all() : leftOut.at(node);
+        if (again.isEmpty()) return false;
         limit = Math.min(most, nodes.size() + more);
-        for (Node n : from) {
-            for (Step s : n.stopped) (certain(s) ? sure : possible).add(s);
-            n.stopped.clear();
-            n.left.clear();
-            n.cuts.remove(Cut.LIMIT);
+        // What was asked for before, and stopped, is no longer the first.
+        steps.take(asked);
+        if (node == null) steps.take(links);
+        for (Step s : again) {
+            leftOut.remove(s);
+            (node == null ? steps : asked).add(s);
         }
         return true;
     }
@@ -283,7 +372,7 @@ final class DataTrace {
 
     /** Whether there is nothing left to follow. */
     boolean done() {
-        return sure.isEmpty() && possible.isEmpty();
+        return asked.isEmpty() && steps.isEmpty() && links.isEmpty();
     }
 
     /**
@@ -295,22 +384,23 @@ final class DataTrace {
         long until = System.nanoTime() + nanos;
         while (!done() && System.nanoTime() - until < 0) {
             checkCancelled.run();
-            var steps = sure.isEmpty() ? possible : sure;
-            now = steps.element();
+            queue = !asked.isEmpty() ? asked : !steps.isEmpty() ? steps : links;
+            var next = queue.next();
+            now = next.element();
             switch (now) {
                 case Start s -> {
-                    steps.remove();
+                    next.remove();
                     read(s.fld, s.node, true);
                     written(s.fld, s.node, true);
                 }
                 case Fact f -> {
-                    steps.remove();
+                    next.remove();
                     if (f.scope.ahead) ahead(f);
                     else behind(f);
                 }
                 case Leaving l -> {
                     if (!code.ready(l.scope.code.mth, until, checkCancelled)) return;
-                    steps.remove();
+                    next.remove();
                     if (l.scope.ahead) returnToAll(l.scope, l.certain);
                     else takeFromAll(l.scope, l.port, l.certain);
                 }
@@ -662,7 +752,7 @@ final class DataTrace {
         Boolean had = scope.exits.get(port);
         if (had != null && (had || !certain)) return;
         scope.exits.put(port, certain);
-        if (scope.port == OPEN) (certain ? sure : possible).add(new Leaving(scope, port, certain));
+        if (scope.port == OPEN) queue.add(new Leaving(scope, port, certain));
         for (Caller c : List.copyOf(scope.callers.keySet())) deliver(scope, c, port, certain);
     }
 
@@ -689,7 +779,7 @@ final class DataTrace {
                 scope.node.enter = place(scope, definition);
             }
         }
-        (certain ? sure : possible).add(new Fact(scope, definition, certain));
+        queue.add(new Fact(scope, definition, certain));
     }
 
     private static Place place(Scope scope, int insn) {
@@ -710,7 +800,7 @@ final class DataTrace {
     private @Nullable Node node(MethodNode mth) {
         String id = Ids.of(mth);
         Node had = nodes.get(id);
-        if (had != null || nodes.size() >= limit) return had;
+        if (had != null || full()) return had;
         var info = mth.getMethodInfo();
         var types = new ArrayList<String>();
         for (var t : info.getArgumentsTypes()) types.add(TypeGen.signature(t));
@@ -729,7 +819,7 @@ final class DataTrace {
                         null,
                         mth.getAccessFlags().isStatic(),
                         library);
-        nodes.put(id, node);
+        add(node);
         return node;
     }
 
@@ -741,12 +831,12 @@ final class DataTrace {
     private @Nullable Node outside(Node from, Ref ref, boolean isStatic) {
         Node had = nodes.get(ref.id());
         if (had != null) return had;
-        if (nodes.size() >= limit) {
+        if (full()) {
             leave(from, ref.id());
             return null;
         }
         var node = new Node(ref.id(), ref, null, null, isStatic, true);
-        nodes.put(node.id, node);
+        add(node);
         return node;
     }
 
@@ -766,10 +856,22 @@ final class DataTrace {
         node.cuts.merge(why, count, Math::max);
     }
 
+    /** Whether the step under way can add no function. */
+    private boolean full() {
+        return nodes.size() >= limit || queue == links;
+    }
+
+    private void add(Node node) {
+        nodes.put(node.id, node);
+        for (Step s : leftOut.of(node.id)) {
+            leftOut.remove(s);
+            links.add(s);
+        }
+    }
+
     /** There is no room for the function {@code id}, where the value goes on from {@code from}. */
     private void leave(Node from, String id) {
-        from.stopped.add(now);
-        if (from.left.add(id)) cut(from, Cut.LIMIT, from.left.size());
+        leftOut.add(now, from, id);
     }
 
     private void edge(

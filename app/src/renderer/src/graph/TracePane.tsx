@@ -138,7 +138,7 @@ export function TracePane({
   // The limit (S3-18): more can be followed while nothing else is under way.
   const limited = drawing?.limited ?? null;
   const atRest = state.status === 'done' || state.status === 'stopped';
-  const canFollow = atRest && limited !== null && limited.limit < TRACE_MAX;
+  const canFollow = atRest && limited?.room === true;
   const follow = (nodeId: string | null, more: number) => {
     // The button that asked goes away: the graph takes its focus, at the selected box.
     canvas.current?.focus();
@@ -471,8 +471,10 @@ function summary({ boxes, hidden, limited }: Drawing): string {
   const parts = [strings.trace.functions(functions)];
   if (hidden > 0) parts.push(strings.trace.hidden(hidden));
   if (limited) {
-    const say = limited.limit >= TRACE_MAX ? strings.trace.atMost : strings.trace.atLimit;
-    parts.push(say(formatCount(limited.limit), formatCount(limited.left)));
+    const { limit, left, reached, room } = limited;
+    if (!room) parts.push(strings.trace.atMost(formatCount(TRACE_MAX), formatCount(left)));
+    else if (reached) parts.push(strings.trace.atLimit(formatCount(limit), formatCount(left)));
+    else parts.push(strings.trace.notShown(left, formatCount(left)));
   }
   if (cuts > 0) parts.push(strings.trace.cutPaths(cuts));
   return parts.join(' ');
