@@ -89,6 +89,8 @@ describe('ProjectWork', () => {
       saveAs: vi.fn<WorkDialogs['saveAs']>().mockResolvedValue(null),
       failed: vi.fn<WorkDialogs['failed']>().mockResolvedValue(undefined),
     };
+    /** What the next `renames/set` refuses. */
+    const refusals: object[] = [];
     /** The engine: it renames what it is asked to, and applies every name. */
     const asked: [string, object | undefined][] = [];
     const request = <R,>(method: string, params?: object): Promise<R> => {
@@ -96,7 +98,7 @@ describe('ProjectWork', () => {
       const { name } = (params ?? {}) as { name?: string | null };
       return Promise.resolve(
         (method === Methods.renamesSet
-          ? { refused: [] }
+          ? { refused: refusals.splice(0) }
           : { name: name ?? 'a', changed: ['La;'], family: [] }) as R,
       );
     };
@@ -127,6 +129,7 @@ describe('ProjectWork', () => {
       opened,
       recovered,
       asked,
+      refusals,
       files,
       /** The engine of what is open dies: the state the controller leaves. */
       stopEngine: () => {
@@ -630,6 +633,45 @@ describe('ProjectWork', () => {
     });
     expect((await session(work)).renames).toEqual([{ node: 'La;', name: 'Theirs' }]);
     expect(asked.at(-1)).toEqual([Methods.renamesSet, { renames: [{ node: 'La;', name: 'Theirs' }] }]);
+  });
+
+  it('says what was not applied at each restart, and goes on with a "Save as" under way', async () => {
+    const { work, dialogs, refusals, stopEngine } = setup();
+    await work.openPath(await saved({ renames: [{ node: 'La;', name: 'One' }] }));
+    const restart = async () => {
+      stopEngine();
+      await work.recover();
+    };
+    const path = join(dir, 'as.forja.json');
+    dialogs.saveAs.mockImplementation(async () => {
+      refusals.push({ node: 'La;', reason: 'taken' });
+      await restart();
+      return path;
+    });
+    await work.saveAs();
+    expect(work.fileState.name).toBe('as.forja.json');
+    expect(work.fileState.notice).toContain('1 name was not applied');
+    await restart();
+    expect(work.fileState.notice).toBeUndefined();
+  });
+
+  it('sends the names of a file reloaded while settling, if nothing else opens', async () => {
+    const { work, dialogs, asked } = setup();
+    const path = await saved({ renames: [{ node: 'La;', name: 'One' }] });
+    await work.openPath(path);
+    work.changed((await session(work)).session, ui(9));
+    await saved({ renames: [{ node: 'La;', name: 'Theirs' }] }, path);
+    dialogs.conflict.mockResolvedValue('reload');
+    const bad = join(dir, 'bad.forja.json');
+    await writeFile(bad, 'not a project');
+    await work.openPath(bad);
+    await vi.waitFor(() => {
+      expect(asked.at(-1)).toEqual([
+        Methods.renamesSet,
+        { renames: [{ node: 'La;', name: 'Theirs' }] },
+      ]);
+    });
+    expect((await session(work)).renames).toEqual([{ node: 'La;', name: 'Theirs' }]);
   });
 
   it('takes the file’s notes on "Reload it", in a new session', async () => {

@@ -165,6 +165,30 @@ describe('renames', () => {
     });
   });
 
+  it('reads the names again when the engine is back, if a rename could not', async () => {
+    const named = (name: string) => [
+      { id: 'La;', kind: 'class', name, owner: name, classId: 'La;', top: name, pkg: '', params: null, order: 0 },
+    ];
+    const describeIds = vi
+      .fn<MarksApi['describe']>()
+      .mockResolvedValueOnce(named('a'))
+      .mockRejectedValueOnce(new Error('stopped'))
+      .mockResolvedValue(named('token'));
+    const store = new MarksStore(
+      { notes: [], bookmarks: [], unread: 0, unreadBookmarks: 0 },
+      { send: vi.fn(), describe: describeIds, rename: () => Promise.resolve(done('token', null)) },
+    );
+    await store.describe(['La;']);
+    await store.rename('La;', 'a', 'token');
+    await vi.waitFor(() => {
+      expect(describeIds).toHaveBeenCalledTimes(2);
+    });
+    store.retry();
+    await vi.waitFor(() => {
+      expect(store.snapshot().names.get('La;')?.name).toBe('token');
+    });
+  });
+
   it('drops an undo that is refused, and keeps one that could not be asked', async () => {
     const rename = vi
       .fn<NonNullable<MarksApi['rename']>>()

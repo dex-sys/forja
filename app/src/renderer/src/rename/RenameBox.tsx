@@ -12,7 +12,7 @@ import { cx } from '../ui/cx';
 import { plainText } from '../ui/odd-chars';
 import { NamedIn, OddName } from '../ui/OddName';
 import type { MarksStore } from '../marks/store';
-import { originalName } from './original';
+import { isRenamed, originalName } from './original';
 import styles from './RenameBox.module.css';
 
 /** A renaming still going after this long says so. */
@@ -124,7 +124,7 @@ function Box({
   const gone = useRef(false);
   const original = originalName(node);
   const isOther = original !== null && original !== name;
-  const canRestore = store.snapshot().renamed.has(node) || isOther;
+  const canRestore = isRenamed(store.snapshot().renamed, node, name);
   const problem = text === name ? null : nameProblem(text, kind === 'class');
 
   /** The focus goes back first, if it is the box's to give: no frame on <body> in between. */

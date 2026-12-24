@@ -27,6 +27,7 @@ import {
   type ClassSymbol,
 } from './code/code-model';
 import { NOT_STALE, type Stale } from './code/useClassCode';
+import { renameKindOf } from './rename/original';
 import { errorText, refusedText, RenameBox, type RenameBoxHandle } from './rename/RenameBox';
 import { renamed } from './code/tabs';
 import type { RenameStep } from './project/edits';
@@ -67,7 +68,7 @@ import {
   type TabNode,
   type TabSet,
 } from './code/tabs';
-import type { UsagesRequest } from './code/usages';
+import { lostLocal, type UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
 import { isResourceId } from './project/tree/node-kinds';
@@ -749,10 +750,15 @@ export function App() {
           );
           // The tree has no locals.
           if (!node.includes('#')) tree.current?.refresh(node, tops);
-          // A search of the engine's is run again; a local's is redone with the new code.
+          // A search of the engine's is run again. A local's is redone with the new code of the
+          // class on screen; that of another class has no code to come, and goes.
+          const here = codePane.current?.here();
+          const smali = here?.target != null && 'view' in here.target && here.target.view === 'smali';
+          const onScreen = here && !smali ? here.node.id : null;
           setUsages((u) => {
-            if (!u || u.request.local) return u;
-            const { target } = u.request;
+            if (!u) return u;
+            const { target, local } = u.request;
+            if (local) return lostLocal(local.classNode.id, tops, onScreen) ? undefined : u;
             const name = target.nodeId === node || family.includes(target.nodeId) ? now : target.name;
             return { ...u, request: { ...u.request, target: { ...target, name }, again: true } };
           });
@@ -1185,7 +1191,7 @@ export function App() {
                 const found = renameTargetOf(node.name, [
                   0,
                   node.name.length,
-                  kind === 'method' || kind === 'field' ? kind : 'class',
+                  renameKindOf(kind),
                   node.id,
                   true,
                 ]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stoppedFrom } from "./usages";
+import { lostLocal, stoppedFrom } from './usages';
 
 describe("stoppedFrom", () => {
   it("stops a search that was still starting, with nothing searched", () => {
@@ -27,5 +27,19 @@ describe("stoppedFrom", () => {
       kind: "failed",
       error: "x",
     });
+  });
+});
+
+describe('lostLocal', () => {
+  const changed = new Set(['La;']);
+
+  it('drops the usages of a local whose class changed while another is in front', () => {
+    expect(lostLocal('La;', changed, 'Lb;')).toBe(true);
+    expect(lostLocal('La;', changed, null)).toBe(true);
+  });
+
+  it('keeps those of the class brought up to date in place, or not changed', () => {
+    expect(lostLocal('La;', changed, 'La;')).toBe(false);
+    expect(lostLocal('Lb;', changed, 'La;')).toBe(false);
   });
 });

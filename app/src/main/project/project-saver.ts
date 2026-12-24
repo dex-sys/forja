@@ -85,6 +85,11 @@ export class ProjectSaver {
     return this.#file;
   }
 
+  /** The file on disk as this one last read or wrote it. */
+  get stamp(): Stamp | null {
+    return this.#stamp;
+  }
+
   /** Something here is not on disk. */
   get dirty(): boolean {
     return workOf(this.#file) !== this.#written;

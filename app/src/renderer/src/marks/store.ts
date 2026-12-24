@@ -47,8 +47,8 @@ export interface MarksSnapshot {
   /** Entries of the file that are not notes, and that are not bookmarks. */
   readonly unread: number;
   readonly unreadBookmarks: number;
-  /** The nodes the project has a name for (S3-01). */
-  readonly renamed: ReadonlySet<string>;
+  /** The nodes the project has a name for, with the name (S3-01). */
+  readonly renamed: ReadonlyMap<string, string>;
 }
 
 /** A rename that was done, as the window has to show it. */
@@ -112,6 +112,8 @@ export class MarksStore {
   /** Renames, and the undos behind one: one at a time, as the engine takes them. */
   #queue: Promise<unknown> = Promise.resolve();
   #queued = 0;
+  /** Named before a rename and not read again since: asked when the engine is back. */
+  readonly #old = new Set<string>();
 
   constructor({ notes, bookmarks, unread, unreadBookmarks, renames }: MarksWork, api: MarksApi) {
     this.#snapshot = {
@@ -121,7 +123,7 @@ export class MarksStore {
       failed: false,
       unread,
       unreadBookmarks,
-      renamed: new Set(renames?.map((r) => r.node)),
+      renamed: new Map(renames?.map((r) => [r.node, r.name])),
     };
     this.#api = api;
   }
@@ -288,9 +290,9 @@ export class MarksStore {
     name: string | null,
     { name: now, changed, family }: Extract<RenameAnswer, { name: string }>,
   ): void {
-    const renamed = new Set(this.#snapshot.renamed);
+    const renamed = new Map(this.#snapshot.renamed);
     for (const id of [node, ...family]) renamed.delete(id);
-    if (name !== null) renamed.add(node);
+    if (name !== null) renamed.set(node, name);
     const tops = new Set(changed);
     const lines = new Map(
       [...this.#snapshot.lines].filter(([key]) => !isIn(key.slice(0, key.lastIndexOf('@')), tops)),
@@ -301,12 +303,15 @@ export class MarksStore {
   }
 
   /** The names asked before, again: the old ones stay on screen until the new ones are here. */
-  async #askAgain(): Promise<void> {
-    const ids = [...this.#snapshot.names.keys()];
+  async #askAgain(ids: readonly string[] = [...this.#snapshot.names.keys()]): Promise<void> {
     for (let at = 0; at < ids.length; at += PER_REQUEST) {
       const some = ids.slice(at, at + PER_REQUEST);
       const found = await this.#api.describe(some).catch(() => null);
-      if (!found) return;
+      if (!found) {
+        for (const id of ids.slice(at)) this.#old.add(id);
+        return;
+      }
+      for (const id of some) this.#old.delete(id);
       const names = new Map(this.#snapshot.names);
       some.forEach((id, i) => names.set(id, found[i] ?? null));
       this.#set({ ...this.#snapshot, names });
@@ -332,6 +337,7 @@ export class MarksStore {
     this.#failed.clear();
     this.#set({ ...this.#snapshot, failed: false });
     void this.describe(ids);
+    if (this.#old.size > 0) void this.#askAgain([...this.#old]);
   }
 
   /** Asks for the names not known yet; settles once none of these is being asked. */
