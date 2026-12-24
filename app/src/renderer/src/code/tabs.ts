@@ -267,6 +267,16 @@ export function renamed<T extends object>(
   return { ...set, tabs };
 }
 
+/** The tabs of the graphs in `names`, by the id of their node, with their new names (#163). */
+export function retitled<T>(set: TabSet<T>, names: ReadonlyMap<string, string>): TabSet<T> {
+  const tabs = set.tabs.map((t) => {
+    const name = names.get(t.node.id);
+    if (isCodeNode(t.node) || name === undefined || name === t.name) return t;
+    return { ...t, name, node: { ...t.node, name } };
+  });
+  return tabs.some((t, i) => t !== set.tabs[i]) ? { ...set, tabs } : set;
+}
+
 /**
  * What tells apart two tabs with the same name: the last part of the class's package (`a.b.c` →
  * `c`), or a file's folder (S2-10): `values-es` for `res/values-es/strings.xml`.
