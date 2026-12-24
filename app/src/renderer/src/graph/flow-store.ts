@@ -2,6 +2,7 @@
 // coming back finds the graph as it was (view, zoom, pan and selection).
 import { ENGINE_STOPPED } from '@shared/project';
 import type { FlowAnswer, FlowView } from '@shared/flow';
+import { isIn } from '../code/code-model';
 import { ipcErrorMessage } from '../ipc';
 import type { FlowBox, FlowDrawing } from './flow-model';
 import { keepAt, type View } from './view-math';
@@ -82,6 +83,8 @@ export class FlowStore {
   #spot: FlowSpot | null;
   /** The view that could not be shown: what to try again. */
   #failed: FlowView | null = null;
+  /** Its code changed, with a name, after it was asked for (#163). */
+  #old = false;
   #state: FlowSnapshot;
 
   constructor(method: FlowMethod, at: FlowSpot | null, api: FlowApi, drawer: FlowDrawer) {
@@ -161,6 +164,18 @@ export class FlowStore {
   retry(): Promise<void> {
     if (this.#failed) this.#set({ view: this.#failed });
     return this.load();
+  }
+
+  /** A name changed in the code of the classes `tops`: `refresh` asks for the new one. */
+  renamed(tops: ReadonlySet<string>): void {
+    if (isIn(this.method.id, tops)) this.#old = true;
+  }
+
+  /** Asks again, if its code changed, in the view it is in: not in one that failed before. */
+  refresh(): void {
+    if (!this.#old) return;
+    this.#old = false;
+    void this.load();
   }
 
   #show(drawing: FlowDrawing): void {

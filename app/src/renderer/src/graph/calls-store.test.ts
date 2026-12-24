@@ -162,4 +162,49 @@ describe('the store of a calls graph', () => {
     await settle();
     expect(store.snapshot()).toMatchObject({ status: 'failed', drawing: null });
   });
+
+  const named = { graph: JSON.stringify(result).replaceAll('"check"', '"verify"') };
+  const titles = (store: CallsStore) => store.snapshot().drawing?.boxes.map((b) => b.title.split('(')[0]);
+
+  it('takes the new names with its classes open, its selection and its place (#163)', async () => {
+    const { store, asked, drawn } = await done();
+    store.toggle(CRYPTO);
+    await settle();
+    store.select(CHECK);
+    store.setView({ x: 10, y: 20, scale: 2 });
+    const place = () => {
+      const { drawing, transform } = store.snapshot();
+      const box = drawing?.boxes.find((b) => b.id === CHECK);
+      return box && transform && [transform.x + box.x * 2, transform.y + box.y * 2];
+    };
+    const before = place();
+    const boxes = store.snapshot().drawing?.boxes.map((b) => b.id);
+    store.refresh();
+    expect(asked).toHaveLength(1);
+    store.renamed();
+    store.refresh();
+    expect(store.snapshot().drawing).not.toBeNull();
+    asked[1]?.answer(named);
+    await settle();
+    expect(titles(store)).toContain('verify');
+    expect(titles(store)).not.toContain('check');
+    expect(store.snapshot()).toMatchObject({ status: 'done', selected: CHECK });
+    expect(store.snapshot().drawing?.boxes.map((b) => b.id)).toEqual(boxes);
+    expect(drawn.at(-1)?.open).toEqual([CRYPTO]);
+    expect(place()).toEqual(before);
+    store.refresh();
+    expect(asked).toHaveLength(2);
+  });
+
+  it('asks again though an answer from before the rename came first (#163)', async () => {
+    const { store, asked } = setup();
+    void store.load();
+    store.renamed();
+    asked[0]?.answer();
+    await settle();
+    store.refresh();
+    asked[1]?.answer(named);
+    await settle();
+    expect(titles(store)).toContain('verify');
+  });
 });

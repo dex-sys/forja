@@ -107,4 +107,37 @@ describe('SearchStore', () => {
     store.setExpanded(new Set(['section:code']));
     expect(store.snapshot().expansion.get('code:Lcom/a/C1;')).toBe(false);
   });
+
+  describe('after a rename (#163)', () => {
+    it('says so, and runs the last search with the text typed since left alone', async () => {
+      const { store, count, api } = setup();
+      const started = vi.spyOn(api, 'searchStart');
+      store.renamed(false);
+      expect(store.snapshot().oldNames).toBe(false);
+      store.setQuery('key');
+      store.run();
+      await tick();
+      store.stop();
+      store.setQuery('other');
+      store.renamed(false);
+      expect(store.snapshot().oldNames).toBe(true);
+      store.again();
+      await tick();
+      expect(count.started).toBe(2);
+      expect(started.mock.calls[1]).toEqual(started.mock.calls[0]);
+      expect(store.snapshot()).toMatchObject({ query: 'other', oldNames: false });
+    });
+
+    it('only if what was searched may have changed', () => {
+      const { store } = setup();
+      store.setQuery('key');
+      store.toggleScope('code');
+      store.run();
+      // A local is only in the code.
+      store.renamed(true);
+      expect(store.snapshot().oldNames).toBe(false);
+      store.renamed(false);
+      expect(store.snapshot().oldNames).toBe(true);
+    });
+  });
 });

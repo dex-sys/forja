@@ -661,6 +661,8 @@ export const strings = {
       'Check the spelling, turn off Match case or Whole word, or search in more places.',
     moreInClass: (n: string) => `${n} more in this class`,
     moreInFile: (n: string) => `${n} more in this file`,
+    oldNames: 'Names have changed since this search',
+    again: 'Search again',
   },
   /** The trace of a value (S3-16): the graph in a tab. */
   trace: {
@@ -704,6 +706,10 @@ export const strings = {
     notFound: 'This value could not be found in the bytecode.',
     notFoundHint: 'Try another place where the code uses it.',
     failed: (error: string) => `The trace failed: ${error}`,
+    /** A rename after it was traced (#163). */
+    oldNames: 'Names have changed since this trace.',
+    newNames: 'Show the new names',
+    moved: 'Trace the value again from the code.',
     placeFailed: (error: string) => `Could not show it in the code: ${error}`,
     noOthers: {
       both: 'No other function was found that this value comes from or goes to.',

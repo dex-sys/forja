@@ -47,7 +47,7 @@ interface SearchPaneProps {
 }
 
 export function SearchPane({ store, focusRequest, onOpen, onLeave }: SearchPaneProps) {
-  const { query, options, run, expansion, firstCode } = useSyncExternalStore(
+  const { query, options, run, expansion, firstCode, oldNames } = useSyncExternalStore(
     store.subscribe,
     store.snapshot,
   );
@@ -204,6 +204,23 @@ export function SearchPane({ store, focusRequest, onOpen, onLeave }: SearchPaneP
         )}
       </div>
       {running && firstCode && <p className={cx(styles.note)}>{strings.search.firstCode}</p>}
+      {/* Always there: what comes into a status is read out, one that comes with its text is not. */}
+      <div role="status">
+        {oldNames && run !== null && !running && (
+          <div className={cx(styles.note, styles.old)}>
+            <span>{strings.search.oldNames}</span>
+            <Button
+              onPress={() => {
+                // The button goes away with the notice.
+                input.current?.focus();
+                store.again();
+              }}
+            >
+              {strings.search.again}
+            </Button>
+          </div>
+        )}
+      </div>
       {hasResults ? (
         <SearchResults
           ref={results}

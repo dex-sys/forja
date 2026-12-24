@@ -397,6 +397,10 @@ export function TracePane({
                 pane.current?.focus();
                 void store.run();
               }}
+              onNames={() => {
+                (canvas.current ?? pane.current)?.focus();
+                void store.redraw();
+              }}
             />
           </div>
           {drawing && shown && (
@@ -539,22 +543,29 @@ function Notice({
   onStop,
   onResume,
   onAgain,
+  onNames,
 }: {
   readonly state: TraceSnapshot;
   readonly slow: boolean;
   readonly onStop: () => void;
   readonly onResume: () => void;
   readonly onAgain: () => void;
+  readonly onNames: () => void;
 }) {
-  const { status, drawing } = state;
+  const { status, drawing, oldNames, redraw } = state;
   let text: string | null = null;
   let hint: string | null = null;
-  let action: 'stop' | 'resume' | 'again' | null = null;
+  let action: 'stop' | 'resume' | 'again' | 'names' | null = null;
   switch (status) {
     case 'tracing':
       if (slow) [text, action] = [strings.trace.tracing, 'stop'];
       break;
     case 'done':
+      if (oldNames) {
+        text = strings.trace.oldNames;
+        action = redraw === 'trace' ? 'again' : redraw;
+        break;
+      }
       // Only the start: say so in words.
       if (drawing?.edges.length === 0) {
         text =
@@ -577,6 +588,10 @@ function Notice({
       break;
   }
   if (text === null) return null;
+  // The value is not where it was in the code: it cannot be traced again from here.
+  if (redraw === null && (action === 'again' || action === 'resume' || (status === 'done' && oldNames))) {
+    [hint, action] = [strings.trace.moved, null];
+  }
   return (
     // One for each status, so that a button going away hands its focus to the pane.
     <NoticeBox key={status} over={drawing !== null}>
@@ -585,6 +600,7 @@ function Notice({
       {action === 'stop' && <Button onPress={onStop}>{strings.trace.stop}</Button>}
       {action === 'resume' && <Button onPress={onResume}>{strings.trace.resume}</Button>}
       {action === 'again' && <Button onPress={onAgain}>{strings.trace.again}</Button>}
+      {action === 'names' && <Button onPress={onNames}>{strings.trace.newNames}</Button>}
     </NoticeBox>
   );
 }

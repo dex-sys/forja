@@ -15,6 +15,13 @@ export interface SearchSnapshot {
   readonly expansion: ReadonlyMap<string, boolean>;
   /** This search is the first to decompile the whole APK: it takes long. */
   readonly firstCode: boolean;
+  /** A name changed after the last search, or during it (#163): what it found may be old. */
+  readonly oldNames: boolean;
+}
+
+interface Asked {
+  readonly query: string;
+  readonly options: SearchOptions;
 }
 
 export class SearchStore {
@@ -22,7 +29,9 @@ export class SearchStore {
   readonly #listeners = new Set<() => void>();
   #running: { stop(): void } | null = null;
   /** What the last search was of. */
-  #asked: { readonly query: string; readonly options: SearchOptions } | undefined;
+  #asked: Asked | undefined;
+  /** The same, kept when it is stopped: what `again` runs. */
+  #last: Asked | undefined;
   /** A search of the code has gone to its end. */
   #codeSearched = false;
   #state: SearchSnapshot = {
@@ -31,6 +40,7 @@ export class SearchStore {
     run: null,
     expansion: new Map(),
     firstCode: false,
+    oldNames: false,
   };
 
   constructor(api: SearchApi) {
@@ -81,11 +91,33 @@ export class SearchStore {
 
   run(): void {
     const { query, options } = this.#state;
-    if (!isRunnable(query)) return;
-    this.#asked = { query, options };
+    if (isRunnable(query)) this.#start({ query, options });
+  }
+
+  /** The last search again, whatever is in the field by now. */
+  again(): void {
+    if (this.#last) this.#start(this.#last);
+  }
+
+  /** A name changed: a `local`'s is only in the code. */
+  renamed(local: boolean): void {
+    const { run } = this.#state;
+    if (run?.invalid !== null || !this.#last) return;
+    const { names, code } = this.#last.options.scopes;
+    if (code || (names && !local)) this.#set({ oldNames: true });
+  }
+
+  #start(asked: Asked): void {
+    const { query, options } = asked;
+    this.#asked = asked;
+    this.#last = asked;
     // The old one stops first: its stop must not reach the new one.
     this.#running?.stop();
-    this.#set({ expansion: new Map(), firstCode: options.scopes.code && !this.#codeSearched });
+    this.#set({
+      expansion: new Map(),
+      firstCode: options.scopes.code && !this.#codeSearched,
+      oldNames: false,
+    });
     this.#running = runSearch(this.#api, query, options, (run) => {
       if (run.phase === 'done' && run.code) this.#codeSearched = true;
       this.#set({ run, expansion: decideExpansion(this.#state.expansion, run) });
