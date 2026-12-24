@@ -3,21 +3,30 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { caretLine, code, expect, id, openFromFilter, projectOpen, screen, test, treeRow } from './helpers';
+import {
+  answerOpenDialog,
+  caretLine,
+  code,
+  engineOf,
+  expect,
+  id,
+  openFromFilter,
+  projectOpen,
+  screen,
+  test,
+  treeRow,
+} from './helpers';
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 const size = (page: Page) => dialog(page).getByRole('textbox', { name: 'Font size (px)' });
 const profile = (app: ElectronApplication) => app.evaluate(({ app: main }) => main.getPath('userData'));
 
-/** The `-Xmx` of the engine that is running, from its command line. */
-function heapOf(app: ElectronApplication): string | undefined {
-  const parent = String(app.process().pid);
-  const children = readFileSync(`/proc/${parent}/task/${parent}/children`, 'utf8').trim().split(' ');
-  for (const pid of children) {
-    const args = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
-    if (args.includes('forja.server.Main')) return args.find((a) => a.startsWith('-Xmx'));
-  }
-  return undefined;
+/** The `-Xmx` of the engine that is running, from its command line; nothing while there is none. */
+async function heapOf(app: ElectronApplication): Promise<string | undefined> {
+  const pid = await engineOf(app).catch(() => null);
+  if (pid === null) return undefined;
+  const args = readFileSync(`/proc/${String(pid)}/cmdline`, 'utf8').split('\0');
+  return args.find((a) => a.startsWith('-Xmx'));
 }
 
 test('the text of the code changes at once, clicks land on their line, and it is kept', async ({
@@ -72,10 +81,13 @@ test('the text of the code changes at once, clicks land on their line, and it is
   await expect(dialog(again.page).getByRole('switch', { name: 'Ligatures' })).toBeChecked();
 });
 
-test('the memory chosen is the engine’s from the next APK on', async ({ launch }) => {
-  const { app, page, home } = await launch({ open: false });
+test('the memory chosen is the engine’s from the next APK on, or once restarted', async ({
+  launch,
+}) => {
+  const { app, page, apk } = await launch({ open: false });
   await expect.poll(() => heapOf(app)).toMatch(/^-Xmx\d+m$/);
-  expect(heapOf(app)).not.toBe('-Xmx1024m');
+  const automatic = await heapOf(app);
+  expect(automatic).not.toBe('-Xmx1024m');
   await page.keyboard.press('Control+,');
   await dialog(page).getByRole('radio', { name: '1 GB', exact: true }).click();
   const file = join(await profile(app), 'settings.json');
@@ -84,20 +96,23 @@ test('the memory chosen is the engine’s from the next APK on', async ({ launch
     .toContain('"memoryGb": 1');
   await page.keyboard.press('Escape');
   // Not until an APK is opened.
-  expect(heapOf(app)).not.toBe('-Xmx1024m');
-  await app.evaluate(({ dialog: native }, chosen) => {
-    native.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [chosen] });
-  }, join(home, 'forja-fixtures.apk'));
+  expect(await heapOf(app)).toBe(automatic);
+  await answerOpenDialog(app, apk);
   await page.keyboard.press('Control+o');
   await projectOpen(page);
-  expect(heapOf(app)).toBe('-Xmx1024m');
+  expect(await heapOf(app)).toBe('-Xmx1024m');
   // With an APK on screen, a change does not touch its engine.
   await page.keyboard.press('Control+,');
   await dialog(page).getByRole('radio', { name: /^Automatic \(/ }).click();
   await page.keyboard.press('Escape');
   await openFromFilter(page, 'Greeter', id('Greeter'));
   await expect(code(page, 'Greeter.java')).toBeFocused();
-  expect(heapOf(app)).toBe('-Xmx1024m');
+  expect(await heapOf(app)).toBe('-Xmx1024m');
+  // The engine gone, "Restart engine" starts one with the memory of now.
+  process.kill(await engineOf(app), 'SIGKILL');
+  await page.getByRole('button', { name: 'Restart engine' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'The engine is back.' })).toBeVisible();
+  expect(await heapOf(app)).toBe(automatic);
 });
 
 test('a broken file gives the defaults, and the next change writes a good one', async ({ launch }) => {

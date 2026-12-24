@@ -125,7 +125,7 @@
 
 | ID | Requisito | Verificación |
 |---|---|---|
-| RNF-07 | Heap del motor configurable. Por defecto, el mínimo entre el 50 % de la RAM y 4 GB. Las clases que no están abiertas se pueden descargar (`JavaClass.unload()`). Renderer por debajo de 500 MB con el APK grande del corpus. | Benchmark |
+| RNF-07 | Heap del motor configurable (Ajustes: de 1 a 16 GB, hasta el 75 % de la RAM). Por defecto, el mínimo entre el 50 % de la RAM y 4 GB. Las clases que no están abiertas se pueden descargar (`JavaClass.unload()`). Renderer por debajo de 500 MB con el APK grande del corpus. | Benchmark |
 
 ### Usabilidad y teclado
 

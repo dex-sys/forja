@@ -420,6 +420,18 @@ Fuera: notas en recursos o en el manifiesto, en los bloques del grafo de flujo y
 
 ---
 
+### S3-07 · Criterios de aceptación
+
+1. Ctrl+coma, File > "Settings…" o la paleta abren los Ajustes con o sin APK. Esc, un clic fuera o la × los
+   cierran y el foco vuelve donde estaba.
+2. Tamaño de la fuente del código (de 11 a 24 px), interlineado y ligaduras: se ven al momento, un clic cae en su
+   línea y siguen ahí al volver a abrir Forja.
+3. Memoria del motor: automática o a elegir hasta el 75 % de la RAM. Vale para el siguiente APK que se abra y para
+   «Restart engine»; el APK abierto no se toca.
+4. Un `settings.json` roto da los valores por defecto. Si un cambio no se puede guardar, se dice.
+5. **Pendiente:** desofuscación, nivel de comentarios y mostrar código inconsistente, con "Reopen now".
+6. Todo con el teclado y sin violaciones nuevas de axe.
+
 ### S2-06 · Criterios de aceptación
 
 1. Ctrl+Mayús+P, o View > "Command palette…", la abre con o sin APK; las mismas teclas, Esc o un clic fuera la
