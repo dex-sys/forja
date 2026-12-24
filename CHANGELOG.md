@@ -102,6 +102,10 @@ la 1.0.0.
 - "Find usages" ya no falla cuando el símbolo lo usa una lambda o una clase anónima. Pasaba con entre el 2 % y
   el 6 % de los símbolos de una app real. El uso sale en la clase donde está escrita (#160).
 - Un menú de la barra abierto justo después de cerrar otro ya no se cierra solo.
+- Al abrir el panel de notas y marcadores, el foco ya no salta a la primera fila si el usuario ya está en otra:
+  un Intro muy rápido se perdía (#146). Y F10 justo después de cerrar la hoja de atajos se queda en el menú, que
+  al salir devuelve el foco al código (#145).
+- Un APK cuyo proyecto se guardó con una versión más nueva de Forja lo dice y no empieza otro en su lugar.
 - La ventana ya no se detiene más de 50 ms durante una búsqueda global (#88): el motor cede la CPU a la
   ventana y sus respuestas llevan 1.000 sitios como mucho.
 

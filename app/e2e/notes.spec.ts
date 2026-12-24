@@ -493,6 +493,23 @@ test('a note that is slow to find does not take the user back to it', async ({ l
   await expect(code(page, 'MainActivity.java')).toBeVisible();
 });
 
+test('the panel does not take the focus from a row the user is on already', async ({ launch }) => {
+  const forja = await launch({ open: false });
+  const { page } = forja;
+  await withNotes(forja, 'Greeter', [note('a', id('Greeter'), 'the first')]);
+  // Frames that take their time, as in a busy window.
+  await page.evaluate(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) =>
+      real(() => window.setTimeout(() => { f(performance.now()); }, 200));
+  });
+  await page.keyboard.press('Control+Shift+N');
+  const mine = row(page, 'the first');
+  await mine.focus();
+  await page.waitForTimeout(800);
+  await expect(mine).toBeFocused();
+});
+
 test('what the engine cannot answer about a note is said, and loses none', async ({ launch }) => {
   const forja = await launch({ open: false });
   const { app, page } = forja;

@@ -85,6 +85,19 @@ describe('ProjectFiles', () => {
     }
   });
 
+  it('keeps the link to a project made by a newer Forja', async () => {
+    const saved = join(dir, 'mine.forja.json');
+    await files.writeLink(SHA, saved, true);
+    const link = await read(own());
+    const newer = JSON.stringify({ ...project(), formatVersion: 2 });
+    await writeFile(saved, newer);
+    const loaded = await files.load(apk);
+    expect(loaded).toMatchObject({ path: own(), stamp: null });
+    expect(loaded.blocked).toBe('Its project, mine.forja.json, was made by a newer Forja.');
+    expect(await read(saved)).toBe(newer);
+    expect(await read(own())).toBe(link);
+  });
+
   it('keeps a damaged project of its own aside, and never writes over an earlier one', async () => {
     for (const content of ['{"first', '{"second']) {
       await writeFile(own(), content);
