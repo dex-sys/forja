@@ -14,7 +14,6 @@ import forja.protocol.TraceResult;
 import forja.protocol.UsagePlace;
 import jadx.api.ICodeInfo;
 import jadx.core.dex.info.ClassInfo;
-import jadx.core.dex.instructions.args.ArgType;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.FieldNode;
 import jadx.core.dex.nodes.MethodNode;
@@ -164,6 +163,14 @@ final class Traces {
         traces.remove(id);
     }
 
+    /**
+     * Runs {@code use} with what was read of the code, which is for one reader at a time: the call
+     * graphs share it with the traces.
+     */
+    synchronized <T> T withCode(Function<TraceCode, T> use) {
+        return use.apply(code());
+    }
+
     private TraceCode code() {
         if (code == null) {
             var hierarchy = new TraceCode.Hierarchy(root);
@@ -219,49 +226,18 @@ final class Traces {
                     enter,
                     cuts);
         }
-        if (n.mth != null) {
-            var info = n.mth.getMethodInfo();
-            ClassInfo cls = info.getDeclClass();
-            String kind = kind(info.getName());
-            return new TraceNode(
-                    n.id,
-                    kind,
-                    kind.equals(TraceNode.CONSTRUCTOR) ? cls.getAliasShortName() : info.getAlias(),
-                    cls.getAliasNameWithoutPackage(),
-                    cls.getAliasPkg(),
-                    SymbolIndex.parameters(info.getArgumentsTypes()),
-                    n.library,
-                    n.origin,
-                    enter,
-                    cuts);
-        }
-        // Not in the APK: its name is all there is.
-        String type = n.ref.owner().replace('/', '.');
-        String full = type.startsWith("L") ? type.substring(1, type.length() - 1) : type;
-        int dot = full.lastIndexOf('.');
-        String owner = full.substring(dot + 1).replace('$', '.');
-        String kind = kind(n.ref.name());
+        FunctionName name = n.mth != null ? FunctionName.of(n.mth) : FunctionName.of(n.ref);
         return new TraceNode(
                 n.id,
-                kind,
-                kind.equals(TraceNode.CONSTRUCTOR)
-                        ? owner.substring(owner.lastIndexOf('.') + 1)
-                        : n.ref.name(),
-                owner,
-                dot < 0 ? "" : full.substring(0, dot),
-                SymbolIndex.parameters(n.ref.args().stream().map(ArgType::parse).toList()),
-                true,
+                name.kind(),
+                name.name(),
+                name.owner(),
+                name.packageName(),
+                name.params(),
+                n.mth == null || n.library,
                 n.origin,
-                null,
+                n.mth == null ? null : enter,
                 cuts);
-    }
-
-    private static String kind(String name) {
-        return switch (name) {
-            case "<init>" -> TraceNode.CONSTRUCTOR;
-            case "<clinit>" -> TraceNode.INITIALIZER;
-            default -> TraceNode.METHOD;
-        };
     }
 
     private static String way(DataTrace.Way way) {

@@ -31,6 +31,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   abre en una pestaña sus bloques, de arriba abajo, con las líneas en ángulo recto. "yes" y "no" van con color y
   etiqueta, los bucles resaltados y las excepciones discontinuas. Java o smali sin perder el bloque elegido, con
   zoom, minimapa y todo con el teclado: flechas entre bloques, e Intro, Espacio o un clic van a su línea.
+- **Llamadas de una clase** (S2-18): Ctrl+Mayús+K sobre una clase (o clic derecho, o el menú Go) abre en una
+  pestaña quién llama a quién: sus funciones, y una caja plegada por cada otra clase que las llama o a la que
+  llaman, que se despliega con E o un clic. Un clic o Intro en una función lleva a su código; doble clic o
+  Espacio, a su grafo de flujo. Los filtros quitan las demás clases y las de librería, Ctrl+F busca una
+  función y el panel lateral lleva a la línea de cada llamada.
 
 ### Corregido
 - Un menú de la barra abierto justo después de cerrar otro ya no se cierra solo.

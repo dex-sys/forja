@@ -1,6 +1,6 @@
 import type { AnnotationKind, CodeAnnotation } from '@shared/protocol';
 import { describe, expect, it } from 'vitest';
-import { methodAt } from './code-model';
+import { classAt, methodAt } from './code-model';
 
 /** The annotation of the `nth` time `name` is written after `before`. */
 function note(
@@ -157,5 +157,55 @@ describe('the method of a flow graph, in smali', () => {
 
   it('is none in a text file', () => {
     expect(methodAt(SMALI, SMALI_NOTES, SMALI.indexOf('.registers'), 'xml')).toBeNull();
+  });
+});
+
+describe('the class a calls graph is shown of (S2-18)', () => {
+  const at = (text: string, skip = 0) =>
+    classAt(JAVA, JAVA_NOTES, JAVA.indexOf(text) + skip, 'java');
+
+  it('is the one the caret is in, with its method to start in', () => {
+    expect(at('go(i)')).toEqual({
+      classId: 'La/Outer;',
+      name: 'Outer',
+      method: 'La/Outer;->first(I)V',
+    });
+    expect(at('go(3)')).toEqual({
+      classId: 'La/Outer$1;',
+      name: 'Object',
+      method: 'La/Outer$1;->inside()V',
+    });
+    // Outside every method, only the class; and a field's initializer is none.
+    expect(at('other = 4')).toMatchObject({ classId: 'La/Outer$Inner;', method: null });
+    expect(at('go(0)')).toMatchObject({ classId: 'La/Outer;', method: null });
+  });
+
+  it('is the one named under it, without the place the name is at', () => {
+    const code = `class A {
+    void m() {
+        Other x = new Other();
+    }
+}
+`;
+    const notes = [
+      note(code, 'class ', 'A', 'class', 'La/A;'),
+      note(code, 'void ', 'm', 'method', 'La/A;->m()V'),
+      note(code, '        ', 'Other', 'class', 'La/Other;', false),
+      note(code, 'new ', 'Other', 'method', 'La/Other;-><init>()V', false),
+    ];
+    for (const offset of [code.indexOf('Other x'), code.indexOf('Other()')]) {
+      expect(classAt(code, notes, offset, 'java')).toEqual({
+        classId: 'La/Other;',
+        name: 'Other',
+        method: null,
+      });
+    }
+  });
+
+  it('is read in the smali too, and nowhere else', () => {
+    const smali = classAt(SMALI, SMALI_NOTES, SMALI.indexOf('.registers'), 'smali');
+    expect(smali?.method?.startsWith(`${smali.classId}->`)).toBe(true);
+    expect(classAt(JAVA, JAVA_NOTES, JAVA.indexOf('package'), 'java')).toBeNull();
+    expect(classAt(JAVA, JAVA_NOTES, JAVA.indexOf('go(i)'), 'xml')).toBeNull();
   });
 });

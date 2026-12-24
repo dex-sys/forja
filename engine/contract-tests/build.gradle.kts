@@ -57,9 +57,23 @@ val flowApk = tasks.register<JavaExec>("flowApk") {
     args(out.get().asFile.path, resources.asFile.path, smali.asFile.path)
 }
 
+val callsApk = tasks.register<JavaExec>("callsApk") {
+    description = "Builds build/fixture/forja-calls.apk from the smali of the class calls (S2-18)."
+    val smali = layout.projectDirectory.dir("src/test/resources/calls")
+    val resources = layout.projectDirectory.dir("src/fixture/apk")
+    val out = layout.buildDirectory.file("fixture/forja-calls.apk")
+    inputs.dir(smali)
+    inputs.dir(resources)
+    outputs.file(out)
+    classpath = fixture.runtimeClasspath
+    mainClass = "forja.fixture.FixtureApk"
+    jvmArgs("-Djava.awt.headless=true")
+    args(out.get().asFile.path, resources.asFile.path, smali.asFile.path)
+}
+
 tasks.register<JavaExec>("fixtureApk") {
     description = "Builds build/fixture/forja-fixtures.apk from the smali fixtures and resources."
-    dependsOn(traceApk, flowApk) // the end-to-end tests need the three
+    dependsOn(traceApk, flowApk, callsApk) // the end-to-end tests need the four
     val contract = layout.projectDirectory.dir("src/test/resources/fixtures")
     val demo = layout.projectDirectory.dir("src/fixture/smali")
     val resources = layout.projectDirectory.dir("src/fixture/apk")

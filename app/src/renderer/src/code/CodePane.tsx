@@ -34,6 +34,7 @@ import {
   smaliClassPath,
   type CodeSpot,
   type CodeTarget,
+  type ClassSymbol,
   type CodeViewKind,
   type Definition,
   type TraceSymbol,
@@ -248,6 +249,8 @@ interface CodePaneProps {
   readonly onTrace: (symbol: TraceSymbol & { readonly classId: string }) => void;
   /** Show the flow graph of a method (S2-17). */
   readonly onFlow: (method: FlowTarget) => void;
+  /** Show the calls of a class (S2-18). */
+  readonly onCalls: (target: ClassSymbol) => void;
   /** How many times a class has been opened from the tree: each time, the focus comes here. */
   readonly opening: number;
   /** Esc in the pane: the focus goes back to the tree. */
@@ -311,6 +314,7 @@ export function CodePane({
   onFindUsages,
   onTrace,
   onFlow,
+  onCalls,
   opening,
   onLeave,
   onCaret,
@@ -614,6 +618,7 @@ export function CodePane({
             onTrace({ ...symbol, classId: ready.result.classId });
           }}
           onFlow={onFlow}
+          onCalls={onCalls}
         />
       </>
     );
@@ -640,6 +645,7 @@ export function CodePane({
         // A file of the APK has no values to trace: the editor never offers it there.
         onTrace={() => undefined}
         onFlow={() => undefined}
+        onCalls={() => undefined}
       />
     );
   } else if (file) {

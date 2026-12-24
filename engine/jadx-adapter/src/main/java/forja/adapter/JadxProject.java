@@ -1,5 +1,6 @@
 package forja.adapter;
 
+import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.MethodCfgResult;
 import forja.protocol.NodeIds;
@@ -316,6 +317,24 @@ public final class JadxProject implements AutoCloseable {
         MethodNode mth = cls.searchMethodByShortId(methodId.substring(arrow + 2));
         if (mth == null) throw new UnknownNodeException(methodId);
         return flows.of(top, mth, view, checkCancelled);
+    }
+
+    /**
+     * The calls of and to the functions of a class (S2-18), any class of the APK: see {@link
+     * forja.protocol.ClassCallsResult}. Nothing is decompiled. It waits for the trace under way.
+     *
+     * @param checkCancelled called between steps; throws to stop
+     * @throws UnknownNodeException if the class is not one of the project
+     */
+    public ClassCallsResult classCalls(String classId, Runnable checkCancelled) {
+        ClassNode cls = tree.find(classId);
+        // The ones the tree leaves out have functions that are called all the same.
+        if (cls == null && NodeIds.isClass(classId)) {
+            cls = jadx.getRoot().resolveRawClass(TraceCode.name(classId));
+        }
+        if (cls == null) throw new UnknownNodeException(classId);
+        ClassNode found = cls;
+        return traces.withCode(code -> Calls.of(code, found, classId, checkCancelled));
     }
 
     /**

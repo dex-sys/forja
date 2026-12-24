@@ -462,3 +462,27 @@
   width: 30px;
   height: 8px;
 }
+
+/* The calls of a class (S2-18). A class that stands for its functions: an edge behind, so that it
+   reads as more than one. */
+.folded,
+.folded:hover {
+  box-shadow:
+    3px 3px 0 -1px var(--color-bg-editor),
+    3px 3px 0 0 var(--color-line-control);
+}
+.folded .title,
+.unfolded .title {
+  color: var(--syntax-type);
+}
+.tag svg {
+  vertical-align: -2px;
+}
+.heading {
+  position: absolute;
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}

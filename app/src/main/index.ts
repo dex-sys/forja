@@ -13,6 +13,7 @@ import { ProjectChannels } from '@shared/project';
 import { PROJECT_SUFFIX } from '@shared/project-file';
 import { formatProtocolVersion, PROTOCOL_VERSION } from '@shared/protocol';
 import { CodeChannels } from '@shared/code';
+import { CallsChannels } from '@shared/calls';
 import { FlowChannels } from '@shared/flow';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
 import { TreeChannels } from '@shared/tree';
@@ -49,6 +50,7 @@ import {
   parseTraceStartArgs,
   TraceService,
 } from './project/trace-service';
+import { CallsService, parseCallsArgs, parseCallsCancelArgs } from './project/calls-service';
 import { FlowService, parseFlowArgs, parseFlowCancelArgs } from './project/flow-service';
 import { exportTrace, parseTraceExportArgs } from './project/trace-export';
 import { parseUsagesArgs, parseUsagesInArgs, UsagesService } from './project/usages-service';
@@ -121,6 +123,7 @@ const symbols = new SymbolsService({ engine, state: () => project.state });
 const search = new SearchService({ engine, state: () => project.state });
 const trace = new TraceService({ engine, state: () => project.state });
 const flow = new FlowService({ engine, state: () => project.state });
+const calls = new CallsService({ engine, state: () => project.state });
 
 let mainWindow: BrowserWindow | undefined;
 
@@ -414,6 +417,12 @@ handleFromApp(TraceChannels.expand, appUrl, parseTraceExpandArgs, (id, nodeId, m
 handleFromApp(TraceChannels.close, appUrl, parseTraceArgs, (id) => trace.close(id));
 handleFromApp(TraceChannels.place, appUrl, parseTracePlaceArgs, (point) => trace.place(point));
 handleFromApp(TraceChannels.export, appUrl, parseTraceExportArgs, saveTrace);
+  handleFromApp(CallsChannels.get, appUrl, parseCallsArgs, (request, classId) =>
+    calls.get(request, classId),
+  );
+  handleFromApp(CallsChannels.cancel, appUrl, parseCallsCancelArgs, (request) => {
+    calls.cancel(request);
+  });
   handleFromApp(FlowChannels.get, appUrl, parseFlowArgs, (request, methodId, view) =>
     flow.get(request, methodId, view),
   );

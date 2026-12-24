@@ -59,6 +59,10 @@ public interface EngineApi {
     @JsonRequest("class/smali")
     CompletableFuture<ClassCodeResult> classSmali(ClassCodeParams params);
 
+    @JsonRequest("class/calls")
+    CompletableFuture<forja.protocol.ClassCallsResult> classCalls(
+            forja.protocol.ClassCallsParams params);
+
     @JsonRequest("method/cfg")
     CompletableFuture<forja.protocol.MethodCfgResult> methodCfg(
             forja.protocol.MethodCfgParams params);

@@ -7,6 +7,8 @@ import forja.adapter.OpenListener;
 import forja.adapter.TextMatcher;
 import forja.adapter.UnknownNodeException;
 import forja.adapter.UnknownTraceException;
+import forja.protocol.ClassCallsParams;
+import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeParams;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.ErrorCodes;
@@ -57,9 +59,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
- * tree/filter}, {@code class/code}, {@code class/smali}, {@code method/cfg}, {@code
- * resource/content}, {@code node/usages}, {@code node/usagesIn}, {@code symbols/search}, {@code
- * search/names}, {@code search/text} and {@code trace/*}. One project at a time.
+ * tree/filter}, {@code class/code}, {@code class/smali}, {@code class/calls}, {@code method/cfg},
+ * {@code resource/content}, {@code node/usages}, {@code node/usagesIn}, {@code symbols/search},
+ * {@code search/names}, {@code search/text} and {@code trace/*}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -104,7 +106,9 @@ public final class ProjectService {
     /** Where the text searches run, apart: the class the user opens must not queue behind one. */
     private final Executor searchers = newSearchers(Runtime.getRuntime().availableProcessors());
 
-    /** Where the traces run, one at a time: they share what they read (S3-16). */
+    /**
+     * Where the traces and the call graphs run, one at a time: they share what they read (S3-16).
+     */
     private final Executor tracer =
             Executors.newSingleThreadExecutor(r -> {
                 Thread t = new Thread(r, "forja-tracer");
@@ -395,6 +399,23 @@ public final class ProjectService {
         return java
                 ? tasks.submit(title, null, decompilers, task)
                 : tasks.submit(title, null, task);
+    }
+
+    /**
+     * The calls of and to the functions of a class (S2-18). It reads what the traces read, so it
+     * runs where they do.
+     */
+    @JsonRequest("class/calls")
+    public CompletableFuture<ClassCallsResult> classCalls(ClassCallsParams params) {
+        if (params == null || params.classId() == null) {
+            return invalidParams("class/calls needs a classId.");
+        }
+        String id = params.classId();
+        return tasks.submit(
+                "Calls in " + id,
+                null,
+                tracer,
+                ctx -> withProject(p -> p.classCalls(id, ctx::checkCancelled)));
     }
 
     /**

@@ -1,5 +1,7 @@
 // One worker for the app, made at the first drawing and reused (S3-16).
-import type { DrawAnswer, DrawRequest, FlowRequest } from './draw.worker';
+import type { CallsDrawing } from './calls-model';
+import type { CallsDrawer } from './calls-store';
+import type { CallsRequest, DrawAnswer, DrawRequest, FlowRequest } from './draw.worker';
 import type { FlowDrawing } from './flow-model';
 import type { FlowDrawer } from './flow-store';
 import type { Drawing } from './model';
@@ -31,12 +33,17 @@ function start(): Worker {
   return made;
 }
 
-const ask = (message: Omit<DrawRequest, 'request'> | Omit<FlowRequest, 'request'>) =>
+type Asked =
+  | Omit<DrawRequest, 'request'>
+  | Omit<FlowRequest, 'request'>
+  | Omit<CallsRequest, 'request'>;
+
+const ask = (message: Asked) =>
   new Promise<string>((resolve, reject) => {
     worker ??= start();
     const request = ++count;
     waiting.set(request, { resolve, reject });
-    worker.postMessage({ request, ...message } satisfies DrawRequest | FlowRequest);
+    worker.postMessage({ request, ...message } satisfies DrawRequest | FlowRequest | CallsRequest);
   });
 
 export const drawInWorker: Drawer = {
@@ -53,6 +60,15 @@ export const drawInWorker: Drawer = {
 export const flowInWorker: FlowDrawer = {
   draw: async (graph) => {
     const drawing = JSON.parse(await ask({ flow: graph })) as FlowDrawing;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return drawing;
+  },
+};
+
+/** The calls graphs (S2-18), on the same worker. */
+export const callsInWorker: CallsDrawer = {
+  draw: async (graph, filter, open) => {
+    const drawing = JSON.parse(await ask({ calls: graph, filter, open })) as CallsDrawing;
     await new Promise((resolve) => setTimeout(resolve, 0));
     return drawing;
   },

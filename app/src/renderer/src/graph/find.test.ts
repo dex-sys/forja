@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findBoxes, matchFrom } from './find';
+import { findBoxes, matchFrom, tracedName } from './find';
 import { edge, node, result } from './fixtures';
 import { ALL } from './filter';
 import { buildDrawing } from './model';
@@ -17,7 +17,7 @@ const drawing = buildDrawing(
   ),
   ALL,
 );
-const names = (text: string) => findBoxes(drawing, text).map((i) => drawing.boxes[i]?.node.name);
+const names = (text: string) => findBoxes(drawing, text, tracedName).map((i) => drawing.boxes[i]?.node.name);
 
 describe('find in the graph', () => {
   it('matches the name, the class and the package, in any case', () => {
@@ -29,13 +29,13 @@ describe('find in the graph', () => {
   });
 
   it('goes by column and then top to bottom', () => {
-    const all = findBoxes(drawing, 'a').map((i) => drawing.boxes[i]);
+    const all = findBoxes(drawing, 'a', tracedName).map((i) => drawing.boxes[i]);
     const places = all.map((b) => [b?.x ?? 0, b?.y ?? 0]);
     expect(places).toEqual([...places].sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0) || (a[1] ?? 0) - (b[1] ?? 0)));
   });
 
   it('steps from the selected box, around the ends', () => {
-    const all = findBoxes(drawing, 'a');
+    const all = findBoxes(drawing, 'a', tracedName);
     const [one, two, three] = [all[0] ?? -1, all[1] ?? -1, all[2] ?? -1];
     expect(all).toHaveLength(4);
     // As typed: the selected one stays while it matches.

@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 13 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 14 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -52,6 +52,7 @@ export const Methods = {
   tracePlace: 'trace/place',
   traceExpand: 'trace/expand',
   methodCfg: 'method/cfg',
+  classCalls: 'class/calls',
   textCharacters: 'text/characters',
 } as const;
 
@@ -614,4 +615,63 @@ export interface MethodCfgResult {
   readonly edges: readonly FlowEdge[];
   /** Blocks left out by the size limit; 0 when the graph is whole. */
   readonly left: number;
+}
+
+/** `class/calls` (S2-18): the calls of and to the functions of a class. */
+export interface ClassCallsParams {
+  readonly classId: string;
+}
+
+export type CallNodeNote =
+  | 'native'
+  | 'abstract'
+  | 'reflection'
+  | 'dynamic'
+  | 'unreadable'
+  | 'outsideCaller';
+
+export interface CallNode {
+  readonly id: string;
+  readonly kind: Exclude<TraceNodeKind, 'field'>;
+  /** As the code writes it; a constructor's is its class's. */
+  readonly name: string;
+  /** Its class, with the ones around it: `Outer.Inner`. */
+  readonly owner: string;
+  readonly packageName: string;
+  readonly params: string;
+  /** The class that declares it, the innermost one. */
+  readonly classId: string;
+  /** Android, Java or a library known by its name. */
+  readonly library: boolean;
+  /** False for a function that is not in the APK. */
+  readonly inApp: boolean;
+  /** How many functions a call to it may run, too many to be in the graph; else 0. */
+  readonly implementations: number;
+  readonly notes: readonly CallNodeNote[];
+}
+
+export interface CallEdge {
+  /** Indices in `nodes`. */
+  readonly from: number;
+  readonly to: number;
+  /** `implementation`: `from` is abstract and `to` runs in its place. */
+  readonly kind: 'call' | 'implementation';
+  readonly certain: boolean;
+  /** The other function the call names, `Owner.name`, when it is not `to`. */
+  readonly through?: string | null;
+  /** Where the calls are, at most 20; none for an implementation. */
+  readonly places: readonly TracePoint[];
+}
+
+/** Answer of `class/calls`. */
+export interface ClassCallsResult {
+  readonly classId: string;
+  /** The class's own functions first, in the order of its code. */
+  readonly nodes: readonly CallNode[];
+  /** Only those with an end in the class. */
+  readonly edges: readonly CallEdge[];
+  /** Functions left out by the size limit. */
+  readonly left: number;
+  /** There were more callers than could be read. */
+  readonly partial: boolean;
 }

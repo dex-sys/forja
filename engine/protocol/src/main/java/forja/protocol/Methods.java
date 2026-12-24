@@ -68,6 +68,9 @@ public final class Methods {
     /** The flow graph of a method, from its bytecode (S2-16). */
     public static final String METHOD_CFG = "method/cfg";
 
+    /** The calls of and to the functions of a class (S2-18). */
+    public static final String CLASS_CALLS = "class/calls";
+
     /** The Unicode names of some characters, to tell the look-alikes apart (S2-21). */
     public static final String TEXT_CHARACTERS = "text/characters";
 }

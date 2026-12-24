@@ -32,7 +32,7 @@ import { OddName } from '../ui/OddName';
 import { Segmented } from '../ui/Segmented';
 import { Tooltip, TooltipTrigger } from '../ui/Tooltip';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
-import { findBoxes, matchFrom } from './find';
+import { findBoxes, matchFrom, tracedName } from './find';
 import { GraphCanvas, type GraphCanvasHandle } from './GraphCanvas';
 import {
   classOf,
@@ -187,7 +187,7 @@ export function TracePane({
   // Find in the graph (S3-18): only what is drawn is searched.
   const { open: finding, text: sought } = state.find;
   const found = useMemo(
-    () => (drawing && finding ? findBoxes(drawing, sought) : NOTHING_FOUND),
+    () => (drawing && finding ? findBoxes(drawing, sought, tracedName) : NOTHING_FOUND),
     [drawing, finding, sought],
   );
   const marked = useMemo(() => new Set(found), [found]);
@@ -206,7 +206,7 @@ export function TracePane({
   };
   const goToMatch = (text: string, dir: -1 | 0 | 1) => {
     if (!drawing) return;
-    const i = matchFrom(drawing, findBoxes(drawing, text), current, dir);
+    const i = matchFrom(drawing, findBoxes(drawing, text, tracedName), current, dir);
     const box = i === null ? undefined : drawing.boxes[i];
     if (i === null || !box) return;
     canvas.current?.show(i);
@@ -470,7 +470,7 @@ function Followed({
 }
 
 /** Where the selected box is among the matches, or why there are none. */
-function countOf(text: string, found: readonly number[], current: number): string {
+export function countOf(text: string, found: readonly number[], current: number): string {
   if (text === '') return '';
   if (found.length === 0) return strings.find.none;
   const total = formatCount(found.length);
@@ -481,7 +481,7 @@ function countOf(text: string, found: readonly number[], current: number): strin
 }
 
 /** On or off, like a scope of the search. Its name stays whole where its label is cut short. */
-function FilterToggle({
+export function FilterToggle({
   label: [short, rest],
   isSelected,
   onChange,
@@ -517,7 +517,7 @@ function summary({ boxes, hidden, limited }: Drawing): string {
 }
 
 /** Whether `running` has lasted TRACING_AFTER_MS. */
-function useSlow(running: boolean): boolean {
+export function useSlow(running: boolean): boolean {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!running) return;
@@ -589,7 +589,7 @@ function Notice({
   );
 }
 
-function NoticeBox({ over, children }: { readonly over: boolean; readonly children: ReactNode }) {
+export function NoticeBox({ over, children }: { readonly over: boolean; readonly children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useHandOffFocus(box);
   return (

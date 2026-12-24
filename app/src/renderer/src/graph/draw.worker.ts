@@ -1,6 +1,7 @@
 // Makes the drawings, and the documents they are exported to, away from the window (S3-16,
 // RNF-01): draw-client.ts asks.
-import type { TraceResult } from '@shared/protocol';
+import type { ClassCallsResult, TraceResult } from '@shared/protocol';
+import { buildCalls, type CallsFilter } from './calls-model';
 import { exportHtml, type About } from './export';
 import type { Filter } from './filter';
 import { buildFlow } from './flow-model';
@@ -11,6 +12,15 @@ import { buildDrawing } from './model';
 export interface FlowRequest {
   readonly request: number;
   readonly flow: string;
+}
+
+/** The calls of a class (S2-18): a ClassCallsResult, as text. */
+export interface CallsRequest {
+  readonly request: number;
+  readonly calls: string;
+  readonly filter: CallsFilter;
+  /** The unfolded classes' boxes. */
+  readonly open: ReadonlySet<string>;
 }
 
 export interface DrawRequest {
@@ -29,7 +39,13 @@ export interface DrawAnswer {
   readonly text: string;
 }
 
-self.onmessage = (e: MessageEvent<DrawRequest | FlowRequest>) => {
+self.onmessage = (e: MessageEvent<DrawRequest | FlowRequest | CallsRequest>) => {
+  if ('calls' in e.data) {
+    const { calls, filter, open } = e.data;
+    const text = JSON.stringify(buildCalls(JSON.parse(calls) as ClassCallsResult, filter, open));
+    self.postMessage({ request: e.data.request, text } satisfies DrawAnswer);
+    return;
+  }
   if ('flow' in e.data) {
     const text = JSON.stringify(buildFlow(JSON.parse(e.data.flow) as MethodCfgResult));
     self.postMessage({ request: e.data.request, text } satisfies DrawAnswer);

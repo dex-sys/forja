@@ -130,7 +130,7 @@ export function GraphCanvas({
   );
 }
 
-type Hover = { readonly box: number } | { readonly line: number } | null;
+export type Hover = { readonly box: number } | { readonly line: number } | null;
 
 /** What `region` shows of the graph. Its lines are few paths, however many: one each is slow. */
 const Scene = memo(function Scene({
@@ -165,6 +165,13 @@ const Scene = memo(function Scene({
     [drawing],
   );
   const on = drawing.lines.filter(lit);
+  const openLineAt = useCallback(
+    (i: number) => {
+      const line = drawing.lines[i];
+      if (line) onOpenLine(line);
+    },
+    [drawing, onOpenLine],
+  );
   const ways = useMemo(() => wayCounts(drawing), [drawing]);
   return (
     <>
@@ -209,27 +216,36 @@ const Scene = memo(function Scene({
         drawing.lines.map(
           (line, i) =>
             overlaps({ ...line.label, width: 0, height: 0 }, region) && (
-              <LineLabel key={i} line={line} index={i} onHover={setHover} onOpen={onOpenLine} />
+              <LineLabel
+                key={i}
+                at={line.label}
+                parts={line.parts}
+                index={i}
+                onHover={setHover}
+                onOpen={openLineAt}
+              />
             ),
         )}
     </>
   );
 });
 
-function joined(lines: readonly Line[]): { readonly path: string; readonly heads: string } {
+export function joined(lines: readonly Pick<Line, 'path' | 'heads'>[]): { readonly path: string; readonly heads: string } {
   return { path: lines.map((l) => l.path).join(' '), heads: lines.map((l) => l.heads).join(' ') };
 }
 
-const LineLabel = memo(function LineLabel({
-  line,
+export const LineLabel = memo(function LineLabel({
+  at,
+  parts,
   index,
   onHover,
   onOpen,
 }: {
-  readonly line: Line;
+  readonly at: Line['label'];
+  readonly parts: Line['parts'];
   readonly index: number;
   readonly onHover: (hover: Hover) => void;
-  readonly onOpen: (line: Line) => void;
+  readonly onOpen: (line: number) => void;
 }) {
   return (
     <button
@@ -237,8 +253,8 @@ const LineLabel = memo(function LineLabel({
       tabIndex={-1}
       aria-hidden="true"
       className={cx(styles.label)}
-      style={{ left: line.label.x, top: line.label.y }}
-      title={line.parts.map(labelText).join(', ')}
+      style={{ left: at.x, top: at.y }}
+      title={parts.map(labelText).join(', ')}
       onPointerEnter={() => {
         onHover({ line: index });
       }}
@@ -246,16 +262,17 @@ const LineLabel = memo(function LineLabel({
         onHover(null);
       }}
       onClick={() => {
-        onOpen(line);
+        onOpen(index);
       }}
     >
-      {line.parts.map((part, k) => {
+      {parts.map((part, k) => {
         // A line that goes both ways has a row for each.
-        const first = part.arrow !== line.parts[k - 1]?.arrow;
+        const first = part.arrow !== parts[k - 1]?.arrow;
         return (
           <span key={k} className={cx(first && styles.row)}>
             {k > 0 && !first && ', '}
             {part.arrow && first && `${part.arrow} `}
+            {part.lead}
             {part.code ? (
               <span className={cx(styles.field, 'ident')}>
                 <OddName text={part.text} />
@@ -272,7 +289,8 @@ const LineLabel = memo(function LineLabel({
 });
 
 function labelText(part: Line['parts'][number]): string {
-  const text = `${part.arrow ? `${part.arrow} ` : ''}${plainText(part.text)}`;
+  const arrow = part.arrow ? `${part.arrow} ` : '';
+  const text = `${arrow}${part.lead ?? ''}${plainText(part.text)}`;
   return part.possible ? `${text}, ${strings.trace.possible}` : text;
 }
 

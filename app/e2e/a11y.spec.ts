@@ -9,6 +9,7 @@ import {
   codeRegion,
   expect,
   filterField,
+  CALLS_APK,
   FLOW_APK,
   id,
   openFromFilter,
@@ -226,6 +227,23 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await shapes.press('Space');
   await expect(page.locator('[data-box]').first()).toBeFocused();
   await check('flow graph');
+
+  // The calls of a class (S2-18): folded and unfolded classes, notes and tags.
+  await answerOpenDialog(app, CALLS_APK);
+  await page.keyboard.press('Control+o');
+  await expect(treeRow(page, 'Lcom/forja/calls/Vault;').or(filterField(page))).toBeVisible();
+  await openFromFilter(page, 'Vault', 'Lcom/forja/calls/Vault;');
+  await expect(code(page, 'Vault.java')).toBeFocused();
+  // In the class: on its first line the caret is outside it.
+  await caretIn(code(page, 'Vault.java'), 'Vault');
+  await page.keyboard.press('Control+Shift+K');
+  const calls = page.getByRole('region', { name: 'Calls graph' });
+  await expect(calls.locator('[data-box]').first()).toBeFocused();
+  // Only what is in sight is drawn: all of it.
+  await page.keyboard.press('0');
+  await calls.getByRole('button', { name: /^Class com\.forja\.calls\.Crypto,/ }).press('e');
+  await expect(calls.locator('[aria-expanded=true]')).toBeFocused();
+  await check('calls graph');
 
   await judge(found, info);
 });
