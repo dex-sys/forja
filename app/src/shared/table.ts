@@ -5,6 +5,7 @@ export const TableChannels = {
   strings: 'table:strings',
   cancel: 'table:cancel',
   hermes: 'table:hermes',
+  summary: 'table:summary',
 } as const;
 
 /** A language's qualifier is a part of a folder's name. */

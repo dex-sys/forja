@@ -1,0 +1,295 @@
+package forja.adapter;
+
+import forja.protocol.ApkSummaryResult;
+import forja.protocol.SummaryComponent;
+import forja.protocol.SummaryPermission;
+import forja.protocol.SummarySetting;
+import java.io.StringReader;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * What the Manifest says of the APK (S2-14), with Android's own defaults where it says nothing. The
+ * APK is hostile: only an element in its place counts, its attributes by their namespace and not by
+ * their prefix, and lists and texts have a limit.
+ */
+final class ApkSummary {
+
+    static final int MAX_ROWS = 2_000;
+    static final int MAX_TEXT = 500;
+
+    /** A target that is not a number is the name of a version not yet out: the newest. */
+    static final int NEWEST = 10_000;
+
+    private static final String ANDROID = "http://schemas.android.com/apk/res/android";
+
+    private static final String ALIAS = "activity-alias";
+    private static final String PROVIDER = "provider";
+    private static final Set<String> COMPONENTS =
+            Set.of("activity", ALIAS, "service", "receiver", PROVIDER);
+    private static final Set<String> PERMISSIONS =
+            Set.of("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m");
+
+    /** A class of the project: its original name and its id. */
+    record Found(String rawName, String classId) {}
+
+    interface Classes {
+        /** The class of that name as jadx writes it in a Manifest: by its alias, or its own. */
+        @Nullable
+        Found named(String name);
+
+        /** The class of that original name. */
+        @Nullable
+        Found raw(String name);
+    }
+
+    /** A component while it is read: whether it has a filter comes after its start. */
+    private static final class Open {
+        String kind = "";
+        String name = "";
+        @Nullable String target;
+        @Nullable String exported;
+        @Nullable String permission;
+        @Nullable String read;
+        @Nullable String write;
+        @Nullable String enabled;
+        boolean filter;
+    }
+
+    private final Classes classes;
+    private final Runnable checkCancelled;
+
+    private boolean manifest;
+    private String packageName = "";
+    private @Nullable String declaredPackage;
+    private @Nullable String versionName;
+    private @Nullable String versionCode;
+    private @Nullable String minSdk;
+    private @Nullable String targetSdk;
+    private boolean application;
+    private @Nullable String debuggable;
+    private @Nullable String allowBackup;
+    private @Nullable String cleartext;
+    private @Nullable String networkConfig;
+    private @Nullable String appPermission;
+    private final List<SummaryPermission> permissions = new ArrayList<>();
+    private final List<SummaryComponent> components = new ArrayList<>();
+    private int permissionsLeft;
+    private int componentsLeft;
+
+    private ApkSummary(Classes classes, Runnable checkCancelled) {
+        this.classes = classes;
+        this.checkCancelled = checkCancelled;
+    }
+
+    static ApkSummaryResult read(String xml, Classes classes, Runnable checkCancelled) {
+        String legal = ValuesXml.legal(xml);
+        var s = new ApkSummary(classes, checkCancelled);
+        // The SDKs first: the default of a provider before them depends on the target.
+        s.walk(legal, true, 0);
+        int target = level(s.targetSdk, level(s.minSdk, 1));
+        boolean whole = s.walk(legal, false, target);
+        if (!s.manifest) return ApkSummaryResult.without(ApkSummaryResult.UNREADABLE);
+        return new ApkSummaryResult(
+                whole ? ApkSummaryResult.OK : ApkSummaryResult.PARTIAL,
+                cut(s.declaredPackage),
+                cut(s.versionName),
+                cut(s.versionCode),
+                cut(s.minSdk),
+                cut(s.targetSdk),
+                target,
+                setting(s.debuggable, false),
+                setting(s.allowBackup, true),
+                setting(s.cleartext, target <= 27),
+                cut(s.networkConfig),
+                s.permissions,
+                s.components,
+                s.permissionsLeft,
+                s.componentsLeft);
+    }
+
+    /** Goes through the XML; false if it is broken: what comes before the mistake is kept. */
+    private boolean walk(String xml, boolean sdks, int target) {
+        try {
+            XMLStreamReader in = ValuesXml.FACTORY.createXMLStreamReader(new StringReader(xml));
+            int depth = 0;
+            boolean inManifest = false;
+            boolean inApplication = false;
+            Open open = null;
+            int events = 0;
+            while (in.hasNext()) {
+                if ((events++ & 1023) == 0) checkCancelled.run();
+                int event = in.next();
+                if (event == XMLStreamConstants.END_ELEMENT) {
+                    depth--;
+                    if (depth == 2 && open != null) {
+                        close(open, target);
+                        open = null;
+                    } else if (depth == 1) {
+                        inApplication = false;
+                    }
+                    continue;
+                }
+                if (event != XMLStreamConstants.START_ELEMENT) continue;
+                depth++;
+                String tag = in.getLocalName();
+                if (depth == 1) {
+                    inManifest = tag.equals("manifest");
+                    if (inManifest && !sdks) manifest(in);
+                } else if (depth == 2 && inManifest) {
+                    if (sdks) {
+                        if (tag.equals("uses-sdk")) {
+                            minSdk = android(in, "minSdkVersion");
+                            targetSdk = android(in, "targetSdkVersion");
+                        }
+                    } else if (tag.equals("application") && !application) {
+                        application = true;
+                        inApplication = true;
+                        application(in);
+                    } else if (PERMISSIONS.contains(tag)) {
+                        permission(in);
+                    }
+                } else if (depth == 3 && inApplication && COMPONENTS.contains(tag)) {
+                    open = component(in, tag);
+                } else if (depth == 4 && open != null && tag.equals("intent-filter")) {
+                    open.filter = true;
+                }
+            }
+            return true;
+        } catch (XMLStreamException e) {
+            return false;
+        }
+    }
+
+    private void manifest(XMLStreamReader in) {
+        manifest = true;
+        declaredPackage = attribute(in, "", "package");
+        packageName = declaredPackage == null ? "" : declaredPackage;
+        versionName = android(in, "versionName");
+        versionCode = android(in, "versionCode");
+    }
+
+    private void application(XMLStreamReader in) {
+        debuggable = android(in, "debuggable");
+        allowBackup = android(in, "allowBackup");
+        cleartext = android(in, "usesCleartextTraffic");
+        networkConfig = android(in, "networkSecurityConfig");
+        appPermission = android(in, "permission");
+    }
+
+    private void permission(XMLStreamReader in) {
+        String name = android(in, "name");
+        if (name == null) return;
+        if (permissions.size() >= MAX_ROWS) {
+            permissionsLeft++;
+            return;
+        }
+        permissions.add(new SummaryPermission(cut(name), cut(android(in, "maxSdkVersion"))));
+    }
+
+    private static Open component(XMLStreamReader in, String kind) {
+        var c = new Open();
+        c.kind = kind;
+        String name = android(in, "name");
+        c.name = name == null ? "" : name;
+        c.target = kind.equals(ALIAS) ? android(in, "targetActivity") : null;
+        c.exported = android(in, "exported");
+        c.permission = android(in, "permission");
+        if (kind.equals(PROVIDER)) {
+            c.read = android(in, "readPermission");
+            c.write = android(in, "writePermission");
+        }
+        c.enabled = android(in, "enabled");
+        return c;
+    }
+
+    private void close(Open c, int target) {
+        String why = why(c, target);
+        if (why == null) return;
+        if (components.size() >= MAX_ROWS) {
+            componentsLeft++;
+            return;
+        }
+        String full = ManifestAnnotations.qualified(c.name, packageName);
+        Found own = c.name.isEmpty() ? null : classes.named(full);
+        String name = c.name.isEmpty() ? "" : own == null ? full : own.rawName();
+        Found runs = own;
+        String opens = null;
+        if (c.kind.equals(ALIAS)) {
+            opens = c.target == null ? "" : ManifestAnnotations.qualified(c.target, packageName);
+            runs = classes.raw(opens);
+        }
+        // An alias does not take the application's permission; one that is empty asks for none.
+        String all = c.permission != null || c.kind.equals(ALIAS) ? c.permission : appPermission;
+        String read = blank(c.read != null ? c.read : all);
+        String write = blank(c.write != null ? c.write : all);
+        boolean same = read == null ? write == null : read.equals(write);
+        components.add(
+                new SummaryComponent(
+                        c.kind,
+                        cut(name),
+                        runs == null ? null : runs.classId(),
+                        cut(opens),
+                        why,
+                        cut(c.exported),
+                        same ? cut(read) : null,
+                        same ? null : cut(read),
+                        same ? null : cut(write),
+                        "true".equals(c.enabled) ? null : cut(c.enabled)));
+    }
+
+    /** Why other apps can reach it, or may; null if they cannot. */
+    private static @Nullable String why(Open c, int target) {
+        if ("true".equals(c.exported)) return SummaryComponent.DECLARED;
+        if ("false".equals(c.exported)) return null;
+        if (c.exported != null) return SummaryComponent.UNKNOWN;
+        if (c.kind.equals(PROVIDER)) return target <= 16 ? SummaryComponent.OLD_PROVIDER : null;
+        return c.filter ? SummaryComponent.FILTER : null;
+    }
+
+    private static SummarySetting setting(@Nullable String value, boolean byDefault) {
+        return value == null
+                ? new SummarySetting(String.valueOf(byDefault), false)
+                : new SummarySetting(cut(value), true);
+    }
+
+    private static int level(@Nullable String sdk, int without) {
+        if (sdk == null) return without;
+        try {
+            return Math.clamp(Long.parseLong(sdk.strip()), 1, NEWEST);
+        } catch (NumberFormatException e) {
+            return NEWEST;
+        }
+    }
+
+    private static @Nullable String blank(@Nullable String permission) {
+        return permission == null || permission.isEmpty() ? null : permission;
+    }
+
+    private static @Nullable String android(XMLStreamReader in, String name) {
+        return attribute(in, ANDROID, name);
+    }
+
+    private static @Nullable String attribute(XMLStreamReader in, String namespace, String name) {
+        for (int i = 0; i < in.getAttributeCount(); i++) {
+            String uri = in.getAttributeNamespace(i);
+            if (name.equals(in.getAttributeLocalName(i))
+                    && namespace.equals(uri == null ? "" : uri)) {
+                return in.getAttributeValue(i);
+            }
+        }
+        return null;
+    }
+
+    /** At most {@link #MAX_TEXT} characters and an ellipsis, never half a surrogate pair. */
+    private static @Nullable String cut(@Nullable String text) {
+        if (text == null || text.length() <= MAX_TEXT) return text;
+        int end = Character.isHighSurrogate(text.charAt(MAX_TEXT - 1)) ? MAX_TEXT - 1 : MAX_TEXT;
+        return text.substring(0, end) + "…";
+    }
+}

@@ -296,6 +296,11 @@ final class PackageTree {
                 flags.isSynthetic() || flags.isBridge() ? Boolean.TRUE : null);
     }
 
+    /** Every class, inner ones too. */
+    void forEachClass(java.util.function.Consumer<ClassNode> each) {
+        classes.values().forEach(each);
+    }
+
     /** The class with this id, inner ones included; null if the project has none. */
     ClassNode find(String classId) {
         return classes.get(classId);

@@ -1,5 +1,6 @@
 package forja.adapter;
 
+import forja.protocol.ApkSummaryResult;
 import forja.protocol.CodeAnnotation;
 import forja.protocol.FilterNode;
 import forja.protocol.NodeIds;
@@ -250,6 +251,23 @@ final class ResourceTree {
             log.warn("jadx could not decode the Manifest", e);
             return "";
         }
+    }
+
+    /** The Manifest's text; without it, why: a status of {@link ApkSummaryResult}. */
+    record Manifest(@Nullable String text, @Nullable String why) {}
+
+    Manifest manifest() {
+        Entry e = built().files.get(MANIFEST);
+        if (e == null) return new Manifest(null, ApkSummaryResult.NONE);
+        try {
+            ResourceContentResult r = content(NodeIds.ofResource(MANIFEST));
+            if (r.tooLarge()) return new Manifest(null, ApkSummaryResult.TOO_LARGE);
+            if (r.code() != null && !isDecodeError(e, r.code()))
+                return new Manifest(r.code(), null);
+        } catch (RuntimeException | StackOverflowError ex) {
+            log.warn("jadx could not decode the Manifest", ex);
+        }
+        return new Manifest(null, ApkSummaryResult.UNREADABLE);
     }
 
     /** A {@code res/values} file jadx made from the table, its text as {@link #content} has it. */

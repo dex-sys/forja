@@ -8,6 +8,7 @@ import forja.adapter.OpenListener;
 import forja.adapter.TextMatcher;
 import forja.adapter.UnknownNodeException;
 import forja.adapter.UnknownTraceException;
+import forja.protocol.ApkSummaryResult;
 import forja.protocol.ClassCallsParams;
 import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeParams;
@@ -84,8 +85,9 @@ import org.slf4j.LoggerFactory;
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
  * tree/filter}, {@code class/code}, {@code class/smali}, {@code class/calls}, {@code method/calls},
  * {@code method/signature}, {@code method/cfg}, {@code resource/content}, {@code resource/strings},
- * {@code hermes/content}, {@code node/usages}, {@code node/usagesIn}, {@code symbols/search},
- * {@code search/names}, {@code search/text} and {@code trace/*}. One project at a time.
+ * {@code apk/summary}, {@code hermes/content}, {@code node/usages}, {@code node/usagesIn}, {@code
+ * symbols/search}, {@code search/names}, {@code search/text} and {@code trace/*}. One project at a
+ * time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -151,8 +153,8 @@ public final class ProjectService {
     private volatile CompletableFuture<?> pendingOpen;
 
     /**
-     * The {@code class/calls}, {@code method/calls} and {@code resource/strings} under way: a new
-     * project cancels them.
+     * The {@code class/calls}, {@code method/calls}, {@code resource/strings} and the like under
+     * way: a new project cancels them.
      */
     private final Set<CompletableFuture<?>> slow = ConcurrentHashMap.newKeySet();
 
@@ -670,6 +672,17 @@ public final class ProjectService {
                         "Strings",
                         null,
                         ctx -> withProject(p -> p.strings(locale, from, ctx::checkCancelled)));
+        slow.add(answer);
+        answer.whenComplete((r, e) -> slow.remove(answer));
+        return answer;
+    }
+
+    /** What the Manifest says of the APK (S2-14). Nothing is decompiled: on the shared workers. */
+    @JsonRequest("apk/summary")
+    public CompletableFuture<ApkSummaryResult> summary() {
+        CompletableFuture<ApkSummaryResult> answer =
+                tasks.submit(
+                        "Summary", null, ctx -> withProject(p -> p.summary(ctx::checkCancelled)));
         slow.add(answer);
         answer.whenComplete((r, e) -> slow.remove(answer));
         return answer;
