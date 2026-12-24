@@ -19,7 +19,7 @@
     "specimen": "node scripts/ensure-electron.mjs && FORJA_SPECIMEN=1 electron-vite dev",
     "build": "electron-vite build",
     "notices": "node scripts/third-party-notices.mjs",
-    "dist": "npm run build && npm run notices && electron-builder --linux --publish never",
+    "dist": "npm run build && npm run notices && electron-builder --linux --publish never && node scripts/deb.mjs",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p e2e",
     "test": "vitest run",

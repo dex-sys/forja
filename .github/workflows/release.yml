@@ -1,6 +1,7 @@
-# Release (S1-12). On a v* tag: the AppImage x86_64 with the engine and the JRE it runs on, checked
-# on a clean Debian 13 without Java and without any network (RNF-16), then published on GitHub
-# Releases with generated notes, SHA256SUMS and a provenance attestation (gh attestation verify).
+# Release (S1-12, S3-09). On a v* tag: the AppImage and the .deb, x86_64, with the engine and the
+# JRE it runs on, each checked on a clean Debian 13 without Java and without any network (RNF-16),
+# then published on GitHub Releases with generated notes, SHA256SUMS and a provenance attestation
+# (gh attestation verify).
 # On every pull request the same build and checks run, and nothing is published: a connection a
 # change brings in shows in its own PR, not at release time (Sprint 1 retrospective, #73).
 # `package` and `verify` are required checks on main. No path filter, or a PR that skips them
@@ -60,17 +61,18 @@ jobs:
         run: |
           version=$(node -p 'require("./package.json").version')
           test "v$version" = "$GITHUB_REF_NAME" || { echo "app/package.json says $version, the tag $GITHUB_REF_NAME"; exit 1; }
-      - name: AppImage
+      - name: AppImage and .deb
         working-directory: app
         run: npm run dist
       - name: SHA256SUMS
         working-directory: app/release
-        run: sha256sum Forja-*.AppImage | tee SHA256SUMS
+        run: sha256sum Forja-*.AppImage forja_*.deb | tee SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: appimage
           path: |
             app/release/Forja-*.AppImage
+            app/release/forja_*.deb
             app/release/SHA256SUMS
             engine/contract-tests/build/fixture/forja-fixtures.apk
           if-no-files-found: error
@@ -101,12 +103,23 @@ jobs:
         run: |
           appimage=$(cd dist/app/release && ls Forja-*.AppImage)
           chmod +x "dist/app/release/$appimage"
-          mkdir -p out
+          mkdir -p out/deb # the next check's too: this container takes `out` for its own user
           docker run --rm --shm-size=1g --security-opt seccomp=unconfined \
             -v "$PWD:/repo:ro" -v "$PWD/dist:/in:ro" -v "$PWD/out:/out" \
             -v "$(dirname "$(dirname "$(command -v node)")"):/node:ro" \
             debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 \
             /repo/app/scripts/release/verify-in-debian.sh "/in/app/release/$appimage" \
+            /in/engine/contract-tests/build/fixture/forja-fixtures.apk "$FIXTURE_CLASS" /out
+      # A container of its own: what the check of the AppImage installs would hide a library
+      # missing from the package's Depends.
+      - name: Install the .deb on Debian 13, open an APK without network, remove it
+        run: |
+          deb=$(cd dist/app/release && ls forja_*.deb)
+          docker run --rm --shm-size=1g --security-opt seccomp=unconfined \
+            -v "$PWD:/repo:ro" -v "$PWD/dist:/in:ro" -v "$PWD/out/deb:/out" \
+            -v "$(dirname "$(dirname "$(command -v node)")"):/node:ro" \
+            debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 \
+            /repo/app/scripts/release/verify-deb-in-debian.sh "/in/app/release/$deb" \
             /in/engine/contract-tests/build/fixture/forja-fixtures.apk "$FIXTURE_CLASS" /out
       - name: Screenshot, code shown and counters
         if: always()
@@ -134,11 +147,14 @@ jobs:
       - name: Provenance attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/app/release/Forja-*.AppImage
+          subject-path: |
+            dist/app/release/Forja-*.AppImage
+            dist/app/release/forja_*.deb
       - name: GitHub release with generated notes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --generate-notes --title "Forja ${GITHUB_REF_NAME#v}" \
-            dist/app/release/Forja-*.AppImage dist/app/release/SHA256SUMS
+            dist/app/release/Forja-*.AppImage dist/app/release/forja_*.deb \
+            dist/app/release/SHA256SUMS

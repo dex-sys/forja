@@ -461,7 +461,7 @@ en los hooks de Frida, que necesitan precisamente los nombres de runtime.
 | `app` | `npm ci`, ESLint, `tsc --noEmit`, Vitest y build |
 | `e2e` | Playwright para Electron en *headless* **y sin red** (`unshare -rn`): recorre los flujos principales con un APK propio, audita la accesibilidad con axe-core, falla si algo intenta conectarse y guarda capturas como artefactos |
 | `package` | `npm run dist`: el inventario de licencias falla ante un paquete npm no permitido o un texto que falta |
-| `release` (al etiquetar) | electron-builder → AppImage (+ .deb desde el S3), JRE con jlink y GitHub Release |
+| `release` (al etiquetar) | electron-builder → AppImage y, desde el S3, .deb (`dpkg-deb`), JRE con jlink y GitHub Release |
 
 ## 7. ADRs
 

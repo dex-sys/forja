@@ -12,7 +12,8 @@
 # It also checks the sandbox (RNF-17): every renderer runs in a user namespace of its own, no
 # process of the app has --no-sandbox, and the app refuses to start when given it.
 #
-# Usage: offline-check.sh <Forja.AppImage> <file.apk> <class id> <out dir>
+# Usage: offline-check.sh <Forja.AppImage | app folder> <file.apk> <class id> <out dir>
+# The folder is the installed app (/opt/Forja, from the .deb): it has no AppRun.
 # Needs: unshare (util-linux), ip (iproute2), nft (nftables), Node.js 22+ as `node` or $NODE.
 set -euo pipefail
 
@@ -21,20 +22,27 @@ idle=${FORJA_OFFLINE_IDLE:-30}
 here=$(dirname "$(realpath "$0")")
 
 if [[ ${FORJA_OFFLINE_INSIDE:-} != 1 ]]; then
-  appimage=$(realpath "$1") apk=$(realpath "$2") class=$3 out=$(realpath -m "$4")
+  packaged=$(realpath "$1") apk=$(realpath "$2") class=$3 out=$(realpath -m "$4")
   mkdir -p "$out"
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
-  # Extracted, the AppImage needs no FUSE.
-  (cd "$work" && "$appimage" --appimage-extract > /dev/null)
+  if [[ -d $packaged ]]; then
+    root=$packaged
+  else
+    # Extracted, the AppImage needs no FUSE.
+    (cd "$work" && "$packaged" --appimage-extract > /dev/null)
+    root=$work/squashfs-root
+  fi
   FORJA_OFFLINE_INSIDE=1 FORJA_OFFLINE_IDLE=$idle FORJA_UID=$(id -u) FORJA_GID=$(id -g) \
     unshare --map-root-user --net \
-    "$0" "$work/squashfs-root" "$apk" "$class" "$out"
+    "$0" "$root" "$apk" "$class" "$out"
   exit
 fi
 
 # --- Inside the namespace -------------------------------------------------------------------
 root=$1 apk=$2 class=$3 out=$4
+launcher=$root/AppRun
+[[ -e $launcher ]] || launcher=$root/forja
 # shellcheck source=guard.sh
 . "$here/guard.sh"
 guard_up "$port"
@@ -48,7 +56,7 @@ as_user() {
   unshare --user --map-user="$FORJA_UID" --map-group="$FORJA_GID" \
     env HOME="$home" XDG_CONFIG_HOME="$home/.config" "$@"
 }
-as_user "$root/AppRun" --ozone-platform=headless --remote-debugging-port=$port "$apk" \
+as_user "$launcher" --ozone-platform=headless --remote-debugging-port=$port "$apk" \
   > "$out/app.log" 2>&1 &
 app=$!
 
@@ -81,7 +89,7 @@ else
   status=1
 fi
 
-# The engine's JVM: the one bundled in the AppImage, not one from the system.
+# The engine's JVM: the one bundled in the package, not one from the system.
 engine=none
 for proc in /proc/[0-9]*; do
   if tr '\0' ' ' < "$proc/cmdline" 2> /dev/null | grep -q 'forja.server.Main'; then
@@ -107,7 +115,7 @@ wait "$app" 2> /dev/null || true
 # Given --no-sandbox (as the AppImage's launcher adds it where user namespaces are restricted),
 # the app refuses to start, and says why.
 refused=0
-as_user timeout 30 "$root/AppRun" --ozone-platform=headless --no-sandbox \
+as_user timeout 30 "$launcher" --ozone-platform=headless --no-sandbox \
   > "$out/no-sandbox.log" 2>&1 || refused=$?
 if ((refused != 0 && refused != 124)) && grep -q 'needs the Chromium sandbox' "$out/no-sandbox.log"; then
   echo "PASS  given --no-sandbox, the app refuses to start  (exit $refused)"

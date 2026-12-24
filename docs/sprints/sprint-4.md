@@ -1,0 +1,53 @@
+# Sprint 4: Listo para usarlo de verdad
+
+## Planning (2026-12-24)
+
+> La hizo el equipo como **PO delegado**, por encargo del PO en la madrugada del 24: *"Si terminas sprint 3
+> haz lo mismo que hemos hecho con el 4"*. Está sin revisar por el PO. La revisión y la retro del Sprint 3
+> siguen pendientes, y el Sprint 3 no está cerrado.
+
+**Objetivo:** *"Forja se instala, guarda mi trabajo aunque algo falle, y me deja nombrar, marcar y sacar lo
+que encuentro."*
+
+**Milestone:** [Sprint 4](https://github.com/dex-sys/forja/milestone/4) · **Release prevista:** `v1.0.0`
+(#38), que publica el PO.
+
+| Orden | Issue | Historia | Pts | Prio |
+|---|---|---|---|---|
+| 1 | #36 | S3-10 · "Acerca de" y licencias | 2 | M |
+| 2 | #35 | S3-09 · Paquete .deb | 3 | M |
+| 3 | #32 | S3-06 · Copiar como hook de Frida | 5 | M |
+| 4 | #23 | S2-11 · Tabla de strings | 3 | M |
+| 5 | #30 | S3-04 · Marcadores | 3 | M |
+| 6 | #37 | S3-11 · Recuperación ante una caída del motor | 2 | M |
+| 7 | #29 | S3-03 · Restauración de sesión | 3 | M |
+| 8 | #96 | S3-14 · React Native y Hermes | 8 | M |
+| 9 | #27 | S3-01 · Renombrar símbolos | 8 | M |
+| 10 | #34 | S3-08 · Endurecimiento del rendimiento | 5 | M |
+| 11 | #33, #18 | S3-07 · Ajustes; S2-06 · Paleta de comandos | 3 + 3 | S |
+| 12 | #39, #26, #25 | Importar `.jadx`; resumen del APK; info al pasar el ratón | 5 + 5 + 3 | C |
+| Final | #38 | S3-12 · Release v1.0.0 | 1 | M, **reservada al PO** |
+
+**Orden de recorte:** desde el final de la tabla hacia arriba, sin contar #38.
+
+**Cómo trabajamos:** igual que en el Sprint 3. Una rama y un PR por historia, que se fusiona con la CI en
+verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
+
+## Decisiones del PO delegado
+
+| Fecha | Decisión | Descartado y por qué | Cómo se revierte |
+|---|---|---|---|
+| 2026-12-24 | **Primero lo acotado y ya diseñado** (#36, #35, #32, #23, #30); renombrar (#27) y Hermes (#96), después | Empezar por los dos grandes: si se tuercen, la mañana acaba sin nada terminado | Cambiar el orden de la tabla |
+| 2026-12-24 | **El .deb lo hace un script propio** (`scripts/deb.mjs`) con `dpkg-deb` | El de electron-builder: descarga una herramienta al empaquetar e instala Chromium con permisos de root (SUID) | `npm run dist` en `package.json` |
+| 2026-12-24 | **Comprimido con xz:** 135 MB, y unos 31 s al empaquetar | zstd: 3 s, pero 165 MB, y Debian 11 no lo abre | `deb.mjs` |
+| 2026-12-24 | **El perfil de AppArmor se instala solo si el sistema lo entiende** (Ubuntu 23.10 o posterior), y si falla no impide instalar | Instalarlo siempre: en Debian 12 daría un error. No instalarlo: en Ubuntu, Forja no arrancaría | `packaging/deb/postinst` |
+| 2026-12-24 | **El perfil se llama `io.github.dex-sys.forja`,** y llega solo si AppArmor 4 se instala después que Forja | `forja`: es el nombre que el usuario habría puesto al suyo para el AppImage, y se lo pisábamos | `packaging/deb/` |
+| 2026-12-24 | **La ficha del paquete (AppStream) va con licencia CC0-1.0.** Solo cubre ese fichero, no Forja | Apache-2.0: el validador de AppStream no la admite para la ficha | `metadata_license` en el `.metainfo.xml` |
+
+## Seguimiento
+
+La fila de #36 está en el [Sprint 3](sprint-3.md#seguimiento), que es donde se terminó.
+
+| Fecha | Historia | Estado | Nota |
+|---|---|---|---|
+| 2026-12-24 | #35 Paquete .deb | Hecho | `npm run dist` hace el AppImage y el .deb (135 MB). Instala el icono, la entrada del menú y "Abrir con Forja" para los APK, sin pasar a ser el programa por defecto. Instalado, abierto sin red y desinstalado en un contenedor de Debian 13. Sin probar: Ubuntu, Debian 12 y un escritorio de verdad. |

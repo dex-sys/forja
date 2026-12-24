@@ -27,12 +27,32 @@ No reimplementa ningún descompilador: todo el análisis lo hace jadx.
 ## Descargar y ejecutar
 
 Para Linux x86_64 (se prueba en Debian 13). Cada [release](https://github.com/dex-sys/forja/releases)
-publica el AppImage, `SHA256SUMS` y una atestación de procedencia de GitHub. No hace falta
-tener Java: el AppImage lleva el suyo.
+publica un paquete `.deb`, el AppImage, `SHA256SUMS` y una atestación de procedencia de GitHub.
+No hace falta tener Java: los dos llevan el suyo. El `.deb` existe a partir de la versión
+siguiente a la 0.2.0.
+
+### Paquete .deb (Debian, Ubuntu)
+
+```sh
+# Integridad y procedencia (con --ignore-missing basta con haber bajado este fichero)
+sha256sum --ignore-missing -c SHA256SUMS
+gh attestation verify forja_<versión>_amd64.deb --repo dex-sys/forja
+
+sudo apt install ./forja_<versión>_amd64.deb   # con ./ delante: apt instala también sus dependencias
+sudo apt remove forja                          # desinstalar
+```
+
+Forja aparece en el menú de aplicaciones y como orden `forja` (`forja app.apk`). Con clic derecho
+sobre un `.apk`, "Abrir con" ofrece Forja. La instalación no la hace predeterminada: eso se elige
+en el escritorio. En Ubuntu 23.10 y posteriores el paquete instala un perfil de AppArmor
+(`/etc/apparmor.d/io.github.dex-sys.forja`) que le permite usar el *sandbox* de Chromium. Si
+actualizas la distribución desde una versión anterior, se crea al llegar el AppArmor nuevo.
+
+### AppImage
 
 ```sh
 # Integridad: el fichero es el publicado…
-sha256sum -c SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
 # …y lo compiló el workflow de release de este repositorio, a partir de su código.
 gh attestation verify Forja-0.2.0-x86_64.AppImage --repo dex-sys/forja
 
@@ -46,10 +66,10 @@ Pide además haber iniciado sesión con cualquier cuenta de GitHub (`gh auth log
 `sha256sum` funciona con lo que trae el sistema.
 
 Forja no se conecta a nada. Antes de publicarse, cada release abre un APK en un Debian 13 sin
-Java y sin red, y la publicación se cancela si algo intenta conectarse
-([`app/scripts/release`](app/scripts/release)).
+Java y sin red, con el AppImage y con el `.deb` instalado, y la publicación se cancela si algo
+intenta conectarse ([`app/scripts/release`](app/scripts/release)).
 
-**Si no arranca:**
+**Si no arranca** (lo de FUSE es solo del AppImage, y el `.deb` ya trae su perfil de AppArmor):
 - *"AppImages require FUSE to run"*: instala `libfuse2t64`, o ejecútalo con
   `--appimage-extract-and-run`.
 - *"Forja needs the Chromium sandbox"*: Forja enseña código de APKs que no son de fiar, así

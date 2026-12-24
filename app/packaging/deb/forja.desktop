@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Forja
+GenericName=APK decompiler
+Comment=Desktop frontend for the jadx decompiler
+Exec=/opt/Forja/forja %f
+Icon=forja
+Terminal=false
+StartupWMClass=forja
+Categories=Development;
+MimeType=application/vnd.android.package-archive;
+Keywords=apk;android;jadx;decompiler;

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.dex_sys.forja</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Forja</name>
+  <summary>Desktop frontend for the jadx decompiler</summary>
+  <developer id="io.github.dex_sys">
+    <name>The Forja Authors</name>
+  </developer>
+  <description>
+    <p>
+      Forja reads Android apps decompiled by jadx: the class tree, Java and smali, definitions,
+      usages, search and resources, all usable from the keyboard.
+    </p>
+    <p>Everything stays on your computer: no network and no telemetry.</p>
+  </description>
+  <launchable type="desktop-id">forja.desktop</launchable>
+  <url type="homepage">https://github.com/dex-sys/forja</url>
+  <url type="bugtracker">https://github.com/dex-sys/forja/issues</url>
+  <categories>
+    <category>Development</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

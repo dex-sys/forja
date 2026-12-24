@@ -1,0 +1,19 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Forja
+Source: https://github.com/dex-sys/forja
+Comment:
+ The package also carries Electron and Chromium (/opt/Forja/LICENSE.electron.txt and
+ /opt/Forja/LICENSES.chromium.html), jadx and the other libraries of the engine, the npm
+ packages and fonts of the app (/opt/Forja/resources/licenses) and a Java runtime
+ (/opt/Forja/resources/engine/jre/legal), each under its own licence.
+
+Files: *
+Copyright: 2026 The Forja Authors
+License: Apache-2.0
+
+License: Apache-2.0
+ Licensed under the Apache License, Version 2.0 (the "License"); you may not use this
+ software except in compliance with the License.
+ .
+ On Debian systems the full text of the License is in
+ /usr/share/common-licenses/Apache-2.0.
