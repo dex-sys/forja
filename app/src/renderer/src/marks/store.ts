@@ -6,7 +6,9 @@ import {
   type Bookmark,
   type MarkChange,
   type Note,
+  type Rename,
 } from '@shared/project-file';
+import type { RenameAnswer } from '@shared/project';
 import type { NodeDescription, NoteAnchor } from '@shared/protocol';
 import {
   addBookmark,
@@ -16,12 +18,16 @@ import {
   editsOf,
   markAt,
   nameBookmark,
+  pushStep,
   redo,
+  takeStep,
   undo,
   writeNote,
   type Done,
   type Edits,
+  type RenameStep,
 } from '../project/edits';
+import { isIn } from '../code/code-model';
 
 /** The text of the line a bookmark is on, as seen in the code of its class. */
 export interface SeenLine {
@@ -41,9 +47,26 @@ export interface MarksSnapshot {
   /** Entries of the file that are not notes, and that are not bookmarks. */
   readonly unread: number;
   readonly unreadBookmarks: number;
+  /** The nodes the project has a name for (S3-01). */
+  readonly renamed: ReadonlySet<string>;
+}
+
+/** A rename that was done, as the window has to show it. */
+export interface Renamed {
+  readonly node: string;
+  /** What it was called, and what it is called now, as the code writes it. */
+  readonly was: string;
+  readonly now: string;
+  readonly changed: readonly string[];
+  readonly family: readonly string[];
 }
 
 export interface MarksApi {
+  /** Renames (S3-01); absent where nothing is renamed. */
+  readonly rename?: (node: string, name: string | null) => Promise<RenameAnswer | null>;
+  readonly onRenamed?: (renamed: Renamed) => void;
+  /** An undo or a redo of a rename that was refused, or that could not be asked. */
+  readonly onRenameFailed?: (step: RenameStep, why: RenameAnswer | { readonly error: unknown }) => void;
   readonly send: (change: MarkChange) => void;
   readonly describe: (
     ids: readonly string[],
@@ -55,6 +78,7 @@ export interface MarksWork {
   readonly bookmarks: readonly Bookmark[];
   readonly unread: number;
   readonly unreadBookmarks: number;
+  readonly renames?: readonly Rename[] | undefined;
 }
 
 /** What a box writes: the note it was opened on, or a new one on what its line is. */
@@ -85,8 +109,11 @@ export class MarksStore {
   readonly #listeners = new Set<() => void>();
   readonly #asking = new Map<string, Promise<void>>();
   readonly #failed = new Set<string>();
+  /** Renames, and the undos behind one: one at a time, as the engine takes them. */
+  #queue: Promise<unknown> = Promise.resolve();
+  #queued = 0;
 
-  constructor({ notes, bookmarks, unread, unreadBookmarks }: MarksWork, api: MarksApi) {
+  constructor({ notes, bookmarks, unread, unreadBookmarks, renames }: MarksWork, api: MarksApi) {
     this.#snapshot = {
       edits: editsOf(notes, bookmarks),
       names: new Map(),
@@ -94,6 +121,7 @@ export class MarksStore {
       failed: false,
       unread,
       unreadBookmarks,
+      renamed: new Set(renames?.map((r) => r.node)),
     };
     this.#api = api;
   }
@@ -170,13 +198,119 @@ export class MarksStore {
     return true;
   }
 
+  /**
+   * Renames `node`, shown as `label`, or takes its name back (null). Undone with the rest. Rejects
+   * if it could not be asked; `null` if the project is not the open one any more.
+   */
+  rename(node: string, label: string, name: string | null): Promise<RenameAnswer | null> {
+    return this.#enqueue(async () => {
+      const answer = await this.#api.rename?.(node, name);
+      if (!answer || 'refused' in answer) return answer ?? null;
+      if (answer.before !== name) {
+        const step: RenameStep = {
+          kind: 'rename',
+          node,
+          label,
+          name: answer.name,
+          from: answer.before,
+          to: name,
+        };
+        this.#set({ ...this.#snapshot, edits: pushStep(this.#snapshot.edits, step) });
+      }
+      this.#renamedNow(node, label, name, answer);
+      return answer;
+    });
+  }
+
   /** Whether there was something to undo. */
   undo(): boolean {
-    return this.#apply(undo(this.#snapshot.edits));
+    return this.#travel('undo');
   }
 
   redo(): boolean {
-    return this.#apply(redo(this.#snapshot.edits));
+    return this.#travel('redo');
+  }
+
+  /**
+   * At once for a note or a bookmark with nothing before it; else at its turn, when the step on
+   * top is known: a rename asked just before is the one to undo.
+   */
+  #travel(way: 'undo' | 'redo'): boolean {
+    const top = this.#snapshot.edits[way].at(-1);
+    if (this.#queued === 0 && top?.kind !== 'rename') return this.#step(way);
+    void this.#enqueue(async () => {
+      const step = this.#snapshot.edits[way].at(-1);
+      if (step?.kind === 'rename') await this.#takeRename(step, way);
+      else this.#step(way);
+    });
+    return true;
+  }
+
+  #step(way: 'undo' | 'redo'): boolean {
+    return this.#apply((way === 'undo' ? undo : redo)(this.#snapshot.edits));
+  }
+
+  async #takeRename(step: RenameStep, way: 'undo' | 'redo'): Promise<void> {
+    const before = this.#snapshot.edits;
+    const name = way === 'undo' ? step.from : step.to;
+    let answer;
+    try {
+      answer = await this.#api.rename?.(step.node, name);
+    } catch (error) {
+      // It stays, to be tried again.
+      this.#api.onRenameFailed?.(step, { error });
+      return;
+    }
+    if (!answer) return;
+    const { edits } = this.#snapshot;
+    if ('refused' in answer) {
+      // Dropped, so it does not block the ones before it.
+      this.#set({ ...this.#snapshot, edits: takeStep(edits, step, way, false) });
+      this.#api.onRenameFailed?.(step, answer);
+      return;
+    }
+    const idle = edits.undo === before.undo && edits.redo === before.redo;
+    this.#set({ ...this.#snapshot, edits: takeStep(edits, step, way, idle) });
+    this.#renamedNow(step.node, way === 'undo' ? step.name : step.label, name, answer);
+  }
+
+  #enqueue<T>(job: () => Promise<T>): Promise<T> {
+    this.#queued++;
+    const done = this.#queue.then(job).finally(() => this.#queued--);
+    this.#queue = done.catch(() => undefined);
+    return done;
+  }
+
+  /** What is known of the code is of its old names. */
+  #renamedNow(
+    node: string,
+    was: string,
+    name: string | null,
+    { name: now, changed, family }: Extract<RenameAnswer, { name: string }>,
+  ): void {
+    const renamed = new Set(this.#snapshot.renamed);
+    for (const id of [node, ...family]) renamed.delete(id);
+    if (name !== null) renamed.add(node);
+    const tops = new Set(changed);
+    const lines = new Map(
+      [...this.#snapshot.lines].filter(([key]) => !isIn(key.slice(0, key.lastIndexOf('@')), tops)),
+    );
+    this.#set({ ...this.#snapshot, renamed, lines });
+    this.#api.onRenamed?.({ node, was, now, changed, family });
+    void this.#askAgain();
+  }
+
+  /** The names asked before, again: the old ones stay on screen until the new ones are here. */
+  async #askAgain(): Promise<void> {
+    const ids = [...this.#snapshot.names.keys()];
+    for (let at = 0; at < ids.length; at += PER_REQUEST) {
+      const some = ids.slice(at, at + PER_REQUEST);
+      const found = await this.#api.describe(some).catch(() => null);
+      if (!found) return;
+      const names = new Map(this.#snapshot.names);
+      some.forEach((id, i) => names.set(id, found[i] ?? null));
+      this.#set({ ...this.#snapshot, names });
+    }
   }
 
   /** Lines of the code on screen, by anchor. */

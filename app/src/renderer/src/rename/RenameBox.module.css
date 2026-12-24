@@ -1,0 +1,27 @@
+/* The box that renames a symbol (S3-01): the look of a note's, over the whole window. */
+.box {
+  composes: box from '../marks/NoteBox.module.css';
+  position: fixed;
+  width: min(360px, calc(100% - var(--space-8)));
+}
+.label {
+  composes: label from '../marks/NoteBox.module.css';
+}
+.field {
+  composes: field from '../marks/NoteBox.module.css';
+  font-family: var(--font-code);
+}
+.hint {
+  composes: hint from '../marks/NoteBox.module.css';
+}
+.foot {
+  composes: foot from '../marks/NoteBox.module.css';
+}
+.said {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--size-sm);
+}
+.said:empty {
+  display: none;
+}

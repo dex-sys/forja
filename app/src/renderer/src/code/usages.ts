@@ -9,6 +9,8 @@ export interface UsagesRequest {
     readonly classNode: TreeNode;
     readonly places: readonly UsagePlace[];
   } | null;
+  /** The same search run again after a rename (S3-01): the focus stays where it is. */
+  readonly again?: boolean;
   /** Search every class, not only those jadx lists (after a partial result). */
   readonly everywhere?: boolean;
 }

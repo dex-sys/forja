@@ -147,6 +147,89 @@ export function classPath(
   }
 }
 
+/** The id that names `a` for good: a local's `nodeId` is its place in the code, its `renameId` not. */
+export const symbolIdOf = (a: CodeAnnotation): string => a[5] ?? a[3];
+
+/** Whether `id`, of a class or something of one, is of one of those top-level classes. */
+export function isIn(id: string, tops: ReadonlySet<string>): boolean {
+  const arrow = id.indexOf('->');
+  const cls = arrow < 0 ? id : id.slice(0, arrow);
+  if (tops.has(cls)) return true;
+  for (let at = cls.indexOf('$'); at >= 0; at = cls.indexOf('$', at + 1)) {
+    if (tops.has(`${cls.slice(0, at)};`)) return true;
+  }
+  return false;
+}
+
+/** What renaming at `a` renames (S3-01), and how the code writes it now. */
+export interface RenameTarget {
+  readonly node: string;
+  readonly name: string;
+  readonly kind: AnnotationKind;
+}
+
+/**
+ * The symbol to rename at `a`, or null: a package, a keyword, or a local the engine cannot tie a
+ * name to. A constructor is its class.
+ */
+export function renameTargetOf(code: string, a: CodeAnnotation): RenameTarget | null {
+  const [from, to, kind, nodeId] = a;
+  if (kind === 'package' || KEYWORDS.has(code.slice(from, to))) return null;
+  if (kind === 'local') {
+    return a[5] === undefined ? null : { node: a[5], name: code.slice(from, to), kind };
+  }
+  const constructed = /^(.*)-><(?:cl)?init>\(/.exec(nodeId)?.[1];
+  if (constructed !== undefined) {
+    const written = code.slice(from, to);
+    const name = written.startsWith('<') ? classIdName(constructed) : written;
+    return { node: constructed, name, kind: 'class' };
+  }
+  return { node: nodeId, name: nameOf(code, a), kind };
+}
+
+/**
+ * Where the caret at `pos` of the old code goes in the new one (S3-01): by the symbol it was in or
+ * after, counted from the end, so an added import changes nothing; else the same line and column.
+ */
+export function carry(
+  old: { readonly code: string; readonly annotations: readonly CodeAnnotation[] },
+  next: { readonly code: string; readonly annotations: readonly CodeAnnotation[] },
+  pos: number,
+): number {
+  let at = -1;
+  for (let lo = 0, hi = old.annotations.length - 1; lo <= hi; ) {
+    const mid = (lo + hi) >> 1;
+    if ((old.annotations[mid]?.[0] ?? 0) <= pos) {
+      at = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  const mine = old.annotations[at];
+  if (mine) {
+    const id = symbolIdOf(mine);
+    let after = 0;
+    for (let i = at + 1; i < old.annotations.length; i++) {
+      const a = old.annotations[i];
+      if (a && symbolIdOf(a) === id) after++;
+    }
+    const same = next.annotations.filter((a) => symbolIdOf(a) === id);
+    const found = same[same.length - 1 - after];
+    if (found) {
+      const [from, to] = mine;
+      const moved =
+        pos <= to ? found[0] + Math.min(pos - from, found[1] - found[0]) : found[1] + (pos - to);
+      return Math.min(moved, next.code.length);
+    }
+  }
+  let line = 1;
+  let start = 0;
+  for (let i = old.code.indexOf('\n'); i >= 0 && i < pos; i = old.code.indexOf('\n', i + 1)) {
+    line++;
+    start = i + 1;
+  }
+  return offsetOf(next.code, { line, column: pos - start + 1 });
+}
+
 /**
  * The symbol at `pos`, if any: the annotation whose name holds it, its end included, so the caret
  * just after a name still counts. `annotations` are sorted by their start (the engine's order).
@@ -249,6 +332,15 @@ export interface Position {
   readonly column: number;
 }
 
+/**
+ * A place kept in Java whose code is another now (S3-01): found by its line and column, as one
+ * read from the project file.
+ */
+export function staleSpot(target: CodeTarget): CodeTarget {
+  if (!('at' in target) || !target.position || (target.view ?? 'java') !== 'java') return target;
+  return { ...target, restored: true };
+}
+
 /** The offset of a position in `code`, kept inside it: the code may have changed since. */
 export function offsetOf(code: string, { line, column }: Position): number {
   let from = 0;
@@ -323,9 +415,9 @@ export interface UsageTarget {
  * are the point.
  */
 export function usageTargetOf(code: string, a: CodeAnnotation): UsageTarget | null {
-  const [from, to, kind, nodeId] = a;
+  const [from, to, kind] = a;
   if (kind === 'package' || KEYWORDS.has(code.slice(from, to))) return null;
-  return { nodeId, name: nameOf(code, a), kind };
+  return { nodeId: symbolIdOf(a), name: nameOf(code, a), kind };
 }
 
 /** A value to trace (S3-16), as `trace/start` takes it, and its name for the tab. */
@@ -598,8 +690,9 @@ export function placesOf(
   const odd = codeNames(code, 'java');
   let line = 1;
   let counted = 0;
-  for (const [start, end, , id, declaration] of annotations) {
-    if (declaration || id !== nodeId) continue;
+  for (const a of annotations) {
+    const [start, end, , , declaration] = a;
+    if (declaration || symbolIdOf(a) !== nodeId) continue;
     for (let i = code.indexOf('\n', counted); i >= 0 && i < start; i = code.indexOf('\n', i + 1)) {
       line++;
       counted = i + 1;
