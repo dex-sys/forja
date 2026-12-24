@@ -750,9 +750,12 @@ export function App() {
           // The tree has no locals.
           if (!node.includes('#')) tree.current?.refresh(node, tops);
           // A search of the engine's is run again; a local's is redone with the new code.
-          setUsages((u) =>
-            u && !u.request.local ? { ...u, request: { ...u.request, again: true } } : u,
-          );
+          setUsages((u) => {
+            if (!u || u.request.local) return u;
+            const { target } = u.request;
+            const name = target.nodeId === node || family.includes(target.nodeId) ? now : target.name;
+            return { ...u, request: { ...u.request, target: { ...target, name }, again: true } };
+          });
           if (marks) {
             const also = family.length > 0 ? ` ${strings.rename.also(family.length)}` : '';
             sayOfBookmarks(marks, strings.rename.done(plainText(was), plainText(now)) + also);

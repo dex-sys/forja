@@ -548,14 +548,16 @@ export class ProjectWork {
     // Before the window has anything to show: it waits for this.
     const jadx = state.project.jadxVersion;
     let notice = loaded.notice;
-    const { renames } = renamesOf(loaded.file);
+    // Entries that are not a rename count as not applied too: the file keeps them all.
+    const { renames, unread } = renamesOf(loaded.file);
+    let left;
     try {
-      const left = await setAll(this.#deps.request, renames, jadx);
-      if (left > 0) notice = [notice, notApplied(left)].filter(Boolean).join(' ');
+      left = unread + (await setAll(this.#deps.request, renames, jadx));
     } catch {
       // The project opens all the same, with its names still in the file.
-      notice = [notice, notApplied(renames.length)].filter(Boolean).join(' ');
+      left = unread + renames.length;
     }
+    if (left > 0) notice = [notice, notApplied(left)].filter(Boolean).join(' ');
     if (generation !== this.#generation) return;
     const saver = this.#saverFor(apk, jadx, loaded);
     this.#current = {
