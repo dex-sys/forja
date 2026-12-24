@@ -15,7 +15,6 @@ import {
 } from 'react';
 import { ToggleButton } from 'react-aria-components';
 import {
-  TRACE_MAX,
   type ProjectSummary,
   type TracePlaceResult,
   type TracePoint,
@@ -37,8 +36,9 @@ import { findBoxes, matchFrom } from './find';
 import { GraphCanvas, type GraphCanvasHandle } from './GraphCanvas';
 import {
   classOf,
+  cutPaths,
   cutText,
-  isCut,
+  limitText,
   leftOut,
   pathOf,
   placeOf,
@@ -508,18 +508,10 @@ function currentOf(drawing: Drawing, selected: string | null): number {
 
 function summary({ boxes, hidden, limited }: Drawing): string {
   const functions = boxes.filter((b) => b.node.kind !== 'field').length;
-  const cuts = boxes.reduce(
-    (n, b) => n + b.node.cuts.filter((c) => isCut(c) && c.why !== 'limit').length,
-    0,
-  );
+  const cuts = cutPaths(boxes);
   const parts = [strings.trace.functions(functions)];
   if (hidden > 0) parts.push(strings.trace.hidden(hidden));
-  if (limited) {
-    const { limit, left, reached, room } = limited;
-    if (!room) parts.push(strings.trace.atMost(formatCount(TRACE_MAX), formatCount(left)));
-    else if (reached) parts.push(strings.trace.atLimit(formatCount(limit), formatCount(left)));
-    else parts.push(strings.trace.notShown(left, formatCount(left)));
-  }
+  if (limited) parts.push(limitText(limited));
   if (cuts > 0) parts.push(strings.trace.cutPaths(cuts));
   return parts.join(' ');
 }

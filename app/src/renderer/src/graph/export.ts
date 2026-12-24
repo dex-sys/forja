@@ -4,11 +4,12 @@
 import type { ProjectSummary, TraceEdge, TracePoint } from '@shared/protocol';
 import { strings } from '../strings';
 import { SCRIPT, SCRIPT_HASH, STYLE, STYLE_HASH } from './export-assets';
-import { html, type Html } from './export-html';
+import { html, spelled, type Html } from './export-html';
 import {
+  cutPaths,
   cutText,
   fullName,
-  isCut,
+  limitText,
   pathOf,
   subtitleOf,
   titleOf,
@@ -42,11 +43,32 @@ const POLICY = [
 /** Room around the drawing: a tag stands above its box. */
 const MARGIN = 24;
 
-/** `text`, with an ellipsis if it is wider than `room` at `each` pixels a character. */
-function shorten(text: string, room: number, each: number): string {
-  const chars = Array.from(text);
-  const fits = Math.floor(room / each);
-  return chars.length <= fits ? text : `${chars.slice(0, fits - 1).join('')}…`;
+/** Characters that take the room of two: an obfuscated APK may be named in Chinese. */
+const WIDE =
+  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}\u{20000}-\u{3fffd}]/u;
+
+const cellsOf = (char: string) => (WIDE.test(char) ? 2 : 1);
+
+/** The width of what `spelled` gives, at `each` pixels a character. */
+const widthOf = (text: string, each: number): number =>
+  Array.from(text).reduce((n, char) => n + cellsOf(char), 0) * each;
+
+/** The start of `text` that fits in `room`. */
+function startOf(text: string, room: number, each: number): string {
+  let left = room;
+  let start = '';
+  for (const char of text) {
+    left -= cellsOf(char) * each;
+    if (left < 0) break;
+    start += char;
+  }
+  return start;
+}
+
+/** `text` as it is drawn, with an ellipsis if it is wider than `room`. */
+function shorten(raw: string, room: number, each: number): string {
+  const text = spelled(raw);
+  return widthOf(text, each) <= room ? text : `${startOf(text, room - each, each)}…`;
 }
 
 function boxSvg({ node, x, y, width, height }: Box): Html {
@@ -75,6 +97,47 @@ ${
 /** A little more than on screen (136): the fonts of whoever opens the file are not known. */
 const LABEL_WIDTH = 150;
 
+/** A piece of a label: a field's name is in the code's font; a mark says the way is possible. */
+interface Piece {
+  readonly text: string;
+  readonly kind: 'text' | 'field' | 'mark';
+}
+
+const PIECE_EACH = { text: 6.3, mark: 6.3, field: 7.2 };
+
+const pieceWidth = ({ text, kind }: Piece): number => widthOf(text, PIECE_EACH[kind]);
+
+const MARK: Piece = { text: `, ${strings.trace.possible}`, kind: 'mark' };
+
+/**
+ * `pieces` cut to a label's width. What is left out leaves an ellipsis, and its mark if it had one:
+ * a label never makes a possible way look certain.
+ */
+export function fitLabel(pieces: readonly Piece[]): readonly Piece[] {
+  const fitted: Piece[] = [];
+  let room = LABEL_WIDTH;
+  for (const [i, piece] of pieces.entries()) {
+    const rest = pieces.slice(i);
+    if (rest.reduce((n, p) => n + pieceWidth(p), 0) <= room) return [...fitted, ...rest];
+    const tailOf = (out: readonly Piece[]): Piece[] => [
+      { text: '…', kind: 'text' },
+      ...(out.some((p) => p.kind === 'mark') ? [MARK] : []),
+    ];
+    const roomBefore = (tail: readonly Piece[]) =>
+      tail.reduce((n, p) => n - pieceWidth(p), room);
+    if (pieceWidth(piece) <= roomBefore(tailOf(rest.slice(1)))) {
+      fitted.push(piece);
+      room -= pieceWidth(piece);
+      continue;
+    }
+    const tail = tailOf(rest);
+    const start =
+      piece.kind === 'mark' ? '' : startOf(piece.text, roomBefore(tail), PIECE_EACH[piece.kind]);
+    return [...fitted, { ...piece, text: start }, ...tail];
+  }
+  return fitted;
+}
+
 /**
  * A line's label: a row for each way it goes, as on screen. That of a function's own loop goes
  * under its box: beside it, it would hide the box's texts.
@@ -89,31 +152,26 @@ function labelSvg({ a, b, label, parts }: Line, boxes: readonly Box[]): Html {
     else rows.push({ arrow: part.arrow, parts: [part] });
   }
   const top = own ? own.y + own.height + 2 : label.y - rows.length * 8;
-  return html`${rows.map((row, i) => {
-    // Each piece takes what is left of the label's width.
-    let left = LABEL_WIDTH;
-    let width = 0;
-    const piece = (text: string, field: boolean) => {
-      const each = field ? 7.2 : 6.3;
-      const short = left < 2 * each ? '' : shorten(text, left, each);
-      left -= short.length * each;
-      width += short.length * each;
-      return field ? html`<tspan class="field">${short}</tspan>` : html`${short}`;
-    };
-    const text = [
-      piece(row.arrow ? `${row.arrow} ` : '', false),
-      ...row.parts.flatMap((part, k) => [
-        piece(k > 0 ? ', ' : '', false),
-        piece(part.text, part.code),
-        piece(part.possible ? `, ${strings.trace.possible}` : '', false),
-      ]),
-    ];
+  const full = rows.map((row): Piece[] => [
+    { text: row.arrow ? `${row.arrow} ` : '', kind: 'text' },
+    ...row.parts.flatMap((part, k): Piece[] => [
+      { text: k > 0 ? ', ' : '', kind: 'text' },
+      { text: spelled(part.text), kind: part.code ? 'field' : 'text' },
+      ...(part.possible ? [MARK] : []),
+    ]),
+  ]);
+  return html`<g><title>${full.map((row) => row.map((p) => p.text).join('')).join('; ')}</title>${full.map((row, i) => {
+    const pieces = fitLabel(row);
+    const width = pieces.reduce((n, p) => n + pieceWidth(p), 0);
+    const text = pieces.map((p) =>
+      p.kind === 'field' ? html`<tspan class="field">${p.text}</tspan>` : html`${p.text}`,
+    );
     const y = top + i * 16;
     const from = own ? x - width : x - width / 2;
     return html`<rect class="label-bg" x="${from - 3}" y="${y}" width="${width + 6}" height="16"/>
 <text class="label" x="${x}" y="${y + 12}" text-anchor="${own ? 'end' : 'middle'}">${text}</text>
 `;
-  })}`;
+  })}</g>`;
 }
 
 function graphSvg(drawing: Drawing): Html {
@@ -224,8 +282,15 @@ function header(drawing: Drawing, about: About): Html {
     possible ? texts.possibleShown : texts.possibleHidden,
     libraries ? texts.librariesShown : texts.librariesHidden,
   ].join(', ');
-  // As the app's foot counts them.
-  const cuts = drawing.boxes.reduce((n, b) => n + b.node.cuts.filter(isCut).length, 0);
+  // What is missing, as the app's foot says it.
+  const cuts = cutPaths(drawing.boxes);
+  const shown = [
+    `${filters}.`,
+    drawing.hidden > 0 ? texts.hiddenByFilters(drawing.hidden) : null,
+    texts.status[about.status],
+    drawing.limited ? limitText(drawing.limited) : null,
+    cuts > 0 ? texts.notFollowed(cuts) : null,
+  ].filter((text) => text !== null);
   return html`<header>
 <h1>${strings.trace.tab} <code>${about.name}</code>${where === null ? '' : html`, ${strings.trace.in} <code>${where}</code>`}</h1>
 <dl>
@@ -234,7 +299,7 @@ function header(drawing: Drawing, about: About): Html {
 <dt>${texts.start}</dt><dd class="code">${start ? fullName(start) : ''}</dd>
 <dt>${texts.madeWith}</dt><dd>${texts.versions(about.forjaVersion, about.project.jadxVersion)}</dd>
 <dt>${texts.exported}</dt><dd>${about.date.toISOString().slice(0, 16)}Z</dd>
-<dt>${texts.shown}</dt><dd>${filters}.${drawing.hidden > 0 ? ` ${texts.hiddenByFilters(drawing.hidden)}` : ''} ${texts.status[about.status]}${cuts > 0 ? ` ${texts.notFollowed(cuts)}` : ''}</dd>
+<dt>${texts.shown}</dt><dd>${shown.join(' ')}</dd>
 </dl>
 </header>`;
 }

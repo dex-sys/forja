@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -71,8 +71,19 @@ describe('exportTrace', () => {
     await writeFile(inDir('old.html'), 'old');
     expect(await exportTrace(dialog(inDir('old.html')).show, DOC, 'x')).toBe('saved');
     expect(await readFile(inDir('old.html'), 'utf8')).toBe(DOC);
-    expect((await stat(inDir('old.html'))).mode & 0o777).toBe(0o644);
     expect((await readdir(dir)).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('leaves who may read it as the user has it', async () => {
+    const modeOf = async (name: string) => (await stat(inDir(name))).mode & 0o777;
+    await writeFile(inDir('private.html'), 'old');
+    await chmod(inDir('private.html'), 0o600);
+    await exportTrace(dialog(inDir('private.html')).show, DOC, 'x');
+    expect(await modeOf('private.html')).toBe(0o600);
+
+    await writeFile(inDir('plain-file'), '');
+    await exportTrace(dialog(inDir('made.html')).show, DOC, 'x');
+    expect(await modeOf('made.html')).toBe(await modeOf('plain-file'));
   });
 
   it('adds the extension, and asks again before replacing a file that way', async () => {
@@ -90,13 +101,32 @@ describe('exportTrace', () => {
     await writeFile(inDir('safe.html'), 'old');
     const failing = {
       ...fs,
-      rename: () => Promise.reject(new Error('disk full')),
+      rename: () => Promise.reject(Object.assign(new Error('EIO'), { code: 'EIO' })),
     };
     const before = await readdir(dir);
     await expect(
       exportTrace(dialog(inDir('safe.html')).show, DOC, 'x', failing),
-    ).rejects.toThrow('disk full');
+    ).rejects.toThrow('The file could not be written (EIO).');
     expect(await readFile(inDir('safe.html'), 'utf8')).toBe('old');
     expect(await readdir(dir)).toEqual(before);
+  });
+
+  it('says why it could not be written, never where', async () => {
+    const gone = exportTrace(dialog(inDir('missing/x.html')).show, DOC, 'x');
+    await expect(gone).rejects.toThrow(/^That folder does not exist\.$/);
+    for (const [code, why] of [
+      ['EACCES', 'You cannot write in that folder.'],
+      ['ENOSPC', 'The disk is full.'],
+    ] as const) {
+      const failing = {
+        ...fs,
+        writeFile: () =>
+          Promise.reject(Object.assign(new Error(`${code}: open '${dir}'`), { code })),
+      };
+      const failed = await exportTrace(dialog(inDir('y.html')).show, DOC, 'x', failing).catch(
+        (e: unknown) => (e as Error).message,
+      );
+      expect(failed).toBe(why);
+    }
   });
 });

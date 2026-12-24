@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { contrastRatio, resolveToken, type DesignTokens } from '@shared/design-tokens';
 import type { TraceEdge, TraceNode } from '@shared/protocol';
-import { exportHtml, type About } from './export';
+import { exportHtml, fitLabel, type About } from './export';
 import { SCRIPT, STYLE } from './export-assets';
 import { esc, html } from './export-html';
 import { ALL, type Filter } from './filter';
@@ -94,7 +94,10 @@ describe('exportHtml', () => {
     for (const text of ['app.apk', 'ab'.repeat(32), 'Forja 0.3.0, jadx 1.5.2', '2026-12-23T10:22Z']) {
       expect(doc).toContain(text);
     }
-    expect(doc).toContain('The trace had finished. 2 paths were not followed.');
+    // A limit's cut is not a path: it says how many functions are missing.
+    expect(doc).toContain(
+      'The trace had finished. 3 more are not shown. 1 path was not followed.',
+    );
   });
 
   it('says what the filters hide and that the trace was stopped', () => {
@@ -109,6 +112,58 @@ describe('exportHtml', () => {
         'The trace was stopped: the graph is not complete.',
     );
     expect(doc).toContain('No paths are shown.');
+  });
+
+  it('says what the limit left out, even if the filters hide where', () => {
+    const cut = (name: string) =>
+      node(name, { cuts: [{ why: 'limit', count: 80 }], library: name !== 'a' });
+    const nodes = [node('a', { origin: true }), cut('b'), cut('c'), cut('d')];
+    const edges = [edge(0, 1), edge(0, 2), edge(0, 3)];
+    const trace = { ...result(nodes, edges), limit: 4 };
+    for (const filter of [ALL, { ...ALL, libraries: false }]) {
+      const doc = exportHtml(buildDrawing(trace, filter), about());
+      expect(doc).toContain('The trace had finished. The limit of 4 leaves out 240 more.');
+      expect(doc).not.toContain('not followed.');
+    }
+  });
+
+  it('never drops a piece of a label without saying so', () => {
+    const label = (...pieces: [string, 'text' | 'field' | 'mark'][]) =>
+      fitLabel(pieces.map(([text, kind]) => ({ text, kind })))
+        .map((p) => p.text)
+        .join('');
+    const mark: [string, 'mark'] = [', possible', 'mark'];
+    const sep: [string, 'text'] = [', ', 'text'];
+    expect(label(['argument 1', 'text'], mark)).toBe('argument 1, possible');
+    expect(
+      label(['argument 1', 'text'], sep, ['argument 2', 'text'], sep, ['argument 3', 'text']),
+    ).toBe('argument 1, argument 2…');
+    // The mark stays, though what it marks is cut.
+    expect(label(['argument 1', 'text'], sep, ['argument 2', 'text'], mark)).toBe(
+      'argument 1, …, possible',
+    );
+    expect(label(['aVeryLongFieldNameThatDoesNotFit', 'field'], mark)).toBe('aVeryLongFi…, possible');
+    expect(label(['argument 1', 'text'], mark, sep, ['argument 2', 'text'])).toBe(
+      'argument 1, possible, …',
+    );
+  });
+
+  it('cuts names by the width they are drawn with', () => {
+    for (const name of ['\u200b'.repeat(15), '\u4e00'.repeat(30), 'n'.repeat(99)]) {
+      const doc = made(
+        [node('x', { id: 'x', name, owner: name, origin: true }), node('y')],
+        [edge(0, 1, { way: 'field', field: name })],
+      );
+      const texts = [...doc.matchAll(/<text class="(title|owner|label)"[^>]*>([\s\S]*?)<\/text>/g)];
+      const cut = texts.map(([, , text = '']) => text.replace(/<[^>]*>/g, '')).filter((t) => t.includes('…'));
+      expect(cut).toHaveLength(3);
+      for (const text of cut) {
+        const cells = Array.from(text).reduce((n, c) => n + (c === '\u4e00' ? 2 : 1), 0);
+        expect(cells).toBeLessThanOrEqual(39);
+      }
+      // The whole name is in the tooltips and the tables.
+      expect(rows(doc, 'functions')[0]?.[1]).toBe(unescaped(esc(name)));
+    }
   });
 
   it('shows hostile names as text', () => {

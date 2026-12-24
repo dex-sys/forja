@@ -22,14 +22,14 @@ const ENTITIES: Readonly<Record<string, string>> = {
   "'": '&#39;',
 };
 
-/** Unseen characters and ASCII controls spelled out (`U+202E`), then what HTML reads escaped. */
+/** `text` as it is read in the document: unseen characters and controls spelled out (`U+202E`). */
+export const spelled = (text: string): string =>
+  // eslint-disable-next-line no-control-regex -- the controls `plainText` leaves
+  plainText(text).replace(/[\x00-\x1f\x7f]/g, (c) => codeLabel(c.charCodeAt(0)));
+
+/** Spelled out, then what HTML reads escaped. */
 export function esc(text: string): string {
-  return (
-    plainText(text)
-      // eslint-disable-next-line no-control-regex -- the controls `plainText` leaves
-      .replace(/[\x00-\x1f\x7f]/g, (c) => codeLabel(c.charCodeAt(0)))
-      .replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c)
-  );
+  return spelled(text).replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c);
 }
 
 type Value = string | number | Html | readonly Html[];
