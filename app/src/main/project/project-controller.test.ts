@@ -335,6 +335,25 @@ describe('ProjectController: the engine dies with a project open (S3-11)', () =>
     await expect(asked).rejects.toThrow(ENGINE_STOPPED);
   });
 
+  it('gives the new engine what the old one had before the project is ready again', async () => {
+    const t = await opened();
+    t.status(crash());
+    const seen: number[] = [];
+    const recovering = t.controller.recover(undefined, async (request) => {
+      await request('renames/set');
+      seen.push(t.now().life);
+    });
+    await flush();
+    t.pending.at(-1)?.resolve(result('app.apk'));
+    await flush();
+    // Asked of the engine itself, with the project still not ready.
+    expect(t.now()).toMatchObject({ engine: 'reopening', life: 0 });
+    t.pending.at(-1)?.resolve(result('app.apk'));
+    await recovering;
+    expect(seen).toEqual([0]);
+    expect(t.now()).toMatchObject({ engine: 'ready', life: 1 });
+  });
+
   it('opens the same APK again, as a new engine life', async () => {
     const t = await opened();
     const before = t.now().project;

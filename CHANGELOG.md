@@ -6,6 +6,24 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Renombrar** (S3-01): N o F2 sobre una clase, un método, un campo, un parámetro o una variable del código (o
+  F2 en el árbol, el clic derecho o Edit > "Rename…") le da otro nombre, y cambia a la vez en todo el código, el
+  árbol, las pestañas, la búsqueda y los usos. Un método cambia con los que lo sobrescriben. Ctrl+Z y
+  Ctrl+Mayús+Z lo deshacen y rehacen, y la caja puede devolver el nombre original. Se guarda con el proyecto.
+  Smali, los hooks de Frida y los identificadores conservan los nombres del APK. Si un nombre no vale o ya está
+  cogido, o el método viene de Android, se dice por qué. Los grafos y las búsquedas ya abiertos conservan
+  todavía los nombres de antes.
+
+### Corregido
+- Una nota escrita y terminada con Intro muy deprisa, antes de que se abra su caja, ya no se queda sin guardar.
+
+## [0.3.0] - 2026-12-24
+
+Tercera versión (Sprint 3 y parte del 4): rastrear un dato por las funciones que recorre, ver el flujo y las
+llamadas en grafos, y guardar el análisis con notas, marcadores y sesión. Es una versión intermedia antes de
+la 1.0.0.
+
+### Añadido
 - **La sesión vuelve entera** (S3-03): al reabrir, el árbol tiene sus ramas abiertas, su selección (a la
   vista) y su filtro, y cada pestaña de código, además del cursor, la primera línea que se veía. Si una clase
   ya no está en el APK, su pestaña lo dice y ofrece cerrarla. Las pestañas de grafos todavía no se guardan.
@@ -96,6 +114,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - "Find usages" ya no falla cuando el símbolo lo usa una lambda o una clase anónima. Pasaba con entre el 2 % y
   el 6 % de los símbolos de una app real. El uso sale en la clase donde está escrita (#160).
 - Un menú de la barra abierto justo después de cerrar otro ya no se cierra solo.
+- Al abrir el panel de notas y marcadores, el foco ya no salta a la primera fila si el usuario ya está en otra:
+  un Intro muy rápido se perdía (#146). Y F10 justo después de cerrar la hoja de atajos se queda en el menú, que
+  al salir devuelve el foco al código (#145).
+- Un APK cuyo proyecto se guardó con una versión más nueva de Forja lo dice y no empieza otro en su lugar.
 - La ventana ya no se detiene más de 50 ms durante una búsqueda global (#88): el motor cede la CPU a la
   ventana y sus respuestas llevan 1.000 sitios como mucho.
 

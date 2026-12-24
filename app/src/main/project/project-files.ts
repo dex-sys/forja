@@ -174,6 +174,14 @@ export class ProjectFiles {
           }
         }
         const name = basename(found.to);
+        // A new one here would take the link's place, and that project would not be found again.
+        if (
+          target.kind === 'project' &&
+          'refused' in target.parsed &&
+          target.parsed.refused === 'newer'
+        ) {
+          return blockedAt(path, fresh, `Its project, ${name}, was made by a newer Forja.`);
+        }
         return {
           path,
           file: fresh,

@@ -15,7 +15,26 @@ import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
 import { describeEngine } from './engine/engine-view';
 import { useEngineStatus } from './engine/useEngineStatus';
-import { viewOfTarget, type CodeTarget, type TraceSymbol, type ClassSymbol } from './code/code-model';
+import {
+  isIn,
+  placesOf,
+  renameTargetOf,
+  staleSpot,
+  symbolIdOf,
+  viewOfTarget,
+  type CodeTarget,
+  type TraceSymbol,
+  type ClassSymbol,
+} from './code/code-model';
+import { NOT_STALE, type Stale } from './code/useClassCode';
+import { renameKindOf } from './rename/original';
+import { errorText, refusedText, RenameBox, type RenameBoxHandle } from './rename/RenameBox';
+import { renamed } from './code/tabs';
+import type { RenameStep } from './project/edits';
+import type { RenameAnswer } from '@shared/project';
+import type { ClassCodeResult } from '@shared/protocol';
+import { plainText } from './ui/odd-chars';
+import type { Renamed } from './marks/store';
 import { classNodeOf, memberVisit } from './code/visits';
 import { ClassTabs } from './code/ClassTabs';
 import { CodePane, type CodePaneHandle } from './code/CodePane';
@@ -23,6 +42,7 @@ import {
   canGoBack,
   canGoForward,
   emptyHistory,
+  renamedVisits,
   step,
   visit,
   type History,
@@ -48,7 +68,7 @@ import {
   type TabNode,
   type TabSet,
 } from './code/tabs';
-import type { UsagesRequest } from './code/usages';
+import { lostLocal, type UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
 import { isResourceId } from './project/tree/node-kinds';
@@ -162,11 +182,9 @@ function BookmarkSaid({
   readonly store: MarksStore | undefined;
   readonly said: { readonly text: string; readonly of: object } | null;
 }) {
-  const bookmarks = useSyncExternalStore(
-    store?.subscribe ?? noStore,
-    () => store?.snapshot().edits.bookmarks,
-  );
-  return said !== null && said.of === bookmarks ? said.text : null;
+  // Of the renames too (S3-01): anything done, undone or redone takes it away.
+  const edits = useSyncExternalStore(store?.subscribe ?? noStore, () => store?.snapshot().edits);
+  return said !== null && said.of === edits ? said.text : null;
 }
 
 /** A search over the app's own calls, for one project (S2-07). */
@@ -179,9 +197,36 @@ function newSearchStore(): SearchStore {
   });
 }
 
+/** What the window does about a rename, as of its latest render. */
+interface RenameHandlers {
+  readonly renamed: (done: Renamed) => void;
+  readonly failed: (step: RenameStep, why: RenameAnswer | { readonly error: unknown }) => void;
+}
+
+/** A store outlives the render it was made in: it calls through here. */
+class RenameRelay implements RenameHandlers {
+  #now: RenameHandlers | null = null;
+  set(now: RenameHandlers | null) {
+    this.#now = now;
+  }
+  readonly renamed = (done: Renamed) => {
+    this.#now?.renamed(done);
+  };
+  readonly failed = (step: RenameStep, why: RenameAnswer | { readonly error: unknown }) => {
+    this.#now?.failed(step, why);
+  };
+}
+
 /** The notes and bookmarks of one project (S3-05, S3-04): each change goes to main at once. */
-function newMarks(session: number, work: MarksWork): MarksStore {
+function newMarks(
+  session: number,
+  work: MarksWork,
+  on: RenameHandlers,
+): MarksStore {
   return new MarksStore(work, {
+    rename: (node, name) => window.forja.project.rename(session, node, name),
+    onRenamed: on.renamed,
+    onRenameFailed: on.failed,
     send: (change) => void window.forja.project.marksChanged(session, change),
     describe: (ids) => window.forja.notes.describe(nextRequest(), ids),
   });
@@ -304,7 +349,20 @@ export function App() {
     },
   });
   const giveFocusBack = areas.giveBack;
-  const menuBar = <MenuBar read={readMenu} recents={recents} onGiveBack={giveFocusBack} />;
+  // Renaming (S3-01): its box, what the code has to be read again for, and what to do when done.
+  const renameBox = useRef<RenameBoxHandle>(null);
+  const [relay] = useState(() => new RenameRelay());
+  const [stale, setStale] = useState<Stale>(NOT_STALE);
+  let renameHandlers: RenameHandlers | null = null;
+  let frontScope = '';
+  const menuBar = (
+    <MenuBar
+      read={readMenu}
+      recents={recents}
+      onGiveBack={giveFocusBack}
+      fromRef={areas.menuFromRef}
+    />
+  );
   // Global search (S2-07): its tab and, apart, its query and results, for the project they are in.
   const [searchTab, setSearchTab] = useState<SearchTab & { readonly project: string }>();
   const [searchFocus, setSearchFocus] = useState<SearchFocus>({ n: 0, how: 'query' });
@@ -367,7 +425,8 @@ export function App() {
     const set = restore(work.ui);
     const tab = activeTab(set);
     setRestored(work.session);
-    setMarks({ project: openProject, store: newMarks(work.session, work) });
+    setStale(NOT_STALE);
+    setMarks({ project: openProject, store: newMarks(work.session, work, relay) });
     setTabs({ project: openProject, set });
     setHistory({
       project: openProject,
@@ -674,7 +733,45 @@ export function App() {
         });
       };
       const sayOfBookmarks = (store: MarksStore, text: string) => {
-        setBookmarkSaid({ text, of: store.snapshot().edits.bookmarks });
+        setBookmarkSaid({ text, of: store.snapshot().edits });
+      };
+      // Everything that shows a name, when one changes (S3-01).
+      frontScope = `${projectKey} ${String(restored)} ${String(active?.id)} ${String(searching)}`;
+      renameHandlers = {
+        renamed: ({ node, was, now, changed, family }) => {
+          const tops = new Set(changed);
+          setStale((s) => ({ n: s.n + 1, classes: tops }));
+          changeTabs((set) => renamed(set, node, now, tops, staleSpot));
+          setHistory((h) =>
+            h && {
+              ...h,
+              history: renamedVisits(h.history, (id) => isIn(id, tops), staleSpot),
+            },
+          );
+          // The tree has no locals.
+          if (!node.includes('#')) tree.current?.refresh(node, tops);
+          // A search of the engine's is run again. A local's is redone with the new code of the
+          // class on screen; that of another class has no code to come, and goes.
+          const here = codePane.current?.here();
+          const smali = here?.target != null && 'view' in here.target && here.target.view === 'smali';
+          const onScreen = here && !smali ? here.node.id : null;
+          setUsages((u) => {
+            if (!u) return u;
+            const { target, local } = u.request;
+            if (local) return lostLocal(local.classNode.id, tops, onScreen) ? undefined : u;
+            const name = target.nodeId === node || family.includes(target.nodeId) ? now : target.name;
+            return { ...u, request: { ...u.request, target: { ...target, name }, again: true } };
+          });
+          if (marks) {
+            const also = family.length > 0 ? ` ${strings.rename.also(family.length)}` : '';
+            sayOfBookmarks(marks, strings.rename.done(plainText(was), plainText(now)) + also);
+          }
+        },
+        failed: (step, why) => {
+          const text =
+            'error' in why ? errorText(why.error) : 'refused' in why ? refusedText(why).text : '';
+          if (marks) sayOfBookmarks(marks, strings.rename.notUndone(plainText(step.name), text));
+        },
       };
       // Alt+PageDown and Alt+PageUp (S3-04): through them all, in the order of the panel.
       const stepBookmark = async (store: MarksStore, by: -1 | 1) => {
@@ -959,22 +1056,29 @@ export function App() {
           run.bookmarks = actions.bookmarks;
         }
         const steps = marks?.snapshot().edits;
+        const label = (way: 'undo' | 'redo') => {
+          const last = steps?.[way].at(-1);
+          if (!last) return undefined;
+          return last.kind === 'rename'
+            ? strings.marks[way].rename(plainText(last.label))
+            : strings.marks[way][last.kind];
+        };
         if (steps?.bookmarks.length) {
           run.nextBookmark = actions.nextBookmark;
           run.previousBookmark = actions.previousBookmark;
         }
         if (!covered && steps?.undo.length) run.undo = () => marks?.undo();
         if (!covered && steps?.redo.length) run.redo = () => marks?.redo();
-        // Which of the two the next step is of.
-        const undoes = steps?.undo.at(-1)?.kind;
-        const redoes = steps?.redo.at(-1)?.kind;
+        // What the next step is of.
+        const undoes = label('undo');
+        const redoes = label('redo');
         const labels: MenuBarState['labels'] = {
           ...(panelShown && { closeUsages: strings[panelShown].closePanel }),
           ...(!covered && codePane.current?.noteAtCaret() && { note: strings.notes.editLabel }),
           ...(!covered &&
             codePane.current?.bookmarkAtCaret() && { bookmark: strings.bookmarks.editLabel }),
-          ...(undoes && { undo: strings.marks.undo[undoes] }),
-          ...(redoes && { redo: strings.marks.redo[redoes] }),
+          ...(undoes && { undo: undoes }),
+          ...(redoes && { redo: redoes }),
         };
         if (canGoBack(historyHere)) run.back = () => travel?.(-1);
         if (canGoForward(historyHere)) run.forward = () => travel?.(1);
@@ -1076,6 +1180,31 @@ export function App() {
                   : undefined
               }
               onWork={caretMoved}
+              onRename={(node, row) => {
+                if (!isCodeNode(node) || node.kind === 'file') return;
+                if (node.kind === 'package' || node.kind === 'resources') {
+                  if (marks) sayOfBookmarks(marks, strings.rename.noPackages);
+                  return;
+                }
+                const { kind } = node;
+                // A member (S2-20) is its own; a constructor is its class.
+                const found = renameTargetOf(node.name, [
+                  0,
+                  node.name.length,
+                  renameKindOf(kind),
+                  node.id,
+                  true,
+                ]);
+                if (found) {
+                  renameBox.current?.open({
+                    ...found,
+                    rect: row.getBoundingClientRect(),
+                    back: () => {
+                      row.focus();
+                    },
+                  });
+                }
+              }}
               onOpen={(node, how) => {
                 // A member (S2-20) opens its class at its declaration, like a definition.
                 const to = memberVisit(node) ?? { node, target: null };
@@ -1135,6 +1264,29 @@ export function App() {
                     }}
                     opening={openings}
                     notes={marks}
+                    stale={stale}
+                    onRename={(request) => {
+                      renameBox.current?.open(request);
+                    }}
+                    onRefreshed={(classId: string, result: ClassCodeResult) => {
+                      // A local's usages were read from the code that was there.
+                      setUsages((u) => {
+                        const local = u?.request.local;
+                        if (!u || local?.classNode.id !== classId) return u;
+                        const { nodeId } = u.request.target;
+                        const a = result.annotations.find((x) => symbolIdOf(x) === nodeId);
+                        const name = a ? result.code.slice(a[0], a[1]) : u.request.target.name;
+                        const places = placesOf(result.code, result.annotations, nodeId);
+                        return {
+                          ...u,
+                          request: {
+                            target: { ...u.request.target, name },
+                            local: { ...local, places },
+                            again: true,
+                          },
+                        };
+                      });
+                    }}
                     onCaret={caretMoved}
                     onClose={() => {
                       if (coded) close(coded.id);
@@ -1406,7 +1558,9 @@ export function App() {
       ...(shown?.labels && { labels: shown.labels }),
     };
   };
+  const latestRename = renameHandlers;
   useLayoutEffect(() => {
+    relay.set(latestRename);
     menuRef.current = readScreenMenu;
     travelRef.current = latestTravel;
     landingRef.current = latestLanding;
@@ -1417,6 +1571,16 @@ export function App() {
   return (
     <EngineContext value={engineLife}>
       {screen}
+      <RenameBox
+        ref={renameBox}
+        store={marksOf?.store ?? null}
+        scope={frontScope}
+        onSay={(text) => {
+          if (marksOf) {
+            setBookmarkSaid({ text, of: marksOf.store.snapshot().edits });
+          }
+        }}
+      />
       <DropZone />
       <ShortcutsSheet ref={sheet} onGiveBack={giveFocusBack} />
       <AboutDialog ref={about} onGiveBack={giveFocusBack} />

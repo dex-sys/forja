@@ -214,8 +214,12 @@ export class ProjectController {
    * Starts the engine again and opens the project on screen in it, keeping it on screen (S3-11).
    * Never rejects. `sameFile` is asked first: whether the APK is still the one that was opened.
    * False if it is not: the project stays stopped, for the caller to open what there is.
+   * `beforeReady` gives the new engine what the old one had, before the window can ask it (S3-01).
    */
-  async recover(sameFile: () => Promise<boolean> = () => Promise.resolve(true)): Promise<boolean> {
+  async recover(
+    sameFile: () => Promise<boolean> = () => Promise.resolve(true),
+    beforeReady?: (request: ProjectEngine['request']) => Promise<void>,
+  ): Promise<boolean> {
     const before = this.#state;
     if (before.kind !== 'open' || before.engine !== 'stopped') return true;
     const attempt: Attempt = {
@@ -271,6 +275,10 @@ export class ProjectController {
     if (result.project.sha256 !== before.project.sha256) {
       this.#giveUp(attempt, `${before.project.name} changed while it was being reopened.`);
       return true;
+    }
+    if (beforeReady) {
+      await beforeReady((method, params) => this.#deps.engine.request(method, params));
+      if (this.#stale(attempt)) return true;
     }
     this.#restartedAt = this.#now();
     const now = this.#state as OpenState;

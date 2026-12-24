@@ -86,6 +86,7 @@ export function UsagesPanel({
   const panel = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (request.again && !panel.current?.contains(document.activeElement)) return;
     panel.current?.focus();
   }, [request]);
   const hasRows = rows.length > 0;

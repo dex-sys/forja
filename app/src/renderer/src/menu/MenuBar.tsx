@@ -1,5 +1,5 @@
 import { Check, ChevronRight, Dot } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKey } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKey, type RefObject } from 'react';
 import {
   Button,
   Keyboard,
@@ -50,6 +50,8 @@ interface MenuBarProps {
   readonly recents: readonly RecentFile[] | null;
   /** Puts the focus back where it was (useAreaKeys). Stable. */
   readonly onGiveBack: (el: HTMLElement | null, still: () => boolean) => void;
+  /** What had the focus before the bar. */
+  readonly fromRef: RefObject<HTMLElement | null>;
 }
 
 /** Whether `el` is part of the bar: its titles or one of its menus. */
@@ -63,15 +65,14 @@ const titleOf = (id: MenuId) =>
  * stop; Alt alone or F10 go to it and leave it. The menus take the focus, so what had it is kept
  * (inside the editor's shadow root too): an action applies to it, and closing gives it back.
  */
-export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
+export function MenuBar({ read, recents, onGiveBack, fromRef }: MenuBarProps) {
   const [open, setOpen] = useState<{ readonly id: MenuId; readonly first: boolean }>();
   // The title Tab lands on.
   const [current, setCurrent] = useState<MenuId>('file');
   // What was worked out as the menu opened.
   const [state, setState] = useState<MenuBarState>({ run: {}, view: null });
   const [win, setWin] = useState<WindowState | null>(null);
-  const from = useRef<HTMLElement | null>(null);
-  /** The focus is about to go back to `from`. */
+  /** The focus is about to go back to `fromRef`. */
   const leaving = useRef(false);
   const openRef = useRef(open);
   useLayoutEffect(() => {
@@ -85,10 +86,10 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
   const giveBack = (to: HTMLElement) => {
     onGiveBack(to, () => {
       if (openRef.current) {
-        from.current ??= to;
+        fromRef.current ??= to;
         return false;
       }
-      if (from.current === to) from.current = null;
+      if (fromRef.current === to) fromRef.current = null;
       return true;
     });
   };
@@ -103,7 +104,7 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
     setCurrent(id);
     // A click can open the menu before the focus has come to the bar.
     const at = deepActiveElement();
-    setState(stateFor(at && !inMenuBar(at) ? at : from.current));
+    setState(stateFor(at && !inMenuBar(at) ? at : fromRef.current));
     void window.forja.window.state().then(setWin);
     setOpen({ id, first });
   };
@@ -116,7 +117,7 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
   /** Out of the bar: the focus goes back to what had it, or nowhere if nothing did. */
   const leave = () => {
     setOpen(undefined);
-    const to = from.current;
+    const known = fromRef.current;
     leaving.current = true;
     // Two frames: a menu going away takes a focus of its own on the first.
     requestAnimationFrame(() => {
@@ -124,6 +125,8 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
         leaving.current = false;
         // Another menu was opened meanwhile: the focus goes back when that one closes.
         if (openRef.current) return;
+        // Told only now, if the bar was gone to as a dialog closed.
+        const to = known ?? fromRef.current;
         const at = document.activeElement;
         // A click elsewhere put it somewhere on purpose.
         const elsewhere = at && at !== document.body && !inMenuBar(at);
@@ -131,7 +134,7 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
           giveBack(to);
           return;
         }
-        if (from.current === to) from.current = null;
+        if (fromRef.current === to) fromRef.current = null;
         if (!elsewhere && at instanceof HTMLElement) at.blur();
       });
     });
@@ -152,8 +155,8 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
 
   const run = (command: CommandId | (() => unknown)) => {
     setOpen(undefined);
-    const to = from.current;
-    from.current = null;
+    const to = fromRef.current;
+    fromRef.current = null;
     // Once the menu has gone (the shortcuts' guard) and the focus is where it was, so the action
     // finds what a key press would; one that moves the focus then wins.
     requestAnimationFrame(() => {
@@ -175,14 +178,14 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
     const onFocusOut = (e: FocusEvent) => {
       const left = e.composedPath()[0];
       if (inMenuBar(e.relatedTarget) && left instanceof HTMLElement && !inMenuBar(left)) {
-        from.current = left;
+        fromRef.current = left;
       }
     };
     window.addEventListener('focusout', onFocusOut, true);
     return () => {
       window.removeEventListener('focusout', onFocusOut, true);
     };
-  }, []);
+  }, [fromRef]);
 
   // Alt alone and F10 go to the bar, and leave it. A press outside closes its menu.
   const toggleRef = useRef<() => void>(() => undefined);
@@ -193,7 +196,7 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
       if (openRef.current || inMenuBar(document.activeElement)) leave();
       // A dialog or another menu keeps the keys.
       else if (!overlayOpen()) {
-        from.current = deepActiveElement();
+        fromRef.current = deepActiveElement();
         focusTitle('file');
       }
     };
@@ -231,7 +234,7 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
         leaveRef.current();
       } else if (!shown && !leaving.current && !deepActiveElement()) {
         // Coming to the bar from nowhere: what was kept is stale.
-        from.current = null;
+        fromRef.current = null;
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -246,7 +249,7 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
       window.removeEventListener('wheel', other, true);
       window.removeEventListener('blur', other);
     };
-  }, []);
+  }, [fromRef]);
 
   // The bar's own keys: on its titles, and ← → and Tab from inside a menu.
   const onKeyDown = (e: ReactKey<HTMLDivElement>) => {

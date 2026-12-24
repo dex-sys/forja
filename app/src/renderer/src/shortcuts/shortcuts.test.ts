@@ -30,6 +30,7 @@ const SHARED: Readonly<Record<string, readonly ShortcutId[]>> = {
   'Ctrl+Z': ['undo', 'egoUndo'],
   'Ctrl+Shift+Z': ['redo', 'egoRedo'],
   Delete: ['egoRemove', 'markDelete'],
+  F2: ['rename', 'markEdit', 'renameInTree'],
   '↑': ['goToChoose', 'traceMove', 'rows'],
   '↓': ['goToChoose', 'toResults', 'traceMove', 'rows'],
   '←': ['traceMove', 'branches'],

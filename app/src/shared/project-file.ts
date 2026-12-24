@@ -2,6 +2,8 @@
 // may come from someone else, so everything in it is checked and limited; fields this version does
 // not know are kept, and written back as they were.
 
+import { nameProblem } from './java-name';
+import { MAX_RENAMES } from './protocol';
 import { MAX_FILTER_QUERY } from './tree';
 
 export const PROJECT_FORMAT = 'forja-project';
@@ -65,6 +67,15 @@ export interface Note {
   /** ISO 8601, in UTC. */
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+/** A name the user gave a symbol (S3-01). */
+export interface Rename {
+  /** The raw id of a class, a method or a field, or the `renameId` of a parameter or variable. */
+  readonly node: string;
+  readonly name: string;
+  /** The jadx that made the id of a `#var:` variable: another one may number them otherwise. */
+  readonly jadx?: string;
 }
 
 /** What changed in the notes: those added or edited, whole, and the ids of those deleted. */
@@ -315,14 +326,39 @@ export function bookmarkOf(v: unknown): Bookmark | null {
   }
 }
 
-/** What the file knows of one kind of mark: notes, or bookmarks. */
+const RENAME_FIELDS = ['node', 'name', 'jadx'];
+
+/** The fields this version knows of a rename, or `null` if `v` is not one. */
+export function renameOf(v: unknown): Rename | null {
+  if (!isObject(v)) return null;
+  const { node, name, jadx } = v;
+  if (!isText(node) || typeof name !== 'string' || nameProblem(name) !== null) return null;
+  if (jadx !== undefined && !isText(jadx)) return null;
+  return { node, name, ...(jadx !== undefined && { jadx }) };
+}
+
+/** What the file knows of one kind of mark: notes, bookmarks or renames. */
 interface Kind<T> {
   readonly of: (v: unknown) => T | null;
   readonly fields: readonly string[];
   readonly max: number;
+  /** There is one entry of each. */
+  readonly key: (mark: T) => string;
 }
-const NOTES: Kind<Note> = { of: noteOf, fields: NOTE_FIELDS, max: MAX_NOTES };
-const BOOKMARKS: Kind<Bookmark> = { of: bookmarkOf, fields: BOOKMARK_FIELDS, max: MAX_BOOKMARKS };
+const byId = (mark: { readonly id: string }) => mark.id;
+const NOTES: Kind<Note> = { of: noteOf, fields: NOTE_FIELDS, max: MAX_NOTES, key: byId };
+const BOOKMARKS: Kind<Bookmark> = {
+  of: bookmarkOf,
+  fields: BOOKMARK_FIELDS,
+  max: MAX_BOOKMARKS,
+  key: byId,
+};
+const RENAMES: Kind<Rename> = {
+  of: renameOf,
+  fields: RENAME_FIELDS,
+  max: MAX_RENAMES,
+  key: (r) => r.node,
+};
 
 interface Mark {
   readonly id: string;
@@ -331,15 +367,15 @@ interface Mark {
 }
 
 /** The marks of a list of the file, and the entries that are not one: the file keeps those. */
-function readMarks<T extends Mark>(entries: readonly unknown[], kind: Kind<T>) {
+function readMarks<T>(entries: readonly unknown[], kind: Kind<T>) {
   const marks: { mark: T; raw: object }[] = [];
   const unread: unknown[] = [];
   const ids = new Set<string>();
   for (const raw of entries) {
     const mark = marks.length < kind.max ? kind.of(raw) : null;
-    if (!mark || ids.has(mark.id)) unread.push(raw);
+    if (!mark || ids.has(kind.key(mark))) unread.push(raw);
     else {
-      ids.add(mark.id);
+      ids.add(kind.key(mark));
       marks.push({ mark, raw: raw as object });
     }
   }
@@ -347,16 +383,16 @@ function readMarks<T extends Mark>(entries: readonly unknown[], kind: Kind<T>) {
 }
 
 /** `marks` as the list of the file, each with the fields only the file knows; unread ones stay. */
-function writeMarks<T extends Mark>(
+function writeMarks<T extends object>(
   entries: readonly unknown[],
   marks: readonly T[],
   kind: Kind<T>,
 ): unknown[] {
   const { marks: before, unread } = readMarks(entries, kind);
-  const raws = new Map(before.map((m) => [m.mark.id, m.raw]));
+  const raws = new Map(before.map((m) => [kind.key(m.mark), m.raw]));
   const written = marks.map((mark) => {
     // What this version knows and the mark no longer has, goes from the file too.
-    const unknown = Object.entries(raws.get(mark.id) ?? {}).filter(
+    const unknown = Object.entries(raws.get(kind.key(mark)) ?? {}).filter(
       ([key]) => !kind.fields.includes(key),
     );
     return ordered({ ...Object.fromEntries(unknown), ...mark }, kind.fields);
@@ -364,7 +400,7 @@ function writeMarks<T extends Mark>(
   return [...written, ...unread];
 }
 
-const marksIn = <T extends Mark>(entries: readonly unknown[], kind: Kind<T>): T[] =>
+const marksIn = <T>(entries: readonly unknown[], kind: Kind<T>): T[] =>
   readMarks(entries, kind).marks.map((m) => m.mark);
 
 export function notesOf(file: ProjectFile): { notes: Note[]; unread: number } {
@@ -386,6 +422,40 @@ export const withBookmarks = (
   file: ProjectFile,
   bookmarks: readonly Bookmark[],
 ): ProjectFile => ({ ...file, bookmarks: writeMarks(file.bookmarks, bookmarks, BOOKMARKS) });
+
+export function renamesOf(file: ProjectFile): { renames: Rename[]; unread: number } {
+  const { marks, unread } = readMarks(file.renames, RENAMES);
+  return { renames: marks.map((m) => m.mark), unread: unread.length };
+}
+
+/**
+ * `file` with `node` called `name`, or with its name taken back (null). The engine renames a whole
+ * family at once, so there is one entry for it: those of `family` go. `before` is the name the
+ * file had for it, for undo.
+ */
+export function applyRename(
+  file: ProjectFile,
+  node: string,
+  family: readonly string[],
+  name: string | null,
+  jadx: string,
+): { readonly file: ProjectFile; readonly before: string | null } {
+  const ids = new Set([node, ...family]);
+  const { marks } = readMarks(file.renames, RENAMES);
+  const mine = marks.filter((m) => ids.has(m.mark.node));
+  const before = (mine.find((m) => m.mark.node === node) ?? mine[0])?.mark.name ?? null;
+  // Every entry of theirs goes, a second one too; what is not an entry stays as it is.
+  const renames: unknown[] = file.renames.filter((raw) => {
+    const entry = renameOf(raw);
+    return !entry || !ids.has(entry.node);
+  });
+  if (name !== null) {
+    const old = mine.find((m) => m.mark.node === node)?.raw;
+    const entry = { ...old, node, name, ...(node.includes('#var:') && { jadx }) };
+    renames.push(ordered(entry, RENAME_FIELDS));
+  }
+  return { file: { ...file, renames }, before };
+}
 
 /** Those edited stay where they were, new ones go last. */
 function changed<T extends Mark>(
@@ -432,9 +502,19 @@ const newer = (a: string, b: string) => Date.parse(a) > Date.parse(b);
  */
 export function joinMarks(
   file: ProjectFile,
-  meanwhile: { readonly notes: readonly Note[]; readonly bookmarks: readonly Bookmark[] },
+  meanwhile: {
+    readonly notes: readonly Note[];
+    readonly bookmarks: readonly Bookmark[];
+    readonly renames?: readonly Rename[];
+  },
 ): ProjectFile {
   let next = file;
+  // Those made meanwhile go last: of two of one family, the engine keeps the later one.
+  if (meanwhile.renames?.length) {
+    const again = new Set(meanwhile.renames.map((r) => r.node));
+    const kept = marksIn(file.renames, RENAMES).filter((r) => !again.has(r.node));
+    next = { ...next, renames: writeMarks(file.renames, [...kept, ...meanwhile.renames], RENAMES) };
+  }
   if (meanwhile.notes.length) {
     const notes = joined(marksIn(file.notes, NOTES), meanwhile.notes, (there, mine) =>
       newer(there.updatedAt, mine.updatedAt),

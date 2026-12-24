@@ -1,5 +1,5 @@
 // The user's work as a value (S3-05, S3-04): notes and bookmarks, with one stack of steps to undo
-// and redo both. Renames (S3-03) are to join them.
+// and redo them and the renames (S3-01), which the store does itself: the engine has to answer.
 import {
   MAX_BOOKMARK_NAME,
   MAX_BOOKMARKS,
@@ -13,8 +13,19 @@ import type { NoteAnchor } from '@shared/protocol';
 
 export const MAX_STEPS = 100;
 
+/** A rename done: the names the project had and has (null: its own), and the ones shown. */
+export interface RenameStep {
+  readonly kind: 'rename';
+  readonly node: string;
+  /** What it was called before, and after, as the code wrote it. */
+  readonly label: string;
+  readonly name: string;
+  readonly from: string | null;
+  readonly to: string | null;
+}
+
 /** `null` before: it did not exist. `null` after: it was deleted. */
-export type Step =
+export type MarkStep =
   | { readonly kind: 'note'; readonly before: Note | null; readonly after: Note | null }
   | {
       readonly kind: 'bookmark';
@@ -23,6 +34,8 @@ export type Step =
       /** Deleted with it: a line's flag can be of several. */
       readonly others?: readonly Bookmark[];
     };
+
+export type Step = MarkStep | RenameStep;
 
 export interface Edits {
   readonly notes: readonly Note[];
@@ -69,7 +82,7 @@ const toChange = <T extends { readonly id: string }>(from: T | null, to: T | nul
   to ? { set: [to], remove: [] } : { set: [], remove: from ? [from.id] : [] };
 
 /** `edits` with one mark gone from `from` to `to`, and the change for the file. */
-function moved(edits: Edits, step: Step, backwards: boolean): Done {
+function moved(edits: Edits, step: MarkStep, backwards: boolean): Done {
   if (step.kind === 'note') {
     const [from, to] = backwards ? [step.after, step.before] : [step.before, step.after];
     return {
@@ -96,12 +109,29 @@ function moved(edits: Edits, step: Step, backwards: boolean): Done {
   };
 }
 
-function done(edits: Edits, step: Step): Done {
-  const next = moved(edits, step, false);
+/** `edits` with `step` as the last thing done. */
+export const pushStep = (edits: Edits, step: Step): Edits => ({
+  ...edits,
+  undo: [...edits.undo, step].slice(-MAX_STEPS),
+  redo: [],
+});
+
+/**
+ * A rename undone or redone: it leaves its stack wherever it is by now, and goes to the other one
+ * only if nothing was done meanwhile (`keep`), or if it was not refused.
+ */
+export function takeStep(edits: Edits, step: RenameStep, way: 'undo' | 'redo', keep: boolean): Edits {
+  const other = way === 'undo' ? 'redo' : 'undo';
   return {
-    ...next,
-    edits: { ...next.edits, undo: [...edits.undo, step].slice(-MAX_STEPS), redo: [] },
+    ...edits,
+    [way]: edits[way].filter((s) => s !== step),
+    ...(keep && { [other]: [...edits[other], step] }),
   };
+}
+
+function done(edits: Edits, step: MarkStep): Done {
+  const next = moved(edits, step, false);
+  return { ...next, edits: pushStep(next.edits, step) };
 }
 
 /** The text as a note keeps it, or '' for one with nothing to say. */
@@ -208,9 +238,10 @@ export function deleteBookmarks(edits: Edits, ids: readonly string[]): Done | nu
   });
 }
 
+/** `null` with nothing to undo, or with a rename on top: that one is the engine's to undo. */
 export function undo(edits: Edits): Done | null {
   const step = edits.undo.at(-1);
-  if (!step) return null;
+  if (!step || step.kind === 'rename') return null;
   const next = moved(edits, step, true);
   return {
     ...next,
@@ -220,7 +251,7 @@ export function undo(edits: Edits): Done | null {
 
 export function redo(edits: Edits): Done | null {
   const step = edits.redo.at(-1);
-  if (!step) return null;
+  if (!step || step.kind === 'rename') return null;
   const next = moved(edits, step, false);
   return {
     ...next,

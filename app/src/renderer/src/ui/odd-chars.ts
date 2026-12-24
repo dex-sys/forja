@@ -14,6 +14,11 @@ const UNSEEN = new RegExp(`^${UNSEEN_CLASS}$`, 'u');
 
 export const isUnseen = (char: string): boolean => hasOdd(char) && UNSEEN.test(char);
 
+/** A name from the APK for an attribute, where nothing can mark it: the unseen spelled out. */
+export function plainText(text: string): string {
+  return Array.from(text, (c) => (isUnseen(c) ? codeLabel(c.codePointAt(0) ?? 0) : c)).join('');
+}
+
 /**
  * What the editor draws as a dot (`highlightSpecialChars`): every character `isUnseen` covers,
  * and the ASCII controls but tabs and line breaks.

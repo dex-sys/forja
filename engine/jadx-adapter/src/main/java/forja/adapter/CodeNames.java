@@ -22,6 +22,19 @@ final class CodeNames {
         };
     }
 
+    /** Whether {@code code} has {@code name} as a whole identifier, wherever that is. */
+    static boolean hasWord(String code, String name) {
+        for (int at = code.indexOf(name); at >= 0; at = code.indexOf(name, at + 1)) {
+            int end = at + name.length();
+            if ((at == 0 || !Character.isJavaIdentifierPart(code.codePointBefore(at)))
+                    && (end == code.length()
+                            || !Character.isJavaIdentifierPart(code.codePointAt(end)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean ascii(String text) {
         for (int i = 0; i < text.length(); i++) if (text.charAt(i) > 0x7f) return false;
         return true;

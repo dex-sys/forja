@@ -2,8 +2,10 @@ package forja.adapter;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
@@ -77,6 +79,21 @@ final class CodeTexts {
                 || texts.putIfAbsent(key, new Stored(data, raw.length)) != null) {
             bytes.addAndGet(-data.length);
         }
+    }
+
+    /** The keys whose text {@code wanted} takes. In parallel: each text is inflated to be read. */
+    List<String> keysWhere(Predicate<String> wanted) {
+        return texts.keySet().parallelStream()
+                .filter(key -> {
+                    String text = get(key);
+                    return text != null && wanted.test(text);
+                })
+                .toList();
+    }
+
+    void remove(String key) {
+        Stored old = texts.remove(key);
+        if (old != null) bytes.addAndGet(-old.data.length);
     }
 
     int size() {

@@ -78,7 +78,16 @@
       ]
     },
     "renames": {
-      "type": "array"
+      "type": "array",
+      "description": "Each entry is a rename (definitions/rename), one for each node, 10000 at most. Forja does not apply one that is not, and writes it back as it was.",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/rename"
+          },
+          {}
+        ]
+      }
     },
     "notes": {
       "type": "array",
@@ -226,6 +235,34 @@
     }
   },
   "definitions": {
+    "rename": {
+      "type": "object",
+      "required": [
+        "node",
+        "name"
+      ],
+      "properties": {
+        "node": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\u0000]*$",
+          "description": "A class, method or field with its original name; or a parameter (#arg:n) or local variable (#var:register:ssa) of a method."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A Java identifier."
+        },
+        "jadx": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The jadx that numbered a local variable: another one does not apply it."
+        }
+      }
+    },
     "note": {
       "type": "object",
       "required": [

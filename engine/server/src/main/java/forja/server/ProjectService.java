@@ -24,6 +24,8 @@ import forja.protocol.MethodSignatureResult;
 import forja.protocol.NodeDescribeParams;
 import forja.protocol.NodeDescribeResult;
 import forja.protocol.NodeIds;
+import forja.protocol.NodeRenameParams;
+import forja.protocol.NodeRenameResult;
 import forja.protocol.NoteAnchor;
 import forja.protocol.NoteAnchorParams;
 import forja.protocol.NotePlacesParams;
@@ -32,6 +34,9 @@ import forja.protocol.OpenPhase;
 import forja.protocol.OpenProjectParams;
 import forja.protocol.OpenProjectResult;
 import forja.protocol.ProjectSummary;
+import forja.protocol.RenameEntry;
+import forja.protocol.RenamesSetParams;
+import forja.protocol.RenamesSetResult;
 import forja.protocol.ResourceContentParams;
 import forja.protocol.ResourceContentResult;
 import forja.protocol.ResourceStringsParams;
@@ -129,6 +134,17 @@ public final class ProjectService {
      * Where the traces and the call graphs run, one at a time: they share what they read (S3-16).
      */
     private final Executor tracer;
+
+    /**
+     * Where the renames run, one at a time and in the order they came: one may wait minutes for a
+     * class being decompiled, and must not hold a shared worker meanwhile.
+     */
+    private final Executor renamer =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "forja-renamer");
+                t.setDaemon(true);
+                return t;
+            });
 
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
     private JadxProject current; // guarded by lock
@@ -499,6 +515,44 @@ public final class ProjectService {
                 ctx ->
                         withProject(
                                 p -> new NodeDescribeResult(p.describe(ids, ctx::checkCancelled))));
+    }
+
+    /** Longer than any id the APK can give; only guards against a runaway request. */
+    static final int MAX_NODE_ID = 70_000;
+
+    /** Gives a symbol another name, or its old one back (S3-01). */
+    @JsonRequest("node/rename")
+    public CompletableFuture<NodeRenameResult> rename(NodeRenameParams params) {
+        if (params == null || params.nodeId() == null || params.nodeId().length() > MAX_NODE_ID) {
+            return invalidParams("node/rename needs a nodeId.");
+        }
+        String id = params.nodeId();
+        String name = params.name();
+        return tasks.submit(
+                "Rename " + id,
+                null,
+                renamer,
+                ctx -> withProject(p -> p.rename(id, name, ctx::checkCancelled)));
+    }
+
+    /** All the names the user gave, when a project opens. */
+    @JsonRequest("renames/set")
+    public CompletableFuture<RenamesSetResult> setRenames(RenamesSetParams params) {
+        if (params == null
+                || params.renames() == null
+                || params.renames().size() > RenamesSetParams.MAX_RENAMES
+                || params.renames().stream()
+                        .anyMatch(r ->
+                                r == null || r.node() == null || r.node().length() > MAX_NODE_ID)) {
+            return invalidParams(
+                    "renames/set takes at most " + RenamesSetParams.MAX_RENAMES + " renames.");
+        }
+        List<RenameEntry> renames = params.renames();
+        return tasks.submit(
+                "Rename",
+                null,
+                renamer,
+                ctx -> withProject(p -> p.setRenames(renames, ctx::checkCancelled)));
     }
 
     /** A method as a Frida script names it (S3-06). Nothing is decompiled. */

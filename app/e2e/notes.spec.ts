@@ -493,6 +493,23 @@ test('a note that is slow to find does not take the user back to it', async ({ l
   await expect(code(page, 'MainActivity.java')).toBeVisible();
 });
 
+test('the panel does not take the focus from a row the user is on already', async ({ launch }) => {
+  const forja = await launch({ open: false });
+  const { page } = forja;
+  await withNotes(forja, 'Greeter', [note('a', id('Greeter'), 'the first')]);
+  // Frames that take their time, as in a busy window.
+  await page.evaluate(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) =>
+      real(() => window.setTimeout(() => { f(performance.now()); }, 200));
+  });
+  await page.keyboard.press('Control+Shift+N');
+  const mine = row(page, 'the first');
+  await mine.focus();
+  await page.waitForTimeout(800);
+  await expect(mine).toBeFocused();
+});
+
 test('what the engine cannot answer about a note is said, and loses none', async ({ launch }) => {
   const forja = await launch({ open: false });
   const { app, page } = forja;
@@ -557,6 +574,23 @@ test('keys typed elsewhere while a box is on its way are not the note’s', asyn
   await letGo(app);
   await tabs(page).filter({ hasText: 'Greeter' }).click();
   await expect(lineOf(page, 'typed in time')).toContainText('count++');
+});
+
+test('a note typed and entered before its box can open is kept', async ({ launch }) => {
+  const { app, page } = await launch();
+  const editor = await greeter(page);
+  await hold(app, 'notes:anchor');
+  await caretIn(editor, 'concat');
+  await editor.press(';');
+  await page.keyboard.type('at once');
+  await page.keyboard.press('Enter');
+  // Entered: these keys are the code's again, not the note's.
+  await page.keyboard.press('ArrowUp');
+  await letGo(app);
+  await expect(lineOf(page, 'at once')).toContainText('concat');
+  await expect(codeRegion(page).locator('.cm-note')).toHaveText('at once');
+  await expect(box(page)).toBeHidden();
+  await expect(editor).toBeFocused();
 });
 
 test('one project’s notes are never another’s, and a full one says so', async ({ launch }) => {

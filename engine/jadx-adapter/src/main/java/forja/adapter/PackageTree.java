@@ -16,8 +16,10 @@ import jadx.core.dex.nodes.FieldNode;
 import jadx.core.dex.nodes.MethodNode;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -39,7 +41,7 @@ import java.util.function.ToIntFunction;
  *       inlined in their parent's code), but they still have an id for {@code class/code}. Which
  *       ones are visible is decided once, right after loading: decompiling changes jadx's flags,
  *       and the tree must not change under the user's feet.
- *   <li>Structure and ids use raw names; renames (Sprint 3) will only change display names.
+ *   <li>Structure and ids use raw names; renames (S3-01) only change display names.
  * </ul>
  *
  * <p>Immutable after construction, so it is safe to read from any thread.
@@ -95,10 +97,10 @@ final class PackageTree {
     private static final class Members {
         final List<FieldNode> fields;
         final AccessInfo[] fieldFlags;
-        final String[] fieldNames;
+        volatile String[] fieldNames; // replaced, never written: the user renames (S3-01)
         final List<MethodNode> methods;
         final AccessInfo[] methodFlags;
-        final String[] methodNames;
+        volatile String[] methodNames;
 
         /** The methods' first lines, read the first time they are needed. */
         private volatile int[] lines;
@@ -157,12 +159,33 @@ final class PackageTree {
         final String fullName; // raw, dotted; "" for the root
         final String segment;
         final TreeMap<String, Pkg> subs = new TreeMap<>(BY_NAME);
-        final List<ClassNode> classes = new ArrayList<>();
+        volatile List<ClassNode> classes = new ArrayList<>(); // replaced once built
         int total; // top-level classes here and below
 
         Pkg(String fullName, String segment) {
             this.fullName = fullName;
             this.segment = segment;
+        }
+    }
+
+    /** Takes the names the user gave or took back (S3-01); the nodes are the same. */
+    void renamed(Collection<ClassNode> renamedClasses, Collection<ClassNode> membersOf) {
+        for (ClassNode cls : membersOf) {
+            Members m = members.get(cls);
+            if (m == null) continue;
+            m.fieldNames = m.fields.stream().map(FieldNode::getAlias).toArray(String[]::new);
+            m.methodNames = m.methods.stream().map(MethodNode::getAlias).toArray(String[]::new);
+        }
+        var resort = new HashSet<Pkg>();
+        for (ClassNode cls : renamedClasses) {
+            if (outer.containsKey(cls)) continue; // inner ones are in the order of the code
+            Pkg pkg = packages.get(NodeIds.ofPackage(cls.getClassInfo().getPackage()));
+            if (pkg != null) resort.add(pkg);
+        }
+        for (Pkg pkg : resort) {
+            var sorted = new ArrayList<>(pkg.classes);
+            sorted.sort(CLASSES_BY_NAME);
+            pkg.classes = List.copyOf(sorted);
         }
     }
 

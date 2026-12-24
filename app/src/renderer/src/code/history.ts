@@ -47,6 +47,18 @@ export function visit<T>(history: History<T>, here: Visit<T> | null, to: Visit<T
   return { visits: visitsKept, index: visitsKept.length - 1 };
 }
 
+/** The visits with the places in changed code found anew (S3-01); see tabs' `renamed`. */
+export function renamedVisits<T extends object>(
+  history: History<T>,
+  changed: (classId: string) => boolean,
+  restored: (target: T) => T,
+): History<T> {
+  const visits = history.visits.map((v) =>
+    v.target && changed(v.node.id) ? { ...v, target: restored(v.target) } : v,
+  );
+  return { ...history, visits };
+}
+
 export function canGoBack(history: History<unknown>): boolean {
   return history.index > 0;
 }
