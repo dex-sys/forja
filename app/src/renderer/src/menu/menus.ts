@@ -112,7 +112,7 @@ export const MENUS: readonly MenuSpec[] = [
       item('closeOthers'),
     ],
   },
-  { id: 'help', entries: [item('shortcuts')] },
+  { id: 'help', entries: [item('shortcuts'), 'separator', { id: 'about' }] },
 ];
 
 /** The shortcuts with no item of their own, and why. */

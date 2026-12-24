@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
+import { AboutChannels, type AboutInfo, type LicenceComponent } from '@shared/about';
 import { type EngineStatus, IpcChannels } from '@shared/engine-status';
 import {
   ProjectChannels,
@@ -251,6 +252,17 @@ const api = {
       >,
     cancel: (request: number): Promise<void> =>
       ipcRenderer.invoke(NoteChannels.cancel, request) as Promise<void>,
+  },
+  /** "About Forja" (S3-10): versions and licences. */
+  about: {
+    info: (): Promise<AboutInfo> => ipcRenderer.invoke(AboutChannels.info) as Promise<AboutInfo>,
+    /** `null` in a build with no licence inventory. */
+    licences: (): Promise<readonly LicenceComponent[] | null> =>
+      ipcRenderer.invoke(AboutChannels.licences) as Promise<readonly LicenceComponent[] | null>,
+    licence: (id: string): Promise<string> =>
+      ipcRenderer.invoke(AboutChannels.licence, id) as Promise<string>,
+    showInFolder: (id: string): Promise<void> =>
+      ipcRenderer.invoke(AboutChannels.showInFolder, id) as Promise<void>,
   },
   window: {
     state: (): Promise<WindowState | null> =>

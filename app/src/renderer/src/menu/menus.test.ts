@@ -25,7 +25,7 @@ describe('the menu bar', () => {
 
   it('disables what nothing runs', () => {
     const help = MENUS.find((m) => m.id === 'help');
-    expect(help && disabledIn(help, () => false)).toEqual(['shortcuts']);
+    expect(help && disabledIn(help, () => false)).toEqual(['shortcuts', 'about']);
     expect(help && disabledIn(help, () => true)).toEqual([]);
   });
 
