@@ -68,6 +68,14 @@ async function find(page: Page, text: string): Promise<void> {
   await input.press('Escape');
 }
 
+test('a class just opened, with the caret on its first line', async ({ launch }) => {
+  const { page } = await launch({ from: CALLS_APK });
+  const editor = await vault(page);
+  await editor.press('Control+Shift+K');
+  await expect(tab(page, 'Vault')).toHaveAttribute('aria-selected', 'true');
+  await expect(selected(page)).toBeFocused();
+});
+
 test('from a function to the calls of its class and back, all with the keyboard', async ({
   launch,
 }) => {

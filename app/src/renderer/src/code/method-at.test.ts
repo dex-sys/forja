@@ -202,10 +202,17 @@ describe('the class a calls graph is shown of (S2-18)', () => {
     }
   });
 
+  it('is the one of the file above its first line and below its last', () => {
+    // Where the caret is when a class is opened.
+    const outer = { classId: 'La/Outer;', name: 'Outer', method: null };
+    expect(at('package')).toEqual(outer);
+    expect(classAt(JAVA, JAVA_NOTES, JAVA.length, 'java')).toEqual(outer);
+    expect(classAt('package a;\n', [], 0, 'java')).toBeNull();
+  });
+
   it('is read in the smali too, and nowhere else', () => {
     const smali = classAt(SMALI, SMALI_NOTES, SMALI.indexOf('.registers'), 'smali');
     expect(smali?.method?.startsWith(`${smali.classId}->`)).toBe(true);
-    expect(classAt(JAVA, JAVA_NOTES, JAVA.indexOf('package'), 'java')).toBeNull();
     expect(classAt(JAVA, JAVA_NOTES, JAVA.indexOf('go(i)'), 'xml')).toBeNull();
   });
 });

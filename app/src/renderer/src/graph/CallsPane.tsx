@@ -588,7 +588,7 @@ function Details({
         </p>
       ))}
       {node ? (
-        <>
+        <div className={cx(styles.actions)}>
           <Button
             isDisabled={!node.inApp}
             onPress={() => {
@@ -597,12 +597,8 @@ function Details({
           >
             {strings.calls.show}
           </Button>
-          {hasFlow(node) && (
-            <div className={cx(styles.follow)}>
-              <Button onPress={onFlow}>{strings.calls.flow}</Button>
-            </div>
-          )}
-        </>
+          {hasFlow(node) && <Button onPress={onFlow}>{strings.calls.flow}</Button>}
+        </div>
       ) : (
         <Button onPress={onToggle}>{box.open ? strings.calls.fold : strings.calls.unfold}</Button>
       )}

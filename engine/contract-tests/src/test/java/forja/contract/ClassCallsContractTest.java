@@ -272,6 +272,13 @@ class ClassCallsContractTest {
     }
 
     @Test
+    void anInitializerRunsByItselfEvenWhenTheCompilerAddedIt() {
+        ClassCallsResult r = calls("Started");
+        assertThat(nodes(r)).containsExactly("Started.<clinit>()", "Started.first()");
+        assertThat(edges(r)).containsExactly("Started.<clinit>() -> Started.first()");
+    }
+
+    @Test
     void theSuperOfEveryConstructorIsLeftOutButNotAnObjectOfItsOwn() {
         assertThat(edges(calls("Alone"))).isEmpty();
         assertThat(nodes(calls("Alone"))).containsExactly("Alone.hidden()");

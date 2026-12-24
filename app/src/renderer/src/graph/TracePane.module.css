@@ -450,6 +450,11 @@
 .follow {
   margin: 0 0 var(--space-4);
 }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
 .problem {
   color: var(--color-danger);
 }

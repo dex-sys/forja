@@ -522,7 +522,8 @@ export interface ClassSymbol {
 
 /**
  * The class a calls graph is shown of (S2-18): the one named at `pos` (a `new` names it too), or
- * else the innermost one `pos` is in. Only a class around has a method to start in: asked of a
+ * else the innermost one `pos` is in; out of all of them, as when a class was just opened, the one
+ * of the file. Only a class around has a method to start in: asked of a
  * name, the graph is of that class and not of where the name is.
  */
 export function classAt(
@@ -547,7 +548,10 @@ export function classAt(
       ? // Any class declared on a line around: an anonymous one has no `class` header.
         aroundJava(code, annotations, pos, (list) => list.find((a) => a[2] === 'class'))
       : classOfSmali(code, annotations, pos);
-  if (!around) return null;
+  if (!around) {
+    const top = annotations.find(([, , kind, , declaration]) => kind === 'class' && declaration);
+    return top ? { classId: top[3], name: nameOf(code, top), method: null } : null;
+  }
   const classId = around[3];
   const method = methodAt(code, annotations, pos, view)?.nodeId;
   return {

@@ -239,14 +239,14 @@ final class Calls {
     // --- The answer ------------------------------------------------------------------------------
 
     private ClassCallsResult result(String classId, Set<MethodNode> own, boolean partial) {
-        // What the compiler added and nothing calls is not there to be read.
+        // What the compiler added and nothing calls is not there to be read. An initialiser runs by
+        // itself.
         var called = new HashSet<String>();
         for (EdgeKey k : edges.keySet()) if (!k.from.equals(k.to)) called.add(k.to);
         var unseen = new HashSet<String>();
         for (MethodNode m : own) {
-            if (m.getAccessFlags().isSynthetic() && !called.contains(Ids.of(m))) {
-                unseen.add(Ids.of(m));
-            }
+            if (!m.getAccessFlags().isSynthetic() || m.getMethodInfo().isClassInit()) continue;
+            if (!called.contains(Ids.of(m))) unseen.add(Ids.of(m));
         }
         edges.keySet().removeIf(k -> unseen.contains(k.from));
 

@@ -482,7 +482,7 @@ export function App() {
         name,
         owner,
         at,
-      }: Omit<FlowTarget, 'at'> & { readonly at: FlowTarget['at'] | null }) => {
+      }: Omit<FlowTarget, 'at' | 'inside'> & { readonly at: FlowTarget['at'] | null }) => {
         for (const tab of tabsHere.tabs) {
           if (isCodeNode(tab.node)) continue;
           const open = traced.flows.get(tab.node.id);
