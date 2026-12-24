@@ -1,3 +1,4 @@
+import { ENGINE_STOPPED } from '@shared/project';
 import type { ResourceStringsResult, StringRow } from '@shared/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { copyOf } from './table-model';
@@ -68,6 +69,29 @@ describe('the strings table', () => {
     expect(store.snapshot().defaults.rows).toHaveLength(4);
     store.run();
     expect(run.asked).toHaveLength(3);
+  });
+
+  it('asks again, when the engine is back, for what it could not answer', async () => {
+    const run = engine(tables);
+    let stopped = false;
+    const store = new TableStore({
+      ...run.api,
+      strings: (request, locale, from) => {
+        if (locale === '' && from === 2) stopped = true;
+        return stopped
+          ? Promise.reject(new Error(ENGINE_STOPPED))
+          : run.api.strings(request, locale, from);
+      },
+    });
+    store.run();
+    await settle();
+    expect(store.snapshot().loaded).toMatchObject({ status: 'failed', error: ENGINE_STOPPED });
+    stopped = false;
+    const asked = run.asked.length;
+    store.engineBack();
+    await settle();
+    // Cut at the same place: it asked from the start.
+    expect(run.asked.slice(asked)).toEqual([['', 0]]);
   });
 
   it('shows the first language of an APK without default values', async () => {

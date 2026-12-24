@@ -85,6 +85,8 @@ const api = {
       ipcRenderer.invoke(ProjectChannels.openRecent, path) as Promise<void>,
     cancelOpen: (): Promise<void> =>
       ipcRenderer.invoke(ProjectChannels.cancelOpen) as Promise<void>,
+    /** Restarts the engine and opens the project on screen in it again (S3-11). */
+    recover: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.recover) as Promise<void>,
     /** The work kept for the open project (S3-02); `null` if there is none. */
     work: (): Promise<WorkAnswer | null> =>
       ipcRenderer.invoke(ProjectChannels.work) as Promise<WorkAnswer | null>,

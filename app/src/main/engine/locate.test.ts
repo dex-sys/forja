@@ -38,6 +38,14 @@ describe('engineCommand', () => {
     );
   });
 
+  it('has the engine end, saying so on stderr, when it runs out of memory', () => {
+    const root = devTree();
+    const args = engineCommand(base(root)).args;
+    expect(args).toContain('-XX:+ExitOnOutOfMemoryError');
+    // Without it the JVM writes that line to stdout, the JSON-RPC channel.
+    expect(args).toContain('-XX:+DisplayVMOutputToStderr');
+  });
+
   it('caps the heap at min(50 % of RAM, 4 GB)', () => {
     const root = devTree();
     expect(engineCommand(base(root)).args).toContain('-Xmx4096m');

@@ -9,7 +9,7 @@ import {
 } from './calls-service';
 
 const project = { name: 'a.apk', sizeBytes: 1, sha256: 'x', classCount: 1, loadMillis: 1, jadxVersion: '1' };
-const open: ProjectState = { kind: 'open', path: '/a.apk', project, roots: [] };
+const open: ProjectState = { kind: 'open', path: '/a.apk', project, roots: [], engine: 'ready', life: 0 };
 
 function service(answer: (signal: AbortSignal | undefined) => Promise<unknown>) {
   const sent: [string, unknown][] = [];

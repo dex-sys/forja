@@ -17,6 +17,8 @@ const openState = (project: ProjectSummary): ProjectState => ({
   path: `/apps/${project.name}`,
   project,
   roots: [],
+  engine: 'ready',
+  life: 0,
 });
 const RESULT: SymbolSearchResult = { hits: [], more: false };
 

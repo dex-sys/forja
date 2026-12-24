@@ -1,5 +1,6 @@
 // The state of one flow graph (S2-17), outside React, like the trace's: it outlives its tab, so
 // coming back finds the graph as it was (view, zoom, pan and selection).
+import { ENGINE_STOPPED } from '@shared/project';
 import type { FlowAnswer, FlowView } from '@shared/flow';
 import { ipcErrorMessage } from '../ipc';
 import type { FlowBox, FlowDrawing } from './flow-model';
@@ -214,6 +215,12 @@ export class FlowStore {
     this.#run++;
     if (this.#asking !== null) void this.#api.cancel(this.#asking);
     this.#asking = null;
+  }
+
+  /** The engine is back (S3-11): what it could not answer is asked again. */
+  engineBack(): void {
+    const { status, error } = this.#state;
+    if (status === 'failed' && error === ENGINE_STOPPED) void this.retry();
   }
 
   /** Its tab closed, or its project went: what is drawn stays, for the history to bring back. */

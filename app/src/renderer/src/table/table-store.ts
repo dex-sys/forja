@@ -1,5 +1,6 @@
 // The state of the strings table (S2-11), outside React, like the graphs': it outlives its tab,
 // so coming back finds it as it was (language, filter, selection and scroll).
+import { ENGINE_STOPPED } from '@shared/project';
 import type { ResourceStringsResult, StringLocale, StringRow } from '@shared/protocol';
 import { ipcErrorMessage } from '../ipc';
 import { needleOf, rowMatches, type FilterIn, type Needle } from './table-model';
@@ -206,6 +207,16 @@ export class TableStore {
     // From the start: what was read may no longer be what the engine has.
     this.#put(locale, EMPTY);
     this.#restart();
+    this.run();
+  }
+
+  /** The engine is back (S3-11): what it could not answer is asked again, from the start. */
+  engineBack(): void {
+    for (const [locale, { status, error }] of [...this.#cache]) {
+      if (status !== 'failed' || error !== ENGINE_STOPPED) continue;
+      this.#put(locale, EMPTY);
+      if (locale === this.#state.locale) this.#restart();
+    }
     this.run();
   }
 

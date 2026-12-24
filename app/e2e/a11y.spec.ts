@@ -9,6 +9,7 @@ import {
   caretIn,
   code,
   codeRegion,
+  engineOf,
   expect,
   filterField,
   CALLS_APK,
@@ -345,6 +346,11 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await page.keyboard.press('[');
   await expect(around.locator('[data-box]')).not.toHaveCount(1);
   await check('call graph');
+
+  // The project without its engine (S3-11).
+  process.kill(await engineOf(app), 'SIGKILL');
+  await expect(page.getByRole('button', { name: 'Restart engine' })).toBeVisible();
+  await check('engine stopped');
 
   await judge(found, info);
 });

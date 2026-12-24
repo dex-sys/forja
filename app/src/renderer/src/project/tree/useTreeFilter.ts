@@ -1,5 +1,6 @@
 import { startTransition, useEffect, useState } from 'react';
 import type { TreeFilterResult } from '@shared/protocol';
+import { useEngine } from '../../engine/engine-life';
 import { ipcErrorMessage } from '../../ipc';
 
 /** Typing pauses this long before the engine is asked: one request per burst of keys. */
@@ -27,6 +28,13 @@ export interface TreeFilter {
 export function useTreeFilter(query: string): TreeFilter {
   const [answer, setAnswer] = useState<FilterAnswer | null>(null);
   const trimmed = query.trim();
+  // A filter that failed is asked again when the engine is back (S3-11).
+  const { life } = useEngine();
+  const [again, setAgain] = useState({ life, times: 0 });
+  if (again.life !== life) {
+    setAgain({ life, times: again.times + (answer?.error ? 1 : 0) });
+  }
+  const { times } = again;
   // An emptied query ends the filter: its answer must not show up when the next one starts.
   if (trimmed === '' && answer !== null) setAnswer(null);
 
@@ -61,7 +69,7 @@ export function useTreeFilter(query: string): TreeFilter {
       live = false;
       clearTimeout(timer);
     };
-  }, [trimmed]);
+  }, [trimmed, times]);
 
   return { active: trimmed !== '', answer: trimmed === '' ? null : answer };
 }

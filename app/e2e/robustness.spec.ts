@@ -1,22 +1,200 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { getPriority } from 'node:os';
-import type { Page } from '@playwright/test';
-import { answerOpenDialog, engineOf, expect, projectOpen, screen, test } from './helpers';
+import type { ElectronApplication, Page } from '@playwright/test';
+import {
+  answerOpenDialog,
+  caretIn,
+  caretLine,
+  code,
+  codeRegion,
+  engineOf,
+  expect,
+  filterField,
+  id,
+  openFromFilter,
+  projectOpen,
+  screen,
+  tabs,
+  test,
+  treeRow,
+} from './helpers';
 
-test('the engine killed leaves a notice, and Restart brings it back', async ({ launch }) => {
+const banner = (page: Page) => page.locator('[data-area="banner"]');
+const restartButton = (page: Page) => banner(page).getByRole('button', { name: 'Restart engine' });
+const said = (page: Page) => page.getByRole('status').filter({ hasText: 'The engine is back.' });
+const STOPPED = 'The engine is stopped. Restart it to go on.';
+
+const kill = async (app: ElectronApplication) => {
+  process.kill(await engineOf(app), 'SIGKILL');
+};
+
+/** From wherever the focus is, F6 round the areas to the banner, and Enter. */
+async function restartByKeyboard(page: Page): Promise<void> {
+  for (let i = 0; i < 8; i++) {
+    if (await restartButton(page).evaluate((b) => b === document.activeElement)) break;
+    await page.keyboard.press('F6');
+  }
+  await expect(restartButton(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+}
+
+test('the engine killed: all stays on screen, and Restart brings it all back', async ({
+  launch,
+}) => {
+  const { app, page } = await launch();
+  await projectOpen(page);
+  // A smali tab, a graph, a tree with two branches open and a filter.
+  await openFromFilter(page, 'MainActivity', id('MainActivity'));
+  await expect(code(page, 'MainActivity.java')).toBeFocused();
+  await page.keyboard.press('Control+Shift+S');
+  await expect(code(page, 'MainActivity.smali')).toBeVisible();
+  await page.keyboard.press('Control+Shift+Enter');
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  const editor = code(page, 'Greeter.java');
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Control+Shift+Enter');
+  await page.keyboard.press('Control+Shift+K');
+  await expect(tabs(page)).toHaveCount(3);
+  const box = page.locator('[data-area="main"] [data-box][tabindex="0"]');
+  await expect(box).toBeFocused();
+  await filterField(page).fill('');
+  await treeRow(page, 'pkg:com.forja').press('ArrowRight');
+  await treeRow(page, 'pkg:com.forja.demo').press('ArrowRight');
+  await expect(treeRow(page, id('Greeter'))).toBeVisible();
+  await treeRow(page, 'res:').press('ArrowRight');
+  await expect(treeRow(page, 'res:AndroidManifest.xml')).toBeVisible();
+  await filterField(page).fill('Act');
+  await expect(treeRow(page, id('MainActivity')).locator('mark')).toBeVisible();
+
+  // Back on the Java, with the caret on a line that has a note.
+  await tabs(page).filter({ hasText: 'Greeter' }).first().click();
+  await expect(editor).toBeVisible();
+  await caretIn(editor, 'concat');
+  const line = await caretLine(page).innerText();
+  await editor.press(';');
+  await page.keyboard.type('checks the name');
+  await page.keyboard.press('Enter');
+  await expect(codeRegion(page).locator('.cm-note')).toHaveText('checks the name');
+  await expect(editor).toBeFocused();
+  // A file that is refused, and its notice closed: it does not come back with the crash.
+  await answerOpenDialog(app, __filename);
+  await page.keyboard.press('Control+o');
+  const refused = page.getByRole('alert').filter({ hasText: 'robustness.spec.ts' });
+  await expect(refused).toBeVisible();
+  await refused.getByRole('button').click();
+  await expect(refused).toBeHidden();
+  await caretIn(editor, 'concat');
+
+  await kill(app);
+  await expect(banner(page).getByRole('alert')).toContainText('It was terminated by SIGKILL.');
+  await expect(banner(page)).toContainText('stays on screen');
+  await screen(page, '23-engine-stopped');
+  // The code, the tabs, the note and the tree are still there, and the focus did not move.
+  await expect(editor).toBeFocused();
+  await expect(tabs(page)).toHaveCount(3);
+  await expect(codeRegion(page).locator('.cm-note')).toHaveText('checks the name');
+  await expect(treeRow(page, id('MainActivity'))).toBeVisible();
+  await editor.press('Control+a');
+  expect(await page.evaluate(() => window.getSelection()?.toString().length ?? 0)).toBeGreaterThan(
+    100,
+  );
+  await caretIn(editor, 'concat');
+  // A new note needs the engine; the one there is does not.
+  await editor.press('Control+Home');
+  await editor.press(';');
+  await expect(codeRegion(page).getByRole('status').filter({ hasText: STOPPED })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await caretIn(editor, 'concat');
+  await editor.press(';');
+  await expect(page.getByRole('dialog').getByRole('textbox')).toHaveValue('checks the name');
+  await page.keyboard.type(', twice');
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeFocused();
+  await expect(refused).toBeHidden();
+  // From the panel, the note's line is not known: it says so and does not go to the class.
+  await page.keyboard.press('Control+Shift+N');
+  const panel = page.getByRole('region', { name: 'Notes', exact: true });
+  await panel.getByRole('row').filter({ hasText: 'checks the name' }).press('Enter');
+  await expect(page.getByRole('contentinfo')).toContainText(STOPPED);
+  expect(await caretLine(page).innerText()).toBe(line);
+  await page.keyboard.press('Control+Shift+N');
+  await page.keyboard.press('Control+n');
+  await page.keyboard.type('Main');
+  await expect(page.getByRole('dialog')).toContainText(STOPPED);
+  await expect(page.getByRole('dialog')).not.toContainText('Error invoking');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+  // A class not on screen: it says why, and waits.
+  await treeRow(page, id('MainActivity')).click();
+  await tabs(page).filter({ hasText: 'MainActivity' }).click();
+  await expect(code(page, 'MainActivity.smali')).toBeVisible();
+  await filterField(page).fill('');
+  await treeRow(page, 'res:AndroidManifest.xml').click();
+  await expect(codeRegion(page).getByRole('status').filter({ hasText: STOPPED })).toBeVisible();
+  await expect(tabs(page)).toHaveCount(4);
+
+  await restartByKeyboard(page);
+  await expect(said(page)).toHaveCount(1);
+  await expect(banner(page)).toBeHidden();
+  // The tab that was waiting loads.
+  await expect(code(page, 'AndroidManifest.xml')).toBeVisible();
+  await expect(tabs(page)).toHaveCount(4);
+  await expect(treeRow(page, id('Greeter'))).toBeVisible();
+  await expect(treeRow(page, 'res:AndroidManifest.xml')).toBeVisible();
+  await tabs(page).filter({ hasText: 'Greeter' }).first().click();
+  await expect(codeRegion(page).locator('.cm-note')).toHaveText('checks the name, twice');
+  expect(await caretLine(page).innerText()).toBe(line);
+  await tabs(page).filter({ hasText: 'Calls in' }).click();
+  await expect(box).toBeVisible();
+});
+
+test('killed again and again: it says so, restarts only when told, and can be cancelled', async ({
+  launch,
+}) => {
   const { app, page, apk } = await launch();
   await projectOpen(page);
-  process.kill(await engineOf(app), 'SIGKILL');
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  const editor = code(page, 'Greeter.java');
+  await expect(editor).toBeFocused();
 
-  const banner = page.getByRole('alert').filter({ hasText: 'The engine stopped unexpectedly' });
-  await expect(banner).toContainText('It was terminated by SIGKILL.');
-  await screen(page, '23-engine-stopped');
-  await banner.getByRole('button', { name: 'Restart engine' }).click();
-  await expect(banner).toBeHidden();
-  await expect(page.getByText(/^Engine [\d.]+ · Java/)).toBeVisible();
+  for (const times of [1, 2]) {
+    await kill(app);
+    await expect(restartButton(page)).toBeVisible();
+    await expect(banner(page)).not.toContainText('in a few minutes');
+    await restartByKeyboard(page);
+    await expect(banner(page), `restart ${times}`).toBeHidden();
+    // The focus is back where it was before the banner was used.
+    await expect(editor).toBeFocused();
+  }
+  await kill(app);
+  await expect(banner(page)).toContainText('It has stopped 3 times in a few minutes.');
+  await screen(page, '23-2-engine-stopped-again');
 
+  // Killed while it reopens: stopped again, with the project still there.
+  await restartByKeyboard(page);
+  await expect(banner(page)).toContainText('Reopening');
+  await screen(page, '23-1-engine-reopening');
+  await expect.poll(() => engineOf(app).catch(() => 0)).toBeGreaterThan(0);
+  await kill(app);
+  // As it starts: it says so, and the project is still there.
+  await expect(banner(page)).toContainText('The engine exited while starting');
+  await expect(banner(page)).toContainText('It has stopped 3 times in a few minutes.');
+  await expect(editor).toBeVisible();
+
+  // Cancel, with the button that has the focus.
+  await restartByKeyboard(page);
+  const cancel = banner(page).getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(banner(page)).toContainText('The engine is stopped');
+  await expect(restartButton(page)).toBeFocused();
+  await expect(editor).toBeVisible();
+
+  // And with the engine stopped, another APK opens.
   await answerOpenDialog(app, apk);
   await page.keyboard.press('Control+o');
+  await expect(banner(page)).toBeHidden();
   await projectOpen(page);
   await expect(page.getByRole('banner')).toContainText('15 classes');
 });

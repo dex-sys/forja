@@ -5,13 +5,13 @@ import { nextArea } from './areas';
 import { overlayOpen } from './overlay';
 import { matches } from './shortcuts';
 
-export type Area = 'menu' | 'tree' | 'tabs' | 'main' | 'usages' | 'status';
+export type Area = 'menu' | 'banner' | 'tree' | 'tabs' | 'main' | 'usages' | 'status';
 
 /** How an area takes the focus when it has no memory of it. */
 export type AreaFocus = Partial<Record<Area, (area: HTMLElement) => void>>;
 
 /** The area an element is in, looking out of the shadow root the editor lives in. */
-function areaOf(el: Element | null): HTMLElement | null {
+export function areaOf(el: Element | null): HTMLElement | null {
   while (el) {
     const found = el.closest<HTMLElement>('[data-area]');
     if (found) return found;
@@ -94,7 +94,7 @@ export function useAreaKeys(focus: AreaFocus): AreaKeys {
       const el = e.composedPath()[0];
       if (!(el instanceof HTMLElement)) return;
       const area = areaOf(el)?.dataset.area;
-      if (!area || area === 'menu' || area === 'tree' || area === 'tabs') return;
+      if (!area || ['menu', 'banner', 'tree', 'tabs'].includes(area)) return;
       if (!isContainer(el)) last.set(area, el);
     };
     const onKey = (e: KeyboardEvent) => {
