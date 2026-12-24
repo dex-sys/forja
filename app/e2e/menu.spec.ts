@@ -11,6 +11,7 @@ import {
   codeRegion,
   engineOf,
   expect,
+  filterField,
   id,
   openFromFilter,
   projectOpen,
@@ -451,6 +452,51 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   await expect(status).toBeFocused();
 });
 
+test('a menu opened while the last one gives the focus back stays open', async ({ launch }) => {
+  const { page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  await expect(code(page, 'Greeter.java')).toBeFocused();
+  // Frames that come when told to, for a click between any two of them.
+  await page.evaluate(() => {
+    const waiting = new Map<number, FrameRequestCallback>();
+    let count = 0;
+    window.requestAnimationFrame = (f) => {
+      waiting.set(++count, f);
+      return count;
+    };
+    window.cancelAnimationFrame = (n) => {
+      waiting.delete(n);
+    };
+    (window as unknown as { frames: (n: number) => void }).frames = (n) => {
+      for (let i = 0; i < n; i++) {
+        const now = [...waiting.values()];
+        waiting.clear();
+        for (const f of now) f(performance.now());
+      }
+    };
+  });
+  const frames = (n: number) =>
+    page.evaluate((k) => {
+      (window as unknown as { frames: (n: number) => void }).frames(k);
+    }, n);
+  for (let between = 0; between < 5; between++) {
+    await title(page, 'Go').click();
+    await frames(8);
+    await expect(menu(page, 'Go')).toBeVisible();
+    await title(page, 'Go').click();
+    await frames(between);
+    await title(page, 'View').click();
+    await frames(8);
+    await expect(menu(page, 'View'), `${String(between)} frames after`).toBeVisible();
+    await expect(menu(page, 'Go')).toBeHidden();
+    await title(page, 'View').click();
+    await frames(8);
+    await expect(menu(page, 'View')).toBeHidden();
+    await expect(code(page, 'Greeter.java')).toBeFocused();
+  }
+});
+
 test('File opens, reopens a recent file and quits; narrow windows keep the bar', async ({
   launch,
 }) => {
@@ -481,7 +527,10 @@ test('File opens, reopens a recent file and quits; narrow windows keep the bar',
   await expect(recent).toBeVisible();
   await recent.getByRole('menuitem', { name: /forja-fixtures\.apk/ }).click();
   await expect(menu(page, 'File')).toBeHidden();
+  // Open again, and not still the one before: opening empties the filter and moves the focus.
+  await expect(filterField(page)).toHaveValue('');
   await projectOpen(page);
+  await expect(code(page, 'Greeter.java')).toBeVisible();
 
   await app.evaluate(({ dialog }) => {
     dialog.showOpenDialog = () => {

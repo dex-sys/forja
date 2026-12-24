@@ -49,7 +49,7 @@ interface MenuBarProps {
   readonly read: () => MenuBarState;
   readonly recents: readonly RecentFile[] | null;
   /** Puts the focus back where it was (useAreaKeys). Stable. */
-  readonly onGiveBack: (el: HTMLElement | null) => void;
+  readonly onGiveBack: (el: HTMLElement | null, still: () => boolean) => void;
 }
 
 /** Whether `el` is part of the bar: its titles or one of its menus. */
@@ -77,6 +77,21 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
   useLayoutEffect(() => {
     openRef.current = open;
   });
+
+  /**
+   * The focus back to `to`, unless a menu has opened by the time it is given: that one would lose
+   * it, and close. It goes back when that one closes, so it is not forgotten until then.
+   */
+  const giveBack = (to: HTMLElement) => {
+    onGiveBack(to, () => {
+      if (openRef.current) {
+        from.current ??= to;
+        return false;
+      }
+      if (from.current === to) from.current = null;
+      return true;
+    });
+  };
 
   /** The screen's commands, as they apply to what had the focus. */
   const stateFor = (origin: HTMLElement | null): MenuBarState => {
@@ -109,12 +124,15 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
         leaving.current = false;
         // Another menu was opened meanwhile: the focus goes back when that one closes.
         if (openRef.current) return;
-        if (from.current === to) from.current = null;
         const at = document.activeElement;
         // A click elsewhere put it somewhere on purpose.
-        if (at && at !== document.body && !inMenuBar(at)) return;
-        if (to?.isConnected) onGiveBack(to);
-        else if (at instanceof HTMLElement) at.blur();
+        const elsewhere = at && at !== document.body && !inMenuBar(at);
+        if (!elsewhere && to?.isConnected) {
+          giveBack(to);
+          return;
+        }
+        if (from.current === to) from.current = null;
+        if (!elsewhere && at instanceof HTMLElement) at.blur();
       });
     });
   };
@@ -141,7 +159,7 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
     requestAnimationFrame(() => {
       const at = deepActiveElement();
       // Unless it is already somewhere else, on purpose: a field clicked right after.
-      if (to?.isConnected && (!at || inMenuBar(at))) onGiveBack(to);
+      if (to?.isConnected && (!at || inMenuBar(at))) giveBack(to);
       requestAnimationFrame(() => {
         // Nothing had it: the menu going away may have put it on the title meanwhile.
         if (!to?.isConnected && inMenuBar(document.activeElement)) deepActiveElement()?.blur();
