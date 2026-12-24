@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The summary of an APK (S2-14): what is exported and why, with the cases that are easy to get wrong. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.forja.summary"
+    android:versionCode="42"
+    android:versionName="1.4.2">
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="30"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+    <uses-permission android:name="com.forja.pаyments.READ"/>
+    <application android:debuggable="true" android:usesCleartextTraffic="false">
+        <activity android:name=".MainActivity" android:exported="true"/>
+        <activity android:name=".SettingsActivity"/>
+        <activity-alias android:name=".Launcher" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity-alias>
+        <service android:name=".Outer$Sync" android:permission="com.forja.summary.SYNC">
+            <intent-filter>
+                <action android:name="com.forja.summary.SYNC"/>
+            </intent-filter>
+        </service>
+        <receiver android:name="com.vendor.sdk.BootReceiver" android:exported="true"/>
+        <provider android:name=".FilesProvider">
+            <intent-filter/>
+        </provider>
+    </application>
+</manifest>

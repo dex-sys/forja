@@ -20,12 +20,26 @@ import org.xml.sax.SAXException;
  * does without aapt2. Only what the fixtures use: elements and string attributes, at most in the
  * android namespace.
  */
-final class BinaryXml {
+public final class BinaryXml {
     private static final String ANDROID = "http://schemas.android.com/apk/res/android";
 
     /** The framework's ids of the attributes the fixtures name. */
     private static final Map<String, Integer> IDS =
-            Map.of("name", 0x01010003, "orientation", 0x010100c4, "text", 0x0101014f);
+            Map.ofEntries(
+                    Map.entry("name", 0x01010003),
+                    Map.entry("permission", 0x01010006),
+                    Map.entry("debuggable", 0x0101000f),
+                    Map.entry("exported", 0x01010010),
+                    Map.entry("orientation", 0x010100c4),
+                    Map.entry("text", 0x0101014f),
+                    Map.entry("targetActivity", 0x01010202),
+                    Map.entry("minSdkVersion", 0x0101020c),
+                    Map.entry("versionCode", 0x0101021b),
+                    Map.entry("versionName", 0x0101021c),
+                    Map.entry("targetSdkVersion", 0x01010270),
+                    Map.entry("maxSdkVersion", 0x01010271),
+                    Map.entry("allowBackup", 0x01010280),
+                    Map.entry("usesCleartextTraffic", 0x010104ec));
 
     private static final int NONE = -1;
 
@@ -34,7 +48,8 @@ final class BinaryXml {
 
     private BinaryXml() {}
 
-    static byte[] compile(Path xml) throws IOException, ParserConfigurationException, SAXException {
+    public static byte[] compile(Path xml)
+            throws IOException, ParserConfigurationException, SAXException {
         var factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);
         Element root = factory.newDocumentBuilder().parse(xml.toFile()).getDocumentElement();

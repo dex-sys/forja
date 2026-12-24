@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 20 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 21 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -42,6 +42,7 @@ export const Methods = {
   classSmali: 'class/smali',
   resourceContent: 'resource/content',
   resourceStrings: 'resource/strings',
+  apkSummary: 'apk/summary',
   hermesContent: 'hermes/content',
   nodeUsages: 'node/usages',
   nodeUsagesIn: 'node/usagesIn',
@@ -390,6 +391,64 @@ export interface ResourceStringsResult {
   /** Files of it that could not be read whole. */
   readonly unread: number;
 }
+
+/** A yes or no of the application in the Manifest: `value` is `true`, `false` or a reference. */
+export interface SummarySetting {
+  readonly value: string;
+  /** Written in the Manifest, or Android's default for the target. */
+  readonly declared: boolean;
+}
+
+export interface SummaryPermission {
+  readonly name: string;
+  /** The last Android version it is asked for in. */
+  readonly maxSdk?: string | null;
+}
+
+/** A component other apps can reach, or that may be. */
+export interface SummaryComponent {
+  readonly kind: 'activity' | 'activity-alias' | 'service' | 'receiver' | 'provider';
+  /** With the class's original name: empty if it has none. */
+  readonly name: string;
+  /** The class it runs (an alias, its target's); absent if it is not in the APK. */
+  readonly classId?: string | null;
+  /** Of an alias, the activity it opens: empty if it names none. */
+  readonly target?: string | null;
+  readonly why: 'declared' | 'filter' | 'oldProvider' | 'unknown';
+  /** The attribute as written. */
+  readonly exported?: string | null;
+  readonly permission?: string | null;
+  /** Of a provider, when reading and writing do not ask for the same. */
+  readonly readPermission?: string | null;
+  readonly writePermission?: string | null;
+  /** The attribute as written, unless it is `true`. */
+  readonly enabled?: string | null;
+}
+
+/** `apk/summary` (S2-14): what the Manifest says of the APK. */
+export interface ApkSummaryResult {
+  /** Only `ok` and `partial` (broken XML: what comes before) have more. */
+  readonly status: 'ok' | 'partial' | 'none' | 'tooLarge' | 'unreadable';
+  readonly packageName?: string | null;
+  readonly versionName?: string | null;
+  readonly versionCode?: string | null;
+  readonly minSdk?: string | null;
+  readonly targetSdk?: string | null;
+  /** The API level the defaults are for; NEWEST_TARGET if it is the name of a version. */
+  readonly target: number;
+  readonly debuggable?: SummarySetting | null;
+  readonly allowBackup?: SummarySetting | null;
+  readonly cleartext?: SummarySetting | null;
+  readonly networkSecurityConfig?: string | null;
+  readonly permissions: readonly SummaryPermission[];
+  readonly components: readonly SummaryComponent[];
+  /** How many more the limit left out. */
+  readonly permissionsLeft: number;
+  readonly componentsLeft: number;
+}
+
+/** ApkSummary.NEWEST in the engine. */
+export const NEWEST_TARGET = 10_000;
 
 /** Result of node/usages: the top-level classes whose code may use the symbol (S2-04). */
 export interface UsagesResult {

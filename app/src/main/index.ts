@@ -511,6 +511,9 @@ handleFromApp(TableChannels.strings, appUrl, parseStringsArgs, (request, locale,
 handleFromApp(TableChannels.hermes, appUrl, parseHermesArgs, (request, nodeId, from) =>
   table.hermes(request, nodeId, from),
 );
+handleFromApp(TableChannels.summary, appUrl, parseStringsCancelArgs, (request) =>
+  table.summary(request),
+);
 handleFromApp(TableChannels.cancel, appUrl, parseStringsCancelArgs, (request) => {
   table.cancel(request);
 });

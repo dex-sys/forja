@@ -1,5 +1,10 @@
 import type { ProjectState } from '@shared/project';
-import { Methods, type HermesContentResult, type ResourceStringsResult } from '@shared/protocol';
+import {
+  Methods,
+  type ApkSummaryResult,
+  type HermesContentResult,
+  type ResourceStringsResult,
+} from '@shared/protocol';
 import { MAX_LOCALE, MAX_RESOURCE_ID, MAX_STRING_ROWS } from '@shared/table';
 import { isCancelled, type TreeEngine } from './tree-service';
 
@@ -28,7 +33,7 @@ export function parseHermesArgs(args: readonly unknown[]): [number, string, numb
   return [request, nodeId, from];
 }
 
-/** `table:cancel` takes the request's number. */
+/** `table:cancel` and `table:summary` take the request's number. */
 export function parseStringsCancelArgs(args: readonly unknown[]): [number] {
   const [request] = args;
   if (args.length !== 1 || !isNumber(request)) throw new Error('Expected a request number');
@@ -57,7 +62,12 @@ export class StringsService {
     return this.#ask(request, Methods.hermesContent, { nodeId, from });
   }
 
-  async #ask<T>(request: number, method: string, params: object): Promise<T | null> {
+  /** What the Manifest says of the APK (S2-14). */
+  summary(request: number): Promise<ApkSummaryResult | null> {
+    return this.#ask(request, Methods.apkSummary);
+  }
+
+  async #ask<T>(request: number, method: string, params?: object): Promise<T | null> {
     const state = this.#state();
     if (state.kind !== 'open') throw new Error('No APK is open.');
     const same = () => {
