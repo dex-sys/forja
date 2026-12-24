@@ -67,6 +67,10 @@ smali. La acción sale desactivada en esa vista.
 
 ### 4. Quién llama a quién
 
+Las listas de uso son las del momento de abrir el APK (`UseLists`): jadx cambia las suyas al descompilar, y
+quita las funciones del compilador (`access$…`) que escribe en el sitio de su llamada (#131). Guardarlas cuesta
+entre 9 y 57 ms y un 2 % de memoria en Binary Eye y NewPipe.
+
 Las listas de uso de jadx no bastan. Hubo que añadir las llamadas de un método a sí mismo, los
 puentes del compilador, las clases anónimas, los métodos heredados que responden a una interfaz
 y las llamadas a través de interfaces de fuera (`Runnable`, `List`), que salen de una sola pasada

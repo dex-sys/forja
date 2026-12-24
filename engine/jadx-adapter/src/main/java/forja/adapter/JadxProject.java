@@ -89,7 +89,13 @@ public final class JadxProject implements AutoCloseable {
         this.gate = new DecompileGate(sweepEvery, this::unloadProcessed);
         this.search = new ProjectSearch(tree, resources, cache, gate);
         this.hidden = hidden(tree);
-        this.traces = new Traces(jadx.getRoot(), this::codeInfo, this::smali, this::listed);
+        this.traces =
+                new Traces(
+                        jadx.getRoot(),
+                        new UseLists(jadx.getRoot()),
+                        this::codeInfo,
+                        this::smali,
+                        this::listed);
         this.flows = new Flows(this::codeInfo, this::smali);
     }
 
