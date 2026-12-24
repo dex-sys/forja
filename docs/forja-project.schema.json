@@ -166,6 +166,12 @@
                 "minimum": 1,
                 "maximum": 1000000000,
                 "description": "Column of the caret, from 1."
+              },
+              "top": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000000,
+                "description": "First line in sight, from 1."
               }
             }
           }
@@ -182,6 +188,39 @@
             }
           ],
           "description": "Index in tabs."
+        },
+        "tree": {
+          "type": "object",
+          "description": "The class tree as it was left.",
+          "required": [
+            "expanded"
+          ],
+          "properties": {
+            "expanded": {
+              "type": "array",
+              "maxItems": 500,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "^[^\\u0000]*$"
+              },
+              "description": "Ids of the expanded nodes, parents before children."
+            },
+            "selected": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "^[^\\u0000]*$"
+            },
+            "filter": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\u0000]*$"
+            }
+          }
         }
       }
     }

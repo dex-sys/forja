@@ -26,6 +26,7 @@ import {
   type PressEvent,
   type Selection,
 } from 'react-aria-components';
+import { MAX_EXPANDED, type TreeWork } from '@shared/project-file';
 import type { FilterNode, TreeNode } from '@shared/protocol';
 import { formatCount } from '../../format';
 import { overlayOpen } from '../../shortcuts/overlay';
@@ -290,6 +291,25 @@ function rowIndex(store: TreeStore, id: string): number {
   return walk(store.roots) ? index : -1;
 }
 
+function scrollToRow(tree: HTMLElement, index: number) {
+  const top = LAYOUT.padding + index * ROW_HEIGHT;
+  if (top < tree.scrollTop || top + ROW_HEIGHT > tree.scrollTop + tree.clientHeight) {
+    tree.scrollTop = Math.max(0, top - (tree.clientHeight - ROW_HEIGHT) / 2);
+  }
+}
+
+/** The row of `id` in the filtered tree as it opens, whole; -1 if it has none. */
+function filteredRowIndex(roots: readonly FilterNode[], id: string): number {
+  let index = 0;
+  const walk = (nodes: readonly FilterNode[]): boolean =>
+    nodes.some((n) => {
+      if (n.node.id === id) return true;
+      index++;
+      return walk(n.children);
+    });
+  return walk(roots) ? index : -1;
+}
+
 /** Whether `id` has a row in a tree: each of its ancestors expanded, so drawn or scrolled to. */
 function hasRow<N>(
   roots: readonly N[],
@@ -314,6 +334,15 @@ export interface ClassTreeProps {
   /** A class was opened: clicked, Enter, or double-clicked (S2-01). */
   readonly onOpen: (node: TreeNode, how: OpenHow) => void;
   readonly ref?: Ref<ClassTreeHandle>;
+  /** The tree of the project's saved work (S3-03), once it is read; `session` tells them apart. */
+  readonly saved?: SavedTree | undefined;
+  /** What the project keeps of the tree may have changed. */
+  readonly onWork?: () => void;
+}
+
+export interface SavedTree {
+  readonly session: number;
+  readonly tree: TreeWork | undefined;
 }
 
 export interface ClassTreeHandle {
@@ -332,13 +361,15 @@ export interface ClassTreeHandle {
    * taking the focus (S2-03, decision of the PO: the tree follows the navigation).
    */
   show(classId: string): void;
+  /** What the project keeps of the tree (S3-03); nothing before the saved one is taken. */
+  work(): TreeWork | undefined;
 }
 
 /**
  * The package and class tree with its filter (S1-09). Virtualized; browsing loads a level at a
  * time and filtering asks the engine, which searches the whole APK.
  */
-export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
+export function ClassTree({ roots, onOpen, ref, saved, onWork }: ClassTreeProps) {
   const [store] = useState(() => new TreeStore(roots, (id) => window.forja.tree.children(id)));
 
   // Row actions are a context value: a new object on every render would re-render every row,
@@ -418,9 +449,65 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
   // The latest show() wins: one still loading the levels of an earlier class gives up.
   const showCount = useRef(0);
   const [scrollTo, setScrollTo] = useState<{ readonly id: string } | null>(null);
+  // The saved work arrived (S3-03): its selection and filter at once, its expansion after.
+  const [taken, setTaken] = useState<SavedTree & { readonly replaces: boolean }>();
+  if (saved && saved.session !== taken?.session) {
+    // A later one (the file was read again) takes the place of all there was, even with nothing.
+    const replaces = taken !== undefined;
+    setTaken({ ...saved, replaces });
+    if (replaces || saved.tree?.selected !== undefined) setSelected(saved.tree?.selected ?? null);
+    if (replaces || saved.tree?.filter !== undefined) setQuery(saved.tree?.filter ?? '');
+  }
+  // Whether the project has a tree to keep: not until there is something to say of it.
+  const keeps = useRef(false);
+  const [restored, setRestored] = useState<SavedTree>();
+  useEffect(() => {
+    if (!taken) return;
+    keeps.current = taken.tree !== undefined;
+    void store.restore(taken.tree?.expanded ?? [], taken.replaces).then(() => {
+      setRestored(taken);
+    });
+  }, [taken, store]);
+  // The selected row comes into sight once, unless the user has picked another meanwhile.
+  const toScroll = useRef<SavedTree>(undefined);
+  useEffect(() => {
+    const id = restored?.tree?.selected;
+    if (id !== undefined && selectedRef.current === id) setScrollTo({ id });
+  }, [restored]);
+  useEffect(() => {
+    onWork?.();
+  }, [expanded, selected, query, onWork]);
+  // With a saved filter, the selected row is in the filtered tree, which is open whole.
+  useEffect(() => {
+    const wanted = taken?.tree;
+    if (!filtered || !wanted?.selected || toScroll.current === taken) return;
+    toScroll.current = taken;
+    if (answer?.query !== wanted.filter?.trim()) return;
+    const id = wanted.selected;
+    const frame = requestAnimationFrame(() => {
+      const tree = treeRef.current;
+      const index = filteredRowIndex(filtered.roots, id);
+      if (tree && index >= 0) scrollToRow(tree, index);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [taken, filtered, answer]);
+
   useImperativeHandle(
     ref,
     () => ({
+      work: () => {
+        if (!taken) return undefined;
+        const ids = store.expandedToKeep(MAX_EXPANDED);
+        const tree = {
+          expanded: ids,
+          ...(selected !== null && { selected }),
+          ...(query !== '' && { filter: query }),
+        };
+        keeps.current ||= ids.length > 0 || selected !== null || query !== '';
+        return keeps.current ? tree : undefined;
+      },
       focus: (classId) => {
         setFocusRequest({ id: selectedRef.current ?? classId ?? null, waitForRow: false });
       },
@@ -437,7 +524,7 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
         });
       },
     }),
-    [store],
+    [store, taken, selected, query],
   );
   // The row shown, scrolled to the middle if it is out of sight. Its place is known without
   // drawing it: rows are ROW_HEIGHT tall, after the layout's padding.
@@ -446,11 +533,7 @@ export function ClassTree({ roots, onOpen, ref }: ClassTreeProps) {
     const frame = requestAnimationFrame(() => {
       const tree = treeRef.current;
       const index = rowIndex(store, scrollTo.id);
-      if (!tree || index < 0) return;
-      const top = LAYOUT.padding + index * ROW_HEIGHT;
-      if (top < tree.scrollTop || top + ROW_HEIGHT > tree.scrollTop + tree.clientHeight) {
-        tree.scrollTop = Math.max(0, top - (tree.clientHeight - ROW_HEIGHT) / 2);
-      }
+      if (tree && index >= 0) scrollToRow(tree, index);
     });
     return () => {
       cancelAnimationFrame(frame);

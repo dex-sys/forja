@@ -529,13 +529,18 @@ test('File opens, reopens a recent file and quits; narrow windows keep the bar',
   await expect(code(page, 'Greeter.java')).toBeFocused();
 
   // With the pointer too: over "Open recent" its list opens, and a press stays in the menus.
+  await filterField(page).evaluate((field) => {
+    field.setAttribute('data-before-reopening', '');
+  });
   await title(page, 'File').click();
   await item(page, 'File', 'Open recent').hover();
   await expect(recent).toBeVisible();
   await recent.getByRole('menuitem', { name: /forja-fixtures\.apk/ }).click();
   await expect(menu(page, 'File')).toBeHidden();
-  // Open again, and not still the one before: opening empties the filter and moves the focus.
-  await expect(filterField(page)).toHaveValue('');
+  // Open again, and not still the one before: its screen is a new one, with the filter it had
+  // brought back (S3-03).
+  await expect(page.locator('[data-before-reopening]')).toHaveCount(0);
+  await expect(filterField(page)).toHaveValue('Greeter');
   await projectOpen(page);
   await expect(code(page, 'Greeter.java')).toBeVisible();
 

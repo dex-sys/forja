@@ -19,6 +19,8 @@ export interface OpenFailure {
 
 /** What a request says while the engine is stopped or reopening (S3-11). */
 export const ENGINE_STOPPED = 'The engine is stopped. Restart it to go on.';
+/** A class of the project's work that the APK does not have (S3-03). */
+export const NOT_IN_APK = 'This class is not in this APK.';
 
 /** Why the open project has no engine (S3-11). */
 export interface EngineStop {

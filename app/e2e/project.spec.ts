@@ -16,12 +16,15 @@ import {
   caretLine,
   code,
   expect,
+  filterField,
   id,
   openFromFilter,
   projectOpen,
   screen,
   tabs,
   test,
+  tree,
+  treeRow,
   TRACE_APK,
   type Forja,
 } from './helpers';
@@ -185,9 +188,9 @@ test('a changed APK is warned about before it is used', async ({ launch }) => {
   await page.keyboard.press('Control+o');
   await projectOpen(page);
   await expect(page.getByRole('banner')).toContainText('demo.forja.json');
-  // Its class is not in this APK: the tab says so as the code pane does.
+  // Its class is not in this APK: the tab says so (S3-03).
   await expect(tabs(page)).toHaveText(['Greeter']);
-  await expect(page.getByRole('alert')).toContainText('Greeter');
+  await expect(page.getByRole('alert')).toContainText('This class is not in this APK.');
   await screen(page, '28-3-apk-changed');
 });
 
@@ -255,4 +258,124 @@ test('names that look like markup are text in the header', async ({ launch }, in
   await expect(banner).toContainText('<b>mío.forja.json');
   await expect(banner.locator('img, b')).toHaveCount(0);
   await screen(forja.page, '28-6-markup-names');
+});
+
+/** The number of the first line in sight of the code on screen. */
+const firstLine = (page: Page, label: string) =>
+  code(page, label).evaluate((content) => {
+    const scroller = content.closest('.cm-scroller');
+    if (!scroller) throw new Error('No scroller');
+    const top = scroller.getBoundingClientRect().top;
+    const numbers = [...scroller.querySelectorAll('.cm-lineNumbers .cm-gutterElement')];
+    const first = numbers.find(
+      (n) => n.getBoundingClientRect().height > 0 && n.getBoundingClientRect().bottom > top + 1,
+    );
+    return Number(first?.textContent);
+  });
+
+test('the tree, the filter and the lines in sight come back too', async ({ launch }) => {
+  const first = await launch();
+  const { page } = first;
+  await projectOpen(page);
+  await treeRow(page, 'pkg:com.forja').press('ArrowRight');
+  await treeRow(page, 'pkg:com.forja.demo').press('ArrowRight');
+  await treeRow(page, id('MainActivity')).press('ArrowRight');
+  await treeRow(page, id('Greeter')).press('Enter');
+  await expect(code(page, 'Greeter.java')).toBeFocused();
+  await page.keyboard.press('Control+Shift+Enter');
+  await treeRow(page, id('LongList')).press('Enter');
+  const long = code(page, 'LongList.java');
+  await expect(long).toBeFocused();
+  await page.keyboard.press('Control+Shift+Enter');
+  // Up from the end until the caret is at the top of the view, which centring it would not give.
+  await long.press('Control+End');
+  for (let i = 0; i < 45; i++) await long.press('ArrowUp');
+  const line = await caretLine(page).innerText();
+  const top = await firstLine(page, 'LongList.java');
+  expect(top).toBeGreaterThan(1);
+  await treeRow(page, id('LongList')).press('/');
+  await filterField(page).fill('LongList');
+  await expect(treeRow(page, id('LongList')).locator('mark')).toBeVisible();
+  await filterField(page).press('ArrowDown');
+  await expect(treeRow(page, id('LongList'))).toBeFocused();
+  await first.app.close();
+
+  const [file] = readdirSync(profile(first.home));
+  const path = join(profile(first.home), file ?? '');
+  expect(valid(readProject(path)), JSON.stringify(valid.errors)).toBe(true);
+
+  const again = await launch({ home: first.home });
+  await projectOpen(again.page);
+  await expect(tabs(again.page)).toHaveText(['Greeter', 'LongList']);
+  await expect(code(again.page, 'LongList.java')).toBeFocused();
+  await expect(caretLine(again.page)).toHaveText(line);
+  await expect.poll(() => firstLine(again.page, 'LongList.java')).toBe(top);
+  await expect(filterField(again.page)).toHaveValue('LongList');
+  const picked = treeRow(again.page, id('LongList'));
+  await expect(picked).toHaveAttribute('aria-selected', 'true');
+  await screen(again.page, 's3-03-session');
+  // Out of the filter, the tree is as it was.
+  await filterField(again.page).press('Escape');
+  await expect(picked).toBeFocused();
+  await expect(picked).toBeInViewport();
+  await expect(treeRow(again.page, id('MainActivity'))).toHaveAttribute('aria-expanded', 'true');
+  await expect(tree(again.page).getByRole('row', { name: /onStart/ })).toBeAttached();
+  await again.app.close();
+
+  // Without the filter, the expanded nodes and the selection come back by themselves.
+  const third = await launch({ home: first.home });
+  await projectOpen(third.page);
+  await expect(treeRow(third.page, id('LongList'))).toHaveAttribute('aria-selected', 'true');
+  await expect(treeRow(third.page, id('LongList'))).toBeInViewport();
+  await expect(treeRow(third.page, id('MainActivity'))).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('"Reload it" takes the tree of the file in place of the one on screen', async ({ launch }) => {
+  const { app, page, home } = await launch();
+  await projectOpen(page);
+  await treeRow(page, 'pkg:com.forja').press('ArrowRight');
+  await treeRow(page, 'pkg:com.forja.demo').press('ArrowRight');
+  await expect(treeRow(page, id('LongList'))).toBeAttached();
+  const saved = () => {
+    const dir = profile(home);
+    return (existsSync(dir) ? readdirSync(dir) : []).map((f) => join(dir, f))[0] ?? '';
+  };
+  await expect
+    .poll(() => (saved() ? readFileSync(saved(), 'utf8') : ''), { timeout: 15_000 })
+    .toContain('pkg:com.forja.demo');
+
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () => Promise.resolve({ response: 0, checkboxChecked: false });
+  });
+  const file = JSON.parse(readFileSync(saved(), 'utf8')) as { ui: object };
+  writeFileSync(
+    saved(),
+    JSON.stringify({ ...file, ui: { ...file.ui, tree: { expanded: ['pkg:com.forja'] } } }),
+  );
+  // A change of the work on screen, so Forja saves and finds the file changed.
+  await filterField(page).fill('LongList');
+  await expect(filterField(page)).toHaveValue('', { timeout: 15_000 });
+  await expect(treeRow(page, 'pkg:com.forja')).toHaveAttribute('aria-expanded', 'true');
+  await expect(treeRow(page, 'pkg:com.forja.demo')).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('a tab of a class the APK does not have says so, and closes', async ({ launch }) => {
+  const first = await launch();
+  await projectOpen(first.page);
+  await keep(first.page, 'Greeter');
+  await first.app.close();
+  const [file] = readdirSync(profile(first.home));
+  const path = join(profile(first.home), file ?? '');
+  writeFileSync(path, readFileSync(path, 'utf8').replaceAll(id('Greeter'), id('Gone')));
+
+  const again = await launch({ home: first.home });
+  await projectOpen(again.page);
+  await expect(again.page.getByText('This class is not in this APK.')).toBeVisible();
+  const close = again.page.getByRole('region', { name: 'Code' }).getByRole('button', {
+    name: 'Close',
+    exact: true,
+  });
+  await expect(close).toBeFocused();
+  await close.press('Enter');
+  await expect(tabs(again.page)).toHaveCount(0);
 });

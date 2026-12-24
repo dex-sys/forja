@@ -5,7 +5,8 @@ import type { CodeTarget } from '../code/code-model';
 import type { Visit } from '../code/history';
 import type { TabSet } from '../code/tabs';
 import { saveDrafts } from '../marks/drafts';
-import { workOf } from './work';
+import type { TreeWork } from '@shared/project-file';
+import { withTree, workOf } from './work';
 
 export const TABS_DELAY_MS = 300;
 export const CARET_DELAY_MS = 1000;
@@ -15,9 +16,10 @@ interface Work {
   readonly session: number | null;
   readonly set: TabSet<CodeTarget>;
   readonly here: () => Visit<CodeTarget> | null;
+  readonly tree: () => TreeWork | undefined;
 }
 
-/** Returns what to call when the caret moves. */
+/** Returns what to call when the caret or the tree changes. */
 export function useWorkSync(work: Work): () => void {
   const latest = useRef(work);
   useLayoutEffect(() => {
@@ -25,8 +27,8 @@ export function useWorkSync(work: Work): () => void {
   });
   const sent = useRef('');
   const now = useCallback(() => {
-    const { session, set, here } = latest.current;
-    return session === null ? null : { session, ui: workOf(set, here()) };
+    const { session, set, here, tree } = latest.current;
+    return session === null ? null : { session, ui: withTree(workOf(set, here()), tree()) };
   }, []);
   const send = useCallback(() => {
     const work = now();

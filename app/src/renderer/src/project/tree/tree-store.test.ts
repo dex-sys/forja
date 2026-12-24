@@ -3,7 +3,7 @@ import type { FilterNode, TreeNode } from '@shared/protocol';
 import { ENGINE_STOPPED } from '@shared/project';
 import { countMarked, filterExpandedKeys, firstMatch, pathTo } from './tree-filter';
 import { ipcErrorMessage } from '../../ipc';
-import { LOAD_BATCH_MS, SLOW_LOAD_MS, TreeStore } from './tree-store';
+import { LOAD_BATCH_MS, RESTORE_ROWS, SLOW_LOAD_MS, TreeStore } from './tree-store';
 
 const pkg = (id: string, classes = 1): TreeNode => ({
   id: `pkg:${id}`,
@@ -346,5 +346,89 @@ describe('TreeStore.pathTo', () => {
     });
     // A file the tree does not have: no row, nothing to select.
     expect(await tree.pathTo('res:res/values/colors.xml')).toBeNull();
+  });
+});
+
+describe('TreeStore, a saved tree (S3-03)', () => {
+  const inner: TreeNode = pkg('com.a.in');
+
+  it('expands parents before their children and skips what is not there', async () => {
+    const { store, pending, timers, settle } = setup();
+    const step = async (id: string, children: readonly TreeNode[]) => {
+      while (timers.length) timers.shift()?.();
+      await settle();
+      pending.get(id)?.resolve(children);
+      await settle();
+    };
+    const done = store.restore(['pkg:com.a.in', 'pkg:gone', 'pkg:com.a']);
+    expect(store.expandedToKeep(10)).toEqual(['pkg:com.a.in', 'pkg:gone', 'pkg:com.a']);
+    expect(pending.size).toBe(0); // off the first paint
+    let notices = 0;
+    store.subscribe(() => notices++);
+    await step('pkg:com.a', [inner, cls('A')]);
+    // Few rows are shown together: a notice for each level would draw the whole tree again.
+    expect(store.expanded.size).toBe(0);
+    expect(store.expandedToKeep(10)).toEqual(['pkg:com.a.in', 'pkg:gone', 'pkg:com.a']);
+    await step('pkg:com.a.in', []);
+    await done;
+    expect(notices).toBeLessThanOrEqual(3); // one for the tree, one for each load that ended
+    expect([...store.expanded]).toEqual(['pkg:com.a', 'pkg:com.a.in']);
+    expect(store.expandedToKeep(10)).toEqual(['pkg:com.a', 'pkg:com.a.in']);
+    expect([...pending.keys()]).toEqual(['pkg:com.a', 'pkg:com.a.in']);
+    expect(store.expandedToKeep(1)).toEqual(['pkg:com.a']);
+  });
+
+  it('goes on when the engine is back, and keeps what is still to come', async () => {
+    const { store, pending, timers, settle } = setup();
+    const run = async () => {
+      while (timers.length) timers.shift()?.();
+      await settle();
+    };
+    const done = store.restore(['pkg:com.a']);
+    await run();
+    pending.get('pkg:com.a')?.reject(new Error(ENGINE_STOPPED));
+    await done;
+    expect(store.expandedToKeep(10)).toEqual(['pkg:com.a']);
+    store.engineBack();
+    await run();
+    pending.get('pkg:com.a')?.resolve([cls('A')]);
+    await settle();
+    expect(store.visibleChildren('pkg:com.a')).toEqual([cls('A')]);
+  });
+
+  it('goes on with the rest when one node cannot be loaded, and does not keep that one', async () => {
+    const roots = [pkg('bad'), pkg('good')];
+    const files: Record<string, readonly TreeNode[]> = {
+      'pkg:good': [pkg('good.in')],
+      'pkg:good.in': [cls('A')],
+    };
+    const store = new TreeStore(roots, (id) =>
+      files[id] ? Promise.resolve(files[id]) : Promise.reject(new Error('Broken')),
+    );
+    await store.restore(['pkg:bad', 'pkg:good', 'pkg:good.in', 'pkg:bad.in']);
+    expect([...store.expanded]).toEqual(['pkg:good', 'pkg:good.in']);
+    expect(store.failure?.nodeId).toBe('pkg:bad');
+    expect(store.expandedToKeep(10)).toEqual(['pkg:good', 'pkg:good.in']);
+  });
+
+  it('puts a tree read again in place of the one there was', async () => {
+    const store = new TreeStore([pkg('a'), pkg('b'), pkg('c')], () => Promise.resolve([]));
+    await store.restore(['pkg:a', 'pkg:b']);
+    // One still on its way gives up: what it was to expand is not of the new tree.
+    const late = store.restore(['pkg:b', 'pkg:a'], true);
+    await store.restore(['pkg:c'], true);
+    await late;
+    expect([...store.expanded]).toEqual(['pkg:c']);
+    expect(store.expandedToKeep(10)).toEqual(['pkg:c']);
+  });
+
+  it('shows many rows a part at a time', async () => {
+    const roots = Array.from({ length: 5 }, (_, i) => pkg(`p${String(i)}`));
+    const some = Array.from({ length: RESTORE_ROWS / 2 }, (_, i) => cls(`C${String(i)}`));
+    const store = new TreeStore(roots, () => Promise.resolve(some));
+    const sizes = new Set<number>();
+    store.subscribe(() => sizes.add(store.expanded.size));
+    await store.restore(roots.map((r) => r.id));
+    expect([...sizes].filter((n) => n > 0)).toEqual([2, 4, 5]);
   });
 });

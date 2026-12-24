@@ -1,14 +1,25 @@
 // The part of the work the window makes (S3-02): the code tabs, as the project file keeps them,
 // and back.
-import { MAX_TABS, MAX_TEXT, TAB_KINDS, type TabWork, type UiWork } from '@shared/project-file';
+import {
+  MAX_TABS,
+  MAX_TEXT,
+  TAB_KINDS,
+  type TabWork,
+  type TreeWork,
+  type UiWork,
+} from '@shared/project-file';
 import type { CodeTarget, CodeViewKind, Position } from '../code/code-model';
 import type { Visit } from '../code/history';
 import { isCodeNode, noTabs, type OpenTab, type TabSet } from '../code/tabs';
 
-/** The position a target holds in `view`, if it holds one. */
-function positionIn(target: CodeTarget | null, view: CodeViewKind): Position | undefined {
+/** The caret and the first line in sight that a target holds in `view`, if it holds them. */
+function placeIn(
+  target: CodeTarget | null,
+  view: CodeViewKind,
+): (Partial<Position> & { readonly top?: number }) | undefined {
   if (!target || !('at' in target) || (target.view ?? 'java') !== view) return undefined;
-  return target.position;
+  const { position, top } = target;
+  return position || top !== undefined ? { ...position, ...(top !== undefined && { top }) } : undefined;
 }
 
 /**
@@ -32,14 +43,14 @@ export function workOf(set: TabSet<CodeTarget>, here: Visit<CodeTarget> | null):
       active = tabs.length;
     }
     const target = here?.node === node ? here.target : tab.target;
-    const position = positionIn(target, tab.view) ?? positionIn(tab.target, tab.view);
+    const place = placeIn(target, tab.view) ?? placeIn(tab.target, tab.view);
     tabs.push({
       node: tab.classId,
       kind,
       name: tab.name.slice(0, MAX_TEXT),
       view: tab.view,
       fixed: tab.fixed,
-      ...position,
+      ...place,
     });
   }
   if (tabs.length <= MAX_TABS) return { tabs, active };
@@ -52,7 +63,7 @@ export function workOf(set: TabSet<CodeTarget>, here: Visit<CodeTarget> | null):
 }
 
 function tabFrom(work: TabWork, id: number, fixed: boolean): OpenTab<CodeTarget> {
-  const { node, kind, name, view, line, column } = work;
+  const { node, kind, name, view, line, column, top } = work;
   return {
     id,
     node: { id: node, kind, name, hasChildren: false },
@@ -61,11 +72,21 @@ function tabFrom(work: TabWork, id: number, fixed: boolean): OpenTab<CodeTarget>
     view,
     fixed,
     target:
-      line === undefined
+      line === undefined && top === undefined
         ? null
-        : { at: 0, view, position: { line, column: column ?? 1 }, restored: true },
+        : {
+            at: 0,
+            view,
+            position: { line: line ?? 1, column: column ?? 1 },
+            ...(top !== undefined && { top }),
+            restored: true,
+          },
   };
 }
+
+/** The work with the tree as it is now; without one (not restored yet), the file keeps its own. */
+export const withTree = (ui: UiWork, tree: TreeWork | undefined): UiWork =>
+  tree ? { ...ui, tree } : ui;
 
 /** The tab set a project was left with. */
 export function restore(ui: UiWork): TabSet<CodeTarget> {

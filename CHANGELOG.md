@@ -6,6 +6,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **La sesión vuelve entera** (S3-03): al reabrir, el árbol tiene sus ramas abiertas, su selección (a la
+  vista) y su filtro, y cada pestaña de código, además del cursor, la primera línea que se veía. Si una clase
+  ya no está en el APK, su pestaña lo dice y ofrece cerrarla. Las pestañas de grafos todavía no se guardan.
 - **Si el motor se cae, no se pierde nada** (S3-11): el código, las pestañas, el árbol, los grafos y las notas
   siguen en pantalla, y el código se puede leer, seleccionar y buscar. Un aviso ofrece "Restart engine", que
   vuelve a abrir el mismo APK sin cambiar de pantalla (con "Cancel") y pide otra vez lo que se quedó
