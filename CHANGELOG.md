@@ -14,6 +14,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   cogido, o el método viene de Android, se dice por qué. Los grafos y las búsquedas ya abiertos conservan
   todavía los nombres de antes.
 
+### Cambiado
+- Forja usa menos memoria con un APK abierto: 300 MB menos en Element, un 19 %.
+
 ### Corregido
 - Una nota escrita y terminada con Intro muy deprisa, antes de que se abra su caja, ya no se queda sin guardar.
 
