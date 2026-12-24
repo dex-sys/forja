@@ -259,7 +259,9 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   // The flow graph (S2-17), of an APK whose methods branch: yes, no, a loop and the tags.
   await answerOpenDialog(app, FLOW_APK);
   await page.keyboard.press('Control+o');
-  await expect(treeRow(page, 'Lcom/forja/flow/Shapes;').or(filterField(page))).toBeVisible();
+  // Open, and not only asked for: opening empties the filter.
+  await expect(page.getByRole('banner')).toContainText('forja-flow.apk');
+  await projectOpen(page);
   await openFromFilter(page, 'Shapes', 'Lcom/forja/flow/Shapes;');
   const shapes = code(page, 'Shapes.java');
   await expect(shapes).toBeFocused();
@@ -276,7 +278,8 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   // The calls of a class (S2-18): folded and unfolded classes, notes and tags.
   await answerOpenDialog(app, CALLS_APK);
   await page.keyboard.press('Control+o');
-  await expect(treeRow(page, 'Lcom/forja/calls/Vault;').or(filterField(page))).toBeVisible();
+  await expect(page.getByRole('banner')).toContainText('forja-calls.apk');
+  await projectOpen(page);
   await openFromFilter(page, 'Vault', 'Lcom/forja/calls/Vault;');
   await expect(code(page, 'Vault.java')).toBeFocused();
   // In the class: on its first line the caret is outside it.
