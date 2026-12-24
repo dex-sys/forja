@@ -97,3 +97,28 @@ export function revealBox(view: View, box: Rect, canvas: Size, margin = 16): Vie
     y: along(view.y, box.y, box.height, canvas.height),
   };
 }
+
+/** The view after a new drawing: the box that was at `before` stays where it was on screen. */
+export function keepAt(view: View, before: Rect, after: Rect): View {
+  return {
+    scale: view.scale,
+    x: view.x + (before.x - after.x) * view.scale,
+    y: view.y + (before.y - after.y) * view.scale,
+  };
+}
+
+/**
+ * The view moved so that `box` is not under what covers the bottom right `corner` of the canvas:
+ * up or to the left, whichever is shorter and keeps the box inside.
+ */
+export function clearOf(view: View, box: Rect, canvas: Size, corner: Size, margin = 16): View {
+  const left = box.x * view.scale + view.x;
+  const top = box.y * view.scale + view.y;
+  const dx = left + box.width * view.scale - (canvas.width - corner.width);
+  const dy = top + box.height * view.scale - (canvas.height - corner.height);
+  if (dx <= 0 || dy <= 0) return view;
+  const up = top - dy >= margin;
+  const across = left - dx >= margin;
+  if (across && (!up || dx < dy)) return { ...view, x: view.x - dx };
+  return up ? { ...view, y: view.y - dy } : view;
+}

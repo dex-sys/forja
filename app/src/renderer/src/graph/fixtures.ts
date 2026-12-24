@@ -33,7 +33,8 @@ export const result = (
   edges: readonly TraceEdge[],
   done = true,
   trace = 1,
-): TraceResult => ({ trace, nodes, edges, done });
+  limit = 100,
+): TraceResult => ({ trace, nodes, edges, done, limit });
 
 /** The layout the worker runs, without the worker. */
 export const layout: LayoutRunner = (nodes, edges, options) =>

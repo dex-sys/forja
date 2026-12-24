@@ -27,6 +27,7 @@ import {
 import { parseSymbolArgs, SymbolsService } from './project/symbols-service';
 import {
   parseTraceArgs,
+  parseTraceExpandArgs,
   parseTracePlaceArgs,
   parseTraceStartArgs,
   TraceService,
@@ -245,6 +246,9 @@ handleFromApp(TraceChannels.start, appUrl, parseTraceStartArgs, (classId, nodeId
   trace.start(classId, nodeId, start),
 );
 handleFromApp(TraceChannels.more, appUrl, parseTraceArgs, (id) => trace.more(id));
+handleFromApp(TraceChannels.expand, appUrl, parseTraceExpandArgs, (id, nodeId, more) =>
+  trace.expand(id, nodeId, more),
+);
 handleFromApp(TraceChannels.close, appUrl, parseTraceArgs, (id) => trace.close(id));
 handleFromApp(TraceChannels.place, appUrl, parseTracePlaceArgs, (point) => trace.place(point));
 handleFromApp(CodeChannels.characters, appUrl, parseCharactersArgs, (points) =>

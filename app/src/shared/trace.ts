@@ -6,6 +6,7 @@ export const TraceChannels = {
   more: 'trace:more',
   close: 'trace:close',
   place: 'trace:place',
+  expand: 'trace:expand',
 } as const;
 
 /**

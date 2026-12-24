@@ -2,6 +2,7 @@
 .pane {
   display: grid;
   grid-template-rows: 40px minmax(0, 1fr) 28px;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -103,8 +104,15 @@
   }
 }
 
+.body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
 .main {
   display: flex;
+  flex: 1;
   min-width: 0;
   min-height: 0;
 }
@@ -251,6 +259,20 @@
   outline: var(--size-focus-width) solid var(--color-focus-ring);
   outline-offset: 2px;
 }
+/* A match of Find: a dashed edge and a glass on the corner, so not by colour alone. */
+.match {
+  border-style: dashed;
+  border-color: var(--color-warning);
+}
+.found {
+  position: absolute;
+  top: -9px;
+  left: 8px;
+  display: flex;
+  padding: 2px var(--space-2);
+  background: var(--color-bg-editor);
+  color: var(--color-warning);
+}
 .tag {
   position: absolute;
   top: -9px;
@@ -295,6 +317,51 @@
   border-radius: var(--radius-md);
   background: var(--color-bg-overlay);
   transform: translateX(-50%);
+}
+
+/* Over the canvas, for the pointer (S3-18). Its gap to the corner is MINIMAP_GAP. */
+.minimap {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  box-sizing: content-box;
+  overflow: hidden;
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-overlay);
+  cursor: crosshair;
+  touch-action: none;
+}
+.minimap svg {
+  display: block;
+}
+/* Never thinner than a pixel, however small the graph gets. */
+.minimap path {
+  fill: var(--color-fg-subtle);
+  stroke: var(--color-fg-subtle);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.minimap .mapStart {
+  fill: var(--color-accent);
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+.minimap .mapFound {
+  fill: var(--color-warning);
+  stroke: var(--color-warning);
+  stroke-width: 2;
+}
+.minimap .mapSelected {
+  fill: var(--color-focus-ring);
+  stroke: var(--color-focus-ring);
+  stroke-width: 4;
+}
+.shown {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--color-fg-strong);
+  pointer-events: none;
 }
 
 .side {
@@ -372,6 +439,16 @@
 }
 .grow {
   flex: 1;
+}
+/* A button that fits the foot's height. */
+.foot button {
+  flex: none;
+  height: 22px;
+  min-height: 22px;
+  font-size: var(--size-xs);
+}
+.follow {
+  margin: 0 0 var(--space-4);
 }
 .problem {
   color: var(--color-danger);

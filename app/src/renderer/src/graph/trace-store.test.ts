@@ -10,25 +10,33 @@ interface Call<R> {
 }
 
 /** The trace calls, answered by hand. */
-function fake() {
+function fake(lay = layout) {
   const asked: Call<TraceAnswer | null>[] = [];
   const places: Call<TracePlaceResult | null>[] = [];
   const closed: number[] = [];
+  const calls: unknown[][] = [];
   const answer = <R>(list: Call<R>[]) =>
     new Promise<R>((resolve, reject) => {
       list.push({ resolve, reject });
     });
   const api: TraceApi = {
     start: () => answer(asked),
-    more: () => answer(asked),
+    more: (trace) => {
+      calls.push(['more', trace]);
+      return answer(asked);
+    },
+    expand: (trace, nodeId, more) => {
+      calls.push(['expand', trace, nodeId, more]);
+      return answer(asked);
+    },
     close: (trace) => {
       closed.push(trace);
       return Promise.resolve();
     },
     place: () => answer(places),
   };
-  const store = new TraceStore({ classId: 'La;', nodeId: 'n', start: 3 }, api, layout);
-  return { store, asked, places, closed };
+  const store = new TraceStore({ classId: 'La;', nodeId: 'n', start: 3 }, api, lay);
+  return { store, asked, places, closed, calls };
 }
 
 const origin = node('o', { origin: true });
@@ -44,11 +52,12 @@ async function reply(run: ReturnType<typeof fake>, i: number, answer: TraceAnswe
 const boxes = (store: TraceStore) => store.snapshot().drawing?.boxes.map((b) => b.node.name);
 
 describe('the trace store', () => {
-  it('goes on slice by slice and draws at the end', async () => {
+  it('goes on slice by slice and draws each', async () => {
     const run = fake();
     void run.store.run();
     await reply(run, 0, first);
-    expect(run.store.snapshot()).toMatchObject({ status: 'tracing', drawing: null });
+    expect(run.store.snapshot().status).toBe('tracing');
+    expect(boxes(run.store)).toEqual(['o']);
     await reply(run, 1, whole);
     expect(run.store.snapshot().status).toBe('done');
     expect(boxes(run.store)).toEqual(['o', 'a']);
@@ -175,5 +184,165 @@ describe('the trace store', () => {
     run.places[0]?.resolve(at);
     await one;
     expect(placed.mock.calls).toEqual([[at], [null]]);
+  });
+
+  it('runs one layout at a time, for the newest slice only, and always the last', async () => {
+    const laid: { count: number; end: () => Promise<void> }[] = [];
+    const run = fake(
+      (nodes, edges, options) =>
+        new Promise((resolve) => {
+          laid.push({
+            count: nodes.length,
+            end: async () => {
+              resolve(await layout(nodes, edges, options));
+              await settle();
+            },
+          });
+        }),
+    );
+    const slice = (n: number, done = false) =>
+      result(
+        Array.from({ length: n }, (_, i) => (i === 0 ? origin : node(`n${String(i)}`))),
+        [],
+        done,
+      );
+    void run.store.run();
+    await reply(run, 0, slice(1));
+    // It asks for more without waiting for the layout.
+    await reply(run, 1, slice(2));
+    await reply(run, 2, slice(3));
+    await reply(run, 3, slice(4, true));
+    expect(laid.map((l) => l.count)).toEqual([1]);
+    await laid[0]?.end();
+    expect(boxes(run.store)).toHaveLength(1);
+    expect(laid.map((l) => l.count)).toEqual([1, 4]);
+    await laid[1]?.end();
+    expect(boxes(run.store)).toHaveLength(4);
+    expect(laid).toHaveLength(2);
+  });
+
+  const two = result([origin, node('a')], [edge(0, 1)], false);
+  const three = result([origin, node('a'), node('b')], [edge(0, 1), edge(0, 2)]);
+  const at = (store: TraceStore, name: string) => {
+    const { drawing, view } = store.snapshot();
+    const box = drawing?.boxes.find((b) => b.node.name === name);
+    if (!box || !view) return null;
+    return { x: box.x * view.scale + view.x, y: box.y * view.scale + view.y };
+  };
+
+  it('fits a new slice again while the view is a fit', async () => {
+    const run = fake();
+    void run.store.run();
+    await reply(run, 0, two);
+    run.store.setView({ x: 5, y: 5, scale: 1 }, true);
+    await reply(run, 1, three);
+    expect(run.store.snapshot().view).toBeNull();
+  });
+
+  it('keeps the selected box, or the start, in its place once the user moved the view', async () => {
+    for (const selected of ['a', null]) {
+      const run = fake();
+      void run.store.run();
+      await reply(run, 0, two);
+      if (selected) run.store.select(node(selected).id);
+      run.store.setView({ x: 5, y: 7, scale: 0.5 });
+      const before = at(run.store, selected ?? 'o');
+      await reply(run, 1, three);
+      expect(boxes(run.store)).toEqual(['o', 'a', 'b']);
+      expect(at(run.store, selected ?? 'o')).toEqual(before);
+      expect(run.store.snapshot().view?.scale).toBe(0.5);
+    }
+  });
+
+  it('fits anew for a change of filter and for tracing again', async () => {
+    const run = fake();
+    void run.store.run();
+    await reply(run, 0, whole);
+    run.store.setView({ x: 5, y: 7, scale: 0.5 });
+    void run.store.run();
+    await reply(run, 1, three);
+    expect(run.store.snapshot().view).toBeNull();
+  });
+
+  it('continues a stopped trace where it was, or from the start without one', async () => {
+    const run = fake();
+    void run.store.run();
+    await reply(run, 0, first);
+    run.store.stop();
+    expect(run.store.snapshot()).toMatchObject({ status: 'stopped' });
+    void run.store.resume();
+    expect(run.store.snapshot()).toMatchObject({ status: 'tracing' });
+    // The slice asked for before the stop is of no use any more.
+    await reply(run, 1, three);
+    expect(boxes(run.store)).toEqual(['o']);
+    await reply(run, 2, whole);
+    expect(run.store.snapshot().status).toBe('done');
+    expect(boxes(run.store)).toEqual(['o', 'a']);
+    expect(run.calls).toEqual([
+      ['more', 1],
+      ['more', 1],
+    ]);
+
+    const early = fake();
+    void early.store.run();
+    early.store.stop();
+    void early.store.resume();
+    await reply(early, 1, whole);
+    expect(early.store.snapshot().status).toBe('done');
+    expect(early.calls).toEqual([]);
+  });
+
+  it('expands one node or all, keeping the selection where it was', async () => {
+    const run = fake();
+    void run.store.run();
+    await reply(run, 0, whole);
+    run.store.select(node('a').id);
+    run.store.setView({ x: 0, y: 0, scale: 1 }, true);
+    const before = at(run.store, 'a');
+    void run.store.expand(node('a').id, 25);
+    expect(run.store.snapshot().status).toBe('tracing');
+    // Not while it traces.
+    void run.store.expand(null, 100);
+    await reply(run, 1, three);
+    expect(run.store.snapshot()).toMatchObject({ status: 'done', selected: node('a').id });
+    expect(at(run.store, 'a')).toEqual(before);
+    void run.store.expand(null, 100);
+    run.store.stop();
+    await reply(run, 2, two);
+    expect(boxes(run.store)).toEqual(['o', 'a', 'b']);
+    expect(run.calls).toEqual([
+      ['expand', 1, node('a').id, 25],
+      ['expand', 1, undefined, 100],
+    ]);
+  });
+
+  it('says the trace is gone when an expansion finds it so, and no longer expands', async () => {
+    const run = fake();
+    void run.store.run();
+    await reply(run, 0, whole);
+    void run.store.expand(null, 100);
+    await reply(run, 1, { failed: 'lost' });
+    expect(run.store.snapshot()).toMatchObject({ status: 'lost' });
+    expect(boxes(run.store)).toEqual(['o', 'a']);
+    void run.store.expand(null, 100);
+    expect(run.asked).toHaveLength(2);
+  });
+
+  it('does not expand a trace it closed', async () => {
+    const run = fake();
+    void run.store.run();
+    await reply(run, 0, whole);
+    run.store.close();
+    void run.store.expand(null, 100);
+    expect(run.asked).toHaveLength(1);
+    expect(run.store.snapshot().status).toBe('lost');
+  });
+
+  it('keeps the find bar and its text', () => {
+    const run = fake();
+    run.store.setFind({ open: true });
+    run.store.setFind({ text: 'x' });
+    run.store.setFind({ open: false });
+    expect(run.store.snapshot().find).toEqual({ open: false, text: 'x' });
   });
 });

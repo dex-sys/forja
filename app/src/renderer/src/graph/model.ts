@@ -63,6 +63,23 @@ export interface Drawing {
   readonly height: number;
   /** The box of the start. */
   readonly origin: number;
+  /** What the limit of the trace left out, of all of it and not only of what is drawn. */
+  readonly limited: Limited | null;
+}
+
+export interface Limited {
+  /** The most functions the trace may have, and how many ways out of them it left. */
+  readonly limit: number;
+  readonly left: number;
+}
+
+/** The functions a node's limit left out. */
+export const leftOut = (node: TraceNode): number =>
+  node.cuts.reduce((n, c) => n + (c.why === 'limit' ? c.count : 0), 0);
+
+function limitedOf({ nodes, limit }: TraceResult): Limited | null {
+  const left = nodes.reduce((n, node) => n + leftOut(node), 0);
+  return left > 0 ? { limit, left } : null;
 }
 
 /** A name from the APK for an attribute, where nothing can mark it: the unseen spelled out. */
@@ -230,7 +247,7 @@ export function drawingFrom(
   pairs: readonly Pair[],
   layout: Layout,
   filter: Filter,
-): Drawing {
+): Omit<Drawing, 'limited'> {
   const boxes: Box[] = graph.nodes.map((node, i) => ({
     node,
     ...boxSize(node),
@@ -282,7 +299,22 @@ export async function buildDrawing(
     GAPS,
   );
   const ways = hiddenWays(result, graph);
-  return drawingFrom({ ...graph, hiddenWays: ways }, pairs, placed, filter);
+  return {
+    ...drawingFrom({ ...graph, hiddenWays: ways }, pairs, placed, filter),
+    limited: limitedOf(result),
+  };
+}
+
+/** How many ways into and out of each box, at once: a graph has thousands of both. */
+export function wayCounts(drawing: Drawing): readonly { into: number; out: number }[] {
+  const counts = drawing.boxes.map(() => ({ into: 0, out: 0 }));
+  for (const { from, to } of drawing.edges) {
+    const a = counts[from];
+    const b = counts[to];
+    if (a) a.out++;
+    if (b) b.into++;
+  }
+  return counts;
 }
 
 /** The ways into box `i` (or out of it), each with the box at the other end. */

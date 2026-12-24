@@ -4,12 +4,13 @@ import type { TracePlaceResult, TracePoint, TraceResult } from '@shared/protocol
 import type { TraceAnswer } from '@shared/trace';
 import { ipcErrorMessage } from '../ipc';
 import { ALL, sameFilter, type Filter } from './filter';
-import { buildDrawing, type Drawing, type LayoutRunner } from './model';
-import type { View } from './view-math';
+import { buildDrawing, type Box, type Drawing, type LayoutRunner } from './model';
+import { keepAt, type View } from './view-math';
 
 export interface TraceApi {
   start(classId: string, nodeId: string | undefined, start: number): Promise<TraceAnswer | null>;
   more(trace: number): Promise<TraceAnswer | null>;
+  expand(trace: number, nodeId: string | undefined, more: number): Promise<TraceAnswer | null>;
   close(trace: number): Promise<void>;
   place(point: TracePoint): Promise<TracePlaceResult | null>;
 }
@@ -34,6 +35,10 @@ export interface TraceSnapshot {
   readonly selected: string | null;
   /** Null until the drawing is fitted to the canvas. */
   readonly view: View | null;
+  /** The view is a fit the user has not moved: a newer drawing is fitted again. */
+  readonly fitted: boolean;
+  /** Find in the graph (S3-18): it comes back with the tab. */
+  readonly find: { readonly open: boolean; readonly text: string };
 }
 
 export class TraceStore {
@@ -41,15 +46,25 @@ export class TraceStore {
   readonly #api: TraceApi;
   readonly #layout: LayoutRunner;
   readonly #listeners = new Set<() => void>();
-  /** Each run, layout and place has a number: what arrives late is dropped. */
+  /** Each run and place has a number: what arrives late is dropped. */
   #run = 0;
-  #layouts = 0;
   #places = 0;
+  /** How many times it has traced from the start: its first drawing is fitted anew. */
+  #traces = 0;
   /** The engine's trace, while it may still hold it. */
   #trace: number | null = null;
-  #result: TraceResult | null = null;
+  /** The newest answer of the engine, and of which tracing. */
+  #result: { readonly answer: TraceResult; readonly of: number } | null = null;
   /** What the drawing, made or on its way, is of. */
-  #drawn: { readonly result: TraceResult; readonly filter: Filter } | null = null;
+  #drawn: {
+    readonly answer: TraceResult;
+    readonly of: number;
+    readonly filter: Filter;
+  } | null = null;
+  /** Which tracing the drawing on screen is of. */
+  #shown = 0;
+  /** A layout is running: there is never more than one. */
+  #laying = false;
   #state: TraceSnapshot = {
     status: 'tracing',
     error: null,
@@ -57,6 +72,8 @@ export class TraceStore {
     filter: ALL,
     selected: null,
     view: null,
+    fitted: true,
+    find: { open: false, text: '' },
   };
 
   constructor(origin: TraceOrigin, api: TraceApi, layout: LayoutRunner) {
@@ -79,16 +96,43 @@ export class TraceStore {
     for (const listener of this.#listeners) listener();
   }
 
-  /** Traces, a slice at a time until there is nothing left, and then draws; again, if asked. */
-  async run(): Promise<void> {
-    const run = ++this.#run;
+  /** Traces from the start; again, if asked. */
+  run(): Promise<void> {
     this.#release();
     this.#result = null;
+    this.#traces++;
+    const { classId, nodeId, start } = this.#origin;
+    return this.#follow(() => this.#api.start(classId, nodeId, start));
+  }
+
+  /** Goes on from where it was stopped; from the start if the engine has no trace of it. */
+  resume(): Promise<void> {
+    if (this.#state.status !== 'stopped') return Promise.resolve();
+    const trace = this.#trace;
+    return trace === null ? this.run() : this.#follow(() => this.#api.more(trace));
+  }
+
+  /** Follows what the limit left out, from one node or from all (null). */
+  expand(nodeId: string | null, more: number): Promise<void> {
+    const trace = this.#trace;
+    if (this.#state.status === 'tracing') return Promise.resolve();
+    // Its tab was closed, and the history brought it back.
+    if (trace === null) {
+      this.#set({ status: 'lost' });
+      return Promise.resolve();
+    }
+    // The selected box keeps its place as the graph grows around it.
+    this.#set({ fitted: false });
+    return this.#follow(() => this.#api.expand(trace, nodeId ?? undefined, more));
+  }
+
+  /** A slice at a time until there is nothing left, each drawn as it comes. */
+  async #follow(ask: () => Promise<TraceAnswer | null>): Promise<void> {
+    const run = ++this.#run;
     this.#set({ status: 'tracing', error: null });
     let status: TraceStatus = 'stopped';
     try {
-      const { classId, nodeId, start } = this.#origin;
-      let answer = await this.#api.start(classId, nodeId, start);
+      let answer = await ask();
       for (;;) {
         if (run !== this.#run) {
           // A trace the engine made for a run that is over: nobody else will close it.
@@ -104,11 +148,13 @@ export class TraceStore {
           break;
         }
         this.#trace = answer.trace;
-        this.#result = answer;
+        this.#result = { answer, of: this.#traces };
         if (answer.done) {
           status = 'done';
           break;
         }
+        // The next slice does not wait for the layout.
+        void this.#draw();
         answer = await this.#api.more(answer.trace);
       }
     } catch (e) {
@@ -151,8 +197,13 @@ export class TraceStore {
     if (selected !== this.#state.selected) this.#set({ selected });
   }
 
-  setView(view: View): void {
-    this.#set({ view });
+  /** `fitted`: the canvas fitted it; else the user moved it. */
+  setView(view: View, fitted = false): void {
+    this.#set({ view, fitted });
+  }
+
+  setFind(change: Partial<TraceSnapshot['find']>): void {
+    this.#set({ find: { ...this.#state.find, ...change } });
   }
 
   /** Where to show a place in the code; null if a later one was asked for meanwhile. */
@@ -167,24 +218,57 @@ export class TraceStore {
     }
   }
 
-  /** Lays out what there is, if it changed: a new drawing is fitted anew. */
-  async #draw(): Promise<void> {
-    const result = this.#result ?? this.#drawn?.result;
-    if (!result) return;
+  /** What is to be laid out next: the newest of what there is, unless it already was. */
+  #next() {
+    const newest = this.#result ?? this.#drawn;
+    if (!newest) return null;
+    const { answer, of } = newest;
     const { filter } = this.#state;
-    if (this.#drawn?.result === result && sameFilter(this.#drawn.filter, filter)) return;
-    this.#drawn = { result, filter };
-    const asked = ++this.#layouts;
-    try {
-      const drawing = await buildDrawing(result, filter, this.#layout);
-      if (asked !== this.#layouts) return;
-      const { selected } = this.#state;
-      const stays = drawing.boxes.some((b) => b.node.id === selected);
-      this.#set({ drawing, view: null, selected: stays ? selected : null });
-    } catch (e) {
-      if (asked !== this.#layouts) return;
-      this.#drawn = null;
-      this.#set({ status: 'failed', error: ipcErrorMessage(e) });
+    if (this.#drawn?.answer === answer && sameFilter(this.#drawn.filter, filter)) return null;
+    return { answer, of, filter };
+  }
+
+  /**
+   * Lays out what there is, one layout at a time: the slices that come meanwhile are dropped but
+   * the newest.
+   */
+  async #draw(): Promise<void> {
+    if (this.#laying) return;
+    this.#laying = true;
+    for (let next = this.#next(); next; next = this.#next()) {
+      this.#drawn = next;
+      try {
+        const drawing = await buildDrawing(next.answer, next.filter, this.#layout);
+        // Another filter was asked for meanwhile: this one is not shown.
+        if (sameFilter(next.filter, this.#state.filter)) this.#show(drawing, next.of);
+      } catch (e) {
+        // Nobody waits for this one any more: on to the newest.
+        if (this.#next()) continue;
+        this.#drawn = null;
+        this.#run++;
+        this.#set({ status: 'failed', error: ipcErrorMessage(e) });
+        break;
+      }
     }
+    this.#laying = false;
+  }
+
+  /** Puts a drawing on screen, fitted anew or with the anchor where it was. */
+  #show(drawing: Drawing, of: number): void {
+    const { drawing: before, selected, view, fitted } = this.#state;
+    const stays = drawing.boxes.some((b) => b.node.id === selected);
+    let next: View | null = null;
+    if (before && view && !fitted && of === this.#shown && sameFilter(before.filter, drawing.filter)) {
+      // The anchor: the selected box if both drawings have it, or else the start.
+      const id = stays && before.boxes.some((b) => b.node.id === selected) ? selected : null;
+      const from = anchorOf(before, id);
+      const to = anchorOf(drawing, id);
+      next = from && to ? keepAt(view, from, to) : null;
+    }
+    this.#shown = of;
+    this.#set({ drawing, view: next, selected: stays ? selected : null });
   }
 }
+
+const anchorOf = (drawing: Drawing, id: string | null): Box | undefined =>
+  drawing.boxes.find((b) => b.node.id === id) ?? drawing.boxes[drawing.origin];

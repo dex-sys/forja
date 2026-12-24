@@ -276,3 +276,164 @@ test('possible paths and library functions off and on, with the keyboard', async
   await screen(page, '46-trace-filters-narrow');
   expect(await overlaps(page)).toEqual([]);
 });
+
+/** Traces `Wide.all(String value)`: 163 functions, more than a graph holds at first. */
+async function traceWide(page: Page): Promise<void> {
+  await openFromFilter(page, 'Wide', id('Wide'));
+  const editor = code(page, 'Wide.java');
+  await caretIn(editor, 'value');
+  await editor.press('Control+Shift+t');
+}
+
+const summaryOf = (page: Page) => pane(page).getByRole('status').filter({ hasText: 'function' });
+
+test('the limit, one branch and then all, with the keyboard', async ({ launch }) => {
+  const { page } = await launch({ from: TRACE_APK });
+  await projectOpen(page);
+  await traceWide(page);
+  await expect(box(page, 'all')).toBeFocused();
+  await expect(summaryOf(page)).toHaveText('100 functions. The limit of 100 leaves out 63 more.');
+  await expect(pane(page).getByRole('button', { name: 'Show 100 more' })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  const right = box(page, 'right');
+  await expect(right).toBeFocused();
+  await expect(details(page).getByRole('button', { name: 'Follow it' })).toBeVisible();
+  await screen(page, '47-trace-limit');
+
+  const before = await right.boundingBox();
+  await page.keyboard.press('e');
+  await expect(summaryOf(page)).toHaveText('125 functions. The limit of 125 leaves out 38 more.');
+  await expect(right).toBeFocused();
+  await expect(right).toHaveAttribute('aria-current', 'true');
+  const after = await right.boundingBox();
+  expect(after?.x).toBeCloseTo(before?.x ?? 0, 0);
+  expect(after?.y).toBeCloseTo(before?.y ?? 0, 0);
+
+  await page.keyboard.press('Shift+E');
+  await expect(summaryOf(page)).toHaveText('163 functions.');
+  await expect(right).toBeFocused();
+  await expect(pane(page).getByRole('button', { name: /^(Show 100 more|Follow it)$/ })).toHaveCount(0);
+  await screen(page, '48-trace-expanded');
+});
+
+test('find in the graph, the minimap and panning', async ({ launch }) => {
+  const { page } = await launch({ from: TRACE_APK });
+  await projectOpen(page);
+  await traceWide(page);
+  await expect(box(page, 'all')).toBeFocused();
+  await expect(summaryOf(page)).toContainText('100 functions');
+
+  await page.keyboard.press('Control+f');
+  const bar = pane(page).getByRole('search', { name: 'Find in the graph' });
+  const field = bar.getByRole('textbox', { name: 'Find' });
+  await expect(field).toBeFocused();
+  await page.keyboard.type('r1');
+  const count = bar.getByRole('status');
+  await expect(count).toHaveText(/^1 of \d+$/);
+  const total = ((await count.textContent()) ?? '').split(' of ')[1] ?? '';
+  await page.keyboard.press('Enter');
+  await expect(count).toHaveText(`2 of ${total}`);
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.press('Shift+Enter');
+  await expect(count).toHaveText(`${total} of ${total}`);
+  await page.keyboard.press('F3');
+  await expect(count).toHaveText(`1 of ${total}`);
+  await expect(field).toBeFocused();
+  await expect(box(page, 'r10')).toHaveAttribute('aria-current', 'true');
+  await expect(box(page, 'r10')).toHaveAccessibleName(/, match$/);
+  await expect(box(page, 'r10')).toBeInViewport();
+  await screen(page, '49-trace-find');
+
+  await page.keyboard.press('Escape');
+  await expect(bar).toHaveCount(0);
+  await expect(box(page, 'r10')).toBeFocused();
+  // F3 with the bar closed opens it and steps; the focus goes on to the match.
+  await page.keyboard.press('F3');
+  await expect(count).toHaveText(`2 of ${total}`);
+  await expect(box(page, 'r11')).toBeFocused();
+  await page.keyboard.press('Control+f');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('r1');
+  // Esc from the graph closes the bar too, before it leaves.
+  await box(page, 'r11').focus();
+  await page.keyboard.press('Escape');
+  await expect(bar).toHaveCount(0);
+  await expect(box(page, 'r11')).toBeFocused();
+
+  // The minimap moves the view and leaves the focus; Shift and an arrow pan it.
+  const at = await view(page);
+  const map = graph(page).locator('div[aria-hidden=true]:has(svg)');
+  await map.click({ position: { x: 4, y: 4 } });
+  await expect.poll(() => view(page)).not.toBe(at);
+  await expect(box(page, 'r11')).toBeFocused();
+  const x = () =>
+    graph(page).evaluate(
+      (el) => new DOMMatrix((el.firstElementChild as HTMLElement).style.transform).m41,
+    );
+  const from = await x();
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(x).toBeCloseTo(from - 80, 0);
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(x).toBeCloseTo(from, 0);
+
+  // Edit > Find, from the menu bar.
+  const menubar = page.getByRole('menubar');
+  await menubar.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Find in the code/ }).click();
+  await expect(field).toBeFocused();
+  await menubar.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Find next/ }).click();
+  await expect(count).toHaveText(`3 of ${total}`);
+});
+
+test('seen before it ends, stopped and continued', async ({ launch }) => {
+  const { app, page } = await launch({ from: TRACE_APK });
+  await projectOpen(page);
+  // The first answer with its first functions only, and the next one held until the test says.
+  await app.evaluate(({ ipcMain }) => {
+    type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
+    interface Answer {
+      nodes: unknown[];
+      edges: { from: number; to: number }[];
+    }
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
+      ._invokeHandlers;
+    const start = handlers.get('trace:start');
+    const more = handlers.get('trace:more');
+    if (!start || !more) throw new Error('No handlers');
+    const held = new Promise<void>((resolve) => {
+      (globalThis as { forjaGoOn?: () => void }).forjaGoOn = resolve;
+    });
+    handlers.set('trace:start', async (event, ...args) => {
+      const answer = (await start(event, ...args)) as Answer;
+      return {
+        ...answer,
+        nodes: answer.nodes.slice(0, 3),
+        edges: answer.edges.filter((e) => e.from < 3 && e.to < 3),
+        done: false,
+      };
+    });
+    handlers.set('trace:more', async (event, ...args) => {
+      await held;
+      return more(event, ...args);
+    });
+  });
+  await traceWide(page);
+  await expect(box(page, 'all')).toBeFocused();
+  expect(await drawn(page)).toEqual(['all', 'left', 'right']);
+  await expect(pane(page)).toContainText('Tracing…');
+
+  await pane(page).getByRole('button', { name: 'Stop' }).press('Enter');
+  await expect(pane(page)).toContainText('Stopped: the graph is not complete.');
+  await expect(box(page, 'all')).toBeFocused();
+  expect(await drawn(page)).toEqual(['all', 'left', 'right']);
+  await screen(page, '50-trace-stopped');
+
+  await pane(page).getByRole('button', { name: 'Continue' }).press('Enter');
+  await app.evaluate(() => {
+    (globalThis as { forjaGoOn?: () => void }).forjaGoOn?.();
+  });
+  await expect(summaryOf(page)).toContainText('100 functions: the limit.');
+  await expect(box(page, 'all')).toBeFocused();
+});

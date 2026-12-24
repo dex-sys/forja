@@ -1,4 +1,5 @@
 // The graph itself (S3-16): HTML boxes over one SVG of lines, moved and scaled with a transform.
+import { Search } from 'lucide-react';
 import {
   memo,
   useCallback,
@@ -12,8 +13,9 @@ import {
   type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react';
+import { matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
-import { cx } from '../ui/cx';
+import { cx, iconProps } from '../ui/cx';
 import { OddName } from '../ui/OddName';
 import {
   classOf,
@@ -22,14 +24,17 @@ import {
   plainText,
   subtitleOf,
   titleOf,
-  waysOf,
+  wayCounts,
   type Box,
   type Drawing,
   type Line,
 } from './model';
+import { Minimap } from './Minimap';
+import { MINIMAP_GAP, minimapOf, needsMinimap } from './minimap';
 import { isMoveKey, moveFrom } from './navigate';
 import styles from './TracePane.module.css';
 import {
+  clearOf,
   fitView,
   LABELLED,
   overlaps,
@@ -45,19 +50,35 @@ import {
 
 /** A pointer that moves this far with the button down pans, and opens nothing. */
 const DRAG_START_PX = 4;
+/** What Shift and an arrow move the view: the way it looks, so the graph goes the other. */
+const PAN_PX = 80;
+const PAN: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowLeft: [1, 0],
+  ArrowRight: [-1, 0],
+  ArrowUp: [0, 1],
+  ArrowDown: [0, -1],
+};
 
 export interface GraphCanvasHandle {
   zoom(by: 1 | -1): void;
   fit(): void;
   /** Of the box that takes Tab. */
   focus(): void;
+  /** Brings box `i` into sight, with the focus if a box had it. */
+  show(i: number): void;
 }
 
 interface GraphCanvasProps {
   readonly drawing: Drawing;
   /** Null until fitted. */
   readonly view: View | null;
-  readonly onView: (view: View) => void;
+  /** `fitted`: a fit; else the user moved it. */
+  readonly onView: (view: View, fitted: boolean) => void;
+  /** The boxes that Find marks. */
+  readonly found: ReadonlySet<number>;
+  /** Follow the selected function past the limit, and show more of them all. */
+  readonly onFollow: () => void;
+  readonly onMore: () => void;
   /** The box that takes Tab: the selected one, or the start. */
   readonly current: number;
   readonly selected: string | null;
@@ -73,6 +94,9 @@ export function GraphCanvas({
   drawing,
   view,
   onView,
+  found,
+  onFollow,
+  onMore,
   current,
   selected,
   onSelect,
@@ -99,18 +123,29 @@ export function GraphCanvas({
 
   const fit = (smallest?: number) => {
     const start = drawing.boxes[drawing.origin];
-    if (size && start) onView(fitView(drawing, size, start, smallest));
+    if (size && start) onView(fitView(drawing, size, start, smallest), true);
   };
   useLayoutEffect(() => {
     if (!view) fit(READABLE);
   });
 
   const zoomAround = (scale: number, x?: number, y?: number) => {
-    if (view && size) onView(zoomTo(view, scale, x ?? size.width / 2, y ?? size.height / 2));
+    if (view && size) {
+      onView(zoomTo(view, scale, x ?? size.width / 2, y ?? size.height / 2), false);
+    }
   };
   const reveal = (i: number) => {
     const box = drawing.boxes[i];
-    if (box && view && size) onView(revealBox(view, box, size));
+    if (!box || !view || !size) return;
+    let next = revealBox(view, box, size);
+    // Nor under the minimap.
+    if (needsMinimap(drawing, next, size)) {
+      const map = minimapOf(drawing);
+      const taken = 2 * MINIMAP_GAP;
+      next = clearOf(next, box, size, { width: map.width + taken, height: map.height + taken });
+    }
+    // A view that did not move is still a fit.
+    if (next.x !== view.x || next.y !== view.y) onView(next, false);
   };
   const boxElement = (i: number) =>
     canvas.current?.querySelector<HTMLElement>(`[data-box="${String(i)}"]`);
@@ -131,6 +166,16 @@ export function GraphCanvas({
     else awaited.current = current;
   };
 
+  // A drawing that replaces another may move the focused box in the page, or take it away: the
+  // focus is then nowhere, and comes back.
+  const held = useRef(false);
+  const drawn = useRef(drawing);
+  useLayoutEffect(() => {
+    if (drawn.current === drawing) return;
+    drawn.current = drawing;
+    if (held.current && document.activeElement === document.body) focusCurrent();
+  });
+
   useImperativeHandle(ref, () => ({
     zoom: (by) => {
       if (view) zoomAround(view.scale * ZOOM_STEP ** by);
@@ -139,6 +184,10 @@ export function GraphCanvas({
       fit();
     },
     focus: focusCurrent,
+    show: (i) => {
+      if (canvas.current?.contains(document.activeElement)) awaited.current = i;
+      reveal(i);
+    },
   }));
 
   // The same object while it is the same region: panning draws the transform alone.
@@ -159,15 +208,18 @@ export function GraphCanvas({
       const { view: now, onView: move } = latest.current;
       e.preventDefault();
       if (!now) return;
+      const pan = (next: View) => {
+        move(next, false);
+      };
       const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
       if (e.ctrlKey || e.metaKey) {
         const box = el.getBoundingClientRect();
         const factor = Math.exp(-e.deltaY * unit * 0.002);
-        move(zoomTo(now, now.scale * factor, e.clientX - box.left, e.clientY - box.top));
+        pan(zoomTo(now, now.scale * factor, e.clientX - box.left, e.clientY - box.top));
       } else if (e.shiftKey) {
-        move({ ...now, x: now.x - (e.deltaY || e.deltaX) * unit });
+        pan({ ...now, x: now.x - (e.deltaY || e.deltaX) * unit });
       } else {
-        move({ ...now, x: now.x - e.deltaX * unit, y: now.y - e.deltaY * unit });
+        pan({ ...now, x: now.x - e.deltaX * unit, y: now.y - e.deltaY * unit });
       }
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -197,7 +249,7 @@ export function GraphCanvas({
       dragged.current = true;
       e.currentTarget.setPointerCapture(e.pointerId);
     }
-    onView({ ...from.view, x: from.view.x + dx, y: from.view.y + dy });
+    onView({ ...from.view, x: from.view.x + dx, y: from.view.y + dy }, false);
   };
   const onPointerEnd = () => {
     press.current = null;
@@ -209,6 +261,14 @@ export function GraphCanvas({
     else if (e.key === '-') zoomAround((view?.scale ?? 1) / ZOOM_STEP);
     else if (e.key === '0') fit();
     else if (e.key === '1') zoomAround(1);
+    else if (matches(e, 'traceExpand')) {
+      if (!e.repeat) onFollow();
+    } else if (matches(e, 'traceMore')) {
+      if (!e.repeat) onMore();
+    } else if (matches(e, 'tracePan')) {
+      const [x, y] = PAN[e.key] ?? [0, 0];
+      if (view) onView({ ...view, x: view.x + x * PAN_PX, y: view.y + y * PAN_PX }, false);
+    }
     else if (isMoveKey(e.key) && !e.shiftKey) {
       const at = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-box]') : null;
       if (!at) return;
@@ -261,6 +321,14 @@ export function GraphCanvas({
         e.stopPropagation();
       }}
       onKeyDown={onKeyDown}
+      onFocus={() => {
+        held.current = true;
+      }}
+      // Nothing to go to: the box went away, or a click on what takes no focus.
+      onBlur={(e) => {
+        const to = e.relatedTarget;
+        if (to && !e.currentTarget.contains(to)) held.current = false;
+      }}
       // Tab onto a box off screen brings it in.
       onKeyUp={(e) => {
         const box = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-box]') : null;
@@ -286,12 +354,25 @@ export function GraphCanvas({
             labelled={view !== null && view.scale >= LABELLED}
             current={current}
             selected={selected}
+            found={found}
             onSelect={select}
             onOpenBox={openBox}
             onOpenLine={openLine}
           />
         )}
       </div>
+      {view && size && needsMinimap(drawing, view, size) && (
+        <Minimap
+          drawing={drawing}
+          view={view}
+          canvas={size}
+          selected={selected}
+          found={found}
+          onView={(next) => {
+            onView(next, false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -308,10 +389,12 @@ const Scene = memo(function Scene({
   labelled,
   current,
   selected,
+  found,
   onSelect,
   onOpenBox,
   onOpenLine,
 }: {
+  readonly found: ReadonlySet<number>;
   readonly drawing: Drawing;
   readonly region: Rect;
   readonly labelled: boolean;
@@ -332,6 +415,7 @@ const Scene = memo(function Scene({
     [drawing],
   );
   const on = drawing.lines.filter(lit);
+  const ways = useMemo(() => wayCounts(drawing), [drawing]);
   return (
     <>
       <svg className={cx(styles.lines)} width={drawing.width} height={drawing.height} aria-hidden="true">
@@ -357,10 +441,12 @@ const Scene = memo(function Scene({
           (i === current || overlaps(box, region)) && (
             <BoxButton
               key={box.node.id}
-              drawing={drawing}
               box={box}
               index={i}
               tabbed={i === current}
+              into={ways[i]?.into ?? 0}
+              out={ways[i]?.out ?? 0}
+              found={found.has(i)}
               selected={box.node.id === selected}
               onHover={setHover}
               onSelect={onSelect}
@@ -441,15 +527,15 @@ function labelText(part: Line['parts'][number]): string {
 }
 
 /** A box's name for screen readers: what it is, what is cut there and how many ways it has. */
-function spokenBox(drawing: Drawing, box: Box, i: number): string {
-  const { node } = box;
+function spokenBox({ node }: Box, into: number, out: number, found: boolean): string {
   return [
     titleOf(node),
     strings.trace.spokenBox.in(classOf(node)),
     node.origin ? strings.trace.start : null,
     node.library ? strings.trace.library : null,
     ...node.cuts.map(cutText),
-    strings.trace.spokenBox.ways(waysOf(drawing, i, 'in').length, waysOf(drawing, i, 'out').length),
+    strings.trace.spokenBox.ways(into, out),
+    found ? strings.trace.spokenBox.match : null,
   ]
     .filter((part) => part !== null)
     .map(plainText)
@@ -457,18 +543,22 @@ function spokenBox(drawing: Drawing, box: Box, i: number): string {
 }
 
 const BoxButton = memo(function BoxButton({
-  drawing,
   box,
   index,
+  into,
+  out,
+  found,
   tabbed,
   selected,
   onHover,
   onSelect,
   onOpen,
 }: {
-  readonly drawing: Drawing;
   readonly box: Box;
   readonly index: number;
+  readonly into: number;
+  readonly out: number;
+  readonly found: boolean;
   readonly tabbed: boolean;
   readonly selected: boolean;
   readonly onHover: (hover: Hover) => void;
@@ -482,13 +572,14 @@ const BoxButton = memo(function BoxButton({
       type="button"
       data-box={index}
       tabIndex={tabbed ? 0 : -1}
-      aria-label={spokenBox(drawing, box, index)}
+      aria-label={spokenBox(box, into, out, found)}
       aria-current={selected || undefined}
       className={cx(
         styles.node,
         node.origin && styles.start,
         node.library && styles.library,
         selected && styles.selected,
+        found && styles.match,
       )}
       style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
       title={fullName(node)}
@@ -507,6 +598,12 @@ const BoxButton = memo(function BoxButton({
       }}
     >
       {tag && <span className={cx(styles.tag)}>{tag}</span>}
+      {/* A shape, not a colour alone, says it matches. */}
+      {found && (
+        <span className={cx(styles.found)}>
+          <Search {...iconProps} size={12} />
+        </span>
+      )}
       <span className={cx(styles.title)}>
         <OddName text={titleOf(node)} />
       </span>
