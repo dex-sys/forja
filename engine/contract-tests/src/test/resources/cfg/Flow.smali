@@ -268,3 +268,11 @@
     :over
     return-void
 .end method
+
+.method public static rests()V
+    .registers 0
+    goto :over
+    nop
+    :over
+    return-void
+.end method

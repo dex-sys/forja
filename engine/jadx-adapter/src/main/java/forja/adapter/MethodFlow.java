@@ -286,11 +286,14 @@ final class MethodFlow {
                     near.add(w.to);
                 }
             }
+            var entered = new BitSet(n);
+            for (List<Way> from : ways) for (Way w : from) entered.set(w.to);
             for (int b = reached.nextClearBit(0); b < n; b = reached.nextClearBit(b + 1)) {
-                near.add(b); // dead code: after all that runs
+                // Dead code: after all that runs.
+                if (entered.get(b) || !isPadding(b, payloads)) near.add(b);
             }
             var kept = new BitSet(n);
-            for (int b : near.subList(0, Math.min(n, MAX_BLOCKS))) kept.set(b);
+            for (int b : near.subList(0, Math.min(near.size(), MAX_BLOCKS))) kept.set(b);
 
             var order = new ArrayList<Integer>(); // reachable by address, then the rest
             for (int b = 0; b < n; b++) if (kept.get(b) && reached.get(b)) order.add(b);
@@ -326,7 +329,15 @@ final class MethodFlow {
                 edges.addAll(from);
             }
             int[] offsets = all.stream().mapToInt(Insn::offset).toArray();
-            return new MethodFlow(offsets, payloads, blocks, edges, n - order.size());
+            return new MethodFlow(offsets, payloads, blocks, edges, near.size() - order.size());
+        }
+
+        /** The {@code nop} that aligns the data after it: the compiler's, and nobody's code. */
+        private boolean isPadding(int b, BitSet payloads) {
+            for (int i = firsts[b]; i < firsts[b + 1]; i++) {
+                if (insn(i).op != Opcode.NOP) return false;
+            }
+            return payloads.get(real.get(firsts[b + 1] - 1) + 1);
         }
 
         /**

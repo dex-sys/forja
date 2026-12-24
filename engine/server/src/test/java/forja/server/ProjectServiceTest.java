@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
@@ -667,11 +668,9 @@ class ProjectServiceTest {
                                     .blocks())
                     .hasSize(1);
             assertThat(java).isNotDone();
-            java.cancel(true);
-            // The engine gets the cancel before this, which it answers in order.
-            engine.engine.children(new TreeChildrenParams(null)).get(5, SECONDS);
+            engine.cancel(3); // initialize, open and this one
+            assertThat(errorCode(java)).isEqualTo(ResponseErrorCode.RequestCancelled.getValue());
             task.run();
-            assertThat(java).isCancelled();
             assertThat(held).isEmpty();
         }
     }

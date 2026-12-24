@@ -205,9 +205,9 @@ class MethodCfgContractTest {
     @Test
     void aPackedSwitchJoinsTheCasesOfOneBlock() {
         var r = smali("Flow;->packed(I)I");
-        // The nop before the data is in the dex, and nothing runs it.
-        assertThat(r.blocks()).extracting(FlowBlock::offset).containsExactly(0, 3, 5, 7, 9);
-        assertThat(text(r.blocks().getLast())).isEqualTo("nop");
+        // The nop at 9 aligns the switch's data: it is nobody's code.
+        assertThat(r.blocks()).extracting(FlowBlock::offset).containsExactly(0, 3, 5, 7);
+        assertThat(r.left()).isZero();
         assertThat(edges(r))
                 .containsExactly("0>2 case [9, 11, 12]", "0>3 case [10]", "0>1 default");
     }
@@ -311,6 +311,10 @@ class MethodCfgContractTest {
         var r = smali("Flow;->skips()V");
         assertThat(r.blocks()).extracting(FlowBlock::offset).containsExactly(0, 2, 1);
         assertThat(edges(r)).containsExactly("0>1 next", "2>1 next");
+        // A nop that aligns no data is code like any other.
+        var nop = smali("Flow;->rests()V");
+        assertThat(nop.blocks()).extracting(FlowBlock::offset).containsExactly(0, 2, 1);
+        assertThat(text(nop.blocks().getLast())).isEqualTo("nop");
     }
 
     @Test
@@ -320,8 +324,7 @@ class MethodCfgContractTest {
                 .containsExactly(
                         "@0 exit: const/4 v0, 0x3; new-array v0, v0, [I; fill-array-data v0,"
                                 + " :array_a; const-string v1, \"a \\\" # :no\\n.line 1\";"
-                                + " return-object v0",
-                        "@9: nop");
+                                + " return-object v0");
         assertThat(r.edges()).isEmpty();
     }
 
@@ -729,6 +732,12 @@ class MethodCfgContractTest {
                     "(?ms)^[ \\t]*\\.(annotation|packed-switch|sparse-switch|array-data)\\b.*?"
                             + "^[ \\t]*\\.end \\1[ \\t]*$");
 
+    /** A nop right before the data of a switch or an array, which it aligns. */
+    private static final Pattern PADDING =
+            Pattern.compile(
+                    "(?m)^[ \\t]*nop[ \\t]*\\n(?=(?:[ \\t]*(?::\\w+)?[ \\t]*\\n)*"
+                            + "[ \\t]*\\.(?:packed-switch|sparse-switch|array-data)\\b)");
+
     /** The methods of every class as {@code class/smali} writes them: id and body. */
     private static List<String[]> methods() throws IOException {
         var out = new ArrayList<String[]>();
@@ -764,7 +773,7 @@ class MethodCfgContractTest {
     }
 
     private static List<String> instructions(String body) {
-        return BLOCKS.matcher(body)
+        return BLOCKS.matcher(PADDING.matcher(body).replaceAll(""))
                 .replaceAll("")
                 .lines()
                 .map(String::strip)
