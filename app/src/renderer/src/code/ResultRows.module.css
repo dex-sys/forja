@@ -35,7 +35,7 @@
   text-align: right;
 }
 /* A row of a Hermes file's tables: "Function 1,234". */
-.row {
+.tableRow {
   min-width: 14ch;
   text-align: left;
 }

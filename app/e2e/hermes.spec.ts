@@ -82,7 +82,7 @@ test('a Hermes bundle is told of, opened as tables, filtered and copied', async 
 test('the search finds strings and functions of the bundle, and opens the table there', async ({
   launch,
 }) => {
-  const { page } = await launch({ from: HERMES_APK });
+  const { app, page } = await launch({ from: HERMES_APK });
   await projectOpen(page);
   await page.keyboard.press('Control+Shift+F');
   const pane = page.getByRole('region', { name: 'Search the APK' });
@@ -99,7 +99,12 @@ test('the search finds strings and functions of the bundle, and opens the table 
     results.getByRole('row', { name: new RegExp(`^${table} \\d+: refreshToken$`) });
   await expect(found('Function')).toBeVisible();
   await expect(found('String')).toBeVisible();
+  await expect(pane.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
   await screen(page, 's3-14-search');
+  // So low that the string is under what the table shows of itself.
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setContentSize(900, 600);
+  });
 
   // By the keyboard to the last row, the function, and into its table.
   await page.keyboard.press('ArrowDown');
@@ -130,7 +135,9 @@ test('the search finds strings and functions of the bundle, and opens the table 
   await page.keyboard.press('Enter');
   await expect(hermes(page).getByRole('radio', { name: 'Strings' })).toBeChecked();
   await expect(focused(page)).toContainText('refreshToken');
-  await expect(focused(page)).toBeInViewport();
+  await expect(focused(page)).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Home');
+  await expect(rows(page).filter({ hasText: 'refreshToken' })).not.toBeInViewport();
 });
 
 test('the calls graphs say where Java passes to JavaScript', async ({ launch }) => {

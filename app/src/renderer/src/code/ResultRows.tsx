@@ -85,7 +85,7 @@ export function PlaceContent({
 }) {
   return (
     <ResultRow level={level}>
-      <span className={cx(styles.line, place.table && styles.row)}>
+      <span className={cx(styles.line, place.table && styles.tableRow)}>
         {place.table ? rowName(place) : place.line}
       </span>
       <span className={cx(styles.text)}>
