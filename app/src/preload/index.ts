@@ -109,6 +109,9 @@ const api = {
     save: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.save) as Promise<void>,
     saveAs: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.saveAs) as Promise<void>,
     retrySave: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.retrySave) as Promise<void>,
+    /** Asks for a jadx-gui project and what to do with it (S3-13). */
+    importJadx: (): Promise<void> =>
+      ipcRenderer.invoke(ProjectChannels.importJadx) as Promise<void>,
     fileState: (): Promise<FileState> =>
       ipcRenderer.invoke(ProjectChannels.fileState) as Promise<FileState>,
     onFileState: (listener: (state: FileState) => void): (() => void) =>

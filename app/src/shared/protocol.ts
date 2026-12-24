@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 20 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 21 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -60,6 +60,7 @@ export const Methods = {
   nodeDescribe: 'node/describe',
   nodeRename: 'node/rename',
   renamesSet: 'renames/set',
+  renamesCheck: 'renames/check',
   methodCalls: 'method/calls',
   methodSignature: 'method/signature',
   textCharacters: 'text/characters',
@@ -863,6 +864,20 @@ export const MAX_RENAMES = 10_000;
 
 export interface RenamesSetResult {
   readonly refused: readonly { readonly node: string; readonly reason: RenameRefusalReason }[];
+}
+
+/** `renames/check` (S3-13): one for each entry of its RenamesSetParams. Nothing is renamed. */
+export interface RenamesCheckResult {
+  readonly checked: readonly RenameCheck[];
+}
+
+export interface RenameCheck {
+  /** The id Forja has for the symbol: as asked, but a parameter given as a variable. */
+  readonly node: string;
+  /** The other methods that would be renamed with it. */
+  readonly family: readonly string[];
+  /** Why the name cannot be given. */
+  readonly reason?: RenameRefusalReason;
 }
 
 /** `method/signature` (S3-06): a method as a Frida script names it. Raw names, as at run time. */

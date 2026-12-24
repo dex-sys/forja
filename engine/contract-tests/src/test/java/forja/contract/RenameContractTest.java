@@ -9,6 +9,7 @@ import forja.adapter.TextMatcher;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.CodeAnnotation;
 import forja.protocol.NodeRenameResult;
+import forja.protocol.RenameCheck;
 import forja.protocol.RenameEntry;
 import forja.protocol.RenameRefused;
 import forja.protocol.SymbolHit;
@@ -503,6 +504,68 @@ class RenameContractTest {
 
     private static RenameEntry entry(String node, String name) {
         return new RenameEntry(node, name);
+    }
+
+    /** What jadx-gui's names could be here (S3-13). */
+    @Test
+    void namesAreCheckedWithTheirFamilyAndNothingChanges() {
+        String before = code(SUB) + code(BASE) + code(LOCALS);
+        String x = variable(project.classCode(LOCALS), SUM, "x", 0);
+
+        var checked =
+                project.checkRenames(
+                                List.of(
+                                        entry(A_SUB, "apply"),
+                                        entry(BASE, "Ledger"),
+                                        entry(x, "kept"),
+                                        entry(SUM + "#arg:1", "right"),
+                                        entry(P + "Gone;", "x"),
+                                        entry(TASK + "->run()V", "x"),
+                                        entry(STATIC, "1"),
+                                        entry(SUM + "#arg:2", "x"),
+                                        entry("pkg:com", "x")),
+                                () -> {})
+                        .checked();
+
+        assertThat(checked).extracting(RenameCheck::node).startsWith(A_SUB, BASE, x);
+        assertThat(checked.get(0).family()).contains(A);
+        assertThat(checked)
+                .extracting(RenameCheck::reason)
+                .containsExactly(
+                        null,
+                        null,
+                        null,
+                        null,
+                        "unknown",
+                        "outsideTheApk",
+                        "notAnIdentifier",
+                        "unknown",
+                        "notRenamable");
+        assertThat(code(SUB) + code(BASE) + code(LOCALS)).isEqualTo(before);
+    }
+
+    /** jadx-gui may name a parameter by its register: static, and after a long and a this. */
+    @Test
+    void aParameterGivenAsAVariableIsCheckedAsTheParameter() {
+        var checked =
+                project.checkRenames(
+                                List.of(
+                                        entry(SUM + "#var:3:0", "a"),
+                                        entry(SUM + "#var:4:0", "b"),
+                                        entry(SUM + "#var:4:1", "c"),
+                                        entry(WIDE + "#var:4:0", "d"),
+                                        entry(WIDE + "#var:6:0", "e")),
+                                () -> {})
+                        .checked();
+
+        assertThat(checked)
+                .extracting(RenameCheck::node)
+                .containsExactly(
+                        SUM + "#arg:0",
+                        SUM + "#arg:1",
+                        SUM + "#var:4:1",
+                        WIDE + "#arg:0",
+                        WIDE + "#arg:1");
     }
 
     @Test

@@ -32,6 +32,7 @@ export const strings = {
     missing: 'File not found',
     saveProject: 'Save project',
     saveProjectAs: 'Save project as…',
+    importJadx: 'Import from jadx-gui…',
     note: 'Add a note…',
     bookmark: 'Add bookmark',
     nextBookmark: 'Next bookmark',

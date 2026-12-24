@@ -26,18 +26,22 @@ final class VarIds {
 
     /** Null for what is not a variable of a method with code. */
     static @Nullable String of(VarNode var) {
-        MethodNode mth = var.getMth();
+        return of(var.getMth(), var.getReg(), var.getSsa());
+    }
+
+    /** The id of the variable jadx numbers so in {@code mth}; null as above. */
+    static @Nullable String of(MethodNode mth, int varReg, int ssa) {
         ICodeReader code = mth.getCodeReader();
         if (code == null) return null; // abstract or native: nothing to tie the name to
-        if (var.getReg() < 0 || var.getSsa() < 0) return null;
+        if (varReg < 0 || ssa < 0) return null;
         List<ArgType> args = mth.getMethodInfo().getArgumentsTypes();
         int reg = firstArgRegister(code.copy(), args); // a copy: other threads may read it
         for (int i = 0; i < args.size(); i++) {
             // A register of a parameter written again is another variable: its version is not 0.
-            if (reg == var.getReg() && var.getSsa() == 0) return Ids.of(mth) + ARG + i;
+            if (reg == varReg && ssa == 0) return Ids.of(mth) + ARG + i;
             reg += size(args.get(i));
         }
-        return Ids.of(mth) + VAR + var.getReg() + ":" + var.getSsa();
+        return Ids.of(mth) + VAR + varReg + ":" + ssa;
     }
 
     /** Parameters are in the last registers of a method, after {@code this}. */

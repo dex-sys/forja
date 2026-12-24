@@ -1,4 +1,4 @@
-import { Methods } from '@shared/protocol';
+import { Methods, type NodeDescribeParams, type RenamesSetParams } from '@shared/protocol';
 import { chmod, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -88,6 +88,9 @@ describe('ProjectWork', () => {
       giveUp: vi.fn<WorkDialogs['giveUp']>().mockResolvedValue(false),
       saveAs: vi.fn<WorkDialogs['saveAs']>().mockResolvedValue(null),
       failed: vi.fn<WorkDialogs['failed']>().mockResolvedValue(undefined),
+      chooseJadx: vi.fn<WorkDialogs['chooseJadx']>().mockResolvedValue(null),
+      confirmImport: vi.fn<WorkDialogs['confirmImport']>().mockResolvedValue(true),
+      importFailed: vi.fn<WorkDialogs['importFailed']>().mockResolvedValue(undefined),
     };
     /** What the next `renames/set` refuses. */
     const refusals: object[] = [];
@@ -96,6 +99,20 @@ describe('ProjectWork', () => {
     const request = <R,>(method: string, params?: object): Promise<R> => {
       asked.push([method, params]);
       const { name } = (params ?? {}) as { name?: string | null };
+      // Of the APK, all but what is of `LGone;`.
+      if (method === Methods.renamesCheck) {
+        const { renames } = params as RenamesSetParams;
+        const checked = renames.map(({ node }) => ({
+          node,
+          family: [],
+          ...(node.startsWith('LGone;') && { reason: 'unknown' }),
+        }));
+        return Promise.resolve({ checked } as R);
+      }
+      if (method === Methods.nodeDescribe) {
+        const { ids } = params as NodeDescribeParams;
+        return Promise.resolve({ nodes: ids.map((id) => (id.startsWith('LGone;') ? null : { id })) } as R);
+      }
       return Promise.resolve(
         (method === Methods.renamesSet
           ? { refused: refusals.splice(0) }
@@ -104,6 +121,7 @@ describe('ProjectWork', () => {
     };
     const states: FileState[] = [];
     const recents: RecentEntry[] = [];
+    const checked: string[] = [];
     let onCollect: () => unknown = () => undefined;
     let onCheck: () => unknown = () => undefined;
     const work = new ProjectWork({
@@ -112,6 +130,7 @@ describe('ProjectWork', () => {
       dialogs,
       request,
       checkFile: (path) => {
+        checked.push(path);
         onCheck();
         return checkOpenable(path);
       },
@@ -129,6 +148,7 @@ describe('ProjectWork', () => {
       opened,
       recovered,
       asked,
+      checked,
       refusals,
       files,
       /** The engine of what is open dies: the state the controller leaves. */
@@ -185,6 +205,162 @@ describe('ProjectWork', () => {
     expect((await session(work)).ui.tabs).toEqual([]);
     expect(next.session).not.toBe(first.session);
     set({ kind: 'none' });
+  });
+
+  describe('importing from jadx-gui', () => {
+    const cls = (declClass: string) => ({ refType: 'CLASS', declClass });
+    const jadxFile = async (change: object = {}) => {
+      const path = join(dir, 'x.jadx');
+      const codeData = {
+        renames: [
+          { nodeRef: cls('a'), newName: 'Theirs' },
+          { nodeRef: cls('b'), newName: 'Other' },
+          { nodeRef: cls('Gone'), newName: 'Lost' },
+        ],
+        comments: [{ nodeRef: cls('b'), comment: 'seen', style: 'LINE' }],
+      };
+      await writeFile(path, JSON.stringify({ projectVersion: 2, files: ['a.apk'], codeData, ...change }));
+      return path;
+    };
+    const names = (file: ProjectFile) => file.renames.map((r) => (r as { name: string }).name);
+
+    it('opens the APK again with what the user had none of, after what the user had', async () => {
+      const { work, dialogs, opened, asked, states } = setup();
+      const path = await saved({ renames: [{ node: 'La;', name: 'Mine' }] });
+      await work.openPath(path);
+      await session(work);
+      dialogs.chooseJadx.mockResolvedValue(await jadxFile());
+      await work.importJadx();
+      const after = await session(work);
+      expect(dialogs.confirmImport.mock.calls[0]?.[0]).toMatchObject({
+        message: 'Import 1 name and 1 note?',
+        list: 'La; as Theirs: you already named it\nLGone; as Lost: not in this APK\n',
+      });
+      expect(opened).toEqual([apk, apk]);
+      expect(asked.at(-1)).toEqual([
+        Methods.renamesSet,
+        { renames: [{ node: 'La;', name: 'Mine' }, { node: 'Lb;', name: 'Other' }] },
+      ]);
+      expect(after.notes).toMatchObject([{ node: 'Lb;', text: 'seen' }]);
+      expect(states.at(-1)?.notice).toBe('Imported 1 name and 1 note.');
+      expect(await work.settle('Quit anyway')).toBe(true);
+      expect(names(await onDisk(path))).toEqual(['Mine', 'Other']);
+      expect(dialogs.importFailed).not.toHaveBeenCalled();
+
+      // Again: there is nothing new, and nothing changes.
+      dialogs.confirmImport.mockResolvedValue(false);
+      const before = await readFile(path, 'utf8');
+      await work.importJadx();
+      expect(dialogs.confirmImport.mock.lastCall?.[0]).toMatchObject({
+        message: 'There is nothing to import',
+        some: false,
+      });
+      expect(await readFile(path, 'utf8')).toBe(before);
+      expect(opened).toHaveLength(2);
+    });
+
+    it('changes nothing when told no', async () => {
+      const { work, dialogs, opened } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      await session(work);
+      const before = await readFile(path, 'utf8');
+      dialogs.chooseJadx.mockResolvedValue(await jadxFile());
+      dialogs.confirmImport.mockResolvedValue(false);
+      await work.importJadx();
+      expect(await readFile(path, 'utf8')).toBe(before);
+      expect(opened).toHaveLength(1);
+      expect(dialogs.importFailed).not.toHaveBeenCalled();
+    });
+
+    it('keeps a name given while the question was there', async () => {
+      const { work, dialogs } = setup();
+      await work.openPath(await saved());
+      const { session: id } = await session(work);
+      dialogs.chooseJadx.mockResolvedValue(await jadxFile());
+      dialogs.confirmImport.mockImplementation(async () => {
+        await work.rename(id, 'Lb;', 'Meanwhile');
+        return true;
+      });
+      await work.importJadx();
+      const { renames } = await session(work);
+      expect(renames.map((r) => [r.node, r.name])).toEqual([
+        ['Lb;', 'Meanwhile'],
+        ['La;', 'Theirs'],
+      ]);
+    });
+
+    it('writes nothing if another APK was opened while the question was there', async () => {
+      const { work, dialogs, opened } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      await session(work);
+      const other = join(dir, 'b.apk');
+      await writeFile(other, 'two');
+      dialogs.chooseJadx.mockResolvedValue(await jadxFile());
+      dialogs.confirmImport.mockImplementation(async () => {
+        await work.openPath(other);
+        await session(work);
+        return true;
+      });
+      await work.importJadx();
+      expect(dialogs.importFailed).toHaveBeenCalledWith('Another project was opened.');
+      expect(opened).toEqual([apk, other]);
+      expect((await session(work)).renames).toEqual([]);
+      expect((await onDisk(path)).renames).toEqual([]);
+    });
+
+    it('says so if the engine stopped meanwhile', async () => {
+      const { work, dialogs, opened, stopEngine } = setup();
+      await work.openPath(await saved());
+      await session(work);
+      dialogs.chooseJadx.mockResolvedValue(await jadxFile());
+      dialogs.confirmImport.mockImplementation(() => {
+        stopEngine();
+        return Promise.resolve(true);
+      });
+      await work.importJadx();
+      expect(dialogs.importFailed).toHaveBeenCalledWith('The engine stopped.');
+      expect(opened).toHaveLength(1);
+    });
+
+    it('refuses a file that is too large, damaged or another thing', async () => {
+      const { work, dialogs, opened } = setup();
+      await work.openPath(await saved());
+      await session(work);
+      const path = await jadxFile();
+      dialogs.chooseJadx.mockResolvedValue(path);
+      const said = async (content: string | Buffer) => {
+        await writeFile(path, content);
+        await work.importJadx();
+        return dialogs.importFailed.mock.lastCall?.[0];
+      };
+      const whole = JSON.stringify({ files: [], codeData: {} });
+      expect(await said(whole.padEnd(20 * 1024 * 1024 + 1))).toBe('It is larger than 20 MB.');
+      expect(await said('{"files": [')).toBe('It is damaged.');
+      expect(await said(Buffer.from([0x7b, 0xff, 0x7d]))).toBe('It is damaged.');
+      expect(await said('{"format": "forja-project"}')).toBe('This is not a jadx-gui project.');
+      await rm(path);
+      await work.importJadx();
+      expect(dialogs.importFailed).toHaveBeenLastCalledWith('The file is not there.');
+      expect(dialogs.confirmImport).not.toHaveBeenCalled();
+      expect(opened).toHaveLength(1);
+    });
+
+    it('never goes to the files it names, and only says it was made for another', async () => {
+      const { work, dialogs, checked } = setup();
+      await work.openPath(await saved());
+      await session(work);
+      // The parser gives no folders (jadx-project.test.ts): there is no path to go to.
+      const other = join(dir, 'other.apk');
+      dialogs.chooseJadx.mockResolvedValue(await jadxFile({ files: [other, '..\\w.apk'] }));
+      const before = checked.length;
+      await work.importJadx();
+      expect(dialogs.confirmImport.mock.calls[0]?.[0].detail).toContain(
+        'This project was made for other.apk; a.apk is open.',
+      );
+      expect(checked.slice(before)).toEqual([]);
+    });
   });
 
   it('saves as: a relative path, a link from the profile, and a recent file', async () => {

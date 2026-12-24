@@ -35,6 +35,7 @@ import forja.protocol.OpenProjectParams;
 import forja.protocol.OpenProjectResult;
 import forja.protocol.ProjectSummary;
 import forja.protocol.RenameEntry;
+import forja.protocol.RenamesCheckResult;
 import forja.protocol.RenamesSetParams;
 import forja.protocol.RenamesSetResult;
 import forja.protocol.ResourceContentParams;
@@ -538,12 +539,7 @@ public final class ProjectService {
     /** All the names the user gave, when a project opens. */
     @JsonRequest("renames/set")
     public CompletableFuture<RenamesSetResult> setRenames(RenamesSetParams params) {
-        if (params == null
-                || params.renames() == null
-                || params.renames().size() > RenamesSetParams.MAX_RENAMES
-                || params.renames().stream()
-                        .anyMatch(r ->
-                                r == null || r.node() == null || r.node().length() > MAX_NODE_ID)) {
+        if (!areRenames(params)) {
             return invalidParams(
                     "renames/set takes at most " + RenamesSetParams.MAX_RENAMES + " renames.");
         }
@@ -553,6 +549,30 @@ public final class ProjectService {
                 null,
                 renamer,
                 ctx -> withProject(p -> p.setRenames(renames, ctx::checkCancelled)));
+    }
+
+    /** Whether some names could be given (S3-13). Nothing changes, and nothing is decompiled. */
+    @JsonRequest("renames/check")
+    public CompletableFuture<RenamesCheckResult> checkRenames(RenamesSetParams params) {
+        if (!areRenames(params)) {
+            return invalidParams(
+                    "renames/check takes at most " + RenamesSetParams.MAX_RENAMES + " renames.");
+        }
+        List<RenameEntry> renames = params.renames();
+        return tasks.submit(
+                "Check names",
+                null,
+                renamer,
+                ctx -> withProject(p -> p.checkRenames(renames, ctx::checkCancelled)));
+    }
+
+    private static boolean areRenames(RenamesSetParams params) {
+        return params != null
+                && params.renames() != null
+                && params.renames().size() <= RenamesSetParams.MAX_RENAMES
+                && params.renames().stream()
+                        .allMatch(r ->
+                                r != null && r.node() != null && r.node().length() <= MAX_NODE_ID);
     }
 
     /** A method as a Frida script names it (S3-06). Nothing is decompiled. */
