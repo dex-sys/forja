@@ -127,6 +127,7 @@ describe('ProjectWork', () => {
       opened,
       recovered,
       asked,
+      files,
       /** The engine of what is open dies: the state the controller leaves. */
       stopEngine: () => {
         if (state.kind === 'open') set({ ...state, engine: 'stopped' });
@@ -580,18 +581,19 @@ describe('ProjectWork', () => {
   });
 
   it('takes a rename made during "Save as" to the new file', async () => {
-    const { work, dialogs } = setup();
+    const { work, dialogs, files } = setup();
     await work.openPath(apk);
     const { session: id } = await session(work);
     await work.rename(id, 'La;', 'One');
     const path = join(dir, 'as.forja.json');
     dialogs.saveAs.mockResolvedValue(path);
-    const saving = work.saveAs();
-    await vi.waitFor(() => {
-      expect(dialogs.saveAs).toHaveBeenCalled();
+    // After the file is written and before it is the one of the project.
+    const link = files.writeLink.bind(files);
+    vi.spyOn(files, 'writeLink').mockImplementationOnce(async (...args) => {
+      expect(await work.rename(id, 'La;->f:I', 'two')).toMatchObject({ before: null });
+      await link(...args);
     });
-    expect(await work.rename(id, 'La;->f:I', 'two')).toMatchObject({ before: null });
-    await saving;
+    await work.saveAs();
     expect(await work.settle('Quit anyway')).toBe(true);
     expect((await onDisk(path)).renames).toEqual([
       { node: 'La;', name: 'One' },
