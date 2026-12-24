@@ -1,6 +1,6 @@
 // The rows of the command palette (S2-06): the menu bar's commands, flattened and searched.
 import type { WindowState } from '@shared/window';
-import { matchesQuery, shortcut, type Combo } from '../shortcuts/shortcuts';
+import { isExactKeys, matchesQuery, shortcut, type Combo } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { canRun } from './commands';
 import type { MenuBarState } from './MenuBar';
@@ -18,8 +18,12 @@ export interface PaletteRow {
   readonly where: string | undefined;
 }
 
-/** How well the name answers: it starts as typed, one of its words does, or neither. */
-function rank(label: string, query: string): number {
+/**
+ * How well a command answers: its keys are the ones typed, its name starts as typed, one of its
+ * words does, or none of these.
+ */
+function rank(label: string, combos: readonly Combo[], query: string): number {
+  if (isExactKeys(query, combos)) return -1;
   const name = label.toLowerCase();
   if (name.startsWith(query)) return 0;
   const first = query.split(/\s+/)[0] ?? '';
@@ -28,7 +32,7 @@ function rank(label: string, query: string): number {
 
 /**
  * The commands that match every word of `query` by name, menu, other words or keys: those that can
- * be done first, then by how well the name answers, then as the menus have them.
+ * be done first, then by how well they answer, then as the menus have them.
  */
 export function paletteRows(
   state: MenuBarState,
@@ -44,15 +48,18 @@ export function paletteRows(
       const own = entry.shortcut === undefined ? undefined : shortcut(entry.shortcut);
       const label = state.labels?.[id] ?? strings.menu[id];
       const name = strings.menu[menu.id];
-      const text = [label, name, strings.palette.also[id] ?? ''].join(' ');
-      if (!matchesQuery(typed, text, own?.keys ?? [[]])) return [];
+      // Its name in the shortcuts sheet too: "go to line" is just "Line…" in the Go menu.
+      const text = [label, own?.label ?? '', name, strings.palette.also[id] ?? ''].join(' ');
+      const combos = own?.keys ?? [[]];
+      if (!matchesQuery(typed, text, combos)) return [];
       const enabled = canRun(id, state, win);
       const where = enabled ? undefined : own?.where;
-      return [{ id, label, menu: name, keys: own?.keys[0] ?? [], enabled, where }];
+      const row = { id, label, menu: name, keys: own?.keys[0] ?? [], enabled, where };
+      return [{ row, rank: rank(label, combos, typed) }];
     }),
   );
   // The sort keeps the menus' order among equals.
-  return rows.sort(
-    (a, b) => Number(b.enabled) - Number(a.enabled) || rank(a.label, typed) - rank(b.label, typed),
-  );
+  return rows
+    .sort((a, b) => Number(b.row.enabled) - Number(a.row.enabled) || a.rank - b.rank)
+    .map(({ row }) => row);
 }

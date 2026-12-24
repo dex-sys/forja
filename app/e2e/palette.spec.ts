@@ -78,6 +78,36 @@ test('runs a command on what had the focus', async ({ launch }) => {
   await expect(sheet).toBeHidden();
   await expect(editor).toBeFocused();
 
+  // With no row chosen, after Backspace, Enter runs the first that can.
+  await page.keyboard.press('Control+Shift+P');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('aboutx');
+  await page.keyboard.press('Backspace');
+  await expect(command(page, 'About Forja, Help')).toBeVisible();
+  await expect(chosen(page)).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(about).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeFocused();
+
+  // From a title of the menu bar, a command acts on what had the focus before it.
+  await caretIn(editor, 'greet');
+  await page.keyboard.press('F10');
+  await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeFocused();
+  await run(page, 'usages', 'Find usages, Go');
+  await expect(page.getByRole('region', { name: 'Usages' })).toContainText('usages in');
+  await page.keyboard.press('Shift+Escape');
+  await expect(editor).toBeFocused();
+
+  // Ctrl+N, which the box names, goes to go to in its place.
+  await page.keyboard.press('Control+Shift+P');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('Control+n');
+  await expect(palette(page)).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'Go to class or symbol' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeFocused();
+
   // Ctrl+P is still go to.
   await page.keyboard.press('Control+p');
   const goTo = page.getByRole('dialog', { name: 'Go to class or symbol' });
@@ -118,6 +148,19 @@ test('lists, searches and closes, giving the focus back', async ({ launch }) => 
   await expect(command(page, 'Open…, File')).not.toBeInViewport();
   for (let i = 0; i < 29; i++) await page.keyboard.press('ArrowUp');
   await expect(chosen(page)).toBeInViewport({ ratio: 1 });
+  // The scrollbar dragged: the list moves, and the caret stays in the field.
+  const list = palette(page).getByRole('group', { name: 'Commands' });
+  const at = await list.boundingBox();
+  if (!at) throw new Error('No list');
+  await list.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await page.mouse.move(at.x + at.width - 4, at.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width - 4, at.y + 200, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(field(page)).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(editor).toBeFocused();
 
@@ -127,7 +170,7 @@ test('lists, searches and closes, giving the focus back', async ({ launch }) => 
   await expect(command(page, 'Add bookmark, Edit')).toBeVisible();
   await expect(command(page, 'Next bookmark, Go')).toHaveAttribute('aria-disabled', 'true');
   await expect(palette(page).getByRole('option').last()).toHaveAttribute('aria-disabled', 'true');
-  await expect(palette(page).getByRole('status')).toHaveText('4 commands');
+  await expect(palette(page).getByRole('status')).toHaveText('6 commands');
   await screen(page, 's2-06-palette-search');
   await field(page).fill('qqqq');
   const none = 'No command matches “qqqq”. For classes and methods, press Ctrl+N.';

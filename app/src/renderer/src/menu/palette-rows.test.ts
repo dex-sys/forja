@@ -40,9 +40,31 @@ describe('the rows of the command palette', () => {
     expect(found('hook')).toEqual(['fridaHook']);
   });
 
+  it('answer to their names in the shortcuts sheet', () => {
+    expect(found('go to definition')).toEqual(['definition']);
+    expect(found('go to line')).toEqual(['goToLine']);
+  });
+
+  it('put the command of exactly the typed keys first', () => {
+    expect(found('f11')).toEqual(['fullScreen', 'bookmark']);
+    expect(found('f1')[0]).toBe('shortcuts');
+    expect(found('ctrl + f')[0]).toBe('find');
+    expect(found('ctrl f11')[0]).toBe('bookmark');
+    // What cannot be done still goes last.
+    expect(found('f11', state(['bookmark']))).toEqual(['bookmark', 'fullScreen']);
+  });
+
   it('put a name that starts as typed before one that has such a word further on', () => {
     // "Add bookmark" (Edit) comes before "Bookmarks panel" (View) in the menus.
-    expect(found('bookmark')).toEqual(['bookmarks', 'bookmark', 'previousBookmark', 'nextBookmark']);
+    // Undo and redo say "bookmark" in the shortcuts sheet.
+    expect(found('bookmark')).toEqual([
+      'bookmarks',
+      'bookmark',
+      'previousBookmark',
+      'nextBookmark',
+      'undo',
+      'redo',
+    ]);
     expect(found('next')).toEqual(['nextBookmark', 'nextArea', 'nextTab', 'findNext']);
   });
 

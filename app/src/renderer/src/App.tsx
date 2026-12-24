@@ -1588,7 +1588,12 @@ export function App() {
       <DropZone />
       <ShortcutsSheet ref={sheet} onGiveBack={giveFocusBack} />
       <AboutDialog ref={about} onGiveBack={giveFocusBack} />
-      <CommandPalette ref={palette} read={readMenu} onGiveBack={giveFocusBack} />
+      <CommandPalette
+        ref={palette}
+        read={readMenu}
+        onGiveBack={giveFocusBack}
+        menuFromRef={areas.menuFromRef}
+      />
     </EngineContext>
   );
 }

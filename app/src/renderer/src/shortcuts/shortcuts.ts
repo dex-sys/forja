@@ -227,17 +227,37 @@ function textHas(text: string, word: string): boolean {
   return word.length > 1 ? text.includes(word) : text.split(' ').some((w) => w.startsWith(word));
 }
 
+/** The words of what is typed, lower case. */
+function queryWords(query: string): string[] {
+  return (
+    query
+      .toLowerCase()
+      // A "+" between two keys joins them ("ctrl + f"); any other is the key itself ("ctrl ++").
+      .replace(/(?<=[^\s+])\s*\+\s*(?=\S)/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean)
+  );
+}
+
+/** Whether `query` names all the keys of one of `combos`, and nothing else: "f1" is not F11. */
+export function isExactKeys(query: string, combos: readonly Combo[]): boolean {
+  const words = queryWords(query);
+  return combos.some(
+    (combo) =>
+      combo.length > 0 &&
+      combo.length === words.length &&
+      combo.every((cap) =>
+        words.some((w) => w === cap.toLowerCase() || ALIASES[cap]?.split(' ').includes(w)),
+      ),
+  );
+}
+
 /**
  * Whether every word of `query`, in any order, is in `text` or names a key ("ctrl f"). The keys must
  * all belong to one of `combos`: none at all would match nothing, so what has no keys gives `[[]]`.
  */
 export function matchesQuery(query: string, text: string, combos: readonly Combo[]): boolean {
-  const words = query
-    .toLowerCase()
-    // A "+" between two keys joins them ("ctrl + f"); any other is the key itself ("ctrl ++").
-    .replace(/(?<=[^\s+])\s*\+\s*(?=\S)/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean);
+  const words = queryWords(query);
   // Beside Ctrl, Shift or Alt a lone letter is a key: "ctrl f" is not every Ctrl action with a
   // word in F.
   const keys = words.some((w) => ['ctrl', 'control', 'shift', 'alt'].includes(w));

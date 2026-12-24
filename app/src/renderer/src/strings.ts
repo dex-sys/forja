@@ -101,7 +101,7 @@ export const strings = {
       trace: 'taint dataflow',
       note: 'comment',
       fridaHook: 'hook snippet',
-      goTo: 'go to jump class method',
+      goTo: 'jump class method',
       rename: 'name alias',
       stringsTable: 'resources',
     } as Partial<Record<string, string>>,

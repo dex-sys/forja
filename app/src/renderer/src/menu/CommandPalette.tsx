@@ -1,5 +1,12 @@
 import { Search } from 'lucide-react';
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+} from 'react';
 import {
   Autocomplete,
   Dialog,
@@ -75,15 +82,29 @@ function Palette({
         {strings.palette.title}
       </Heading>
       <Autocomplete inputValue={query} onInputChange={setQuery}>
-        <TextField className={cx(box.field)} autoFocus>
-          <Label className="visually-hidden">{strings.palette.inputLabel}</Label>
-          <Search {...iconProps} className={cx(box.icon)} />
-          <Input
-            className={cx(box.input, styles.input)}
-            placeholder={strings.palette.placeholder}
-            spellCheck={false}
-          />
-        </TextField>
+        {/* After Backspace or a paste no row is chosen: Enter runs the first that can. */}
+        <div
+          onKeyDownCapture={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing || typed === '') return;
+            const dialog = e.currentTarget.closest('[role=dialog]');
+            if (dialog?.querySelector('[role=option][data-focused]')) return;
+            const first = rows.find((row) => row.enabled);
+            if (!first) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onRun(first.id);
+          }}
+        >
+          <TextField className={cx(box.field)} autoFocus>
+            <Label className="visually-hidden">{strings.palette.inputLabel}</Label>
+            <Search {...iconProps} className={cx(box.icon)} />
+            <Input
+              className={cx(box.input, styles.input)}
+              placeholder={strings.palette.placeholder}
+              spellCheck={false}
+            />
+          </TextField>
+        </div>
         {/* A long list scrolls, so the keyboard reaches what scrolls (axe). A wrapper: with a tab
             stop of its own the list would lose the virtual focus. */}
         <div
@@ -91,6 +112,10 @@ function Palette({
           tabIndex={rows.length === 0 ? -1 : 0}
           role="group"
           aria-label={strings.palette.listLabel}
+          // A press on its scrollbar leaves the caret in the field.
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) e.preventDefault();
+          }}
         >
           <ListBox
             aria-label={strings.palette.listLabel}
@@ -138,12 +163,15 @@ export interface CommandPaletteHandle {
 export function CommandPalette({
   read,
   onGiveBack,
+  menuFromRef,
   ref,
 }: {
   /** What can be done on the screen on show. Stable. */
   readonly read: () => MenuBarState;
   /** Puts the focus back where it was (useAreaKeys). Stable. */
   readonly onGiveBack: (el: HTMLElement | null) => void;
+  /** What had the focus before the menu bar. */
+  readonly menuFromRef: RefObject<HTMLElement | null>;
   readonly ref?: Ref<CommandPaletteHandle>;
 }) {
   // What could be done as it opened; closed without it.
@@ -165,7 +193,12 @@ export function CommandPalette({
       open: () => {
         if (shown.current || overlayOpen()) return;
         shown.current = true;
-        from.current = deepActiveElement();
+        const at = deepActiveElement();
+        // On a title of the menu bar, what a command acts on is what the bar would go back to.
+        if (at?.closest('[data-menubar]')) {
+          from.current = menuFromRef.current;
+          menuFromRef.current = null;
+        } else from.current = at;
         setState(stateFor(read, from.current));
       },
       close,
@@ -185,11 +218,18 @@ export function CommandPalette({
   useEffect(() => {
     // On the way down, before the editor.
     const onKey = (e: KeyboardEvent) => {
-      // The box says F1 has more: it gives way to the sheet.
-      if (shown.current && matches(e, 'shortcuts')) {
+      // The box names F1 and Ctrl+N: it gives way to the sheet, and to go to where there is one.
+      const instead = !shown.current
+        ? null
+        : matches(e, 'shortcuts')
+          ? 'shortcuts'
+          : matches(e, 'goTo') && stateFor(read, from.current).run.goTo
+            ? 'goTo'
+            : null;
+      if (instead) {
         e.preventDefault();
         e.stopPropagation();
-        if (!e.repeat) handlers.run('shortcuts');
+        if (!e.repeat) handlers.run(instead);
         return;
       }
       if (!matches(e, 'palette')) return;
@@ -203,7 +243,7 @@ export function CommandPalette({
     return () => {
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [handlers]);
+  }, [handlers, read]);
   return (
     <ModalOverlay
       isOpen={state !== undefined}
