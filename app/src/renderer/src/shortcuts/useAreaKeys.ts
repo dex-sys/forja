@@ -126,7 +126,8 @@ export function useAreaKeys(focus: AreaFocus): AreaKeys {
     requestAnimationFrame(() => {
       window.removeEventListener('keydown', press, true);
       window.removeEventListener('pointerdown', press, true);
-      if (pressed && !still && areaOf(document.activeElement)?.dataset.area === 'menu') {
+      // An open menu is drawn out of the bar's area.
+      if (pressed && !still && document.activeElement?.closest('[data-menubar]')) {
         menuFromRef.current ??= el;
         return;
       }

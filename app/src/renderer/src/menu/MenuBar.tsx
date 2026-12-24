@@ -117,7 +117,7 @@ export function MenuBar({ read, recents, onGiveBack, fromRef }: MenuBarProps) {
   /** Out of the bar: the focus goes back to what had it, or nowhere if nothing did. */
   const leave = () => {
     setOpen(undefined);
-    const to = fromRef.current;
+    const known = fromRef.current;
     leaving.current = true;
     // Two frames: a menu going away takes a focus of its own on the first.
     requestAnimationFrame(() => {
@@ -125,6 +125,8 @@ export function MenuBar({ read, recents, onGiveBack, fromRef }: MenuBarProps) {
         leaving.current = false;
         // Another menu was opened meanwhile: the focus goes back when that one closes.
         if (openRef.current) return;
+        // Told only now, if the bar was gone to as a dialog closed.
+        const to = known ?? fromRef.current;
         const at = document.activeElement;
         // A click elsewhere put it somewhere on purpose.
         const elsewhere = at && at !== document.body && !inMenuBar(at);
