@@ -45,8 +45,8 @@ sudo apt remove forja                          # desinstalar
 Forja aparece en el menú de aplicaciones y como orden `forja` (`forja app.apk`). Con clic derecho
 sobre un `.apk`, "Abrir con" ofrece Forja. La instalación no la hace predeterminada: eso se elige
 en el escritorio. En Ubuntu 23.10 y posteriores el paquete instala un perfil de AppArmor
-(`/etc/apparmor.d/forja`) que le permite usar el *sandbox* de Chromium. Si actualizas la
-distribución desde una versión anterior, reinstala el paquete para que se cree.
+(`/etc/apparmor.d/io.github.dex-sys.forja`) que le permite usar el *sandbox* de Chromium. Si
+actualizas la distribución desde una versión anterior, se crea al llegar el AppArmor nuevo.
 
 ### AppImage
 
@@ -69,7 +69,7 @@ Forja no se conecta a nada. Antes de publicarse, cada release abre un APK en un 
 Java y sin red, con el AppImage y con el `.deb` instalado, y la publicación se cancela si algo
 intenta conectarse ([`app/scripts/release`](app/scripts/release)).
 
-**Si no arranca** (lo de FUSE y AppArmor es del AppImage; el `.deb` no lo necesita):
+**Si no arranca** (lo de FUSE es solo del AppImage, y el `.deb` ya trae su perfil de AppArmor):
 - *"AppImages require FUSE to run"*: instala `libfuse2t64`, o ejecútalo con
   `--appimage-extract-and-run`.
 - *"Forja needs the Chromium sandbox"*: Forja enseña código de APKs que no son de fiar, así

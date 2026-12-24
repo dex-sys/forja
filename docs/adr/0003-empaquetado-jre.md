@@ -72,8 +72,10 @@ desarrollo está OpenJDK 25.
   de la misma carpeta `release/linux-unpacked`, con el mismo motor y el mismo JRE.
 - **No se usa el destino `deb` de electron-builder:** descarga fpm de GitHub al compilar y su
   `postinst` deja `chrome-sandbox` SUID root. El nuestro no descarga nada y no instala nada SUID.
-- **AppArmor:** el perfil que permite `userns` se copia a `/etc/apparmor.d/forja` en el `postinst`,
-  solo si existe `abi/4.0`, y se borra al desinstalar. No va como *conffile* en `/etc`: AppArmor 3
+- **AppArmor:** el perfil que permite `userns` se copia a `/etc/apparmor.d/io.github.dex-sys.forja` en el
+  `postinst`, solo si existe `abi/4.0`, y se borra al desinstalar. Si AppArmor 4 llega después, al
+  actualizar la distribución, un *trigger* de dpkg lo copia entonces. El nombre es largo para no pisar un
+  perfil `forja` que el usuario haya escrito para el AppImage. No va como *conffile* en `/etc`: AppArmor 3
   (Debian 12, Ubuntu 22.04) no entiende la sintaxis y un perfil que no entiende hace fallar su servicio.
 - **Dependencias:** la lista de `Depends` se saca a mano de las entradas `NEEDED` de los binarios
   (`app/scripts/deb-control.mjs`). Hay que repasarla al subir de versión Electron o el JDK; la CI

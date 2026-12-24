@@ -41,6 +41,7 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-24 | **El .deb lo hace un script propio** (`scripts/deb.mjs`) con `dpkg-deb` | El de electron-builder: descarga una herramienta al empaquetar e instala Chromium con permisos de root (SUID) | `npm run dist` en `package.json` |
 | 2026-12-24 | **Comprimido con xz:** 135 MB, y unos 31 s al empaquetar | zstd: 3 s, pero 165 MB, y Debian 11 no lo abre | `deb.mjs` |
 | 2026-12-24 | **El perfil de AppArmor se instala solo si el sistema lo entiende** (Ubuntu 23.10 o posterior), y si falla no impide instalar | Instalarlo siempre: en Debian 12 daría un error. No instalarlo: en Ubuntu, Forja no arrancaría | `packaging/deb/postinst` |
+| 2026-12-24 | **El perfil se llama `io.github.dex-sys.forja`,** y llega solo si AppArmor 4 se instala después que Forja | `forja`: es el nombre que el usuario habría puesto al suyo para el AppImage, y se lo pisábamos | `packaging/deb/` |
 | 2026-12-24 | **La ficha del paquete (AppStream) va con licencia CC0-1.0.** Solo cubre ese fichero, no Forja | Apache-2.0: el validador de AppStream no la admite para la ficha | `metadata_license` en el `.metainfo.xml` |
 
 ## Seguimiento

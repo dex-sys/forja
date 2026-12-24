@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEPENDS,
   controlFile,
+  debFile,
   debVersion,
   debianChangelog,
   fileMode,
@@ -22,6 +23,21 @@ describe('the .deb', () => {
     for (const bad of ['', 'v1.0.0', '1.0', '1.0.0+build', '1.0.0\nDepends: x']) {
       expect(() => debVersion(bad)).toThrow();
     }
+  });
+
+  it('names the file as GitHub keeps it in a release', () => {
+    expect(debFile('0.3.0')).toBe('forja_0.3.0_amd64.deb');
+    expect(debFile('0.3.0-beta.1')).toBe('forja_0.3.0-beta.1_amd64.deb');
+    expect(() => debFile('0.3.0/../x')).toThrow();
+  });
+
+  it('has an AppArmor profile of its own name, not one the user may have written', () => {
+    const own = '/etc/apparmor.d/io.github.dex-sys.forja';
+    for (const script of ['postinst', 'prerm', 'postrm']) {
+      const paths = read(script).match(/\/etc\/apparmor\.d\/[\w.-]+/g) ?? [];
+      expect(new Set(paths.filter((p) => !p.endsWith('/abi')))).toEqual(new Set([own]));
+    }
+    expect(read('apparmor-profile')).toContain('\nprofile io.github.dex-sys.forja /opt/Forja/forja ');
   });
 
   it('never keeps SUID, SGID or write access for others', () => {

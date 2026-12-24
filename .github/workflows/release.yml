@@ -103,7 +103,7 @@ jobs:
         run: |
           appimage=$(cd dist/app/release && ls Forja-*.AppImage)
           chmod +x "dist/app/release/$appimage"
-          mkdir -p out
+          mkdir -p out/deb # the next check's too: this container takes `out` for its own user
           docker run --rm --shm-size=1g --security-opt seccomp=unconfined \
             -v "$PWD:/repo:ro" -v "$PWD/dist:/in:ro" -v "$PWD/out:/out" \
             -v "$(dirname "$(dirname "$(command -v node)")"):/node:ro" \
@@ -115,7 +115,6 @@ jobs:
       - name: Install the .deb on Debian 13, open an APK without network, remove it
         run: |
           deb=$(cd dist/app/release && ls forja_*.deb)
-          mkdir -p out/deb
           docker run --rm --shm-size=1g --security-opt seccomp=unconfined \
             -v "$PWD:/repo:ro" -v "$PWD/dist:/in:ro" -v "$PWD/out/deb:/out" \
             -v "$(dirname "$(dirname "$(command -v node)")"):/node:ro" \

@@ -50,18 +50,31 @@ desktop-file-validate /usr/share/applications/forja.desktop
 appstreamcli validate --no-net /usr/share/metainfo/io.github.dex_sys.forja.metainfo.xml
 echo "PASS  the menu entry and the AppStream metadata are valid"
 
-# Installed again, now that there is AppArmor 4: the profile goes to /etc and parses. Loading it
-# takes a privilege this container does not have, and that must not fail the installation.
+# AppArmor 4 has just arrived, after Forja: the package's trigger puts the profile in /etc, as when
+# the system is upgraded. Loading it takes a privilege this container does not have, and that must
+# not fail the installation.
+profile=/etc/apparmor.d/io.github.dex-sys.forja
+if [[ ! -e $profile ]]; then
+  echo "FAIL  no AppArmor profile once there is AppArmor 4"
+  exit 1
+fi
+apparmor_parser -Q --skip-kernel-load --skip-cache "$profile"
+echo "PASS  the AppArmor profile arrives with AppArmor 4, which accepts it"
+
+# One the user wrote for the AppImage, by the obvious name.
+echo "# the user's" > /etc/apparmor.d/forja
 apt-get install -y -qq --reinstall "$deb" > /dev/null
-apparmor_parser -Q --skip-kernel-load --skip-cache /etc/apparmor.d/forja
-echo "PASS  AppArmor accepts the profile"
 
 apt-get remove -y -qq forja > /dev/null
 left=$(find /opt/Forja /usr/bin/forja /usr/share/applications/forja.desktop /usr/share/forja \
   /usr/share/icons/hicolor/512x512/apps/forja.png /usr/share/icons/hicolor/scalable/apps/forja.svg \
-  /usr/share/metainfo/io.github.dex_sys.forja.metainfo.xml /etc/apparmor.d/forja 2> /dev/null || true)
+  /usr/share/metainfo/io.github.dex_sys.forja.metainfo.xml "$profile" 2> /dev/null || true)
 if [[ -n $left ]]; then
   echo "FAIL  left after apt-get remove: $left"
   exit 1
 fi
-echo "PASS  apt-get remove leaves nothing of Forja"
+if [[ $(cat /etc/apparmor.d/forja) != "# the user's" ]]; then
+  echo "FAIL  the user's AppArmor profile was changed"
+  exit 1
+fi
+echo "PASS  apt-get remove leaves nothing of Forja, and what the user wrote"

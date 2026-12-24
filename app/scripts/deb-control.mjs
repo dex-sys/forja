@@ -48,6 +48,15 @@ export function debVersion(version) {
   return pre === undefined ? release : `${release}~${pre.replaceAll('-', '.')}`;
 }
 
+/**
+ * The package's file, by the npm version: GitHub changes a `~` in the name of a release's file, and
+ * SHA256SUMS would no longer name it.
+ */
+export function debFile(version) {
+  debVersion(version);
+  return `${PACKAGE}_${version}_amd64.deb`;
+}
+
 /** The mode in the package of a file that had `mode`: never SUID, SGID nor writable by others. */
 export function fileMode(mode) {
   return mode & 0o111 ? 0o755 : 0o644;

@@ -2,5 +2,5 @@
 set -e
 
 if [ "$1" = remove ] || [ "$1" = purge ]; then
-  rm -f /etc/apparmor.d/forja
+  rm -f /etc/apparmor.d/io.github.dex-sys.forja
 fi

@@ -25,6 +25,7 @@ import { gzipSync } from 'node:zlib';
 import {
   PACKAGE,
   controlFile,
+  debFile,
   debVersion,
   debianChangelog,
   fileMode,
@@ -106,8 +107,9 @@ try {
   put('DEBIAN/control', controlFile({ version, size: installedSize(entries), homepage }));
   put('DEBIAN/md5sums', md5sumsFile(files));
   for (const script of ['postinst', 'prerm', 'postrm']) put(`DEBIAN/${script}`, source(script), 0o755);
+  put('DEBIAN/triggers', source('triggers'));
 
-  const deb = join(release, `${PACKAGE}_${version}_amd64.deb`);
+  const deb = join(release, debFile(npmVersion));
   // xz: every dpkg reads it. root:root without being root.
   execFileSync('dpkg-deb', ['--root-owner-group', '-Zxz', '--build', root, deb], { stdio: 'inherit' });
 } finally {
