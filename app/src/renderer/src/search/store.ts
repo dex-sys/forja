@@ -21,6 +21,8 @@ export class SearchStore {
   readonly #api: SearchApi;
   readonly #listeners = new Set<() => void>();
   #running: { stop(): void } | null = null;
+  /** What the last search was of. */
+  #asked: { readonly query: string; readonly options: SearchOptions } | undefined;
   /** A search of the code has gone to its end. */
   #codeSearched = false;
   #state: SearchSnapshot = {
@@ -80,6 +82,7 @@ export class SearchStore {
   run(): void {
     const { query, options } = this.#state;
     if (!isRunnable(query)) return;
+    this.#asked = { query, options };
     // The old one stops first: its stop must not reach the new one.
     this.#running?.stop();
     this.#set({ expansion: new Map(), firstCode: options.scopes.code && !this.#codeSearched });
@@ -89,7 +92,9 @@ export class SearchStore {
     });
   }
 
+  /** By the user, or with its tab: it is not one to repeat when the engine is back. */
   stop(): void {
+    this.#asked = undefined;
     this.#running?.stop();
   }
 
@@ -98,9 +103,11 @@ export class SearchStore {
     this.#codeSearched = false;
   }
 
-  /** The engine is back: a search it stopped under is run again. */
+  /** The engine is back: the search it stopped under is run again, if it is still what is asked. */
   engineBack(): void {
-    if (this.#state.run?.error === ENGINE_STOPPED) this.run();
+    const { run, query, options } = this.#state;
+    if (run?.error !== ENGINE_STOPPED) return;
+    if (this.#asked?.query === query && this.#asked.options === options) this.run();
   }
 
   /** The user opened or closed rows: `open` holds every open key. */

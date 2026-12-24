@@ -536,20 +536,23 @@ export function CodePane({
             // A line that cannot be asked about is of its class: what is written has a place.
             anchorAt: async (position) => {
               const { classId, view } = shownClass;
+              let stopped = false;
               const asked = window.forja.notes.anchor(nextRequest(), classId, view, position);
-              return (await asked.catch(() => null)) ?? { node: classId, offset: null };
+              const anchor = await asked.catch((e: unknown) => {
+                stopped = engineStopped(e);
+                return null;
+              });
+              return { anchor: anchor ?? { node: classId, offset: null }, stopped };
             },
             noteOn: (anchor) => markAt(store.snapshot().edits.notes, anchor),
             write: (target, text) => (storeNow.current ?? store).write(target, text),
             remove: (id) => {
               (storeNow.current ?? store).delete(id);
             },
-            // A new note needs the engine to say what its line is (S3-11).
-            unavailable: engine.ready
-              ? null
-              : () => {
-                  setSaid({ text: ENGINE_STOPPED, name: '', doc: shownClass.doc });
-                },
+            ready: engine.ready,
+            sayStopped: () => {
+              setSaid({ text: ENGINE_STOPPED, name: '', doc: shownClass.doc });
+            },
             member: (node) => {
               void store.describe([node]);
               return memberName(node, saved.names.get(node));

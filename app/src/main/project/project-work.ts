@@ -211,7 +211,20 @@ export class ProjectWork {
     const sha256 = await sha256Of(path).catch(() => null);
     if (sha256 !== apk.sha256 && !(await dialogs.confirmChanged())) return;
     if (!(await this.settle('Open anyway')) || turn !== this.#turn) return;
+    // Said yes to going on with another APK: the work goes too, unless that one has its own.
     this.#pending = undefined;
+    const now = this.#current;
+    if (now && sha256 !== null && sha256 !== apk.sha256) {
+      const size = (await fs.stat(path)).size;
+      const theirs = await this.#deps.files.load({ path, sha256, size }).catch(() => null);
+      if (turn !== this.#turn) return;
+      if (theirs?.stamp === null && !theirs.blocked) {
+        this.#pending = {
+          apkPath: path,
+          loaded: { ...theirs, file: now.saver.file, unwritten: true },
+        };
+      }
+    }
     await controller.open(path);
   }
 

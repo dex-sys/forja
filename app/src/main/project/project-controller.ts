@@ -76,6 +76,7 @@ export class ProjectController {
   #restarting: Promise<unknown> | undefined;
   #next = 1;
   #crashes = 0;
+  #refusals = 0;
   /** The last restart of the open project: when it was asked for, or when it was back. */
   #restartedAt: number | undefined;
   readonly #listeners = new Set<(s: ProjectState) => void>();
@@ -122,7 +123,7 @@ export class ProjectController {
   refuse(name: string, message: string): void {
     const failure: OpenFailure = { name, reason: 'unreadable', message };
     const state = this.#state;
-    if (state.kind === 'open') this.#set({ ...state, failure });
+    if (state.kind === 'open') this.#set({ ...state, failure, refusal: ++this.#refusals });
     else if (state.kind === 'none') this.#set({ kind: 'none', failure });
     // While another file is opening, that open goes on and this one is dropped.
   }
@@ -281,7 +282,7 @@ export class ProjectController {
       roots: result.roots,
       engine: 'ready',
       life: before.life + 1,
-      ...(now.failure && { failure: now.failure }),
+      ...(now.failure && { failure: now.failure, refusal: now.refusal }),
     });
     return true;
   }

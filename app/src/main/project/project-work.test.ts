@@ -611,6 +611,29 @@ describe('ProjectWork', () => {
       t.dialogs.confirmChanged.mockResolvedValue(true);
       await t.work.recover();
       expect(t.opened).toEqual([apk, apk]);
+      // The work goes too, and is kept with that APK; the one of the other stays as it was.
+      expect((await session(t.work)).ui).toEqual(ui(4));
+      await t.work.settle('Quit anyway');
+      const now = await sha256Of(apk);
+      expect(await onDisk(files.autoPath(now))).toMatchObject({
+        inputs: [{ path: apk, sha256: now }],
+        ui: ui(4),
+      });
+      expect((await onDisk(auto())).inputs[0].sha256).toBe(sha);
+    });
+
+    it('does not write over the work the changed APK has already', async () => {
+      const t = setup();
+      await writeFile(apk, 'changed');
+      await t.work.openPath(apk);
+      t.work.changed((await session(t.work)).session, ui(9));
+      await t.work.settle('Quit anyway');
+      await writeFile(apk, 'one');
+      await stopped(t, apk);
+      await writeFile(apk, 'changed');
+      t.dialogs.confirmChanged.mockResolvedValue(true);
+      await t.work.recover();
+      expect((await session(t.work)).ui).toEqual(ui(9));
     });
 
     it('asks where the APK went, and brings its work back from where it is now', async () => {

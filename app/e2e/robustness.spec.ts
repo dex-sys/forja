@@ -76,6 +76,14 @@ test('the engine killed: all stays on screen, and Restart brings it all back', a
   await page.keyboard.press('Enter');
   await expect(codeRegion(page).locator('.cm-note')).toHaveText('checks the name');
   await expect(editor).toBeFocused();
+  // A file that is refused, and its notice closed: it does not come back with the crash.
+  await answerOpenDialog(app, __filename);
+  await page.keyboard.press('Control+o');
+  const refused = page.getByRole('alert').filter({ hasText: 'robustness.spec.ts' });
+  await expect(refused).toBeVisible();
+  await refused.getByRole('button').click();
+  await expect(refused).toBeHidden();
+  await caretIn(editor, 'concat');
 
   await kill(app);
   await expect(banner(page).getByRole('alert')).toContainText('It was terminated by SIGKILL.');
@@ -94,7 +102,7 @@ test('the engine killed: all stays on screen, and Restart brings it all back', a
   // A new note needs the engine; the one there is does not.
   await editor.press('Control+Home');
   await editor.press(';');
-  await expect(codeRegion(page).getByRole('status')).toHaveText(STOPPED);
+  await expect(codeRegion(page).getByRole('status').filter({ hasText: STOPPED })).toBeVisible();
   await expect(page.getByRole('dialog')).toBeHidden();
   await caretIn(editor, 'concat');
   await editor.press(';');
@@ -102,6 +110,20 @@ test('the engine killed: all stays on screen, and Restart brings it all back', a
   await page.keyboard.type(', twice');
   await page.keyboard.press('Enter');
   await expect(editor).toBeFocused();
+  await expect(refused).toBeHidden();
+  // From the panel, the note's line is not known: it says so and does not go to the class.
+  await page.keyboard.press('Control+Shift+N');
+  const panel = page.getByRole('region', { name: 'Notes', exact: true });
+  await panel.getByRole('row').filter({ hasText: 'checks the name' }).press('Enter');
+  await expect(page.getByRole('contentinfo')).toContainText(STOPPED);
+  expect(await caretLine(page).innerText()).toBe(line);
+  await page.keyboard.press('Control+Shift+N');
+  await page.keyboard.press('Control+n');
+  await page.keyboard.type('Main');
+  await expect(page.getByRole('dialog')).toContainText(STOPPED);
+  await expect(page.getByRole('dialog')).not.toContainText('Error invoking');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
 
   // A class not on screen: it says why, and waits.
   await treeRow(page, id('MainActivity')).click();

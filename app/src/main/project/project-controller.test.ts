@@ -463,6 +463,15 @@ describe('ProjectController: the engine dies with a project open (S3-11)', () =>
     const t = await opened();
     t.status(crash());
     t.controller.refuse('x.txt', 'Not an app.');
-    expect(t.now()).toMatchObject({ engine: 'stopped', failure: { name: 'x.txt' } });
+    expect(t.now()).toMatchObject({ engine: 'stopped', failure: { name: 'x.txt' }, refusal: 1 });
+  });
+
+  it('tells a file refused again from the same refusal sent again', async () => {
+    const t = await opened();
+    t.controller.refuse('x.txt', 'Not an app.');
+    t.status(crash());
+    expect(t.now()).toMatchObject({ engine: 'stopped', refusal: 1 });
+    t.controller.refuse('x.txt', 'Not an app.');
+    expect(t.now()).toMatchObject({ refusal: 2 });
   });
 });

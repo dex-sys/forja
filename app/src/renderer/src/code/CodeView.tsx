@@ -65,11 +65,16 @@ export interface CodeNotes {
    * on what that line is.
    */
   readonly toggleBookmark: (pos: number, drawn: readonly PlacedBookmark[]) => void;
-  /** What a note on the line of `pos` is tied to; its class if that cannot be known now. */
-  readonly anchorAt: (pos: number) => Promise<NoteAnchor>;
+  /**
+   * What a note on the line of `pos` is tied to; its class if that cannot be known now, and
+   * `stopped` if it is because the engine went.
+   */
+  readonly anchorAt: (pos: number) => Promise<{ anchor: NoteAnchor; stopped: boolean }>;
   readonly noteOn: (anchor: NoteAnchor) => Note | undefined;
-  /** Says why a note cannot be started on a line now; null while it can. */
-  readonly unavailable: (() => void) | null;
+  /** Whether a note can be started on a line: only the engine knows what the line is. */
+  readonly ready: boolean;
+  /** Says that it cannot. */
+  readonly sayStopped: () => void;
   /** Writes a note, or a new one. False if there is no room for it. */
   readonly write: (target: NoteTarget, text: string) => boolean;
   readonly remove: (id: string) => void;
@@ -429,10 +434,10 @@ export function CodeView({
       if (coming.current) return;
       const { doc } = current.state;
       const line = doc.lineAt(pos);
-      if (notes.unavailable) {
+      if (!notes.ready) {
         // A note drawn on the line needs no engine to be edited.
         const drawn = drawnOn(current, line.from)?.note;
-        if (!drawn) notes.unavailable();
+        if (!drawn) notes.sayStopped();
         else {
           const anchor = { node: drawn.node, offset: drawn.offset ?? null };
           openBox({ pos: line.from, anchor, note: drawn, notes, typed: '' });
@@ -442,10 +447,15 @@ export function CodeView({
       coming.current = true;
       const held = holdTyping(host.current);
       const drawnThere = drawnOn(current, line.from)?.note;
-      void notes.anchorAt(line.from).then((anchor) => {
+      void notes.anchorAt(line.from).then(({ anchor, stopped }) => {
         coming.current = false;
         const { typed, left } = held.end();
         if (typed === null) return;
+        // The engine went meanwhile. What was typed is not lost: the box says what it is on.
+        if (stopped && typed.trim() === '' && !drawnThere) {
+          notes.sayStopped();
+          return;
+        }
         // The user is elsewhere by now: no box calls them back, and what was typed is a note.
         const now = latest.current.notes;
         if (left || !now || current.state.doc !== doc || writing.current) {

@@ -62,6 +62,8 @@ export type ProjectState =
         | undefined;
       /** Another file was refused before reaching the engine: this project stays open. */
       readonly failure?: OpenFailure | undefined;
+      /** Which refusal `failure` is: it is sent again with every other change of the state. */
+      readonly refusal?: number | undefined;
     };
 
 /** A recently opened file, as the welcome screen shows it. */

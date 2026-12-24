@@ -1,13 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import { engineStopped, useEngine } from '../engine/engine-life';
 import type { ClassCodeResult, ResourceContentResult, TreeNode } from '@shared/protocol';
-import type { CodeTarget, CodeViewKind } from './code-model';
+import { declarationOf, type CodeTarget, type CodeViewKind } from './code-model';
 import { ipcErrorMessage } from '../ipc';
 
 /** A class still decompiling after this long shows "Decompiling…" (S1-10). */
 export const SLOW_CODE_MS = 150;
 /** Answers kept to show again while the engine is stopped (S3-11). */
 const KEPT = 30;
+
+type Answer = ClassCodeResult | ResourceContentResult;
+
+/** The answer kept for `nodeId`: its own, or that of the class it is declared in. */
+export function keptFor(
+  answers: ReadonlyMap<string, Answer>,
+  view: CodeViewKind,
+  nodeId: string,
+): Answer | undefined {
+  const own = answers.get(`${view} ${nodeId}`);
+  if (own) return own;
+  for (const [key, answer] of answers) {
+    if (!key.startsWith(`${view} `) || 'nodeId' in answer) continue;
+    if (!nodeId.startsWith(`${answer.classId.slice(0, -1)}$`)) continue;
+    if (declarationOf(answer.annotations, nodeId)) return answer;
+  }
+  return undefined;
+}
 
 /** What is on screen for a class: its code, or why there is none; or a file of the APK. */
 export type ShownCode =
@@ -74,7 +92,7 @@ export function useClassCode(
     // The engine is back: what it could not answer is asked again.
     setRequest({ ...request, number: request.number + 1 });
   }
-  const kept = useRef(new Map<string, ClassCodeResult | ResourceContentResult>());
+  const kept = useRef(new Map<string, Answer>());
   const number = request.number;
   const requestTarget = request.target;
   const requestView = request.view;
@@ -112,7 +130,7 @@ export function useClassCode(
         },
         (e: unknown) => {
           if (!live) return;
-          const before = engineStopped(e) ? answers.get(key) : undefined;
+          const before = engineStopped(e) ? keptFor(answers, requestView, node.id) : undefined;
           if (before) setShown(shown(before));
           else setShown({ node, request: number, view: requestView, error: ipcErrorMessage(e) });
         },
