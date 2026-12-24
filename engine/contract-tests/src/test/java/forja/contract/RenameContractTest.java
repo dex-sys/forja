@@ -94,11 +94,37 @@ class RenameContractTest {
         return project.describe(List.of(id), () -> {}).getFirst().name();
     }
 
+    private String signature(String id) {
+        return project.describe(List.of(id), () -> {}).getFirst().signature();
+    }
+
     private static boolean word(String code, String word) {
         return Pattern.compile(
                         "(?<![\\p{L}\\p{N}_$])" + Pattern.quote(word) + "(?![\\p{L}\\p{N}_$])")
                 .matcher(code.replaceAll("(?s)/\\*.*?\\*/|//[^\n]*", ""))
                 .find();
+    }
+
+    @Test
+    void aSignatureHasTheNamesOfNowWithoutDecompiling() {
+        String go = USER + "->go(" + SUB + ")I";
+        String holder = P + "Holder;";
+        String all = holder + "->all()Ljava/util/List;";
+        String some = holder + "->some:Ljava/util/List;";
+        assertThat(signature(go)).isEqualTo("public int User.go(Sub)");
+        assertThat(signature(all)).isEqualTo("public static List<Item> Holder.all()");
+        assertThat(signature(some)).isEqualTo("public static List<? extends Item> Holder.some");
+
+        done(SUB, "Screen");
+        done(P + "Item;", "Product");
+        done(USER, "Client");
+        done(go, "open");
+
+        assertThat(signature(SUB)).isEqualTo("public class Screen extends Base");
+        assertThat(signature(go)).isEqualTo("public int Client.open(Screen)");
+        assertThat(signature(all)).isEqualTo("public static List<Product> Holder.all()");
+        assertThat(signature(some)).isEqualTo("public static List<? extends Product> Holder.some");
+        assertThat(project.decompiledClasses()).isZero();
     }
 
     @Test

@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 20 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 21 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -811,6 +811,8 @@ export interface NodeDescription {
   readonly params: string | null;
   /** To sort those of one top-level class as its code declares them. */
   readonly order: number;
+  /** Its declaration on one line, types without their package (S2-13). */
+  readonly signature: string;
 }
 
 /** Answer of `node/describe`: one for each id, null for one the APK does not have. */

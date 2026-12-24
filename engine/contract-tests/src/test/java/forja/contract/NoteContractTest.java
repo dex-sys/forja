@@ -302,6 +302,38 @@ class NoteContractTest {
         assertThat(found.get(2).order()).isGreaterThan(found.get(1).order());
     }
 
+    private static String signature(String id) {
+        return project.describe(List.of(id), NEVER).getFirst().signature();
+    }
+
+    @Test
+    void theSignatureSaysTheDeclarationOnOneLine() {
+        assertThat(signature(NOTES)).isEqualTo("public class Notes implements Comparable");
+        assertThat(signature(INNER)).isEqualTo("public class Notes.Inner");
+        assertThat(signature("Lcom/forja/cfg/Abstract;"))
+                .isEqualTo("public abstract class Abstract");
+        assertThat(signature("Lcom/forja/trace/Port;")).isEqualTo("public interface Port");
+        String level = "Lcom/forja/fixtures/Config$Level;";
+        assertThat(signature(level))
+                .doesNotContain("final", "extends")
+                .endsWith("enum Config.Level");
+
+        assertThat(signature(RUN)).isEqualTo("public void Notes.run(int)");
+        assertThat(signature(LOG)).isEqualTo("public static void Notes.log(String)");
+        assertThat(signature("Lcom/forja/trace/Port;->send(Ljava/lang/String;)V"))
+                .isEqualTo("public abstract void Port.send(String)");
+        assertThat(signature(INNER + "-><init>()V")).isEqualTo("public Notes.Inner()");
+        assertThat(signature(level + "-><clinit>()V")).isEqualTo("static {}");
+        assertThat(signature("Lcom/forja/cfg/Flow;->data(I)[I"))
+                .isEqualTo("public static int[] Flow.data(int)");
+
+        assertThat(signature(INNER + "->total:J")).isEqualTo("private long Notes.Inner.total");
+        assertThat(signature(NOTES + "->NAME:Ljava/lang/String;"))
+                .isEqualTo("public static final String Notes.NAME");
+        assertThat(signature(level + "->$VALUES:[" + level))
+                .isEqualTo("private static final Config.Level[] Config.Level.$VALUES");
+    }
+
     // --- Every line ------------------------------------------------------------------------------
 
     private static List<String> topClasses() {
