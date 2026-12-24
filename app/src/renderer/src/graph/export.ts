@@ -18,6 +18,7 @@ import {
   type Drawing,
   type Line,
 } from './model';
+import { cellsOf, widthOf } from './text-width';
 import type { TraceStatus } from './trace-store';
 
 /** What the document says of where it comes from. */
@@ -42,16 +43,6 @@ const POLICY = [
 
 /** Room around the drawing: a tag stands above its box. */
 const MARGIN = 24;
-
-/** Characters that take the room of two: an obfuscated APK may be named in Chinese. */
-const WIDE =
-  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}\u{20000}-\u{3fffd}]/u;
-
-const cellsOf = (char: string) => (WIDE.test(char) ? 2 : 1);
-
-/** The width of what `spelled` gives, at `each` pixels a character. */
-const widthOf = (text: string, each: number): number =>
-  Array.from(text).reduce((n, char) => n + cellsOf(char), 0) * each;
 
 /** The start of `text` that fits in `room`. */
 function startOf(text: string, room: number, each: number): string {

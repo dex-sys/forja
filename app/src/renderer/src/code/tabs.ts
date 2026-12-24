@@ -3,11 +3,15 @@ import { packageName } from '../format';
 import { isResourceId, RESOURCE_PREFIX } from '../project/tree/node-kinds';
 import { classIdName, type CodeViewKind } from './code-model';
 
-/** The graph of a traced value (S3-16), in a tab beside the classes. Not a node of the tree. */
+/**
+ * A graph in a tab beside the classes, not a node of the tree: of a traced value (S3-16) or of a
+ * method's flow (S2-17).
+ */
 export interface GraphNode {
+  readonly what: 'trace' | 'flow';
   readonly id: `graph:${number}`;
   readonly kind: 'graph';
-  /** The value's name, as the code writes it: from the APK. */
+  /** The value's or the method's name, as the code writes it: from the APK. */
   readonly name: string;
   readonly hasChildren: false;
 }

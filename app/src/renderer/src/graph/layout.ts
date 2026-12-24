@@ -39,7 +39,7 @@ export interface Layout {
 }
 
 /** A box of a column: a node, or the gap an edge goes through. */
-interface Slot {
+export interface Slot {
   readonly node: number; // -1 for a gap
   readonly column: number;
   readonly width: number;
@@ -153,7 +153,7 @@ export function layoutGraph(
 }
 
 /** Orders each column by the middle of its neighbours, back and forth, and keeps the best. */
-function sortColumns(columns: readonly Slot[][]): void {
+export function sortColumns(columns: readonly Slot[][]): void {
   const number = (column: Slot[]) => {
     column.forEach((s, i) => {
       s.order = i;
@@ -216,7 +216,7 @@ function crossings(columns: readonly Slot[][]): number {
 }
 
 /** Gives each box its height: near the middle of its neighbours, without touching the next. */
-function placeRows(columns: readonly Slot[][], rowGap: number): void {
+export function placeRows(columns: readonly Slot[][], rowGap: number): void {
   for (const column of columns) {
     let y = 0;
     for (const s of column) {

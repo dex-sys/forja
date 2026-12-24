@@ -1,23 +1,20 @@
-// The graph itself (S3-16): HTML boxes over one SVG of lines, moved and scaled with a transform.
+// The graph of a traced value (S3-16) on the stage every graph shares: its boxes, lines and keys.
 import { Search } from 'lucide-react';
 import {
   memo,
   useCallback,
-  useDeferredValue,
-  useEffect,
-  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react';
 import { matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { cx, iconProps } from '../ui/cx';
 import { OddName } from '../ui/OddName';
+import { GraphStage, type GraphStageHandle } from './GraphStage';
 import {
   classOf,
   cutText,
@@ -30,44 +27,11 @@ import {
   type Drawing,
   type Line,
 } from './model';
-import { Minimap } from './Minimap';
-import { MINIMAP_GAP, minimapOf, needsMinimap } from './minimap';
-import { isMoveKey, moveFrom } from './navigate';
+import { moveFrom } from './navigate';
 import styles from './TracePane.module.css';
-import {
-  clearOf,
-  fitView,
-  LABELLED,
-  overlaps,
-  READABLE,
-  regionOf,
-  revealBox,
-  zoomTo,
-  ZOOM_STEP,
-  type Rect,
-  type Size,
-  type View,
-} from './view-math';
+import { overlaps, type Rect, type View } from './view-math';
 
-/** A pointer that moves this far with the button down pans, and opens nothing. */
-const DRAG_START_PX = 4;
-/** What Shift and an arrow move the view: the way it looks, so the graph goes the other. */
-const PAN_PX = 80;
-const PAN: Readonly<Record<string, readonly [number, number]>> = {
-  ArrowLeft: [1, 0],
-  ArrowRight: [-1, 0],
-  ArrowUp: [0, 1],
-  ArrowDown: [0, -1],
-};
-
-export interface GraphCanvasHandle {
-  zoom(by: 1 | -1): void;
-  fit(): void;
-  /** Of the box that takes Tab. */
-  focus(): void;
-  /** Brings box `i` into sight, with the focus if a box had it. */
-  show(i: number): void;
-}
+export type GraphCanvasHandle = GraphStageHandle;
 
 interface GraphCanvasProps {
   readonly drawing: Drawing;
@@ -105,197 +69,19 @@ export function GraphCanvas({
   onOpenLine,
   ref,
 }: GraphCanvasProps) {
-  const canvas = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<Size | null>(null);
-  useLayoutEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const measure = () => {
-      const { clientWidth: width, clientHeight: height } = el;
-      if (width > 0 && height > 0) setSize({ width, height });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  const fit = (smallest?: number) => {
-    const start = drawing.boxes[drawing.origin];
-    if (size && start) onView(fitView(drawing, size, start, smallest), true);
-  };
-  useLayoutEffect(() => {
-    if (!view) fit(READABLE);
-  });
-
-  const zoomAround = (scale: number, x?: number, y?: number) => {
-    if (view && size) {
-      onView(zoomTo(view, scale, x ?? size.width / 2, y ?? size.height / 2), false);
-    }
-  };
-  const reveal = (i: number) => {
-    const box = drawing.boxes[i];
-    if (!box || !view || !size) return;
-    let next = revealBox(view, box, size);
-    // Nor under the minimap.
-    if (needsMinimap(drawing, next, size)) {
-      const map = minimapOf(drawing);
-      const taken = 2 * MINIMAP_GAP;
-      next = clearOf(next, box, size, { width: map.width + taken, height: map.height + taken });
-    }
-    // A view that did not move is still a fit.
-    if (next.x !== view.x || next.y !== view.y) onView(next, false);
-  };
-  const boxElement = (i: number) =>
-    canvas.current?.querySelector<HTMLElement>(`[data-box="${String(i)}"]`);
-  // A box off screen is not drawn until it is the current one: the focus waits for it.
-  const awaited = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (awaited.current === null) return;
-    const box = boxElement(awaited.current);
-    if (!box) return;
-    awaited.current = null;
-    box.focus({ preventScroll: true });
-  });
-
-  const focusCurrent = () => {
-    const box = boxElement(current);
-    // Not drawn yet: it takes the focus when it is.
-    if (box) box.focus({ preventScroll: true });
-    else awaited.current = current;
-  };
-
-  // A drawing that replaces another may move the focused box in the page, or take it away: the
-  // focus is then nowhere, and comes back.
-  const held = useRef(false);
-  const drawn = useRef(drawing);
-  useLayoutEffect(() => {
-    if (drawn.current === drawing) return;
-    drawn.current = drawing;
-    if (held.current && document.activeElement === document.body) focusCurrent();
-  });
-
-  useImperativeHandle(ref, () => ({
-    zoom: (by) => {
-      if (view) zoomAround(view.scale * ZOOM_STEP ** by);
-    },
-    fit: () => {
-      fit();
-    },
-    focus: focusCurrent,
-    show: (i) => {
-      if (canvas.current?.contains(document.activeElement)) awaited.current = i;
-      reveal(i);
-    },
-  }));
-
-  // The same object while it is the same region: panning draws the transform alone.
-  const seen = view && size ? regionOf(view, size) : null;
-  const [region, setRegion] = useState(seen);
-  if (seen && (!region || !sameRect(seen, region))) setRegion(seen);
-  // With thousands of functions these redraw a lot: a bit at a time, after the rest (RNF-01). Not
-  // those of another drawing: its region may be all of this one.
-  const labelled = view !== null && view.scale >= LABELLED;
-  const now = useMemo(
-    () => ({ drawing, region, labelled, found }),
-    [drawing, region, labelled, found],
+  // The same object while the drawing is the same: the stage tells a new one by it.
+  const stage = useMemo(
+    () => ({ ...drawing, boxes: drawing.boxes.map((box) => ({ ...box, id: box.node.id })) }),
+    [drawing],
   );
-  const later = useDeferredValue(now);
-  const scene = later.drawing === drawing ? later : now;
 
-  // The wheel pans, with Ctrl (and a pinch) it zooms around the pointer. Not passive: the zoom of
-  // the whole window must not have it.
-  const latest = useRef({ view, onView });
-  useLayoutEffect(() => {
-    latest.current = { view, onView };
-  });
-  useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      const { view: now, onView: move } = latest.current;
-      e.preventDefault();
-      if (!now) return;
-      const pan = (next: View) => {
-        move(next, false);
-      };
-      const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
-      if (e.ctrlKey || e.metaKey) {
-        const box = el.getBoundingClientRect();
-        const factor = Math.exp(-e.deltaY * unit * 0.002);
-        pan(zoomTo(now, now.scale * factor, e.clientX - box.left, e.clientY - box.top));
-      } else if (e.shiftKey) {
-        pan({ ...now, x: now.x - (e.deltaY || e.deltaX) * unit });
-      } else {
-        pan({ ...now, x: now.x - e.deltaX * unit, y: now.y - e.deltaY * unit });
-      }
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => {
-      el.removeEventListener('wheel', onWheel);
-    };
-  }, []);
-
-  /** Where the button went down, and where the pointer was last. */
-  const press = useRef<{ x: number; y: number; lastX: number; lastY: number } | null>(null);
-  const dragged = useRef(false);
-  const onPointerDown = (e: ReactPointerEvent) => {
-    dragged.current = false;
-    if (e.button !== 0) return;
-    press.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY };
-  };
-  const onPointerMove = (e: ReactPointerEvent) => {
-    const from = press.current;
-    if (!from) return;
-    // The button came up where this canvas did not hear it.
-    if (e.buttons === 0) {
-      press.current = null;
-      return;
-    }
-    if (!dragged.current) {
-      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) <= DRAG_START_PX) return;
-      dragged.current = true;
-      e.currentTarget.setPointerCapture(e.pointerId);
-    }
-    const now = latest.current.view;
-    if (!now) return;
-    // From where it is now, not from where the drag began: a graph that grows meanwhile moves the
-    // view to stay in place.
-    onView({ ...now, x: now.x + e.clientX - from.lastX, y: now.y + e.clientY - from.lastY }, false);
-    press.current = { ...from, lastX: e.clientX, lastY: e.clientY };
-  };
-  const onPointerEnd = () => {
-    press.current = null;
-  };
-
-  const onKeyDown = (e: ReactKeyboardEvent) => {
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.key === '+' || e.key === '=') zoomAround((view?.scale ?? 1) * ZOOM_STEP);
-    else if (e.key === '-') zoomAround((view?.scale ?? 1) / ZOOM_STEP);
-    else if (e.key === '0') fit();
-    else if (e.key === '1') zoomAround(1);
-    else if (matches(e, 'traceExpand')) {
+  const onKey = (e: ReactKeyboardEvent) => {
+    if (matches(e, 'traceExpand')) {
       if (!e.repeat) onFollow();
     } else if (matches(e, 'traceMore')) {
       if (!e.repeat) onMore();
-    } else if (matches(e, 'tracePan')) {
-      const [x, y] = PAN[e.key] ?? [0, 0];
-      if (view) onView({ ...view, x: view.x + x * PAN_PX, y: view.y + y * PAN_PX }, false);
-    }
-    else if (isMoveKey(e.key) && !e.shiftKey) {
-      const at = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-box]') : null;
-      if (!at) return;
-      const to = moveFrom(drawing, Number(at.dataset.box), e.key);
-      const next = to === null ? undefined : drawing.boxes[to];
-      if (to !== null && next) {
-        awaited.current = to;
-        onSelect(next.node.id);
-        reveal(to);
-      }
-    } else return;
-    e.preventDefault();
+    } else return false;
+    return true;
   };
 
   // Stable, so that panning redraws the transform alone and not every box.
@@ -314,86 +100,35 @@ export function GraphCanvas({
   }, []);
 
   return (
-    <div
-      ref={canvas}
-      className={cx(styles.canvas)}
-      role="group"
-      aria-label={strings.trace.graph}
-      onPointerDown={onPointerDown}
-      // The background takes no focus: without this a click there would leave the graph's keys dead.
-      onMouseDown={(e) => {
-        if (e.target instanceof Element && e.target.closest('button')) return;
-        e.preventDefault();
-        focusCurrent();
-      }}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
-      // A drag that started on a box or a label opens nothing.
-      onClickCapture={(e) => {
-        if (!dragged.current || e.detail === 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-      onKeyDown={onKeyDown}
-      onFocus={() => {
-        held.current = true;
-      }}
-      // Nothing to go to: the box went away, or a click on what takes no focus.
-      onBlur={(e) => {
-        const to = e.relatedTarget;
-        if (to && !e.currentTarget.contains(to)) held.current = false;
-      }}
-      // Tab onto a box off screen brings it in.
-      onKeyUp={(e) => {
-        const box = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-box]') : null;
-        if (e.key === 'Tab' && box) reveal(Number(box.dataset.box));
-      }}
+    <GraphStage
+      ref={ref}
+      drawing={stage}
+      view={view}
+      onView={onView}
+      current={current}
+      selected={selected}
+      onSelect={onSelect}
+      move={(from, key) => moveFrom(drawing, from, key)}
+      onKey={onKey}
+      label={strings.trace.graph}
+      found={found}
     >
-      <div
-        className={cx(styles.stage)}
-        style={{
-          width: drawing.width,
-          height: drawing.height,
-          transform: view
-            ? `translate(${String(view.x)}px, ${String(view.y)}px) scale(${String(view.scale)})`
-            : undefined,
-          // Not `visibility`: a box not yet fitted must be able to take the focus.
-          opacity: view ? undefined : 0,
-        }}
-      >
-        {scene.region && (
-          <Scene
-            drawing={drawing}
-            region={scene.region}
-            labelled={scene.labelled}
-            current={current}
-            selected={selected}
-            found={scene.found}
-            onSelect={select}
-            onOpenBox={openBox}
-            onOpenLine={openLine}
-          />
-        )}
-      </div>
-      {view && size && needsMinimap(drawing, view, size) && (
-        <Minimap
+      {(scene) => (
+        <Scene
           drawing={drawing}
-          view={view}
-          canvas={size}
+          region={scene.region}
+          labelled={scene.labelled}
+          current={current}
           selected={selected}
           found={scene.found}
-          onView={(next) => {
-            onView(next, false);
-          }}
+          onSelect={select}
+          onOpenBox={openBox}
+          onOpenLine={openLine}
         />
       )}
-    </div>
+    </GraphStage>
   );
 }
-
-const sameRect = (a: Rect, b: Rect) =>
-  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
 type Hover = { readonly box: number } | { readonly line: number } | null;
 

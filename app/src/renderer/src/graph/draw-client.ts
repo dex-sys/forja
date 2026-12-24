@@ -1,5 +1,7 @@
 // One worker for the app, made at the first drawing and reused (S3-16).
-import type { DrawAnswer, DrawRequest } from './draw.worker';
+import type { DrawAnswer, DrawRequest, FlowRequest } from './draw.worker';
+import type { FlowDrawing } from './flow-model';
+import type { FlowDrawer } from './flow-store';
 import type { Drawing } from './model';
 import type { Drawer } from './trace-store';
 
@@ -29,12 +31,12 @@ function start(): Worker {
   return made;
 }
 
-const ask = (message: Omit<DrawRequest, 'request'>) =>
+const ask = (message: Omit<DrawRequest, 'request'> | Omit<FlowRequest, 'request'>) =>
   new Promise<string>((resolve, reject) => {
     worker ??= start();
     const request = ++count;
     waiting.set(request, { resolve, reject });
-    worker.postMessage({ request, ...message } satisfies DrawRequest);
+    worker.postMessage({ request, ...message } satisfies DrawRequest | FlowRequest);
   });
 
 export const drawInWorker: Drawer = {
@@ -45,4 +47,13 @@ export const drawInWorker: Drawer = {
     return drawing;
   },
   document: (graph, filter, about) => ask({ graph, filter, about }),
+};
+
+/** The flow graphs (S2-17), on the same worker. */
+export const flowInWorker: FlowDrawer = {
+  draw: async (graph) => {
+    const drawing = JSON.parse(await ask({ flow: graph })) as FlowDrawing;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return drawing;
+  },
 };

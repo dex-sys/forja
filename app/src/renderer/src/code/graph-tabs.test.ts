@@ -19,7 +19,7 @@ const node = (name: string): TreeNode => ({
   name,
   hasChildren: false,
 });
-const graph: GraphNode = { id: 'graph:1', kind: 'graph', name: 'password', hasChildren: false };
+const graph: GraphNode = { id: 'graph:1', kind: 'graph', what: 'trace', name: 'password', hasChildren: false };
 const A = node('A');
 const B = node('B');
 const empty: TabSet<number> = noTabs;

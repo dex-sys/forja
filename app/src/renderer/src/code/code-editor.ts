@@ -19,6 +19,7 @@ import {
 import { tags as t, tagHighlighter } from '@lezer/highlight';
 import type { CodeAnnotation } from '@shared/protocol';
 import { matchAt, matchesIn, NO_MATCHES, type Matches } from './find';
+import { grammar, smaliGrammar } from './grammar';
 import { json, xml } from './markup-language';
 import { smali } from './smali-language';
 import {
@@ -37,6 +38,8 @@ import {
   externalCallAt,
   type TraceSymbol,
   traceSymbolOf,
+  methodAt,
+  type MethodSymbol,
 } from './code-model';
 import { oddMarks } from './odd-marks';
 import { EDITOR_SPECIALS } from '../ui/odd-chars';
@@ -44,54 +47,6 @@ import { strings } from '../strings';
 
 /** Deepest indentation level with its own guide class; deeper lines draw this many. */
 export const MAX_GUIDES = 24;
-
-/**
- * Grammar colours (Lezer Java, or Forja's smali, S2-09), the fallback for what jadx does not
- * annotate: keywords, literals, comments, and the names of classes and methods outside the APK
- * (`Context`, `getInstance`). Classes only: the colours live in the theme, from the tokens. Smali
- * reuses Java's: opcodes and flags as keywords, directives as annotations, registers as locals,
- * labels as constants (design system §2).
- */
-const grammar = tagHighlighter([
-  {
-    tag: [
-      t.keyword,
-      t.modifier,
-      t.controlKeyword,
-      t.definitionKeyword,
-      t.moduleKeyword,
-      t.operatorKeyword,
-      t.self,
-      t.null,
-      t.bool,
-      t.standard(t.typeName),
-    ],
-    class: 'tok-keyword',
-  },
-  { tag: t.typeName, class: 'tok-type' },
-  { tag: t.function(t.variableName), class: 'tok-method' },
-  { tag: [t.integer, t.float], class: 'tok-number' },
-  { tag: [t.string, t.character], class: 'tok-string' },
-  { tag: [t.lineComment, t.blockComment], class: 'tok-comment' },
-  { tag: t.annotation, class: 'tok-annotation' },
-  {
-    tag: [
-      t.arithmeticOperator,
-      t.logicOperator,
-      t.bitwiseOperator,
-      t.compareOperator,
-      t.definitionOperator,
-      t.updateOperator,
-      t.derefOperator,
-      t.separator,
-      t.paren,
-      t.squareBracket,
-      t.brace,
-      t.punctuation,
-    ],
-    class: 'tok-punctuation',
-  },
-]);
 
 /**
  * What only the APK's text files have (S2-10): elements as types, attributes as fields, the XML
@@ -133,13 +88,6 @@ function languageOf(language: DocumentLanguage): Extension {
       return [];
   }
 }
-
-/** What only smali has (S2-09): Java's code keeps its colours as they were. */
-const smaliGrammar = tagHighlighter([
-  { tag: t.meta, class: 'tok-annotation' },
-  { tag: t.propertyName, class: 'tok-field' },
-  { tag: t.labelName, class: 'tok-constant' },
-]);
 
 function marks(list: readonly CodeMark[]): DecorationSet {
   return Decoration.set(
@@ -370,6 +318,8 @@ export interface CodeActions {
   readonly findUsages: (target: UsageTarget) => void;
   /** Trace a value (S3-16): Ctrl+Shift+T or the context menu. */
   readonly trace: (symbol: TraceSymbol) => void;
+  /** The flow graph of a method (S2-17): Space or the context menu. */
+  readonly flow: (method: FlowTarget) => void;
   /** Open the context menu at a point on screen, for the symbol there (or at the caret). */
   readonly openMenu: (menu: CodeMenuRequest) => void;
   /** Esc in the code: close the find bar (S2-08). False if it was not open. */
@@ -448,6 +398,8 @@ export interface CodeMenuRequest {
   readonly usages: UsageTarget | null;
   /** The value to trace there; null when there is none. */
   readonly trace: TraceSymbol | null;
+  /** The method to show the flow graph of; null outside one. */
+  readonly flow: FlowTarget | null;
   /** Whether there is a selection to copy. */
   readonly canCopy: boolean;
   /** Where to open, in the window's coordinates. */
@@ -474,6 +426,24 @@ function traceAtPos(doc: CodeDocument, pos: number): TraceSymbol | null {
   return traceSymbolOf(doc.code, annotationAt(doc.annotations, pos), doc.language, pos);
 }
 
+/** A method's flow graph to show (S2-17), and the line it was asked for from. */
+export interface FlowTarget extends MethodSymbol {
+  /**
+   * The first character of the line of the caret, or of the pointer, in this code; null for a
+   * method named there, whose code is elsewhere.
+   */
+  readonly at: { readonly view: CodeViewKind; readonly pos: number | null };
+}
+
+/** The method at `pos`, or around it, if any. */
+function flowAtPos(state: EditorState, doc: CodeDocument, pos: number): FlowTarget | null {
+  const method = methodAt(doc.code, doc.annotations, pos, doc.language);
+  if (!method || (doc.language !== 'java' && doc.language !== 'smali')) return null;
+  const line = state.doc.lineAt(pos);
+  const start = line.from + (line.text.length - line.text.trimStart().length);
+  return { ...method, at: { view: doc.language, pos: method.inside ? start : null } };
+}
+
 /** What the actions on a symbol act on at the caret, for the menu bar (S2-23). */
 export function symbolAtCaret(view: EditorView, doc: CodeDocument) {
   const head = view.state.selection.main.head;
@@ -481,6 +451,7 @@ export function symbolAtCaret(view: EditorView, doc: CodeDocument) {
     definition: definitionAtPos(doc, head),
     usages: usagesAtPos(doc, head),
     trace: traceAtPos(doc, head),
+    flow: flowAtPos(view.state, doc, head),
   };
 }
 
@@ -572,6 +543,7 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
       definition: definitionAtPos(doc, head),
       usages: usagesAtPos(doc, head),
       trace: traceAtPos(doc, head),
+      flow: flowAtPos(view.state, doc, head),
       canCopy: hasSelection(view),
       x: visible ? caret.left : Math.max(seen.left, content.left),
       y: visible ? caret.bottom : seen.top,
@@ -603,6 +575,15 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
           const symbol = traceAtPos(doc, view.state.selection.main.head);
           if (symbol) actions.trace(symbol);
           return true;
+        },
+      },
+      {
+        // As in IDA. Outside a method it does nothing, as before in a read-only view.
+        key: 'Space',
+        run: (view) => {
+          const method = flowAtPos(view.state, doc, view.state.selection.main.head);
+          if (method) actions.flow(method);
+          return method !== null;
         },
       },
       { key: 'Shift-F10', run: atCaret },
@@ -649,6 +630,12 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
           definition: a && definitionOf(doc.code, a),
           usages: a && usageTargetOf(doc.code, a),
           trace: traceAtPoint(view, doc, e.clientX, e.clientY),
+          // The name under the pointer, or else the method around the point.
+          flow: flowAtPos(
+            view.state,
+            doc,
+            a ? a[0] : (view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? 0),
+          ),
           canCopy: hasSelection(view),
           x: e.clientX,
           y: e.clientY,

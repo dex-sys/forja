@@ -9,6 +9,7 @@ import {
   codeRegion,
   expect,
   filterField,
+  FLOW_APK,
   id,
   openFromFilter,
   projectOpen,
@@ -207,6 +208,24 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await page.keyboard.press('F1');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   await check('shortcuts sheet');
+  await page.keyboard.press('Escape');
+
+  // The flow graph (S2-17), of an APK whose methods branch: yes, no, a loop and the tags.
+  await answerOpenDialog(app, FLOW_APK);
+  await page.keyboard.press('Control+o');
+  await expect(treeRow(page, 'Lcom/forja/flow/Shapes;').or(filterField(page))).toBeVisible();
+  await openFromFilter(page, 'Shapes', 'Lcom/forja/flow/Shapes;');
+  const shapes = code(page, 'Shapes.java');
+  await expect(shapes).toBeFocused();
+  // Only the lines in sight are drawn: `sum`, which has a loop, may be further down.
+  await expect(async () => {
+    if ((await shapes.getByText('sum', { exact: true }).count()) === 0) await shapes.press('PageDown');
+    await expect(shapes.getByText('sum', { exact: true }).first()).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await caretIn(shapes, 'sum');
+  await shapes.press('Space');
+  await expect(page.locator('[data-box]').first()).toBeFocused();
+  await check('flow graph');
 
   await judge(found, info);
 });

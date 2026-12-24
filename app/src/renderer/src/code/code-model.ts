@@ -377,6 +377,82 @@ export function traceSymbolOf(
   return { nodeId, start, name: code.slice(start, end) };
 }
 
+/** A method to show the flow graph of (S2-17). */
+export interface MethodSymbol {
+  readonly nodeId: string;
+  /** Its name and its class's, as the code writes them: from the APK. */
+  readonly name: string;
+  readonly owner: string;
+  /** The place asked about is in its own code, and not in a call to it. */
+  readonly inside: boolean;
+}
+
+/** A line of a Java class that declares a class: not one that only opens an anonymous one. */
+const CLASS_HEADER = /(?:^|\s)(?:class|interface|@interface|enum|record)\s/;
+
+/** The method declaration whose body holds `pos` in jadx's Java, up to the class around it. */
+function methodBodyJava(
+  code: string,
+  annotations: readonly CodeAnnotation[],
+  pos: number,
+): CodeAnnotation | null {
+  const decls = declarationsByLine(code, annotations);
+  let start = code.lastIndexOf('\n', pos - 1) + 1;
+  // Lines indented this much or more are beside the caret's, not around it.
+  let limit = Infinity;
+  for (let caretLine = true; ; caretLine = false) {
+    let at = start;
+    while (code.charCodeAt(at) === 32) at++;
+    const spaces = at - start;
+    const first = code.charAt(at);
+    const blank = first === '\n' || first === '';
+    if (!blank && (caretLine || spaces < limit)) {
+      const list = decls.get(start) ?? [];
+      const method = list.find((a) => a[2] === 'method');
+      if (method) return method;
+      const end = code.indexOf('\n', at);
+      const line = code.slice(at, end < 0 ? code.length : end);
+      if (list.some((a) => a[2] === 'class') && CLASS_HEADER.test(line)) return null;
+      // A closing brace is inside what it closes, whose header is at its own depth.
+      limit = caretLine && first === '}' ? spaces + 1 : spaces;
+    }
+    if (start === 0) return null;
+    start = code.lastIndexOf('\n', start - 2) + 1;
+  }
+}
+
+/**
+ * The method a flow graph is shown of (S2-17): the one named at `pos`, or else the one whose body
+ * `pos` is in. Null elsewhere: fields, class headers, a static initialiser of the Java (it has no
+ * name to choose), and text files.
+ */
+export function methodAt(
+  code: string,
+  annotations: readonly CodeAnnotation[],
+  pos: number,
+  view: string,
+): MethodSymbol | null {
+  if (view !== 'java' && view !== 'smali') return null;
+  const named = annotationAt(annotations, pos);
+  let found = named?.[2] === 'method' ? named : null;
+  if (!found && view === 'java') found = methodBodyJava(code, annotations, pos);
+  if (!found && view === 'smali') {
+    const around = enclosingSmali(code, annotations, pos);
+    found = around?.[2] === 'method' ? around : null;
+  }
+  if (!found) return null;
+  const [from, to, , nodeId] = found;
+  const arrow = nodeId.indexOf('->');
+  if (arrow < 0) return null;
+  const classId = nodeId.slice(0, arrow);
+  const declared = view === 'java' ? declarationOf(annotations, classId) : null;
+  const owner = declared ? code.slice(declared.from, declared.to) : classIdName(classId);
+  let name = code.slice(from, to);
+  // `this(…)` and `super(…)` are calls of a constructor, named by its class.
+  if (KEYWORDS.has(name)) name = classIdName(classId);
+  return { nodeId, name, owner, inside: found !== named || found[4] };
+}
+
 /** A line is cut around the name past this many characters (as the engine does). */
 const MAX_PLACE_TEXT = 240;
 

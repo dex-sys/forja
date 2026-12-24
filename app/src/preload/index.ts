@@ -18,6 +18,7 @@ import {
   type TreeNode,
 } from '@shared/protocol';
 import { CodeChannels, type UsagesSearch } from '@shared/code';
+import { FlowChannels, type FlowAnswer, type FlowView } from '@shared/flow';
 import { TraceChannels, type TraceAnswer, type TraceExportAnswer } from '@shared/trace';
 import { TreeChannels } from '@shared/tree';
 import { WindowChannels, type WindowState, type ZoomCommand } from '@shared/window';
@@ -141,6 +142,13 @@ const api = {
     /** Asks where to save the document of a trace (S3-19), and writes it. */
     export: (html: string, name: string): Promise<TraceExportAnswer> =>
       ipcRenderer.invoke(TraceChannels.export, html, name) as Promise<TraceExportAnswer>,
+  },
+  /** The flow graph of a method (S2-17). `null`: cancelled, or another project opened. */
+  flow: {
+    get: (request: number, methodId: string, view: FlowView): Promise<FlowAnswer | null> =>
+      ipcRenderer.invoke(FlowChannels.get, request, methodId, view) as Promise<FlowAnswer | null>,
+    cancel: (request: number): Promise<void> =>
+      ipcRenderer.invoke(FlowChannels.cancel, request) as Promise<void>,
   },
   window: {
     state: (): Promise<WindowState | null> =>
