@@ -504,6 +504,58 @@ test('a menu opened while the last one gives the focus back stays open', async (
   }
 });
 
+test('the menu bar gone to right as the shortcuts sheet closes', async ({ launch }) => {
+  const { page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  const editor = code(page, 'Greeter.java');
+  await expect(editor).toBeFocused();
+  // Frames that take their time, as in a busy window.
+  await page.evaluate(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) =>
+      real(() =>
+        window.setTimeout(() => {
+          f(performance.now());
+        }, 300),
+      );
+  });
+  const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  const closeSheet = async () => {
+    await page.keyboard.press('F1');
+    await expect(sheet).toBeVisible();
+    // The focus is in its filter, and nothing of its opening is still to come.
+    await expect(sheet.getByRole('textbox')).toBeFocused();
+    await page.waitForTimeout(700);
+    await page.keyboard.press('Escape');
+  };
+
+  // On a title: it stays there, and Esc goes back to the code.
+  await closeSheet();
+  await page.keyboard.press('F10');
+  await page.waitForTimeout(1_000);
+  await expect(title(page, 'File')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeFocused();
+
+  // In an open menu: it stays open.
+  await closeSheet();
+  await page.keyboard.press('F10');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(1_000);
+  await expect(menu(page, 'File')).toBeVisible();
+  await escape(page);
+  await escape(page);
+  await expect(editor).toBeFocused();
+
+  // In and out at once: the code has the focus, not nothing.
+  await closeSheet();
+  await page.keyboard.press('F10');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(1_500);
+  await expect(editor).toBeFocused();
+});
+
 test('File opens, reopens a recent file and quits; narrow windows keep the bar', async ({
   launch,
 }) => {

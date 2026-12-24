@@ -1,0 +1,120 @@
+# ADR-0008 · Frida dentro de Forja: el Frida del usuario, en un proceso aparte
+
+- **Estado:** **Decidido por el equipo** por encargo del PO (2026-12-24). Se implementa en el Sprint 5 y se
+  confirma en su planning
+- **Relacionado:** RF-58 a RF-61, RNF-13, RNF-16, RNF-18, R-11, R-16;
+  [ADR-0009](0009-proyecto-con-scripts.md), [ADR-0010](0010-parche-e-instalacion.md)
+
+## Contexto
+
+El PO quiere gestionar scripts de Frida desde Forja, cargarlos en una app y ver y responder a lo que dicen.
+Hoy Forja solo copia un hook al portapapeles (RF-44). Hay que decidir de dónde sale Frida, cómo se habla con
+él, cómo se arranca en el móvil y cómo se sabe en qué estado está.
+
+## Opciones para el motor
+
+| Opción | A favor | En contra |
+|---|---|---|
+| A. `frida` para Node, dentro de Electron | Integración directa | Módulo nativo (R-11): si cae, cae la app. La versión la fija Forja, y puede no ser la del servidor del móvil |
+| B. Lanzar `frida` y leer su consola | Nada que programar | Es una consola para personas: sin errores con su línea, y cambia con cada versión |
+| **C. Un proceso puente con el Python en el que el usuario tiene Frida** | Su misma versión; nada nuevo que repartir; si cae, la app sigue | Sin Frida instalado, esta parte no funciona |
+| D. Llevar Frida en el AppImage | Funciona sin instalar nada | 143 MB sin comprimir: pasaría de los 200 MB (RNF-13), y también fija la versión |
+| E. Un cliente en JavaScript puro | Sin módulos nativos | No es oficial y no cubre todo |
+
+## Decisión
+
+### 1. El motor
+
+**Opción C**, con **Frida 17 o posterior**.
+
+- Forja trae un programa pequeño, `forja-frida.py`, y lo lanza con el Python que aparece en la primera línea
+  del ejecutable `frida`. Hablan por entrada y salida estándar, un JSON por línea, como con el motor de jadx.
+- Hay un solo proceso. Lo arranca el usuario al abrir el panel de Frida y termina con la app.
+- Desde Frida 17, `Java` no viene incluido. El puente lo carga de `frida-tools`, solo si el script lo usa y
+  sin mover los números de línea de los errores.
+- Sin Frida instalado, el panel lo dice y enseña la orden para instalarlo. Forja no instala nada.
+
+### 2. Los dispositivos
+
+Solo móviles y emuladores que vea `adb`. **"Local System" no se ofrece nunca:** un script que viniera en un
+proyecto ajeno se ejecutaría en el PC del analista.
+
+### 3. Cómo se lanza el servidor
+
+En este orden, el primero que valga:
+
+1. **La app ya lleva el gadget** ([ADR-0010](0010-parche-e-instalacion.md)): no hace falta servidor ni root.
+2. **Ya hay un `frida-server` en marcha:** se usa. Forja nunca para uno que no ha arrancado.
+3. **Lo arranca Forja,** con el botón "Start frida-server" y solo en un móvil con root o en un emulador:
+   - la primera vez hace falta el fichero: el usuario elige uno que tenga, o pulsa "Download"
+     ([punto 6](#6-excepción-a-cero-red-rnf-16)). Se comprueba que es para la arquitectura del móvil;
+   - se copia a `/data/local/tmp/`, si no está ya el mismo (SHA-256);
+   - si `adb` ya entra como root, se lanza tal cual; si no, con `su -c`. Como `su` puede sacar un aviso en el
+     móvil, solo se prueba al pulsar el botón. Forja no ejecuta `adb root`, que reinicia la conexión;
+   - escucha solo en `127.0.0.1` del móvil, **nunca en `0.0.0.0`**;
+   - Forja guarda su PID y lo para con "Stop" o al salir.
+
+Sin root y sin gadget, el panel propone parchear el APK.
+
+### 4. El estado de Frida en el cliente
+
+El panel lo muestra siempre, con lo que se puede hacer:
+
+| Estado | Cómo se sabe | Qué ofrece |
+|---|---|---|
+| Falta Frida o `adb` en el PC | No está, o es anterior a la 17 | La orden de instalación, para copiar |
+| Sin dispositivo | `adb` no ve ninguno | Conectar uno |
+| Sin autorizar o desconectado | Lo dice `adb` | Aceptar la clave en el móvil |
+| Servidor listo | Frida responde a través del móvil | Elegir una app |
+| Servidor de otra versión | Frida rechaza la conexión, o cambia la versión mayor | Qué versión hace falta |
+| Gadget listo | El único proceso es "Gadget" (`re.frida.Gadget`) | Conectarse |
+| App con gadget, cerrada | El APK instalado es el que parcheó Forja (SHA-256) | Abrirla |
+| Nada en marcha | Conexión rechazada | Arrancar el servidor o parchear |
+
+Se comprueba al abrir el panel, cuando Frida avisa de un cambio de dispositivo y con "Check again". No hay
+consultas continuas en segundo plano.
+
+### 5. Seguridad
+
+- **Ningún script se ejecuta solo.** Los de un proyecto que viene de fuera piden una revisión la primera vez,
+  y cada vez que cambian. Lo aprobado se apunta en el perfil del usuario, no en el proyecto.
+- **Lo que llega del móvil es hostil,** como el APK (RNF-18): se valida en el proceso principal, se pinta
+  como texto y se limita (1 MB por mensaje y 100.000 líneas de consola).
+- `adb` y el puente se lanzan con listas de argumentos, nunca a través de un intérprete de órdenes.
+
+### 6. Excepción a «cero red» (RNF-16)
+
+El PO la aceptó el 2026-12-24: *"El 0 red puede ser flexible en caso de no existir alternativa. Por ejemplo
+el caso de objection el servidor de frida y de adb"*. La regla queda así desde el Sprint 5:
+
+> Abrir y analizar un APK no toca la red, y Forja nunca abre un puerto. **Solo desde el panel de Frida, y con
+> una acción del usuario,** Forja lanza `adb` y Frida, que usan el puerto local de `adb`
+> (`127.0.0.1:5037`), y puede descargar `frida-server` o el gadget.
+
+- **Descargar es el último recurso:** antes se usa lo que ya haya en el equipo o el fichero que elija el
+  usuario.
+- El botón dice qué se baja, cuánto ocupa y de dónde: solo de las versiones publicadas de Frida en GitHub, y
+  la misma versión que hay en el PC.
+- Se comprueba el SHA-256 que publica GitHub. Si no coincide, o no lo publica, el fichero se borra y se dice.
+- No se envía nada del APK, del móvil ni del proyecto.
+- La descarga la hace siempre Forja, no `objection`: así la excepción está en un solo sitio y se puede probar.
+
+`adb` puede dejar su servidor en marcha. Forja no lo para, porque otros programas lo usan. Forja no conecta
+móviles por Wi-Fi: si el usuario ya conectó uno, aparece en la lista.
+
+## Lo que se ha probado (2026-12-24, equipo del PO)
+
+Con Frida 17.31.1 y sobre un proceso del propio PC: cargar y quitar dos scripts, recibir mensajes, un error
+con su línea y una llamada a una función del script. Arranca en 68 ms y ve los dispositivos en 32 ms. Las
+únicas conexiones de red que intenta son a `127.0.0.1:5037` y `::1:5037`.
+
+**No se ha podido probar nada en un móvil:** no había ninguno conectado. El servidor (arrancarlo, pararlo y
+su root), el gadget y cómo se detecta cada estado se comprueban en S5-01, antes de programar el resto.
+
+## Consecuencias
+
+- (+) Ni un MB más en el AppImage, y siempre la versión de Frida que el usuario usa fuera de Forja.
+- (+) Forja no redistribuye Frida, así que no añade licencias.
+- (−) Depende de lo que haya instalado. Se mitiga con el estado del panel y con pruebas de contrato.
+- (−) La CI no tiene un móvil. El puente se prueba contra un proceso normal; el resto, con un puente simulado
+  y a mano en la review.

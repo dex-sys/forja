@@ -10,10 +10,10 @@
 | [00-vision.md](00-vision.md) | Problema, usuario, propuesta de valor, principios, alcance y criterios de éxito |
 | [01-requisitos.md](01-requisitos.md) | RF y RNF numerados, priorizados y asignados a sprint |
 | [02-arquitectura.md](02-arquitectura.md) | Vista general, flujos, monorepo, CI e índice de ADRs |
-| [adr/](adr/) | ADR-0001 a ADR-0007 |
+| [adr/](adr/) | ADR-0001 a ADR-0010 |
 | [03-backlog.md](03-backlog.md) | Épicas, historias con puntos y criterios, y épicas futuras con viabilidad |
-| [04-plan-sprints.md](04-plan-sprints.md) | Ceremonias, DoR, DoD, plan de 4 sprints, riesgos y preguntas abiertas |
+| [04-plan-sprints.md](04-plan-sprints.md) | Ceremonias, DoR, DoD, plan de 5 sprints, riesgos y preguntas abiertas |
 | [spikes/](spikes/) | Informes de spikes: [S1-03, puente stdio](spikes/s1-03-puente-stdio.md) |
 | [design-system/](design-system/README.md) | **Design system v1.0** (aprobado): tokens, maquetas, capturas y autocrítica |
 
-**Inception cerrada el 2026-12-12.** Sprint 1 cerrado el 2026-12-18 con [v0.1.0](https://github.com/dex-sys/forja/releases/tag/v0.1.0) ([sprints/sprint-1.md](sprints/sprint-1.md)). Sprint 2 cerrado con [v0.2.0](https://github.com/dex-sys/forja/releases/tag/v0.2.0) ([sprints/sprint-2.md](sprints/sprint-2.md)).
+**Inception cerrada el 2026-12-12.** Sprint 1 cerrado el 2026-12-18 con [v0.1.0](https://github.com/dex-sys/forja/releases/tag/v0.1.0) ([sprints/sprint-1.md](sprints/sprint-1.md)). Sprint 2 cerrado con [v0.2.0](https://github.com/dex-sys/forja/releases/tag/v0.2.0) ([sprints/sprint-2.md](sprints/sprint-2.md)). Sprint 3 cerrado con [v0.3.0](https://github.com/dex-sys/forja/releases/tag/v0.3.0) ([sprints/sprint-3.md](sprints/sprint-3.md)).

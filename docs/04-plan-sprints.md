@@ -77,7 +77,7 @@ PR. Se abre una **issue de mantenimiento**:
 
 Si dudas de que un defecto sea crítico, lo decide el PO.
 
-## 4. Plan de los 3 sprints
+## 4. Plan de los sprints
 
 ### Sprint 1: Esqueleto andante y lectura (55 pts)
 
@@ -149,6 +149,11 @@ llamadas; y dejo notas que se guardan."*
 Añadido por el PO en la planning del Sprint 3 (2026-12-23), porque no cabía todo: S3-01, S3-03, S3-04, S3-06 a
 S3-14, S2-06, S2-11, S2-13 y S2-14. **Release:** `v1.0.0`.
 
+### Sprint 5: Frida en vivo (58 pts)
+
+**Objetivo:** *"Conecto el móvil, arranco Frida o meto el gadget en la app, y manejo mis scripts sin salir de
+Forja."* Pedido por el PO el 2026-12-24. Detalle en [`sprints/sprint-5.md`](sprints/sprint-5.md).
+
 > **Aviso sobre la capacidad:** la velocidad del S1 es desconocida y 55 puntos es una carga
 > alta. Si a mitad del sprint vamos por detrás, las primeras en salir (de vuelta al backlog
 > y con tu OK) son el filtro del árbol (parte de S1-09) y la medición AOT (parte de S1-12).
@@ -176,6 +181,9 @@ S3-14, S2-06, S2-11, S2-13 y S2-14. **Release:** `v1.0.0`.
 | R-13 | **Grafos:** layout lento o ilegible en métodos enormes (miles de bloques) o en grafos entre clases | Media | Medio | Límite de tamaño con respuesta parcial y aviso; plegado; layout fuera del hilo de UI; cifra objetivo en el spike |
 | R-14 | **Sprint 2 sobrecargado** (75 pts frente a ~55) tras añadir la épica E10 y S2-20 | Alta | Medio | Orden de recorte acordado (S2-19, S2-18); compromiso fijado en la planning con la velocidad real del S1 |
 | R-15 | **Rastreo de un dato:** el grafo aparenta ser completo y el investigador se fía de un camino que falta o que no ocurre | Alta | Alto | Certeza y cortes visibles en cada arista y nodo; tests con el conjunto exacto de nodos y aristas; 20 aristas de un APK real contrastadas con el smali en cada entrega |
+| R-16 | **Frida depende del móvil** (root, versión de Android, fabricante) y la CI no tiene ninguno | Cierta | Alto | S5-01 en un móvil de verdad antes de programar; puente simulado en la CI; lista de comprobación a mano en cada review |
+| R-17 | **Las herramientas son del usuario** (`frida`, `objection`, `apktool`, `adb`) y cambian de versión | Alta | Medio | Se comprueba la versión antes de usarlas; Forja verifica el APK resultante en vez de fiarse del mensaje; pruebas de contrato del puente |
+| R-18 | **Una app parcheada no arranca** porque comprueba su firma o detecta Frida | Alta | Medio | Se avisa antes de parchear; la alternativa es `frida-server` con root |
 
 ## 6. Preguntas abiertas (no bloquean la aprobación)
 

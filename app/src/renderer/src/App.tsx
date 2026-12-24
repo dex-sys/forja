@@ -304,7 +304,14 @@ export function App() {
     },
   });
   const giveFocusBack = areas.giveBack;
-  const menuBar = <MenuBar read={readMenu} recents={recents} onGiveBack={giveFocusBack} />;
+  const menuBar = (
+    <MenuBar
+      read={readMenu}
+      recents={recents}
+      onGiveBack={giveFocusBack}
+      fromRef={areas.menuFromRef}
+    />
+  );
   // Global search (S2-07): its tab and, apart, its query and results, for the project they are in.
   const [searchTab, setSearchTab] = useState<SearchTab & { readonly project: string }>();
   const [searchFocus, setSearchFocus] = useState<SearchFocus>({ n: 0, how: 'query' });

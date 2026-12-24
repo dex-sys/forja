@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
@@ -40,9 +41,16 @@ final class Usages {
      * the methods it overrides (see {@link #overridden}). With {@code everywhere}, every top-level
      * class.
      *
+     * @param listed the top-level class whose code holds a class; null if none does. A lambda's
+     *     class is not in the tree: its code is in the class that uses it
      * @throws UnknownNodeException if the id is not a class, method or field of the project
      */
-    static Found classes(PackageTree tree, RootNode root, String nodeId, boolean everywhere) {
+    static Found classes(
+            PackageTree tree,
+            Function<ClassNode, ClassNode> listed,
+            RootNode root,
+            String nodeId,
+            boolean everywhere) {
         Set<ClassNode> users = new LinkedHashSet<>();
         boolean partial;
         int arrow = nodeId.indexOf("->");
@@ -71,7 +79,8 @@ final class Usages {
         }
         Set<ClassNode> tops = new LinkedHashSet<>();
         if (everywhere) tops.addAll(tree.topLevel());
-        else for (ClassNode c : users) tops.add(c.getTopParentClass());
+        else for (ClassNode c : users) tops.add(listed.apply(c));
+        tops.remove(null);
         var sorted =
                 tops.stream()
                         .sorted(Comparator.comparing(c -> c.getClassInfo().getFullName()))
