@@ -19,6 +19,7 @@ import {
   id,
   openFromFilter,
   projectOpen,
+  screen,
   test,
   treeRow,
   type AllowedViolation,
@@ -383,4 +384,69 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await check('engine stopped');
 
   await judge(found, info);
+});
+
+/**
+ * Presses Tab `stops` times and says which of the stops show no focus ring. Two kinds of them show
+ * the focus their own way: where text is written, the caret and the frame around it; and the
+ * splitters, whose line gets thicker.
+ */
+async function withoutRing(page: Page, stops: number): Promise<string[]> {
+  const bare = new Set<string>();
+  for (let i = 0; i < stops; i++) {
+    await page.keyboard.press('Tab');
+    const name = await page.evaluate(() => {
+      let el = document.activeElement;
+      while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+      if (!el || el === document.body) return null;
+      if (el.matches('input, textarea, [contenteditable=true], [role=separator]')) return null;
+      const { outlineStyle, outlineWidth } = getComputedStyle(el);
+      if (outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2) return null;
+      const label = el.getAttribute('aria-label') ?? el.textContent.trim().slice(0, 40);
+      return `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${label}`;
+    });
+    if (name !== null) bare.add(name);
+  }
+  return [...bare];
+}
+
+test('each stop of the Tab key shows the focus, and the editor only its caret', async ({
+  launch,
+}) => {
+  const { app, page, apk } = await launch({ open: false });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const bare: Record<string, string[]> = { welcome: await withoutRing(page, 5) };
+  await screen(page, '30-1-focus-recent');
+
+  await answerOpenDialog(app, apk);
+  await page.keyboard.press('Control+o');
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  const editor = code(page, 'Greeter.java');
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveCSS('outline-style', 'none');
+  await expect(page.locator('section[data-code] [class*=_host_]')).toHaveCSS('outline-style', 'none');
+  await screen(page, '30-2-focus-editor');
+  bare.code = await withoutRing(page, 16);
+
+  await page.keyboard.press('F1');
+  const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(sheet).toBeVisible();
+  bare.shortcuts = await withoutRing(page, 4);
+  await sheet.getByRole('textbox').press('Tab');
+  await expect(sheet.getByRole('region')).toBeFocused();
+  await screen(page, '30-3-focus-shortcuts');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+
+  await page.keyboard.press('Alt+h');
+  await page.getByRole('menuitem', { name: 'About Forja' }).press('Enter');
+  const about = page.getByRole('dialog', { name: 'About Forja' });
+  await expect(about.getByRole('button', { name: 'Copy details' })).toBeVisible();
+  bare.about = await withoutRing(page, 6);
+  await about.getByRole('tab', { name: 'Licences' }).click();
+  await expect(about.locator('pre')).toContainText('TERMS AND CONDITIONS');
+  bare.licences = await withoutRing(page, 6);
+
+  expect(bare).toEqual({ welcome: [], code: [], shortcuts: [], about: [], licences: [] });
 });

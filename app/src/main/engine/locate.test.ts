@@ -73,6 +73,32 @@ describe('engineCommand', () => {
     expect(engineCommand({ ...packaged, env: { FORJA_JAVA: '/x/java' } }).command).toBe('/x/java');
   });
 
+  it('starts the engine in a UTF-8 locale when the system has none, and leaves one that is', () => {
+    const root = devTree();
+    const envOf = (env: NodeJS.ProcessEnv) => engineCommand({ ...base(root), env }).env;
+    for (const env of [
+      {},
+      { LANG: 'C' },
+      { LANG: 'es_ES.ISO-8859-1' },
+      { LANG: 'es_ES.UTF-8', LC_ALL: 'POSIX' },
+      { LANG: 'es_ES.UTF-8', LC_CTYPE: 'C' },
+    ]) {
+      expect(envOf({ HOME: '/h', ...env }), JSON.stringify(env)).toEqual({
+        HOME: '/h',
+        ...env,
+        LC_ALL: 'C.UTF-8',
+      });
+    }
+    for (const env of [
+      { LANG: 'es_ES.UTF-8' },
+      { LANG: 'C', LC_CTYPE: 'en_US.utf8' },
+      { LANG: 'C', LC_ALL: 'C.UTF-8' },
+      { LANG: 'es_ES.UTF-8', LC_ALL: '' },
+    ]) {
+      expect(envOf(env), JSON.stringify(env)).toEqual(env);
+    }
+  });
+
   it('explains how to build the engine when it is missing', () => {
     const root = mkdtempSync(join(tmpdir(), 'forja-empty-'));
     expect(() => engineCommand(base(root))).toThrow(EngineUnavailableError);

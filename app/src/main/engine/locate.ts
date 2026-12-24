@@ -19,6 +19,16 @@ export function heapMb(totalMemoryBytes: number): number {
 }
 
 /**
+ * The engine's environment. The JVM writes file names in the charset of the locale it starts with
+ * (`sun.jnu.encoding`, which `-Dfile.encoding` does not change): without a UTF-8 one it cannot
+ * open a path with an accent. The first of these variables that has a value sets the charset.
+ */
+function engineEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const locale = [env.LC_ALL, env.LC_CTYPE, env.LANG].find((v) => v !== undefined && v !== '') ?? '';
+  return /utf-?8/i.test(locale) ? env : { ...env, LC_ALL: 'C.UTF-8' };
+}
+
+/**
  * Builds the command that launches the engine.
  *
  * - Jars: `FORJA_ENGINE_LIB`, else the Gradle `installDist` output in development, else
@@ -60,6 +70,7 @@ export function engineCommand(o: LocateOptions): EngineCommand {
 
   return {
     command: java,
+    env: engineEnv(o.env),
     args: [
       // The JVM's own logging writes warnings to stdout by default, which would corrupt the
       // JSON-RPC channel: send it to stderr (same flags as engine/server's start script).

@@ -379,3 +379,35 @@ test('a tab of a class the APK does not have says so, and closes', async ({ laun
   await close.press('Enter');
   await expect(tabs(again.page)).toHaveCount(0);
 });
+
+test('Esc from the code reaches the class after opening the APK again', async ({ launch }) => {
+  const { app, page, apk } = await launch();
+  await projectOpen(page);
+  // Down from the filter selects the class, as a person does; Esc shows it in the whole tree.
+  const row = treeRow(page, id('Greeter'));
+  await filterField(page).fill('Greeter');
+  await expect(row.locator('mark').first()).toBeVisible();
+  await filterField(page).press('ArrowDown');
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(code(page, 'Greeter.java')).toBeFocused();
+  await page.keyboard.press('Control+Shift+Enter');
+  await filterField(page).press('Escape');
+  await expect(row).toBeFocused();
+
+  // The tree of now goes: the one after it is drawn anew, folded, and opened again (S3-03).
+  await tree(page).evaluate((el) => {
+    el.setAttribute('data-before', '');
+  });
+  await answerOpenDialog(app, apk);
+  await page.keyboard.press('Control+o');
+  await expect(page.locator('[data-before]')).toHaveCount(0);
+  await projectOpen(page);
+  const editor = code(page, 'Greeter.java');
+  await editor.getByText('Greeter', { exact: true }).first().click();
+  await expect(editor).toBeFocused();
+  await editor.press('Escape');
+  await expect(row).toBeFocused();
+  await expect(row).toHaveAttribute('aria-selected', 'true');
+  await expect(row).toBeInViewport();
+});

@@ -112,6 +112,9 @@
   overflow: auto;
   padding: var(--space-4) var(--space-6) var(--space-5);
 }
+.scroll:focus-visible {
+  outline-offset: -2px;
+}
 /* Two balanced columns of whole groups; one when there is no room for two. */
 .columns {
   columns: 2 360px;

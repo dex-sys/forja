@@ -512,9 +512,8 @@
   border-color: var(--color-fg-subtle);
   color: var(--color-fg-strong);
 }
-/* Plain buttons: the ring of base.css loses to its own `:focus`. */
+/* Plain buttons, close to others: the ring of base.css goes inside. */
 .open:focus-visible,
 .way:focus-visible {
-  outline: var(--size-focus-width) solid var(--color-focus-ring);
   outline-offset: -1px;
 }
