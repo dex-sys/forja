@@ -69,6 +69,8 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
   const [state, setState] = useState<MenuBarState>({ run: {}, view: null });
   const [win, setWin] = useState<WindowState | null>(null);
   const from = useRef<HTMLElement | null>(null);
+  /** The focus is about to go back to `from`. */
+  const leaving = useRef(false);
   const openRef = useRef(open);
   useLayoutEffect(() => {
     openRef.current = open;
@@ -98,10 +100,14 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
   const leave = () => {
     setOpen(undefined);
     const to = from.current;
-    from.current = null;
+    leaving.current = true;
     // Two frames: a menu going away takes a focus of its own on the first.
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
+        leaving.current = false;
+        // Another menu was opened meanwhile: the focus goes back when that one closes.
+        if (openRef.current) return;
+        if (from.current === to) from.current = null;
         const at = document.activeElement;
         // A click elsewhere put it somewhere on purpose.
         if (at && at !== document.body && !inMenuBar(at)) return;
@@ -203,7 +209,7 @@ export function MenuBar({ read, recents, onGiveBack }: MenuBarProps) {
       } else if (shown && !inMenuBar(e.target)) {
         // A press on what takes no focus would leave the menu open.
         leaveRef.current();
-      } else if (!shown && !deepActiveElement()) {
+      } else if (!shown && !leaving.current && !deepActiveElement()) {
         // Coming to the bar from nowhere: what was kept is stale.
         from.current = null;
       }
