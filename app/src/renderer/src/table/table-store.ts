@@ -57,14 +57,14 @@ export interface TableSnapshot {
 
 const EMPTY: Loaded = { rows: [], status: 'idle', total: null, left: 0, unread: 0, error: null };
 
-const identity = (count: number): Shown => ({
+export const identity = (count: number): Shown => ({
   count,
   at: (position) => position,
   positionOf: (row) => (row >= 0 && row < count ? row : -1),
 });
 
 /** `matches` is in order, and only grows past `count`. */
-const among = (matches: readonly number[], count: number): Shown => ({
+export const among = (matches: readonly number[], count: number): Shown => ({
   count,
   at: (position) => matches[position] ?? -1,
   positionOf: (row) => {

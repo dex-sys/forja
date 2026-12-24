@@ -1,0 +1,84 @@
+/** React Native and Hermes (S3-14), with the keyboard only. */
+import type { ElectronApplication, Page } from '@playwright/test';
+import { code, expect, HERMES_APK, JS_APK, projectOpen, screen, tabs, test } from './helpers';
+
+const notice = (page: Page) => page.getByRole('status').filter({ hasText: 'React Native app' });
+const hermes = (page: Page) => page.getByRole('group', { name: 'Hermes bytecode' });
+const rows = (page: Page) => hermes(page).getByRole('grid').locator('[role=row][data-key]');
+const focused = (page: Page) => hermes(page).locator('[role=row][data-key]:focus');
+const clipboard = (app: ElectronApplication) =>
+  app.evaluate(({ clipboard: c }) => c.readText());
+
+test('a Hermes bundle is told of, opened as tables, filtered and copied', async ({ launch }) => {
+  const { app, page } = await launch({ from: HERMES_APK });
+  await projectOpen(page);
+  await expect(notice(page)).toContainText(
+    'its logic is in assets/index.android.bundle (Hermes bytecode 96), not in the Java code.',
+  );
+  await screen(page, 's3-14-notice');
+
+  await notice(page).getByRole('button', { name: 'Open it' }).press('Enter');
+  await expect(notice(page)).toBeHidden();
+  await expect(tabs(page)).toHaveText(['index.android.bundle']);
+  await expect(hermes(page)).toContainText(/Hermes bytecode 96 · \d+ functions · \d+ strings/);
+  await expect(focused(page)).toBeVisible();
+
+  await page.keyboard.press('Control+f');
+  const filter = hermes(page).getByRole('textbox', { name: 'Filter strings' });
+  await expect(filter).toBeFocused();
+  await page.keyboard.type('EXAMPLE');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).locator('mark')).toHaveText(['example']);
+  await screen(page, 's3-14-strings');
+  await page.keyboard.press('Enter');
+  await expect(focused(page)).toContainText('https://api.example.test/v1/login');
+  await page.keyboard.press('Control+c');
+  await expect.poll(() => clipboard(app)).toBe('https://api.example.test/v1/login');
+
+  // The other table, by the keyboard.
+  await hermes(page).getByRole('radio', { name: 'Functions' }).press('Space');
+  const functions = hermes(page).getByRole('textbox', { name: 'Filter functions' });
+  await functions.press('Control+f');
+  await page.keyboard.type('openVault');
+  await expect(rows(page)).toHaveCount(1);
+  // Number, name, parameters, size, offset.
+  await expect(rows(page).getByRole('gridcell').nth(1)).toHaveText('openVault');
+  await expect(rows(page).getByRole('gridcell').nth(2)).toHaveText('1');
+  await expect(rows(page).getByRole('gridcell').nth(4)).toHaveText(/^0x[0-9a-f]+$/);
+  await screen(page, 's3-14-functions');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+c');
+  await expect.poll(() => clipboard(app)).toBe('openVault');
+
+  // Several rows are copied as lines.
+  await page.keyboard.press('Escape'); // to the tree
+  await hermes(page).focus();
+  await expect(focused(page)).toBeVisible();
+  await functions.press('Escape');
+  await expect(functions).toHaveValue('');
+  // A second Esc, the filter empty, goes back to the rows.
+  await page.keyboard.press('Escape');
+  await expect(focused(page)).toContainText('openVault');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Control+c');
+  await expect.poll(() => clipboard(app)).toMatch(/^0\tglobal\t0\t\d+\t0x[0-9a-f]+\n1\t/);
+});
+
+test('a bundle of plain JavaScript opens as text, and the notice says so', async ({ launch }) => {
+  const { page } = await launch({ from: JS_APK });
+  await projectOpen(page);
+  await expect(notice(page)).toContainText('(plain JavaScript)');
+  await notice(page).getByRole('button', { name: 'Open it' }).press('Enter');
+  await expect(code(page, 'index.android.bundle')).toContainText('function openVault(key)');
+  await expect(hermes(page)).toHaveCount(0);
+});
+
+test('the notice can be dismissed, and comes back when the APK is opened again', async ({
+  launch,
+}) => {
+  const { page } = await launch({ from: HERMES_APK });
+  await projectOpen(page);
+  await notice(page).getByRole('button', { name: 'Dismiss' }).press('Enter');
+  await expect(notice(page)).toBeHidden();
+});

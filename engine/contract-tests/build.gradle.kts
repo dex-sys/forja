@@ -90,9 +90,38 @@ val stringsApk = tasks.register<JavaExec>("stringsApk") {
     args(out.get().asFile.path, resources.asFile.path, smali.asFile.path)
 }
 
+val hermesApk = tasks.register<JavaExec>("hermesApk") {
+    description = "Builds build/fixture/forja-hermes.apk: a Hermes bundle, from our own sample.js."
+    val smali = layout.projectDirectory.dir("src/fixture/hermes-smali")
+    val resources = layout.projectDirectory.dir("src/fixture/hermes-apk")
+    val out = layout.buildDirectory.file("fixture/forja-hermes.apk")
+    inputs.dir(smali)
+    inputs.dir(resources)
+    outputs.file(out)
+    classpath = fixture.runtimeClasspath
+    mainClass = "forja.fixture.FixtureApk"
+    jvmArgs("-Djava.awt.headless=true")
+    args(out.get().asFile.path, resources.asFile.path, smali.asFile.path)
+}
+
+val jsApk = tasks.register<JavaExec>("jsApk") {
+    description = "Builds build/fixture/forja-js.apk: a bundle of plain JavaScript (S3-14)."
+    val smali = layout.projectDirectory.dir("src/fixture/hermes-smali")
+    val resources = layout.projectDirectory.dir("src/fixture/js-apk")
+    val out = layout.buildDirectory.file("fixture/forja-js.apk")
+    inputs.dir(smali)
+    inputs.dir(resources)
+    outputs.file(out)
+    classpath = fixture.runtimeClasspath
+    mainClass = "forja.fixture.FixtureApk"
+    jvmArgs("-Djava.awt.headless=true")
+    args(out.get().asFile.path, resources.asFile.path, smali.asFile.path)
+}
+
 tasks.register<JavaExec>("fixtureApk") {
     description = "Builds build/fixture/forja-fixtures.apk from the smali fixtures and resources."
-    dependsOn(traceApk, flowApk, callsApk, stringsApk) // the end-to-end tests need the five
+    // the end-to-end tests need them all
+    dependsOn(traceApk, flowApk, callsApk, stringsApk, hermesApk, jsApk)
     val contract = layout.projectDirectory.dir("src/test/resources/fixtures")
     val demo = layout.projectDirectory.dir("src/fixture/smali")
     val resources = layout.projectDirectory.dir("src/fixture/apk")

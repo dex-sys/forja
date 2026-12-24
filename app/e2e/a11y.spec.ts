@@ -14,6 +14,7 @@ import {
   filterField,
   CALLS_APK,
   FLOW_APK,
+  HERMES_APK,
   STRINGS_APK,
   id,
   openFromFilter,
@@ -298,6 +299,20 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await table.getByRole('combobox', { name: 'Language' }).selectOption('es');
   await expect(table.getByRole('status')).toHaveText('2 strings');
   await check('strings table, another language');
+
+  // A React Native app (S3-14): the notice and the two tables of its bundle.
+  await answerOpenDialog(app, HERMES_APK);
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('button', { name: 'Open it' })).toBeVisible();
+  await projectOpen(page);
+  await check('React Native notice');
+  await page.getByRole('button', { name: 'Open it' }).press('Enter');
+  const hermes = page.getByRole('group', { name: 'Hermes bytecode' });
+  await expect(hermes.locator('[role=row][data-key]:focus')).toBeVisible();
+  await check('Hermes strings');
+  await hermes.getByRole('radio', { name: 'Functions' }).press('Space');
+  await expect(hermes.getByRole('grid', { name: 'Functions' })).toBeVisible();
+  await check('Hermes functions');
 
   // The flow graph (S2-17), of an APK whose methods branch: yes, no, a loop and the tags.
   await answerOpenDialog(app, FLOW_APK);

@@ -38,6 +38,9 @@ public final class Methods {
     /** The strings of one language of the APK, a slice at a time (S2-11). */
     public static final String RESOURCE_STRINGS = "resource/strings";
 
+    /** The functions and strings of a Hermes bytecode file, a slice at a time (S3-14). */
+    public static final String HERMES_CONTENT = "hermes/content";
+
     /** The classes that use a class, a method or a field (S2-04). */
     public static final String NODE_USAGES = "node/usages";
 

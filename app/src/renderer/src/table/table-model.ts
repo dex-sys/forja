@@ -171,6 +171,20 @@ export function copyOf(rows: readonly StringRow[]): string {
 /** Rows put together before the thread is let go. */
 export const COPY_SLICE = 5000;
 
+/** Lines of cells, a slice at a time: 200,000 rows at once would stop the window (RNF-01). */
+export async function linesOf<T>(
+  rows: readonly T[],
+  cells: (row: T) => readonly (string | number)[],
+): Promise<string> {
+  const parts: string[] = [];
+  for (let from = 0; from < rows.length; from += COPY_SLICE) {
+    const slice = rows.slice(from, from + COPY_SLICE);
+    parts.push(slice.map((r) => cells(r).map((c) => flat(String(c))).join('\t')).join('\n'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return parts.join('\n');
+}
+
 /** `copyOf` for many rows: 200,000 at once would stop the window (RNF-01). */
 export async function copyOfMany(rows: readonly StringRow[]): Promise<string> {
   const parts: string[] = [];

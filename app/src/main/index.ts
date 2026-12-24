@@ -65,6 +65,7 @@ import {
 } from './project/calls-service';
 import {
   parseStringsArgs,
+  parseHermesArgs,
   parseStringsCancelArgs,
   StringsService,
 } from './project/strings-service';
@@ -501,6 +502,9 @@ handleFromApp(CodeChannels.searchStop, appUrl, noArgs, () => {
 });
 handleFromApp(TableChannels.strings, appUrl, parseStringsArgs, (request, locale, from) =>
   table.get(request, locale, from),
+);
+handleFromApp(TableChannels.hermes, appUrl, parseHermesArgs, (request, nodeId, from) =>
+  table.hermes(request, nodeId, from),
 );
 handleFromApp(TableChannels.cancel, appUrl, parseStringsCancelArgs, (request) => {
   table.cancel(request);

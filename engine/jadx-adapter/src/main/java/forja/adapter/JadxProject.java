@@ -2,6 +2,7 @@ package forja.adapter;
 
 import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeResult;
+import forja.protocol.HermesContentResult;
 import forja.protocol.MethodCallsResult;
 import forja.protocol.MethodCfgResult;
 import forja.protocol.MethodSignatureResult;
@@ -10,6 +11,7 @@ import forja.protocol.NodeIds;
 import forja.protocol.NoteAnchor;
 import forja.protocol.NotePlace;
 import forja.protocol.OpenPhase;
+import forja.protocol.ReactNative;
 import forja.protocol.ResourceContentResult;
 import forja.protocol.ResourceStringsResult;
 import forja.protocol.SearchTextResult;
@@ -231,6 +233,50 @@ public final class JadxProject implements AutoCloseable {
     public ResourceStringsResult strings(String locale, int from, Runnable checkCancelled) {
         return strings.strings(locale, from, checkCancelled);
     }
+
+    /** What the APK's JavaScript is, if it is a React Native one (S3-14); else null. */
+    public @Nullable ReactNative reactNative() {
+        return ReactNativeApp.detect(jadx, resources);
+    }
+
+    /**
+     * The functions and strings of a Hermes bytecode file (S3-14), from the {@code from}th of each:
+     * a slice of both. The last file read is kept.
+     *
+     * @throws UnknownNodeException if the id is not a resource file of the project
+     * @throws HermesFormatException if the file cannot be read
+     */
+    public HermesContentResult hermes(String nodeId, int from, Runnable checkCancelled) {
+        Parsed parsed = lastHermes;
+        if (parsed == null || !parsed.nodeId.equals(nodeId)) {
+            lastHermes = parsed = new Parsed(nodeId, resources.hermesFile(nodeId, checkCancelled));
+        }
+        HermesFile file = parsed.file;
+        return new HermesContentResult(
+                file.version(),
+                file.functionCount(),
+                file.stringCount(),
+                file.functions().size(),
+                file.strings().size(),
+                slice(file.functions(), from).stream()
+                        .map(f -> List.<Object>of(f.name(), f.params(), f.size(), f.offset()))
+                        .toList(),
+                slice(file.strings(), from).stream()
+                        .map(s -> List.<Object>of(s.text(), s.identifier()))
+                        .toList(),
+                file.cut());
+    }
+
+    private static final int HERMES_SLICE = 5_000;
+
+    private static <T> List<T> slice(List<T> all, int from) {
+        return all.subList(
+                Math.min(from, all.size()), (int) Math.min((long) from + HERMES_SLICE, all.size()));
+    }
+
+    private record Parsed(String nodeId, HermesFile file) {}
+
+    private volatile @Nullable Parsed lastHermes;
 
     /**
      * Decompiles a class (or takes it from the cache). An inner class is answered with its

@@ -349,6 +349,8 @@ final class ResourceTree {
      * A file that may be text (a .txt, a .json, one jadx has no type for): shown if it reads so.
      */
     private ResourceContentResult maybeText(String nodeId, Entry e, ResourceFile file, long size) {
+        // Before the limit of a text: a Hermes bundle is often over it.
+        if (isHermes(file)) return hermes(nodeId, e.type, size);
         if (size > TEXT_LIMIT) return described(nodeId, e.type, size, true);
         byte[] bytes = read(file, TEXT_LIMIT);
         if (bytes == null) return described(nodeId, e.type, size, true);
@@ -419,6 +421,53 @@ final class ResourceTree {
                 null,
                 null,
                 null);
+    }
+
+    private static ResourceContentResult hermes(String nodeId, String type, long size) {
+        return new ResourceContentResult(
+                nodeId,
+                type,
+                size,
+                ResourceContentResult.SHOW_HERMES,
+                false,
+                null,
+                null,
+                List.of(),
+                null,
+                null,
+                null);
+    }
+
+    private static boolean isHermes(ResourceFile file) {
+        try {
+            byte[] head = ResourcesLoader.decodeStream(file, (size, in) -> in.readNBytes(8));
+            return head != null && HermesFile.isHermes(head);
+        } catch (Exception e) {
+            return false; // read whole next, which says why it cannot be
+        }
+    }
+
+    /**
+     * The functions and strings of a Hermes file (S3-14).
+     *
+     * @throws UnknownNodeException if it is not a file of the resources
+     * @throws HermesFormatException if it is not one Forja can read
+     */
+    HermesFile hermesFile(String nodeId, Runnable checkCancelled) {
+        Entry e = built().files.get(NodeIds.resourcePath(nodeId));
+        if (e == null || e.file == null) throw new UnknownNodeException(nodeId);
+        if (sizeOf(e.file) > HermesFile.MAX_BYTES) {
+            throw new HermesFormatException("too large to read");
+        }
+        byte[] bytes = read(e.file, HermesFile.MAX_BYTES);
+        if (bytes == null) throw new HermesFormatException("too large to read");
+        checkCancelled.run();
+        return HermesFile.parse(bytes, checkCancelled);
+    }
+
+    /** A file's path in the tree. */
+    static String pathOf(ResourceFile file) {
+        return clean(file.getDeobfName());
     }
 
     /** At most {@code limit} bytes of the file; null if it has more. */

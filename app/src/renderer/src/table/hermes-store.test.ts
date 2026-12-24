@@ -1,0 +1,102 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { HermesContentResult } from '@shared/protocol';
+import { HermesStore, type HermesApi } from './hermes-store';
+
+const slice = (from: number, functions: number, strings: number): HermesContentResult => ({
+  version: 96,
+  functionCount: 3,
+  stringCount: 2,
+  functionRows: 3,
+  stringRows: 2,
+  cut: false,
+  functions: Array.from(
+    { length: Math.max(0, Math.min(functions, 3 - from)) },
+    (_, i) => [from + i === 1 ? '' : `f${String(from + i)}`, 0, 1, 128] as const,
+  ),
+  strings: Array.from(
+    { length: Math.max(0, Math.min(strings, 2 - from)) },
+    (_, i) => [`s${String(from + i)}`, false] as const,
+  ),
+});
+
+const api = (hermes: HermesApi['hermes']): HermesApi => ({
+  hermes,
+  cancel: vi.fn(() => Promise.resolve()),
+});
+
+const settled = (store: HermesStore, status: string) =>
+  vi.waitFor(() => {
+    expect(store.snapshot().status).toBe(status);
+  });
+
+describe('the tables of a Hermes file', () => {
+  it('asks slice after slice until both tables are whole', async () => {
+    const asked: number[] = [];
+    const store = new HermesStore(
+      api((_request, _id, from) => {
+        asked.push(from);
+        return Promise.resolve(slice(from, 2, 2));
+      }),
+      'res:a',
+    );
+    store.run();
+    await settled(store, 'done');
+    expect(asked).toEqual([0, 2]);
+    expect(store.strings.rows).toHaveLength(2);
+    expect(store.functions.rows).toHaveLength(3);
+  });
+
+  it('filters by the name shown, anonymous ones too', async () => {
+    const store = new HermesStore(
+      api((_r, _i, from) => Promise.resolve(slice(from, 5, 5))),
+      'res:a',
+    );
+    store.run();
+    await settled(store, 'done');
+    store.functions.setFilter('anonymous');
+    expect(store.functions.snapshot().shown.count).toBe(1);
+    expect(store.functions.current()).toBe(1);
+  });
+
+  it('says why it failed, and does not wait for an answer that will not come', async () => {
+    const failing = new HermesStore(
+      api(() => Promise.reject(new Error('cut short'))),
+      'res:a',
+    );
+    failing.run();
+    await settled(failing, 'failed');
+    expect(failing.snapshot().error).toContain('cut short');
+
+    const dropped = new HermesStore(
+      api(() => Promise.resolve(null)),
+      'res:a',
+    );
+    dropped.run();
+    await settled(dropped, 'failed');
+    expect(dropped.snapshot().error).toBeNull();
+  });
+
+  it('drops the answer of a request it cancelled, and goes on later', async () => {
+    let release: (value: HermesContentResult) => void = () => undefined;
+    const hermes = vi.fn(
+      (_r: number, _i: string, from: number) =>
+        new Promise<HermesContentResult>((resolve) => {
+          release = () => {
+            resolve(slice(from, 5, 5));
+          };
+        }),
+    );
+    const cancel = vi.fn(() => Promise.resolve());
+    const store = new HermesStore({ hermes, cancel }, 'res:a');
+    store.run();
+    const late = release;
+    store.close();
+    expect(cancel).toHaveBeenCalledOnce();
+    late(slice(0, 5, 5));
+    await Promise.resolve();
+    expect(store.strings.rows).toHaveLength(0);
+    store.run();
+    release(slice(0, 5, 5));
+    await settled(store, 'done');
+  });
+});

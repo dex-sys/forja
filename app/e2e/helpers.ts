@@ -36,6 +36,9 @@ export const FLOW_APK = resolve(FIXTURE, '../forja-flow.apk');
 export const CALLS_APK = resolve(FIXTURE, '../forja-calls.apk');
 /** A table of strings in three languages, one read through its field of R (S2-11). */
 export const STRINGS_APK = resolve(FIXTURE, '../forja-strings.apk');
+/** A React Native app with a Hermes bundle, and one with a bundle of plain JavaScript (S3-14). */
+export const HERMES_APK = resolve(FIXTURE, '../forja-hermes.apk');
+export const JS_APK = resolve(FIXTURE, '../forja-js.apk');
 const SCREENS = join(__dirname, 'out', 'screens');
 const CACHE = join(__dirname, 'out', 'cache');
 

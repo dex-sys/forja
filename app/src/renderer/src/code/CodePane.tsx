@@ -66,6 +66,8 @@ import { NO_FIND, seedOf, type FindSpec } from './find';
 import { CodeFindBar, FIND_OPTION_KEYS } from './FindBar';
 import type { Visit } from './history';
 import { FileCard, ImageView, resourcePath } from './ResourceView';
+import { HermesPane, type HermesPaneHandle } from '../table/HermesPane';
+import type { HermesStore } from '../table/hermes-store';
 import { tableLocaleOf } from '../table/table-model';
 import { useClassCode, type ShownCode } from './useClassCode';
 
@@ -324,6 +326,8 @@ interface CodePaneProps {
   ) => void;
   /** Show the strings of a language as a table (S2-11). */
   readonly onShowTable: (locale: string) => void;
+  /** The tables of a Hermes file (S3-14), kept by the app for the project. */
+  readonly hermesOf: (nodeId: string) => HermesStore;
   readonly ref?: Ref<CodePaneHandle>;
 }
 
@@ -374,6 +378,7 @@ export function CodePane({
   onCalls,
   onCallGraph,
   onShowTable,
+  hermesOf,
   opening,
   onLeave,
   notes: store,
@@ -419,6 +424,7 @@ export function CodePane({
     const name = top ? result.code.slice(top.from, top.to) : java ? classIdName(result.classId) : null;
     onArriveRef.current?.(node, result.classId, name, declared);
   }, [ready]);
+  const hermesPane = useRef<HermesPaneHandle>(null);
   useImperativeHandle(
     ref,
     () => ({
@@ -439,7 +445,7 @@ export function CodePane({
       bookmarkAtCaret: () => editor.current?.bookmarkAtCaret() ?? false,
       commands: () => {
         // Without text on screen (loading, an image, a card) there is nothing to act on.
-        if (!editor.current) return {};
+        if (!editor.current) return hermesPane.current?.commands() ?? {};
         return {
           ...editor.current.commands(),
           find: () => {
@@ -909,6 +915,15 @@ export function CodePane({
         onCalls={() => undefined}
         onCallGraph={() => undefined}
         onFridaHook={() => undefined}
+      />
+    );
+  } else if (file?.resource.show === 'hermes') {
+    body = (
+      <HermesPane
+        key={file.resource.nodeId}
+        ref={hermesPane}
+        store={hermesOf(file.resource.nodeId)}
+        viewRef={viewer}
       />
     );
   } else if (file) {

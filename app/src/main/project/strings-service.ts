@@ -1,6 +1,6 @@
 import type { ProjectState } from '@shared/project';
-import { Methods, type ResourceStringsResult } from '@shared/protocol';
-import { MAX_LOCALE, MAX_STRING_ROWS } from '@shared/table';
+import { Methods, type HermesContentResult, type ResourceStringsResult } from '@shared/protocol';
+import { MAX_LOCALE, MAX_RESOURCE_ID, MAX_STRING_ROWS } from '@shared/table';
 import { isCancelled, type TreeEngine } from './tree-service';
 
 const isNumber = (value: unknown): value is number =>
@@ -16,6 +16,18 @@ export function parseStringsArgs(args: readonly unknown[]): [number, string, num
   return [request, locale, from];
 }
 
+/** `table:hermes` takes the request's number, a resource file and the row to start from. */
+export function parseHermesArgs(args: readonly unknown[]): [number, string, number] {
+  const [request, nodeId, from] = args;
+  if (args.length !== 3 || !isNumber(request) || !isNumber(from) || from > MAX_STRING_ROWS) {
+    throw new Error('Expected a request number, a file and a row');
+  }
+  if (typeof nodeId !== 'string' || !nodeId.startsWith('res:') || nodeId.length > MAX_RESOURCE_ID) {
+    throw new Error('Invalid file');
+  }
+  return [request, nodeId, from];
+}
+
 /** `table:cancel` takes the request's number. */
 export function parseStringsCancelArgs(args: readonly unknown[]): [number] {
   const [request] = args;
@@ -24,7 +36,7 @@ export function parseStringsCancelArgs(args: readonly unknown[]): [number] {
 }
 
 /**
- * The strings of the APK (S2-11), for the renderer: each request has the renderer's number, to be
+ * The strings of the APK (S2-11) and the tables of a Hermes file (S3-14), for the renderer: each request has the renderer's number, to be
  * cancelled by, and an answer for a project no longer open is `null`.
  */
 export class StringsService {
@@ -37,7 +49,15 @@ export class StringsService {
     this.#state = deps.state;
   }
 
-  async get(request: number, locale: string, from: number): Promise<ResourceStringsResult | null> {
+  get(request: number, locale: string, from: number): Promise<ResourceStringsResult | null> {
+    return this.#ask(request, Methods.resourceStrings, { locale, from });
+  }
+
+  hermes(request: number, nodeId: string, from: number): Promise<HermesContentResult | null> {
+    return this.#ask(request, Methods.hermesContent, { nodeId, from });
+  }
+
+  async #ask<T>(request: number, method: string, params: object): Promise<T | null> {
     const state = this.#state();
     if (state.kind !== 'open') throw new Error('No APK is open.');
     const same = () => {
@@ -48,11 +68,7 @@ export class StringsService {
     const abort = new AbortController();
     this.#asked.set(request, abort);
     try {
-      const result = await this.#engine.request<ResourceStringsResult>(
-        Methods.resourceStrings,
-        { locale, from },
-        abort.signal,
-      );
+      const result = await this.#engine.request<T>(method, params, abort.signal);
       return abort.signal.aborted || !same() ? null : result;
     } catch (e) {
       if (abort.signal.aborted || isCancelled(e) || !same()) return null;

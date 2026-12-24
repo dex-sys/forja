@@ -1,7 +1,7 @@
 import type { ProjectState } from '@shared/project';
 import { ErrorCodes, Methods } from '@shared/protocol';
 import { describe, expect, it } from 'vitest';
-import { parseStringsArgs, parseStringsCancelArgs, StringsService } from './strings-service';
+import { parseHermesArgs, parseStringsArgs, parseStringsCancelArgs, StringsService } from './strings-service';
 
 const project = { name: 'a.apk', sizeBytes: 1, sha256: 'x', classCount: 1, loadMillis: 1, jadxVersion: '1' };
 const open: ProjectState = {
@@ -69,5 +69,14 @@ describe('asking for the strings', () => {
     answer({ total: 1 });
     await expect(asked).resolves.toBeNull();
     await expect(run.table.get(2, '', 0)).rejects.toThrow('No APK is open.');
+  });
+});
+
+describe('table:hermes', () => {
+  it('takes a request, a resource file and a row', () => {
+    expect(parseHermesArgs([1, 'res:assets/a.hbc', 0])).toEqual([1, 'res:assets/a.hbc', 0]);
+    for (const args of [[1, 'Lcom/a/B;', 0], [1, 'res:a', -1], [1, 'res:a'], [1, 5, 0]]) {
+      expect(() => parseHermesArgs(args)).toThrow();
+    }
   });
 });
