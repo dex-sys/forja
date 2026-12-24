@@ -46,6 +46,8 @@ final class Renames {
                     "clone()Ljava/lang/Object;",
                     "finalize()V");
 
+    private static final int MAX_TYPE_DEPTH = 8;
+
     /** Words Java takes as names of members and variables, but not of classes. */
     private static final Set<String> NOT_CLASS_NAMES =
             Set.of("var", "yield", "record", "sealed", "permits");
@@ -57,6 +59,8 @@ final class Renames {
      * @param classes the classes renamed
      * @param members the methods and fields renamed
      * @param notDone what {@code renames/set} could not do
+     * @param written the old names of what jadx may write where no list of uses says: see {@link
+     *     #written}
      */
     record Outcome(
             String name,
@@ -65,10 +69,16 @@ final class Renames {
             List<String> family,
             Set<ClassNode> classes,
             Set<Object> members,
-            List<RenameRefused> notDone) {
+            List<RenameRefused> notDone,
+            Set<String> written) {
 
         static Outcome nothing(String name, @Nullable RenameRefusal refused) {
-            return new Outcome(name, refused, Set.of(), List.of(), Set.of(), Set.of(), List.of());
+            return new Outcome(
+                    name, refused, Set.of(), List.of(), Set.of(), Set.of(), List.of(), Set.of());
+        }
+
+        Outcome withChanged(Set<ClassNode> more) {
+            return new Outcome(name, refused, more, family, classes, members, notDone, written);
         }
 
         /** The classes whose members' names changed. */
@@ -174,6 +184,7 @@ final class Renames {
                 return Outcome.nothing(current, new RenameRefusal(RenameRefusal.TAKEN, holder));
             }
         }
+        Set<String> written = written(changes.keySet());
         changes.forEach(this::setName);
         var classes = new LinkedHashSet<ClassNode>();
         var members = new LinkedHashSet<>();
@@ -185,7 +196,14 @@ final class Renames {
         for (Object member : family(node)) if (member != node) family.add(id(member));
         family.sort(null);
         return new Outcome(
-                alias(node), null, showing(changes.keySet()), family, classes, members, List.of());
+                alias(node),
+                null,
+                showing(changes.keySet()),
+                family,
+                classes,
+                members,
+                List.of(),
+                written);
     }
 
     /** Replaces all the user's names. */
@@ -235,7 +253,7 @@ final class Renames {
             }
         }
         takeBackClashes(applied, notDone);
-        return new Outcome("", null, Set.of(), List.of(), classes, members, notDone);
+        return new Outcome("", null, Set.of(), List.of(), classes, members, notDone, Set.of());
     }
 
     /**
@@ -468,6 +486,26 @@ final class Renames {
         return pkg.isEmpty() ? shortName(cls) : pkg + "." + shortName(cls);
     }
 
+    /**
+     * The names these nodes have now, of those jadx writes wherever their value appears: a global
+     * constant, and a class that holds one ({@code Config.LIMIT}). Its lists of uses never have
+     * those places (see {@link Usages}), so only the code itself says where they are.
+     */
+    private Set<String> written(Collection<?> nodes) {
+        var out = new HashSet<String>();
+        var constants = Usages.globalConstants(root);
+        for (Object node : nodes) {
+            boolean constant =
+                    switch (node) {
+                        case FieldNode fld -> constants.contains(fld.getFieldInfo());
+                        case ClassNode cls -> Usages.holdsConstant(cls, constants);
+                        default -> false;
+                    };
+            if (constant) out.add(alias(node));
+        }
+        return out;
+    }
+
     // --- Which classes show a name ---------------------------------------------------------------
 
     /**
@@ -530,7 +568,8 @@ final class Renames {
             types.add(c.getClassInfo().getType().getObject());
         }
         // A class that calls a method or reads a field of that type writes its name without
-        // naming it anywhere in the bytecode.
+        // naming it anywhere in the bytecode. jadx's nodes have the generic types of the
+        // signatures; MethodInfo and FieldInfo only the raw ones.
         for (ClassNode other : root.getClasses(true)) {
             for (FieldNode fld : other.getFields()) {
                 if (!mentions(fld.getType(), types)) continue;
@@ -538,9 +577,8 @@ final class Renames {
                 methods.addAll(uses.of(fld));
             }
             for (MethodNode mth : other.getMethods()) {
-                var info = mth.getMethodInfo();
-                if (!mentions(info.getReturnType(), types)
-                        && info.getArgumentsTypes().stream().noneMatch(t -> mentions(t, types))) {
+                if (!mentions(mth.getReturnType(), types)
+                        && mth.getArgTypes().stream().noneMatch(t -> mentions(t, types))) {
                     continue;
                 }
                 classes.add(other);
@@ -550,8 +588,33 @@ final class Renames {
     }
 
     private static boolean mentions(ArgType type, Set<String> names) {
-        while (type.isArray()) type = type.getArrayElement();
-        return type.isObject() && !type.isGenericType() && names.contains(type.getObject());
+        return mentions(type, names, MAX_TYPE_DEPTH);
+    }
+
+    /**
+     * Whether writing {@code type} may write one of these classes: itself, what it holds, its
+     * generic arguments and bounds, and the generic class around it.
+     *
+     * @param depth how far to go: {@code T extends Comparable<T>} has no end, and the APK may nest
+     *     as it likes
+     */
+    private static boolean mentions(@Nullable ArgType type, Set<String> names, int depth) {
+        if (type == null || depth == 0) return false;
+        int next = depth - 1;
+        if (type.isArray()) return mentions(type.getArrayElement(), names, next);
+        if (type.isWildcard()) return mentions(type.getWildcardType(), names, next);
+        if (type.isGenericType()) return anyMentions(type.getExtendTypes(), names, next);
+        if (!type.isObject()) return false;
+        return names.contains(type.getObject())
+                || anyMentions(type.getGenericTypes(), names, next)
+                || mentions(type.getOuterType(), names, next);
+    }
+
+    private static boolean anyMentions(
+            @Nullable List<ArgType> types, Set<String> names, int depth) {
+        if (types == null) return false;
+        for (ArgType type : types) if (mentions(type, names, depth)) return true;
+        return false;
     }
 
     /** How the symbol index's entries change. */

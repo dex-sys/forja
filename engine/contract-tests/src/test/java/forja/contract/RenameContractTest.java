@@ -221,7 +221,11 @@ class RenameContractTest {
         done(OUTER, "Box");
         assertThat(code(OUTER)).contains("class Box").contains("class Inner");
         assertThat(name(INNER)).isEqualTo("Inner");
-        var hit = hits("read").getFirst();
+        var hit =
+                hits("read").stream()
+                        .filter(h -> h.id().equals(INNER + "->read()I"))
+                        .findFirst()
+                        .orElseThrow();
         assertThat(hit.owner()).isEqualTo("com.forja.rn.Box.Inner");
     }
 
@@ -418,6 +422,81 @@ class RenameContractTest {
         assertThat(shown(code, x0)).isEqualTo("x");
         assertThat(shown(code, x1)).isEqualTo("product");
         assertThat(done(x0, null).changed()).isEmpty();
+    }
+
+    // --- Names jadx writes without the bytecode naming them
+    // ---------------------------------------
+
+    @Test
+    void aTypeThatOnlyASignatureGivesIsReadAgainToo() {
+        String item = P + "Item;";
+        String caller = P + "Caller;";
+        String reader = P + "Reader;";
+        assertThat(code(caller)).contains("List<Item>");
+        assertThat(code(reader)).contains("Item>");
+
+        var result = done(item, "Thing");
+
+        assertThat(result.changed()).contains(caller, reader);
+        assertThat(code(caller)).contains("List<Thing>").doesNotContain("Item");
+        assertThat(code(reader)).contains("Thing>").doesNotContain("Item");
+    }
+
+    @Test
+    void aTypeThatIsOnlyAnArgumentOfTheGenericClassAroundAnother() {
+        String user = P + "PartUser;";
+        assertThat(code(user)).contains("Crate<Item>.Part");
+
+        assertThat(done(P + "Item;", "Thing").changed()).contains(user);
+
+        assertThat(code(user)).contains("Crate<Thing>.Part").doesNotContain("Item");
+    }
+
+    private static final String CONFIG = P + "Config;";
+    private static final String COPIES = P + "Copies;";
+    private static final String KEYS = P + "Keys;";
+
+    @Test
+    void aConstantWrittenByNameWhereItsValueIsCopied() {
+        assertThat(code(COPIES)).contains("Config.LIMIT");
+        code(USER);
+        long decompiled = project.decompiledClasses();
+
+        var result = done(CONFIG + "->LIMIT:I", "CEILING");
+
+        assertThat(result.changed()).containsExactly(CONFIG, COPIES);
+        assertThat(project.decompiledClasses()).isEqualTo(decompiled);
+        assertThat(code(COPIES)).contains("Config.CEILING");
+        assertThat(done(CONFIG + "->LIMIT:I", null).changed()).contains(COPIES);
+        assertThat(code(COPIES)).contains("Config.LIMIT");
+    }
+
+    @Test
+    void theClassOfAConstantIsNamedWhereItsValueIs() {
+        assertThat(code(COPIES)).contains("Config.LIMIT");
+        assertThat(code(KEYS)).contains("Config.KEY");
+
+        var result = done(CONFIG, "Settings");
+
+        assertThat(result.changed()).containsExactly(CONFIG, COPIES, KEYS);
+        assertThat(code(COPIES)).contains("Settings.LIMIT");
+        assertThat(code(KEYS)).contains("Settings.KEY");
+    }
+
+    @Test
+    void aConstantInCodeThatOnlyASearchKept() {
+        var limit = TextMatcher.compile("Config.LIMIT", true, false, false);
+        assertThat(project.searchText(limit, false, 0, 100, () -> {}).groups())
+                .extracting(g -> g.node().id())
+                .contains(COPIES);
+        assertThat(project.cachedClasses()).isZero();
+
+        var result = done(CONFIG + "->LIMIT:I", "CEILING");
+
+        assertThat(result.changed()).contains(COPIES).doesNotContain(KEYS, USER);
+        assertThat(project.searchText(limit, false, 0, 100, () -> {}).groups())
+                .extracting(g -> g.node().id())
+                .doesNotContain(COPIES);
     }
 
     // --- renames/set -----------------------------------------------------------------------------

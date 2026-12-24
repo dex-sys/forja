@@ -135,6 +135,17 @@ public final class ProjectService {
      */
     private final Executor tracer;
 
+    /**
+     * Where the renames run, one at a time and in the order they came: one may wait minutes for a
+     * class being decompiled, and must not hold a shared worker meanwhile.
+     */
+    private final Executor renamer =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "forja-renamer");
+                t.setDaemon(true);
+                return t;
+            });
+
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
     private JadxProject current; // guarded by lock
     private volatile CompletableFuture<?> pendingOpen;
@@ -517,7 +528,11 @@ public final class ProjectService {
         }
         String id = params.nodeId();
         String name = params.name();
-        return tasks.submit("Rename " + id, null, ctx -> withProject(p -> p.rename(id, name)));
+        return tasks.submit(
+                "Rename " + id,
+                null,
+                renamer,
+                ctx -> withProject(p -> p.rename(id, name, ctx::checkCancelled)));
     }
 
     /** All the names the user gave, when a project opens. */
@@ -533,7 +548,11 @@ public final class ProjectService {
                     "renames/set takes at most " + RenamesSetParams.MAX_RENAMES + " renames.");
         }
         List<RenameEntry> renames = params.renames();
-        return tasks.submit("Rename", null, ctx -> withProject(p -> p.setRenames(renames)));
+        return tasks.submit(
+                "Rename",
+                null,
+                renamer,
+                ctx -> withProject(p -> p.setRenames(renames, ctx::checkCancelled)));
     }
 
     /** A method as a Frida script names it (S3-06). Nothing is decompiled. */

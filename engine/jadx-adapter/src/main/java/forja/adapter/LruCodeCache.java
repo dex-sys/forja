@@ -4,7 +4,9 @@ import jadx.api.ICodeCache;
 import jadx.api.ICodeInfo;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -106,6 +108,14 @@ final class LruCodeCache implements ICodeCache {
     synchronized void clear() {
         entries.clear();
         weight = 0;
+    }
+
+    /** The keys whose code {@code wanted} takes; none counts as used. */
+    synchronized List<String> keysWhere(Predicate<String> wanted) {
+        return entries.entrySet().stream()
+                .filter(e -> wanted.test(e.getValue().info().getCodeStr()))
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     synchronized int size() {
