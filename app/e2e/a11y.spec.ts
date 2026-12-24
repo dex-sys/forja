@@ -261,12 +261,18 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   await check('shortcuts sheet');
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeHidden();
 
-  // "About Forja" (S3-10), both panes; the licences with the inventory built above.
+  // "About Forja" (S3-10), both panes; the licences with the inventory built above. Each key once
+  // the last one has acted: F10 does nothing while a dialog is still closing.
   await page.keyboard.press('F10');
+  await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeFocused();
   await page.keyboard.press('h');
+  await expect(page.getByRole('menuitem', { name: 'Help', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menu', { name: 'Help' })).toBeVisible();
   await page.keyboard.press('End');
+  await expect(page.getByRole('menuitem', { name: 'About Forja' })).toBeFocused();
   await page.keyboard.press('Enter');
   const about = page.getByRole('dialog', { name: 'About Forja' });
   await expect(about.getByRole('button', { name: 'Copy details' })).toBeVisible();
