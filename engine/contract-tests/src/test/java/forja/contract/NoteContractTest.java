@@ -172,15 +172,16 @@ class NoteContractTest {
     }
 
     @Test
-    void anInstructionJavaDoesNotWriteShowsOnTheNearestOneAbove() {
-        // The const-string before the second call: part of no statement's mark.
+    void anInstructionJavaDoesNotWriteShowsOnItsStatement() {
+        // jadx marks a statement with its last instruction: the const-string is of the call's.
         var constant = on("smali", "const-string v0, \"second\"");
         assertThat(constant).isEqualTo(anchor(RUN, 7));
-        assertThat(shows("java", constant)).isEqualTo("~if (i > 0) {");
-        // Before every statement: the declaration.
+        assertThat(shows("java", constant)).isEqualTo("~log(\"second\");");
         var first = on("smali", "const-string v0, \"first\"");
         assertThat(first).isEqualTo(anchor(RUN, 0));
-        assertThat(shows("java", first)).isEqualTo("~public void run(int i) throws Exception {");
+        assertThat(shows("java", first)).isEqualTo("~log(\"first\");");
+        // After every statement, the return that Java leaves out: the last one.
+        assertThat(shows("java", anchor(RUN, 12))).isEqualTo("~log(\"second\");");
         // The other way round, smali writes every instruction.
         assertThat(shows("smali", constant)).isEqualTo("const-string v0, \"second\"");
     }

@@ -229,16 +229,18 @@ final class NotePlaces {
             return w == null ? null : new NotePlace(java.text(w.pos()), false);
         }
         if (anchor.offset() == null) return new NotePlace(java.text(written.pos()), true);
-        int best = -1;
-        int at = -1;
+        // jadx marks a statement with its last instruction: any other is of the next one marked.
+        // Past them all, a return that Java leaves out: the last one.
+        Map.Entry<Integer, Integer> next = null;
+        Map.Entry<Integer, Integer> last = null;
         for (var e : written.statements().entrySet()) {
             int offset = e.getValue();
-            if (offset <= anchor.offset() && offset > best) {
-                best = offset;
-                at = e.getKey();
-            }
+            if (offset >= anchor.offset() && (next == null || offset < next.getValue())) next = e;
+            if (last == null || offset > last.getValue()) last = e;
         }
-        return new NotePlace(java.text(at < 0 ? written.pos() : at), best == anchor.offset());
+        var at = next == null ? last : next;
+        if (at == null) return new NotePlace(java.text(written.pos()), false);
+        return new NotePlace(java.text(at.getKey()), at.getValue().equals(anchor.offset()));
     }
 
     /** What an anchor names, if it is of this top-level class. */

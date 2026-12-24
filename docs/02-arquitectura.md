@@ -65,7 +65,7 @@ renderer solo manda su parte (`ui`: las pestañas de código) y nunca ve una rut
 conoce: la dibuja la app.
 - **El motor traduce** (`jadx-adapter/NotePlaces`): `note/anchor` da el ancla de una línea de Java o smali
   (la sentencia, la declaración o el método que la contiene) y `note/places`, la línea de cada ancla en la
-  vista que se muestra, con `exact: false` si es la más cercana que esa vista tiene. `node/describe` dice el
+  vista que se muestra, con `exact: false` si esa vista no escribe la instrucción y se usa su sentencia. `node/describe` dice el
   nombre, la clase y el orden de cada nodo, sin decompilar. Protocolo 0.15.
 - **El renderer** edita la lista con funciones puras (`project/edits.ts`: escribir, borrar, deshacer y
   rehacer, 100 pasos) y manda al main solo lo cambiado (`project:notes-changed`, analizado con los mismos

@@ -296,7 +296,7 @@ export const strings = {
     save: 'Save',
     delete: 'Delete',
     note: (text: string) => `Note: ${text}`,
-    nearest: 'On the nearest line this view has.',
+    nearest: 'This view does not write that line. Shown on the statement it is part of.',
     editLabel: 'Edit the note…',
     closePanel: 'Close notes panel',
     region: 'Notes',

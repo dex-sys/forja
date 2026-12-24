@@ -319,14 +319,14 @@ Del PO:
 *(PO delegado, 2026-12-24)*:
 
 5. Una nota por ancla: `;` en una línea que ya tiene una la edita. Guardarla vacía la borra.
-6. Si la vista no tiene la línea exacta, se dibuja en la más cercana y se dice.
+6. Si la vista no escribe esa instrucción, la nota sale en la sentencia a la que pertenece, y se dice.
 7. Deshacer y rehacer los cambios de notas (Ctrl+Z, Ctrl+Mayús+Z); en un campo de texto esas teclas siguen
    siendo del campo.
 8. Una caja con cambios no se cierra con un clic fuera: solo guardar o Esc.
 9. Las de símbolos que este APK no tiene se conservan y el panel las enseña aparte.
 10. El texto de una nota o de un nombre nunca se interpreta, y los caracteres invisibles y bidi se ven.
 11. Nada bloquea la ventana más de 50 ms. Con 1.000 notas en una clase, guardar una o abrir el panel está
-    en el límite: a veces queda una tarea de 55 ms.
+    en el límite: a veces queda una tarea de 55 a 60 ms.
 
 Fuera: notas en recursos o en el manifiesto, en los bloques del grafo de flujo y exportarlas.
 

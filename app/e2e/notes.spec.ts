@@ -162,24 +162,25 @@ test('with the keyboard: written, edited, undone, in smali, and there again', as
   await expect(smali).toBeVisible();
   // The statement's own instruction: what it returns was computed above.
   await expect(lineOf(page, 'checks the name')).toContainText('return-object');
-  // A line of smali Java does not write: its note is on the nearest one there.
-  await caretIn(smali, 'const-string', 1);
+  // A line of smali Java does not write: its note is on the statement it is part of.
+  await caretIn(smali, 'iget');
   await smali.press(';');
-  await page.keyboard.type('the greeting');
+  await page.keyboard.type('reads it first');
   await page.keyboard.press('Enter');
-  await expect(lineOf(page, 'the greeting')).toContainText('const-string');
+  await expect(lineOf(page, 'reads it first')).toContainText('iget');
   await screen(page, '31-3-smali');
   await page.keyboard.press('Control+Shift+s');
   await expect(drawn(page)).toHaveCount(2);
   const nearest = codeRegion(page).locator('.cm-note-nearest');
-  await expect(nearest).toHaveText('the greeting');
-  await expect(nearest).toHaveAttribute('title', /^On the nearest line this view has\./);
+  await expect(nearest).toHaveText('reads it first');
+  await expect(lineOf(page, 'reads it first')).toContainText('count++');
+  await expect(nearest).toHaveAttribute('title', /^This view does not write that line\./);
   await screen(page, '31-4-nearest');
 
   // Saved and quit at once: nothing to wait for. On a line with a note drawn there, it is that one.
   await caretIn(editor, 'count', 1);
   await editor.press(';');
-  await expect(field(page)).toHaveValue('the greeting');
+  await expect(field(page)).toHaveValue('reads it first');
   await page.keyboard.type('. Last words');
   await page.keyboard.press('Enter');
   await first.app.close();
@@ -196,7 +197,7 @@ test('with the keyboard: written, edited, undone, in smali, and there again', as
   await expect(row(again.page, 'greet(String)')).toHaveCount(2);
   await expect(panel(again.page).locator('[role=row][data-key]').first()).toBeFocused();
   await screen(again.page, '31-5-panel');
-  // By address: the one on the string, which only smali writes, then the one on the return.
+  // By address: the one on the iget, which only smali writes, then the one on the return.
   await again.page.keyboard.press('ArrowDown');
   await again.page.keyboard.press('F2');
   await expect(field(again.page)).toBeFocused();
@@ -213,7 +214,7 @@ test('with the keyboard: written, edited, undone, in smali, and there again', as
   await row(again.page, '(seen)').focus();
   await again.page.keyboard.press('Enter');
   await expect(code(again.page, 'Greeter.smali')).toBeFocused();
-  await expect(codeRegion(again.page).locator('.cm-line.cm-activeLine')).toContainText('const-string');
+  await expect(codeRegion(again.page).locator('.cm-line.cm-activeLine')).toContainText('iget');
   await again.page.keyboard.press('Control+Shift+s');
   await expect(code(again.page, 'Greeter.java')).toBeVisible();
 
@@ -362,7 +363,8 @@ test('a class with 1,000 notes stays quick', async ({ launch }, info) => {
   await quiet();
   measured.scrolling = await longTasks();
   await editor.press('Control+Home');
-  await caretIn(editor, 'step01');
+  // One whose notes are on its declaration: this edits the first of them.
+  await caretIn(editor, 'step02');
   await quiet();
   await longTasks();
   await page.keyboard.press(';');
