@@ -121,3 +121,61 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-24 | #36 About y licencias | Hecho | Help > "About Forja" dice las versiones y deja copiarlas ([captura](screens/sprint-3/s3-10-about.png)), y enseña la licencia de cada componente ([licencias](screens/sprint-3/s3-10-licences.png)). En la app empaquetada son 110, y se leen los 109 textos que se enseñan. Compilar falla con una licencia no permitida. |
 | 2026-12-24 | #52 Llamadas de un método | Hecho | Ctrl+Mayús+G abre un método en el centro y cada caja se abre a mano por cada lado, también entre ficheros ([captura](screens/sprint-3/s2-19-call-graph.png)). Los grafos de llamadas y de flujo se exportan en PNG y SVG ([exportado](screens/sprint-3/s2-19-exported.png)). En Binary Eye, abrir de 25 en 25 hasta 301 cajas tarda 165 ms o menos cada vez. |
 | 2026-12-24 | #131 Defecto del rastreo | Hecho | Lo encontró el PO: el rastreo se paraba en una función llamada desde una clase interna y decía que nadie la llamaba. En su APK, el grafo pasa de 19 a 64 funciones. Los grafos de llamadas tenían el mismo hueco. |
+
+## Review
+
+*Aceptado por el PO el 2026-12-24, tras leer el informe de la noche.* Pidió además publicar una versión
+intermedia, la 0.3.0. Lleva también siete historias del Sprint 4 y la primera parte de #96 (React Native).
+Las de su plan que quedan siguen en el [Sprint 4](sprint-4.md).
+
+**Objetivo:** seguir un dato por las funciones que recorre, ver el flujo de un método y sus llamadas, y dejar
+notas que se guardan. Las 13 historias del compromiso están fusionadas.
+
+| Qué se puede hacer ahora | Atajo | Captura |
+|---|---|---|
+| Rastrear un dato | Ctrl+Mayús+T | [grafo del rastreo](screens/sprint-3/s3-16-trace.png) |
+| Quitar del rastreo lo posible y las librerías | | [filtros](screens/sprint-3/s3-17-trace-filters.png) |
+| Ampliar un rastreo y buscar en él | Mayús+E, E, Ctrl+F | [límite](screens/sprint-3/s3-18-trace-limit.png) |
+| Exportar un rastreo a HTML | Ctrl+E | [documento](screens/sprint-3/s3-19-trace-document.png) |
+| Ver el flujo de un método | Espacio | [bucle](screens/sprint-3/s2-17-flow-loop.png) |
+| Ver las llamadas de una clase | Ctrl+Mayús+K | [clase](screens/sprint-3/s2-18-calls.png) |
+| Ver las llamadas de un método | Ctrl+Mayús+G | [método](screens/sprint-3/s2-19-call-graph.png) |
+| Escribir notas en el código | ; | [notas](screens/sprint-3/s3-05-notes.png) |
+| Guardar el proyecto, solo o en un fichero | Ctrl+S | [proyecto](screens/sprint-3/s3-02-project-restored.png) |
+
+- **Velocidad:** los 61 puntos del compromiso, sin recortes. El Sprint 2 dio 61 y el 1, 55.
+- **Calidad al cierre:** la app tiene 887 pruebas unitarias, el motor 502 y hay 104 de punta a punta. Se saltan
+  dos: una necesita un APK enorme y la otra, la app empaquetada.
+- **Defecto encontrado por el PO:** el rastreo se paraba en las funciones llamadas desde una clase interna
+  (#131). Arreglado y comprobado con su APK.
+- **Sin comprobar:** los diálogos nativos a mano, un lector de pantalla y un escritorio distinto al del PO.
+- **Por encima de 50 ms:** abrir una clase muy grande en el grafo de llamadas (50 a 67 ms), una clase con
+  1.000 notas (55 a 60 ms) y el árbol de una app enorme (hasta 215 ms). Van a #34.
+
+## Retrospectiva
+
+Propuesta del equipo. El PO puede añadir puntos.
+
+**Qué fue bien**
+- **Los spikes antes de la vista** (#48 y #104) evitaron depender de la parte interna de jadx y dieron un
+  rastreo de 0,65 s en vez de 10 a 15.
+- **Contrastar los grafos con el smali de un APK real** encontró errores que las pruebas propias no veían.
+- **La tabla de decisiones del PO delegado** dejó trabajar una noche entera sin preguntar, y cada decisión
+  dice cómo se revierte.
+
+**Qué fue mal**
+- **El PO encontró en minutos un fallo del rastreo** que 48 pruebas de contrato no cubrían: ninguna tenía una
+  llamada desde una clase interna, que en Android está por todas partes.
+- **Pruebas intermitentes tomadas por ruido.** Dos fallos sueltos de la CI tenían la misma causa en la app:
+  una parte de la ventana movía el foco un instante tarde, cuando el usuario ya estaba en otro sitio. El
+  primero se arregló en la prueba (#144) y volvió por otro lado (#146).
+- **El límite de 50 ms se incumple en varios casos** y se fue apuntando en vez de resolverse.
+- **La CI falló varias veces por causas ajenas** (límite de Maven Central, #140), y sin el informe de la
+  prueba que fallaba, porque no se podía subir.
+
+**Acciones**
+1. **Un fallo intermitente se reproduce antes de tocar la prueba,** retrasando los fotogramas de la ventana.
+2. **Quien mueve el foco más tarde comprueba antes que el usuario no lo ha movido.**
+3. **Las pruebas del motor parten de casos de APK reales,** no solo de código escrito para la prueba.
+4. **#34 (rendimiento) entra en el Sprint 4 justo después de renombrar,** con las cifras de arriba.
+5. **S5-01 prueba Frida en un móvil antes de programar nada** del Sprint 5.
