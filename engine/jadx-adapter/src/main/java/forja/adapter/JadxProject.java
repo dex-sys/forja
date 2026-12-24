@@ -1,6 +1,7 @@
 package forja.adapter;
 
 import forja.protocol.ClassCodeResult;
+import forja.protocol.MethodCfgResult;
 import forja.protocol.NodeIds;
 import forja.protocol.OpenPhase;
 import forja.protocol.ResourceContentResult;
@@ -18,10 +19,14 @@ import jadx.api.JadxArgs;
 import jadx.api.JadxDecompiler;
 import jadx.api.JavaClass;
 import jadx.core.dex.nodes.ClassNode;
+import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.ProcessState;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -65,6 +70,8 @@ public final class JadxProject implements AutoCloseable {
     private final DecompileGate gate;
     private final ProjectSearch search;
     private final Traces traces;
+    private final Flows flows;
+    private final Map<ClassNode, ClassNode> hidden; // as they are when it opens; see hidden()
     private volatile SymbolIndex symbols; // built once, under symbolsBuild; see symbols()
     private final ReentrantLock symbolsBuild = new ReentrantLock();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -78,6 +85,8 @@ public final class JadxProject implements AutoCloseable {
         this.gate = new DecompileGate(sweepEvery, this::unloadProcessed);
         this.search = new ProjectSearch(tree, resources, cache, gate);
         this.traces = new Traces(jadx.getRoot(), this::codeInfo, this::smali);
+        this.flows = new Flows(this::codeInfo, this::smali);
+        this.hidden = hidden(tree);
     }
 
     /**
@@ -284,6 +293,48 @@ public final class JadxProject implements AutoCloseable {
     }
 
     /**
+     * The flow graph of a method (S2-16), with its code in the view asked for: see {@link
+     * forja.protocol.MethodCfgResult}. The Java view may decompile the class.
+     *
+     * @param view {@code java} or {@code smali}
+     * @param checkCancelled called between steps; throws to stop
+     * @throws UnknownNodeException if the method is not one of the project
+     * @throws NoCodeException if it has no code, or it cannot be read
+     */
+    public MethodCfgResult methodCfg(String methodId, String view, Runnable checkCancelled) {
+        int arrow = methodId.indexOf("->");
+        if (arrow < 0) throw new UnknownNodeException(methodId);
+        String classId = methodId.substring(0, arrow);
+        ClassNode cls = tree.find(classId);
+        ClassNode top = cls == null ? null : cls.getTopParentClass();
+        // The methods of the classes the tree leaves out are in the smali all the same.
+        if (cls == null && classId.startsWith("L") && classId.endsWith(";")) {
+            cls = jadx.getRoot().resolveRawClass(TraceCode.name(classId));
+            top = hidden.get(cls);
+        }
+        if (top == null) throw new UnknownNodeException(classId);
+        MethodNode mth = cls.searchMethodByShortId(methodId.substring(arrow + 2));
+        if (mth == null) throw new UnknownNodeException(methodId);
+        return flows.of(top, mth, view, checkCancelled);
+    }
+
+    /**
+     * The classes jadx writes where they are used (a lambda's, an anonymous one) and leaves out of
+     * the tree, each with the listed class whose code and smali hold it.
+     */
+    private static Map<ClassNode, ClassNode> hidden(PackageTree tree) {
+        var out = new HashMap<ClassNode, ClassNode>();
+        for (ClassNode top : tree.topLevel()) {
+            var inside = new HashSet<ClassNode>();
+            top.getInnerAndInlinedClassesRecursive(inside);
+            for (ClassNode cls : inside) {
+                if (tree.find(Ids.of(cls)) == null) out.put(cls, top);
+            }
+        }
+        return out;
+    }
+
+    /**
      * The top-level classes whose code may use a class, a method or a field (S2-04), as tree nodes,
      * by full name. Nothing is decompiled.
      *
@@ -438,6 +489,7 @@ public final class JadxProject implements AutoCloseable {
     public void close() {
         if (closed.compareAndSet(false, true)) {
             search.clear();
+            flows.clear();
             jadx.close();
         }
     }

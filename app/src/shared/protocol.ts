@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 12 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 13 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -51,6 +51,7 @@ export const Methods = {
   traceClose: 'trace/close',
   tracePlace: 'trace/place',
   traceExpand: 'trace/expand',
+  methodCfg: 'method/cfg',
   textCharacters: 'text/characters',
 } as const;
 
@@ -66,6 +67,7 @@ export const ErrorCodes = {
   NodeNotFound: -32012,
   InputUnreadable: -32013,
   TraceNotFound: -32014,
+  NoCode: -32015,
   RequestCancelled: -32800,
 } as const;
 
@@ -553,4 +555,63 @@ export interface TracePlaceResult {
   /** `smali` if the Java leaves that function out. */
   readonly view: 'java' | 'smali';
   readonly place: UsagePlace;
+}
+
+/** `method/cfg` (S2-16): the flow graph of a method. */
+export interface MethodCfgParams {
+  readonly methodId: string;
+  /** Which code the lines of the blocks are asked in. */
+  readonly view: 'java' | 'smali';
+}
+
+export interface FlowLine {
+  /** Which code it is of: a block with no Java of its own shows its smali. */
+  readonly view: 'java' | 'smali';
+  /** The position of `text` in the class's code of that view (`class/code` or `class/smali`). */
+  readonly start: number;
+  /** Without indentation nor line end. */
+  readonly text: string;
+}
+
+export interface FlowBlock {
+  /** The address of its first instruction, in code units. */
+  readonly offset: number;
+  readonly lines: readonly FlowLine[];
+  /** Lines left out of a very long block. */
+  readonly more: number;
+  /** It ends in a return or a throw. */
+  readonly exit: boolean;
+}
+
+export type FlowEdgeKind = 'taken' | 'notTaken' | 'next' | 'case' | 'default' | 'exception';
+
+export interface FlowEdge {
+  /** Its index in `blocks`. */
+  readonly from: number;
+  readonly to: number;
+  readonly kind: FlowEdgeKind;
+  /** A case's keys, or the classes an exception edge catches (`any` for a catch-all). */
+  readonly labels: readonly string[];
+  /** It closes a loop: without these edges the graph has no cycles. */
+  readonly back: boolean;
+  /**
+   * For `taken` and `notTaken`, whether the condition the block shows is true on this way: the
+   * bytecode often jumps when the Java condition is false. Null when the code shown does not say
+   * it, and for the other kinds.
+   */
+  readonly holds?: boolean | null;
+}
+
+/** Answer of `method/cfg`. */
+export interface MethodCfgResult {
+  readonly methodId: string;
+  readonly view: 'java' | 'smali';
+  /** The top-level class whose code the positions of the lines are in. */
+  readonly classId: string;
+  /** The entry first, then those it reaches by address, then the dead ones by address. */
+  readonly blocks: readonly FlowBlock[];
+  /** By `from`, then by kind in the order of `FlowEdgeKind`, then by `to`. */
+  readonly edges: readonly FlowEdge[];
+  /** Blocks left out by the size limit; 0 when the graph is whole. */
+  readonly left: number;
 }

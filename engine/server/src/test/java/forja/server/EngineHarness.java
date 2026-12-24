@@ -12,6 +12,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import org.eclipse.lsp4j.jsonrpc.Launcher;
+import org.eclipse.lsp4j.jsonrpc.RemoteEndpoint;
+import org.eclipse.lsp4j.jsonrpc.messages.CancelParams;
 
 /** An in-process engine connected to a test client through pipes, with no subprocess. */
 final class EngineHarness implements AutoCloseable {
@@ -24,6 +26,7 @@ final class EngineHarness implements AutoCloseable {
     private final ExecutorService workers = Main.newWorkerPool();
     private final Future<Void> serverListening;
     private final Future<Void> clientListening;
+    private final RemoteEndpoint toEngine;
     private final PipedOutputStream toServer;
     private final PipedOutputStream toClient;
 
@@ -65,8 +68,19 @@ final class EngineHarness implements AutoCloseable {
                         .setOutput(toServer)
                         .create();
         engine = clientLauncher.getRemoteProxy();
+        toEngine = clientLauncher.getRemoteEndpoint();
         serverListening = serverLauncher.startListening();
         clientListening = clientLauncher.startListening();
+    }
+
+    /**
+     * Asks the engine to cancel request {@code id} (they count from 1), whose future is left to the
+     * engine's answer: {@code future.cancel()} would mark it cancelled whatever the engine did.
+     */
+    void cancel(int id) {
+        var params = new CancelParams();
+        params.setId(String.valueOf(id));
+        toEngine.notify("$/cancelRequest", params);
     }
 
     @Override

@@ -108,6 +108,10 @@ las clases que jadx pone dentro de ella), con anotaciones como las de `class/cod
   es un sitio (una definición, un miembro del árbol, Ctrl+N) se abre en la vista de la pestaña, y en
   Java si la clase se abre de nuevo. Los usos son sitios del Java.
 
+**Grafo de flujo de un método, S2-16.** `method/cfg(methodId, view)` devuelve los bloques del método
+y las aristas entre ellos, con sus líneas en Java o en smali. Se explica en «Grafo de flujo», más
+abajo.
+
 **Usos (xrefs), S2-04.** Son dos métodos, para que la respuesta sea incremental y cancelable.
 - **`node/usages(nodeId)`:** devuelve las clases de primer nivel que usan el símbolo, según las
   listas que jadx calcula al cargar (`getUseIn()` de clases, métodos y campos). Para una clase
@@ -267,6 +271,27 @@ por las funciones del proyecto y responde con un grafo:
 - **Cuatro piezas:** `MethodCode` lee el bytecode de un método y sabe qué instrucción usa cada valor;
   `TraceCode`, quién puede responder a una llamada y quién usa un campo; `DataTrace` hace el recorrido, y
   `TracePlaces` relaciona Java y bytecode. `LibraryModel` dice qué se supone de las funciones de fuera.
+
+**Grafo de flujo, S2-16.** `method/cfg` saca el grafo del bytecode, no del Java de jadx:
+- **Los bloques salen de la API de entrada de jadx** (`MethodFlow`). Sus instrucciones son, una a una,
+  las líneas del smali de la clase (`FlowText`). Si no cuadran, o si el método no tiene código, responde
+  con el error `NoCode`. Con un JAR o un AAR no cuadran nunca, porque su desensamblado no es smali.
+- **También las clases que el árbol no lista** (las de una lambda, las anónimas). Su código está en la
+  clase que las contiene, y `classId` es el de esa.
+- **Las aristas** son de salto, de `switch` y de excepción. Las de excepción solo salen de bloques con
+  una instrucción que Dalvik marca como capaz de lanzar.
+- **El código muerto se queda**, detrás de lo que se ejecuta.
+- **`back` marca las aristas que cierran un bucle.** Sin ellas el grafo no tiene ciclos.
+- **`holds` dice si la condición que enseña el bloque se cumple en esa arista.** El bytecode suele saltar
+  cuando la condición de Java es falsa. En smali es la del salto. En Java se mira si cada camino cae
+  dentro o fuera del cuerpo del `if`, `while` o `for`. Si no se puede saber, es `null`: mejor nada que
+  un «sí» falso. Pasa, por ejemplo, con los ternarios, con los `do/while` y cuando jadx escribe el
+  mismo código en dos sitios.
+- **La vista Java usa las marcas de jadx** (`InsnCodeOffset`). Un bloque sin línea propia enseña su
+  smali. El cuerpo de una lambda se salta: sus direcciones son de otro método.
+- **Límites:** 1.000 bloques, los más cercanos a la entrada, y 200 líneas por bloque. Se dice cuánto falta.
+- **Hilos:** la vista Java puede decompilar y va con `class/code`. La de smali va con los compartidos.
+  Se guardan los 32 últimos grafos.
 
 ## 3. Identificadores estables
 

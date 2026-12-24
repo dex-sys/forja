@@ -472,7 +472,8 @@ final class TraceCode {
                 && hierarchy.root.getClsp().getSuperTypes(name(type)).contains(name(above));
     }
 
-    private static String name(String type) {
+    /** {@code Lcom/a/B$C;} as {@code com.a.B$C}. */
+    static String name(String type) {
         return type.substring(1, type.length() - 1).replace('/', '.');
     }
 
