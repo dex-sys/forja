@@ -474,6 +474,8 @@ export const strings = {
     named: (names: string) => `Bookmark: ${names}`,
     added: (line: number) => `Bookmark added on line ${String(line)}.`,
     removed: (line: number) => `Bookmark taken off line ${String(line)}.`,
+    already: (line: number) =>
+      `This line goes with line ${String(line)}, which already has a bookmark.`,
     notPut: 'The bookmark could not be put: what the line is on could not be read.',
     editLabel: 'Remove bookmark',
     none: 'No bookmarks in this project.',

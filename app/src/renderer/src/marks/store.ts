@@ -11,7 +11,7 @@ import type { NodeDescription, NoteAnchor } from '@shared/protocol';
 import {
   addBookmark,
   cleanName,
-  deleteBookmark,
+  deleteBookmarks,
   deleteNote,
   editsOf,
   markAt,
@@ -146,8 +146,9 @@ export class MarksStore {
     return this.#apply(addBookmark(edits, anchor, newId(), now())) ? 'added' : 'full';
   }
 
-  removeBookmark(id: string): void {
-    this.#apply(deleteBookmark(this.#snapshot.edits, id));
+  /** Several at once are one step to undo. */
+  removeBookmark(...ids: readonly string[]): void {
+    this.#apply(deleteBookmarks(this.#snapshot.edits, ids));
   }
 
   /**

@@ -464,12 +464,17 @@ export function CodePane({
 
   // What a press on a bookmark did, for a screen reader: the flag it draws says nothing there.
   const [heard, setHeard] = useState('');
-  const toggleBookmark = async (position: number, drawn: PlacedBookmark | undefined) => {
+  const flagsRef = useRef(bookmarked);
+  useLayoutEffect(() => {
+    flagsRef.current = bookmarked;
+  }, [bookmarked]);
+  const toggleBookmark = async (position: number, drawn: readonly PlacedBookmark[]) => {
     if (!store || !ready || !shownClass) return;
     const { doc, result } = ready;
-    const line = result.code.slice(0, position).split('\n').length;
-    if (drawn) {
-      (storeNow.current ?? store).removeBookmark(drawn.bookmark.id);
+    const lineOf = (at: number) => result.code.slice(0, at).split('\n').length;
+    const line = lineOf(position);
+    if (drawn.length > 0) {
+      (storeNow.current ?? store).removeBookmark(...drawn.map((p) => p.bookmark.id));
       setHeard(strings.bookmarks.removed(line));
       return;
     }
@@ -486,7 +491,20 @@ export function CodePane({
     }
     // Cancelled, or another APK is open by now.
     if (!anchor) return;
-    const done = (storeNow.current ?? store).toggleBookmark(anchor);
+    const current = storeNow.current ?? store;
+    // A closing brace, say, is of the statement before it: that one's flag is not this line's to
+    // take off. One not drawn yet is of a press just before, which this one undoes.
+    const there = markAt(current.snapshot().edits.bookmarks, anchor);
+    const on = readyRef.current;
+    const flag =
+      there && on && 'doc' in on && on.doc === doc
+        ? flagsRef.current.find((p) => p.bookmark.id === there.id)
+        : undefined;
+    if (flag && lineOf(flag.start) !== line) {
+      say(strings.bookmarks.already(lineOf(flag.start)));
+      return;
+    }
+    const done = current.toggleBookmark(anchor);
     if (done === 'full') say(strings.bookmarks.full(formatCount(MAX_BOOKMARKS)));
     else {
       setSaid(null);

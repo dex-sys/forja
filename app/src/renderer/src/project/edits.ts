@@ -16,7 +16,13 @@ export const MAX_STEPS = 100;
 /** `null` before: it did not exist. `null` after: it was deleted. */
 export type Step =
   | { readonly kind: 'note'; readonly before: Note | null; readonly after: Note | null }
-  | { readonly kind: 'bookmark'; readonly before: Bookmark | null; readonly after: Bookmark | null };
+  | {
+      readonly kind: 'bookmark';
+      readonly before: Bookmark | null;
+      readonly after: Bookmark | null;
+      /** Deleted with it: a line's flag can be of several. */
+      readonly others?: readonly Bookmark[];
+    };
 
 export interface Edits {
   readonly notes: readonly Note[];
@@ -72,9 +78,21 @@ function moved(edits: Edits, step: Step, backwards: boolean): Done {
     };
   }
   const [from, to] = backwards ? [step.after, step.before] : [step.before, step.after];
+  const change = toChange(from, to);
+  const others = step.others ?? [];
   return {
-    edits: { ...edits, bookmarks: swap(edits.bookmarks, from, to) },
-    change: { bookmarks: toChange(from, to) },
+    edits: {
+      ...edits,
+      bookmarks: others.reduce(
+        (all, b) => (backwards ? swap(all, null, b) : swap(all, b, null)),
+        swap(edits.bookmarks, from, to),
+      ),
+    },
+    change: {
+      bookmarks: backwards
+        ? { ...change, set: [...change.set, ...others] }
+        : { ...change, remove: [...change.remove, ...others.map((b) => b.id)] },
+    },
   };
 }
 
@@ -178,9 +196,16 @@ export function nameBookmark(edits: Edits, id: string, name: string): Done | nul
   return done(edits, { kind: 'bookmark', before, after });
 }
 
-export function deleteBookmark(edits: Edits, id: string): Done | null {
-  const before = edits.bookmarks.find((b) => b.id === id);
-  return before ? done(edits, { kind: 'bookmark', before, after: null }) : null;
+/** Takes off those bookmarks, in one step. */
+export function deleteBookmarks(edits: Edits, ids: readonly string[]): Done | null {
+  const [before, ...others] = edits.bookmarks.filter((b) => ids.includes(b.id));
+  if (!before) return null;
+  return done(edits, {
+    kind: 'bookmark',
+    before,
+    after: null,
+    ...(others.length > 0 && { others }),
+  });
 }
 
 export function undo(edits: Edits): Done | null {

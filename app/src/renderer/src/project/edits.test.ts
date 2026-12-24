@@ -5,7 +5,7 @@ import {
   editsOf,
   MAX_STEPS,
   addBookmark,
-  deleteBookmark,
+  deleteBookmarks,
   markAt,
   nameBookmark,
   redo,
@@ -117,9 +117,25 @@ describe('the user’s bookmarks', () => {
     expect(nameBookmark(named.edits, 'm', 'the key')).toBeNull();
     expect(must(nameBookmark(named.edits, 'm', ' ')).edits.bookmarks).toEqual([bare]);
     expect(nameBookmark(named.edits, 'gone', 'x')).toBeNull();
-    const gone = must(deleteBookmark(named.edits, 'm'));
+    const gone = must(deleteBookmarks(named.edits, ['m']));
     expect(gone.change).toEqual({ bookmarks: { set: [], remove: ['m'] } });
-    expect(deleteBookmark(gone.edits, 'm')).toBeNull();
+    expect(deleteBookmarks(gone.edits, ['m'])).toBeNull();
+  });
+
+  it('takes off the bookmarks of a line in one step', () => {
+    const at = (offset: number) => ({ node: 'Lp/A;->m()V', offset });
+    const one = must(addBookmark(editsOf([]), at(1), 'a', now)).edits;
+    const two = must(addBookmark(one, at(2), 'b', now)).edits;
+    const all = must(addBookmark(two, at(9), 'c', now)).edits;
+    const gone = must(deleteBookmarks(all, ['a', 'b']));
+    expect(gone.edits.bookmarks.map((b) => b.id)).toEqual(['c']);
+    expect(gone.change).toEqual({ bookmarks: { set: [], remove: ['a', 'b'] } });
+    const back = must(undo(gone.edits));
+    expect(back.edits.bookmarks.map((b) => b.id).sort()).toEqual(['a', 'b', 'c']);
+    expect(back.change.bookmarks?.set.map((b) => b.id)).toEqual(['a', 'b']);
+    const again = must(redo(back.edits));
+    expect(again.edits.bookmarks.map((b) => b.id)).toEqual(['c']);
+    expect(again.change).toEqual({ bookmarks: { set: [], remove: ['a', 'b'] } });
   });
 
   it('share the notes’ stack: undo goes back through both, in order', () => {

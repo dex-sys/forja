@@ -265,6 +265,24 @@ test('with the mouse: the flags’ column, the menus and the panel', async ({ la
   await expect(editor).toBeFocused();
   await pressGutter(page, 'concat');
   await expect(flags(page)).toHaveCount(0);
+  // Under the code there is no line to mark.
+  const column = await codeRegion(page).locator('.cm-bookmarks').boundingBox();
+  const last = await codeRegion(page).locator('.cm-line').last().boundingBox();
+  if (!column || !last) throw new Error('No column or no line');
+  await page.mouse.click(column.x + column.width / 2, last.y + last.height + 60);
+  // Its closing brace goes with the statement before it, whose flag is not taken off there.
+  await pressGutter(page, 'concat');
+  await expect(flags(page)).toHaveCount(1);
+  const marked = await flagged(page);
+  const brace = String(Number(marked[0]) + 1);
+  await expect(codeRegion(page).locator('.cm-line').nth(Number(brace) - 1)).toHaveText(/^ {4}\}$/);
+  await editor.press('Control+Home');
+  for (let n = 1; n < Number(brace); n++) await editor.press('ArrowDown');
+  await editor.press('Control+F11');
+  await expect(codeRegion(page)).toContainText('which already has a bookmark');
+  expect(await flagged(page)).toEqual(marked);
+  await pressGutter(page, 'concat');
+  await expect(flags(page)).toHaveCount(0);
 
   const statement = editor.getByText('concat', { exact: true });
   await statement.click({ button: 'right' });
@@ -359,6 +377,12 @@ test('bookmarks of a project file: text as text, what Java does not write, what 
   );
   await expect(codeRegion(page).locator('[title*="safeU+202Eexe.txt"]')).toHaveCount(1);
   await screen(page, 's3-04-bookmarks-nearest');
+  // A press there marks the line itself, and leaves the one of the smali.
+  await pressGutter(page, 'this.count++');
+  await expect(nearest).toHaveCount(0);
+  await expect(flags(page)).toHaveCount(2);
+  await pressGutter(page, 'this.count++');
+  await expect(nearest).toHaveCount(1);
 
   await page.keyboard.press('Control+Shift+B');
   await expect(panel(page)).toContainText('<img src=x onerror=alert(1)>');

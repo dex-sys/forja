@@ -220,10 +220,11 @@ export function bookmarkGutter(onToggle: (pos: number) => void): Extension {
       markers: (view) => view.state.field(field),
       initialSpacer: () => new Spacer(),
       domEventHandlers: {
-        mousedown(_view, line, event) {
+        mousedown(view, line, event) {
           if (!(event instanceof MouseEvent) || event.button !== 0) return false;
           event.preventDefault();
-          onToggle(line.from);
+          // Under the code the editor gives its last line, which was not what was pressed.
+          if (event.clientY <= view.documentTop + line.bottom) onToggle(line.from);
           return true;
         },
       },

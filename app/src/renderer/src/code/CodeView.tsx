@@ -64,7 +64,7 @@ export interface CodeNotes {
    * Takes off the bookmark `drawn` on the line of `pos`, or puts one there, or takes off the one
    * on what that line is.
    */
-  readonly toggleBookmark: (pos: number, drawn: PlacedBookmark | undefined) => void;
+  readonly toggleBookmark: (pos: number, drawn: readonly PlacedBookmark[]) => void;
   /** What a note on the line of `pos` is tied to; its class if that cannot be known now. */
   readonly anchorAt: (pos: number) => Promise<NoteAnchor>;
   readonly noteOn: (anchor: NoteAnchor) => Note | undefined;
@@ -348,13 +348,12 @@ export function CodeView({
     const line = current.state.doc.lineAt(pos);
     return latest.current.notes?.placed.find((p) => p.start >= line.from && p.start <= line.to);
   };
-  const flagOn = (current: EditorView, pos: number) => {
+  // The bookmarks of that very line. One only shown there, for want of its own line in this view,
+  // is not the line's: a press puts another one.
+  const flagsOn = (current: EditorView, pos: number): readonly PlacedBookmark[] => {
     const line = current.state.doc.lineAt(pos);
-    const there = latest.current.notes?.bookmarks.filter(
-      (p) => p.start >= line.from && p.start <= line.to,
-    );
-    // One that is exactly there before one shown there for want of its own line.
-    return there?.find((p) => p.exact) ?? there?.[0];
+    const all = latest.current.notes?.bookmarks ?? [];
+    return all.filter((p) => p.exact && p.start >= line.from && p.start <= line.to);
   };
   const [marks, setMarks] = useState<FindMarks | null>(null);
   const shownStatus = useRef<FindStatus | null>(null);
@@ -481,12 +480,12 @@ export function CodeView({
       const current = view.current;
       const notes = latest.current.notes;
       if (!current || !notes) return;
-      notes.toggleBookmark(current.state.doc.lineAt(pos).from, flagOn(current, pos));
+      notes.toggleBookmark(current.state.doc.lineAt(pos).from, flagsOn(current, pos));
     },
     bookmarkAt: (pos) => {
       const current = view.current;
       if (!current || !latest.current.notes) return null;
-      return { drawn: flagOn(current, pos) !== undefined };
+      return { drawn: flagsOn(current, pos).length > 0 };
     },
     callGraph: (target) => {
       latest.current.onCallGraph(target);
@@ -755,7 +754,7 @@ export function CodeView({
       },
       bookmarkAtCaret: () => {
         const current = view.current;
-        return !!current && flagOn(current, current.state.selection.main.head) !== undefined;
+        return !!current && flagsOn(current, current.state.selection.main.head).length > 0;
       },
       selectedText: () => {
         const current = view.current;

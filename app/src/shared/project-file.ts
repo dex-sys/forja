@@ -14,6 +14,8 @@ export const MAX_NOTE_TEXT = 4000;
 export const MAX_BOOKMARKS = 10_000;
 export const MAX_BOOKMARK_NAME = 200;
 const MAX_POSITION = 1_000_000_000;
+/** The engine reads an offset as a Java `int`: one past it would fail the request of every mark. */
+const MAX_OFFSET = 2_147_483_647;
 const MAX_DEPTH = 64;
 
 export const TAB_KINDS = ['class', 'interface', 'enum', 'annotation', 'record', 'file'] as const;
@@ -232,7 +234,7 @@ export function noteOf(v: unknown): Note | null {
     return {
       id: text(raw.id, 'its id', 1),
       node: text(raw.node, 'its node', 1),
-      ...(raw.offset !== undefined && { offset: count(raw.offset, 'its offset') }),
+      ...(raw.offset !== undefined && { offset: count(raw.offset, 'its offset', 0, MAX_OFFSET) }),
       text: body,
       createdAt: timeOf(raw.createdAt),
       updatedAt: timeOf(raw.updatedAt),
@@ -259,7 +261,7 @@ export function bookmarkOf(v: unknown): Bookmark | null {
     return {
       id: text(raw.id, 'its id', 1),
       node: text(raw.node, 'its node', 1),
-      ...(raw.offset !== undefined && { offset: count(raw.offset, 'its offset') }),
+      ...(raw.offset !== undefined && { offset: count(raw.offset, 'its offset', 0, MAX_OFFSET) }),
       ...(name !== undefined && { name }),
       createdAt: timeOf(raw.createdAt),
     };
