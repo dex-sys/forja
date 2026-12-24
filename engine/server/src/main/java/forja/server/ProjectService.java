@@ -2,6 +2,7 @@ package forja.server;
 
 import forja.adapter.InputException;
 import forja.adapter.JadxProject;
+import forja.adapter.NoCodeException;
 import forja.adapter.OpenListener;
 import forja.adapter.TextMatcher;
 import forja.adapter.UnknownNodeException;
@@ -9,6 +10,8 @@ import forja.adapter.UnknownTraceException;
 import forja.protocol.ClassCodeParams;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.ErrorCodes;
+import forja.protocol.MethodCfgParams;
+import forja.protocol.MethodCfgResult;
 import forja.protocol.NodeIds;
 import forja.protocol.OpenPhase;
 import forja.protocol.OpenProjectParams;
@@ -54,9 +57,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
- * tree/filter}, {@code class/code}, {@code class/smali}, {@code resource/content}, {@code
- * node/usages}, {@code node/usagesIn}, {@code symbols/search}, {@code search/names}, {@code
- * search/text} and {@code trace/*}. One project at a time.
+ * tree/filter}, {@code class/code}, {@code class/smali}, {@code method/cfg}, {@code
+ * resource/content}, {@code node/usages}, {@code node/usagesIn}, {@code symbols/search}, {@code
+ * search/names}, {@code search/text} and {@code trace/*}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -372,6 +375,29 @@ public final class ProjectService {
     }
 
     /**
+     * The flow graph of a method (S2-16). With its Java it may decompile the class, so it runs with
+     * {@code class/code}; with its smali, like {@code class/smali}, it does not wait behind them.
+     */
+    @JsonRequest("method/cfg")
+    public CompletableFuture<MethodCfgResult> methodCfg(MethodCfgParams params) {
+        if (params == null || params.methodId() == null) {
+            return invalidParams("method/cfg needs a methodId.");
+        }
+        String id = params.methodId();
+        String view = params.view();
+        boolean java = TracePlaceResult.JAVA.equals(view);
+        if (!java && !TracePlaceResult.SMALI.equals(view)) {
+            return invalidParams("method/cfg needs a view: java or smali.");
+        }
+        Tasks.Task<MethodCfgResult> task =
+                ctx -> withProject(p -> p.methodCfg(id, view, ctx::checkCancelled));
+        String title = "Flow of " + id;
+        return java
+                ? tasks.submit(title, null, decompilers, task)
+                : tasks.submit(title, null, task);
+    }
+
+    /**
      * A file of the APK's resources (S2-10). Nothing is decompiled: it runs on the shared workers.
      */
     @JsonRequest("resource/content")
@@ -582,6 +608,8 @@ public final class ProjectService {
             return use.apply(p);
         } catch (UnknownNodeException e) {
             throw Lifecycle.error(ErrorCodes.NODE_NOT_FOUND, e.getMessage());
+        } catch (NoCodeException e) {
+            throw Lifecycle.error(ErrorCodes.NO_CODE, e.getMessage());
         } catch (UnknownTraceException e) {
             throw Lifecycle.error(ErrorCodes.TRACE_NOT_FOUND, e.getMessage());
         } finally {

@@ -11,7 +11,9 @@ import forja.protocol.ClassCodeParams;
 import forja.protocol.ClientInfo;
 import forja.protocol.CodeAnnotation;
 import forja.protocol.ErrorCodes;
+import forja.protocol.FlowLine;
 import forja.protocol.InitializeParams;
+import forja.protocol.MethodCfgParams;
 import forja.protocol.NodeKind;
 import forja.protocol.OpenPhase;
 import forja.protocol.OpenProjectParams;
@@ -588,6 +590,90 @@ class ProjectServiceTest {
                 .isEqualTo(ErrorCodes.INVALID_PARAMS);
         assertThat(errorCode(h.engine.tracePlace(new TracePoint("La/B;->c()V", 0))))
                 .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
+    }
+
+    @Test
+    void servesTheFlowOfAMethod() throws Exception {
+        String greet = HELLO + "->greet(Ljava/lang/String;)Ljava/lang/String;";
+        assertThat(errorCode(h.engine.methodCfg(new MethodCfgParams(greet, "java"))))
+                .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+
+        var smali = h.engine.methodCfg(new MethodCfgParams(greet, "smali")).get(30, SECONDS);
+        assertThat(smali.methodId()).isEqualTo(greet);
+        assertThat(smali.classId()).isEqualTo(HELLO);
+        assertThat(smali.left()).isZero();
+        assertThat(smali.edges()).isEmpty();
+        var block = smali.blocks().getFirst();
+        assertThat(block.exit()).isTrue();
+        assertThat(block.lines().getFirst().text()).isEqualTo("const-string v0, \"Hello, \"");
+        assertThat(block.lines().getFirst().view()).isEqualTo("smali");
+        var java = h.engine.methodCfg(new MethodCfgParams(greet, "java")).get(30, SECONDS);
+        assertThat(java.blocks().getFirst().lines())
+                .extracting(FlowLine::view)
+                .containsOnly("java");
+    }
+
+    @Test
+    void methodCfgRefusesBadParams() throws Exception {
+        Path empty =
+                Files.writeString(
+                        tmp.resolve("Empty.smali"),
+                        ".class public abstract LEmpty;\n.super Ljava/lang/Object;\n"
+                                + ".method public abstract run()V\n.end method\n");
+        h.engine.open(new OpenProjectParams(empty.toString(), null)).get(30, SECONDS);
+        for (var params :
+                new MethodCfgParams[] {
+                    null,
+                    new MethodCfgParams(null, "java"),
+                    new MethodCfgParams("LEmpty;->run()V", null),
+                    new MethodCfgParams("LEmpty;->run()V", "Java"),
+                    new MethodCfgParams("LEmpty;->run()V", "dex")
+                }) {
+            assertThat(errorCode(h.engine.methodCfg(params)))
+                    .as("%s", params)
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
+        for (String id : new String[] {"LEmpty;->nope()V", "LNope;->run()V", "LEmpty;"}) {
+            assertThat(errorCode(h.engine.methodCfg(new MethodCfgParams(id, "smali"))))
+                    .as(id)
+                    .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
+        }
+        var noCode = error(h.engine.methodCfg(new MethodCfgParams("LEmpty;->run()V", "smali")));
+        assertThat(noCode.getCode()).isEqualTo(ErrorCodes.NO_CODE);
+        assertThat(noCode.getMessage()).isEqualTo("It has no code.");
+    }
+
+    @Test
+    void theJavaFlowWaitsWithTheDecompilesAndCanBeCancelled() throws Exception {
+        var held = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        try (var engine = new EngineHarness(held::add)) {
+            engine.engine
+                    .initialize(
+                            new InitializeParams(
+                                    ProtocolVersion.CURRENT.toString(),
+                                    new ClientInfo("test", "0")))
+                    .get(5, SECONDS);
+            engine.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+            String init = HELLO + "-><init>()V";
+            var java = engine.engine.methodCfg(new MethodCfgParams(init, "java"));
+            Runnable task = held.poll(5, SECONDS);
+            assertThat(task).isNotNull();
+            // The smali one does not wait behind it.
+            assertThat(
+                            engine.engine
+                                    .methodCfg(new MethodCfgParams(init, "smali"))
+                                    .get(5, SECONDS)
+                                    .blocks())
+                    .hasSize(1);
+            assertThat(java).isNotDone();
+            java.cancel(true);
+            // The engine gets the cancel before this, which it answers in order.
+            engine.engine.children(new TreeChildrenParams(null)).get(5, SECONDS);
+            task.run();
+            assertThat(java).isCancelled();
+            assertThat(held).isEmpty();
+        }
     }
 
     /** A sparse file big enough to keep the reading phase busy for a while. */

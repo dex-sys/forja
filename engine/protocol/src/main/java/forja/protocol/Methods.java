@@ -65,6 +65,9 @@ public final class Methods {
     /** Where the code shows a place of a trace. */
     public static final String TRACE_PLACE = "trace/place";
 
+    /** The flow graph of a method, from its bytecode (S2-16). */
+    public static final String METHOD_CFG = "method/cfg";
+
     /** The Unicode names of some characters, to tell the look-alikes apart (S2-21). */
     public static final String TEXT_CHARACTERS = "text/characters";
 }

@@ -28,6 +28,9 @@ public final class ErrorCodes {
     /** The value to trace is not in the bytecode where the code shows it, or the trace is gone. */
     public static final int TRACE_NOT_FOUND = -32014;
 
+    /** The method has no code (abstract, native), or its bytecode cannot be read. */
+    public static final int NO_CODE = -32015;
+
     /** Request cancelled with {@code $/cancelRequest}. Same code as LSP. */
     public static final int REQUEST_CANCELLED = -32800;
 }
