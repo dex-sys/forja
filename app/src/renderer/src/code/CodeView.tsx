@@ -100,13 +100,14 @@ interface OpenBox {
 /**
  * Keeps what is typed in the code while the engine says what a new box is on: it goes in the box,
  * and the code does not take it as its keys. `end` gives it, or `null` if Esc called the box off,
- * and whether the user went on to type somewhere else.
+ * whether Enter ended it already, and whether the user went on to type somewhere else.
  */
 function holdTyping(code: HTMLElement) {
   let typed: string | null = '';
+  let entered = false;
   let left = false;
   const onKey = (e: KeyboardEvent) => {
-    if (typed === null || e.key === 'Control' || e.key === 'Shift') return;
+    if (typed === null || entered || e.key === 'Control' || e.key === 'Shift') return;
     // A menu that asked for the box gives the focus to the page first, and then to the code.
     const to = e.composedPath();
     if (!to.includes(code) && to[0] !== document.body) {
@@ -115,6 +116,9 @@ function holdTyping(code: HTMLElement) {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') typed = null;
+    else if (e.key === 'Enter' && e.shiftKey) typed += '\n';
+    // As in the box: with nothing typed there is nothing to end yet.
+    else if (e.key === 'Enter' && typed.trim() !== '') entered = true;
     else if (e.key.length === 1) typed += e.key;
     else return;
     e.preventDefault();
@@ -124,7 +128,7 @@ function holdTyping(code: HTMLElement) {
   return {
     end: () => {
       window.removeEventListener('keydown', onKey, true);
-      return { typed, left };
+      return { typed, entered, left };
     },
   };
 }
@@ -474,16 +478,16 @@ export function CodeView({
       const drawnThere = drawnOn(current, line.from)?.note;
       void notes.anchorAt(line.from).then(({ anchor, stopped }) => {
         coming.current = false;
-        const { typed, left } = held.end();
+        const { typed, entered, left } = held.end();
         if (typed === null) return;
         // The engine went meanwhile. What was typed is not lost: the box says what it is on.
         if (stopped && typed.trim() === '' && !drawnThere) {
           notes.sayStopped();
           return;
         }
-        // The user is elsewhere by now: no box calls them back, and what was typed is a note.
+        // Entered already, or the user is elsewhere by now: no box, and what was typed is a note.
         const now = latest.current.notes;
-        if (left || !now || current.state.doc !== doc || writing.current) {
+        if (entered || left || !now || current.state.doc !== doc || writing.current) {
           const note = notes.noteOn(anchor) ?? drawnThere;
           if (typed.trim() === '') return;
           notes.write({ ...(note ?? anchor), id: note?.id }, (note?.text ?? '') + typed);

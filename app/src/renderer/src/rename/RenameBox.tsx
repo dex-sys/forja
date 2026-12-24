@@ -12,6 +12,7 @@ import { cx } from '../ui/cx';
 import { plainText } from '../ui/odd-chars';
 import { NamedIn, OddName } from '../ui/OddName';
 import type { MarksStore } from '../marks/store';
+import { originalName } from './original';
 import styles from './RenameBox.module.css';
 
 /** A renaming still going after this long says so. */
@@ -55,15 +56,6 @@ function problemText(problem: NameProblem, text: string): string {
   if (problem === 'reservedWord') return strings.rename.reservedWord(text);
   if (problem === 'tooLong') return strings.rename.tooLong(MAX_RENAME_NAME);
   return strings.rename.notAName;
-}
-
-/** The symbol's name in the APK, as its id has it; null for a variable, whose own is not known. */
-export function originalName(node: string): string | null {
-  if (node.includes('#')) return null;
-  const arrow = node.indexOf('->');
-  if (arrow >= 0) return /^[^(:]*/.exec(node.slice(arrow + 2))?.[0] ?? null;
-  const simple = node.slice(node.lastIndexOf('/') + 1).replace(/^L|;$/g, '');
-  return simple.slice(simple.lastIndexOf('$') + 1);
 }
 
 /**
@@ -131,8 +123,8 @@ function Box({
   const field = useRef<HTMLInputElement>(null);
   const gone = useRef(false);
   const original = originalName(node);
-  const canRestore =
-    store.snapshot().renamed.has(node) || (original !== null && original !== name);
+  const isOther = original !== null && original !== name;
+  const canRestore = store.snapshot().renamed.has(node) || isOther;
   const problem = text === name ? null : nameProblem(text, kind === 'class');
 
   /** The focus goes back first, if it is the box's to give: no frame on <body> in between. */
@@ -269,7 +261,7 @@ function Box({
           ''
         )}
       </p>
-      {original !== null && (
+      {isOther && (
         <p className={cx(styles.hint)}>
           {strings.rename.original} <OddName text={original} />
         </p>

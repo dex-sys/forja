@@ -73,7 +73,7 @@ test('a field renamed with N: in its code, in another tab, undone and redone', a
   await caretIn(editor, 'count');
   await editor.press('n');
   await expect(box(page)).toHaveAccessibleName('New name for count');
-  await expect(box(page)).toContainText('Original name: count');
+  await expect(box(page)).not.toContainText('Original name');
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toHaveValue('count');
   await screen(page, '27-rename-box');
@@ -101,6 +101,7 @@ test('a field renamed with N: in its code, in another tab, undone and redone', a
   // The caret is on the same symbol.
   await editor.press('F2');
   await expect(field(page)).toHaveValue('tally');
+  await expect(box(page)).toContainText('Original name: count');
   await page.keyboard.press('Escape');
   await expect(editor).toBeFocused();
 
