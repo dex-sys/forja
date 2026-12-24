@@ -78,6 +78,8 @@ export const MENUS: readonly MenuSpec[] = [
       item('zoomReset'),
       'separator',
       { ...item('fullScreen'), mark: 'check' },
+      'separator',
+      item('palette'),
     ],
   },
   {

@@ -241,6 +241,15 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await expect(box.getByRole('option').first()).toBeVisible();
   await check('go to class');
   await page.keyboard.press('Escape');
+  await expect(box).toBeHidden();
+
+  // The command palette (S2-06), with commands that cannot be done now.
+  await page.keyboard.press('Control+Shift+P');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  await expect(palette.getByRole('option').first()).toBeVisible();
+  await check('command palette');
+  await page.keyboard.press('Escape');
+  await expect(palette).toBeHidden();
 
   await page.keyboard.press('Control+Shift+F');
   const search = page.getByRole('region', { name: 'Search the APK' });

@@ -101,6 +101,7 @@ import { deepActiveElement } from './ui/focus';
 import { StatusBar } from './StatusBar';
 import { strings } from './strings';
 import { MenuBar, type MenuBarState } from './menu/MenuBar';
+import { CommandPalette, type CommandPaletteHandle } from './menu/CommandPalette';
 import { MarksPanel, type MarksSide } from './marks/MarksPanel';
 import { listMarks, stepFrom, type BookmarkCursor, type Mark } from './marks/list';
 import { MarksStore, type MarksWork } from './marks/store';
@@ -276,6 +277,8 @@ export function App() {
   const sheet = useRef<ShortcutsSheetHandle>(null);
   // "About Forja" (S3-10), from the Help menu.
   const about = useRef<AboutDialogHandle>(null);
+  // The command palette (S2-06), on every screen too.
+  const palette = useRef<CommandPaletteHandle>(null);
   const areas = useAreaKeys({
     menu: (area) => area.querySelector<HTMLElement>('[role=menuitem][tabindex="0"]')?.focus(),
     banner: (area) => area.querySelector('button')?.focus(),
@@ -1408,6 +1411,7 @@ export function App() {
         },
         shortcuts: () => sheet.current?.open(),
         about: () => about.current?.open(),
+        palette: () => palette.current?.open(),
         ...shown?.run,
       },
       ...(shown?.labels && { labels: shown.labels }),
@@ -1427,6 +1431,7 @@ export function App() {
       <DropZone />
       <ShortcutsSheet ref={sheet} onGiveBack={giveFocusBack} />
       <AboutDialog ref={about} onGiveBack={giveFocusBack} />
+      <CommandPalette ref={palette} read={readMenu} onGiveBack={giveFocusBack} />
     </EngineContext>
   );
 }

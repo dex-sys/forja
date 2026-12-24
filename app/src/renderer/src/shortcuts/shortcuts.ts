@@ -142,6 +142,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('zoomOut', 'view', [['Ctrl', '-'], ['Ctrl', 'Wheel']]),
   entry('zoomReset', 'view', [['Ctrl', '0']]),
   entry('fullScreen', 'view', [['F11']]),
+  entry('palette', 'view', [['Ctrl', 'Shift', 'P']]),
   entry('shortcuts', 'view', [['F1'], ['Ctrl', '/']]),
 ];
 
@@ -225,10 +226,10 @@ function textHas(text: string, word: string): boolean {
 }
 
 /**
- * The shortcuts that match every word of `query`, in any order, by action, group, place or keys
- * ("ctrl f"). The keys must all belong to one alternative.
+ * Whether every word of `query`, in any order, is in `text` or names a key ("ctrl f"). The keys must
+ * all belong to one of `combos`: none at all would match nothing, so what has no keys gives `[[]]`.
  */
-export function filterShortcuts(query: string): readonly Shortcut[] {
+export function matchesQuery(query: string, text: string, combos: readonly Combo[]): boolean {
   const words = query
     .toLowerCase()
     // A "+" between two keys joins them ("ctrl + f"); any other is the key itself ("ctrl ++").
@@ -238,13 +239,18 @@ export function filterShortcuts(query: string): readonly Shortcut[] {
   // Beside Ctrl, Shift or Alt a lone letter is a key: "ctrl f" is not every Ctrl action with a
   // word in F.
   const keys = words.some((w) => ['ctrl', 'control', 'shift', 'alt'].includes(w));
+  const low = text.toLowerCase();
+  return combos.some((combo) =>
+    words.every(
+      (w) => (!(keys && w.length === 1) && textHas(low, w)) || combo.some((cap) => capHas(cap, w)),
+    ),
+  );
+}
+
+/** The shortcuts that match `query`, by action, group, place or keys. */
+export function filterShortcuts(query: string): readonly Shortcut[] {
   return SHORTCUTS.filter((s) => {
-    const text = [s.label, strings.shortcuts.groups[s.group], s.where ?? ''].join(' ').toLowerCase();
-    return s.keys.some((combo) =>
-      words.every(
-        (w) =>
-          (!(keys && w.length === 1) && textHas(text, w)) || combo.some((cap) => capHas(cap, w)),
-      ),
-    );
+    const text = [s.label, strings.shortcuts.groups[s.group], s.where ?? ''].join(' ');
+    return matchesQuery(query, text, s.keys);
   });
 }

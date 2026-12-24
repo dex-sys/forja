@@ -1,0 +1,214 @@
+import { Search } from 'lucide-react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import {
+  Autocomplete,
+  Dialog,
+  Heading,
+  Input,
+  Label,
+  ListBox,
+  ListBoxItem,
+  Modal,
+  ModalOverlay,
+  TextField,
+} from 'react-aria-components';
+import type { WindowState } from '@shared/window';
+import box from '../code/GoToSymbol.module.css';
+import { overlayOpen } from '../shortcuts/overlay';
+import { keysOf, keysText, matches, shortcut } from '../shortcuts/shortcuts';
+import { strings } from '../strings';
+import { cx, iconProps } from '../ui/cx';
+import { deepActiveElement } from '../ui/focus';
+import { Shortcut } from '../ui/Kbd';
+import { useAnnounced } from '../ui/useAnnounced';
+import styles from './CommandPalette.module.css';
+import { stateFor } from './commands';
+import type { MenuBarState } from './MenuBar';
+import type { CommandId } from './menus';
+import { paletteRows, type PaletteRow } from './palette-rows';
+
+function Row({ row }: { readonly row: PaletteRow }) {
+  const name = `${row.label}, ${row.menu}`;
+  return (
+    <ListBoxItem
+      id={row.id}
+      textValue={name}
+      aria-label={name}
+      isDisabled={!row.enabled}
+      className={cx(box.item, styles.item)}
+    >
+      <span className={cx(styles.name)}>{row.label}</span>
+      <span className={cx(styles.menu)}>{row.menu}</span>
+      <span className={cx(styles.where)}>{row.where}</span>
+      {row.keys.length > 0 && <Shortcut keys={row.keys} />}
+    </ListBoxItem>
+  );
+}
+
+/** The box itself, mounted while open: it starts empty each time. */
+function Palette({
+  state,
+  onRun,
+}: {
+  /** As it was when the box opened. */
+  readonly state: MenuBarState;
+  readonly onRun: (id: CommandId) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [win, setWin] = useState<WindowState | null>(null);
+  useEffect(() => {
+    void window.forja.window.state().then(setWin);
+  }, []);
+  const rows = paletteRows(state, win, query);
+  const typed = query.trim();
+  // Without a project there is nothing to go to.
+  const none =
+    state.run.goTo === undefined
+      ? strings.palette.none(typed)
+      : `${strings.palette.none(typed)} ${strings.palette.noneGoTo(keysText('goTo'))}`;
+  const announced = useAnnounced(
+    typed === '' ? '' : rows.length === 0 ? none : strings.palette.count(rows.length),
+  );
+  return (
+    <Dialog className={cx(box.dialog)} aria-label={strings.palette.title}>
+      <Heading slot="title" className="visually-hidden">
+        {strings.palette.title}
+      </Heading>
+      <Autocomplete inputValue={query} onInputChange={setQuery}>
+        <TextField className={cx(box.field)} autoFocus>
+          <Label className="visually-hidden">{strings.palette.inputLabel}</Label>
+          <Search {...iconProps} className={cx(box.icon)} />
+          <Input
+            className={cx(box.input, styles.input)}
+            placeholder={strings.palette.placeholder}
+            spellCheck={false}
+          />
+        </TextField>
+        {/* A long list scrolls, so the keyboard reaches what scrolls (axe). A wrapper: with a tab
+            stop of its own the list would lose the virtual focus. */}
+        <div
+          className={cx(styles.scroll)}
+          tabIndex={rows.length === 0 ? -1 : 0}
+          role="group"
+          aria-label={strings.palette.listLabel}
+        >
+          <ListBox
+            aria-label={strings.palette.listLabel}
+            items={rows}
+            className={cx(box.list, styles.list)}
+            onAction={(id) => {
+              onRun(id as CommandId);
+            }}
+          >
+            {(row) => <Row row={row} />}
+          </ListBox>
+        </div>
+      </Autocomplete>
+      {rows.length === 0 && <p className={cx(box.note)}>{none}</p>}
+      <div className={cx(box.keys)}>
+        <span aria-hidden="true">
+          <Shortcut keys={shortcut('goToChoose').keys.flat()} /> {strings.goTo.choose}
+        </span>
+        <span aria-hidden="true">
+          <Shortcut keys={keysOf('goToOpen')} /> {strings.palette.run}
+        </span>
+        <span aria-hidden="true">
+          <Shortcut keys={keysOf('goToClose')} /> {strings.goTo.close}
+        </span>
+        <span className={cx(styles.other)}>
+          {strings.palette.otherKeys} <Shortcut keys={keysOf('shortcuts')} />
+        </span>
+      </div>
+      <p className="visually-hidden" role="status">
+        {announced}
+      </p>
+    </Dialog>
+  );
+}
+
+/** Opens the palette, from the menu. */
+export interface CommandPaletteHandle {
+  open(): void;
+}
+
+/**
+ * The command palette (S2-06, RF-14): Ctrl+Shift+P from anywhere, with or without an APK. It holds
+ * the menu bar's commands, and runs one as the menu does: on what had the focus, once it has it back.
+ */
+export function CommandPalette({
+  read,
+  onGiveBack,
+  ref,
+}: {
+  /** What can be done on the screen on show. Stable. */
+  readonly read: () => MenuBarState;
+  /** Puts the focus back where it was (useAreaKeys). Stable. */
+  readonly onGiveBack: (el: HTMLElement | null) => void;
+  readonly ref?: Ref<CommandPaletteHandle>;
+}) {
+  // What could be done as it opened; closed without it.
+  const [state, setState] = useState<MenuBarState>();
+  // Where the focus was when it opened.
+  const from = useRef<HTMLElement | null>(null);
+  const shown = useRef(false);
+  const [handlers] = useState(() => {
+    /** Closes it and gives the focus back to what had it, which is returned. */
+    const close = () => {
+      const to = from.current;
+      shown.current = false;
+      from.current = null;
+      setState(undefined);
+      onGiveBack(to);
+      return to;
+    };
+    return {
+      open: () => {
+        if (shown.current || overlayOpen()) return;
+        shown.current = true;
+        from.current = deepActiveElement();
+        setState(stateFor(read, from.current));
+      },
+      close,
+      run: (id: CommandId) => {
+        const to = close();
+        // Once the box has gone (the dialogs' guard) and the focus is back, so the command finds
+        // what a key press would. Asked again: what could be done may not be any more.
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            stateFor(read, to).run[id]?.();
+          });
+        });
+      },
+    };
+  });
+  useImperativeHandle(ref, () => ({ open: handlers.open }), [handlers]);
+  useEffect(() => {
+    // On the way down, before the editor.
+    const onKey = (e: KeyboardEvent) => {
+      if (!matches(e, 'palette')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      if (shown.current) handlers.close();
+      else handlers.open();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [handlers]);
+  return (
+    <ModalOverlay
+      isOpen={state !== undefined}
+      onOpenChange={(open) => {
+        if (!open) handlers.close();
+      }}
+      isDismissable
+      className={cx(box.overlay)}
+    >
+      <Modal className={cx(box.modal)}>
+        {state && <Palette state={state} onRun={handlers.run} />}
+      </Modal>
+    </ModalOverlay>
+  );
+}

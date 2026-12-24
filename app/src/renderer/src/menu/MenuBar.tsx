@@ -22,7 +22,7 @@ import { cx, iconProps } from '../ui/cx';
 import { deepActiveElement } from '../ui/focus';
 import { OddName } from '../ui/OddName';
 import { altKey } from './alt-key';
-import { fieldCommands } from './field-commands';
+import { canRun, stateFor } from './commands';
 import styles from './MenuBar.module.css';
 import {
   disabledIn,
@@ -94,17 +94,11 @@ export function MenuBar({ read, recents, onGiveBack, fromRef }: MenuBarProps) {
     });
   };
 
-  /** The screen's commands, as they apply to what had the focus. */
-  const stateFor = (origin: HTMLElement | null): MenuBarState => {
-    const screen = read();
-    return { ...screen, run: { ...screen.run, ...fieldCommands(origin) } };
-  };
-
   const show = (id: MenuId, first: boolean) => {
     setCurrent(id);
     // A click can open the menu before the focus has come to the bar.
     const at = deepActiveElement();
-    setState(stateFor(at && !inMenuBar(at) ? at : fromRef.current));
+    setState(stateFor(read, at && !inMenuBar(at) ? at : fromRef.current));
     void window.forja.window.state().then(setWin);
     setOpen({ id, first });
   };
@@ -167,7 +161,7 @@ export function MenuBar({ read, recents, onGiveBack, fromRef }: MenuBarProps) {
         // Nothing had it: the menu going away may have put it on the title meanwhile.
         if (!to?.isConnected && inMenuBar(document.activeElement)) deepActiveElement()?.blur();
         if (typeof command === 'function') command();
-        else stateFor(to).run[command]?.();
+        else stateFor(read, to).run[command]?.();
       });
     });
   };
@@ -362,11 +356,7 @@ interface BarMenuProps {
 
 /** One menu: every item always listed, what cannot be done now disabled. */
 function BarMenu({ menu, state, win, recents, autoFocus, onRun }: BarMenuProps) {
-  const can = (id: CommandId) => {
-    if (id === 'zoomIn') return win?.canZoomIn !== false;
-    if (id === 'zoomOut') return win?.canZoomOut !== false;
-    return state.run[id] !== undefined;
-  };
+  const can = (id: CommandId) => canRun(id, state, win);
   const marked = menu.entries.some((e) => typeof e === 'object' && e.mark);
   const checked = (id: CommandId) =>
     id === 'fullScreen' ? win?.fullScreen === true : state.view === id;

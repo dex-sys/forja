@@ -22,12 +22,11 @@ import { strings } from '../strings';
 import { cx, iconProps } from '../ui/cx';
 import { deepActiveElement } from '../ui/focus';
 import { Shortcut } from '../ui/Kbd';
+import { useAnnounced } from '../ui/useAnnounced';
 import { overlayOpen } from './overlay';
 import { filterShortcuts, GROUPS, matches } from './shortcuts';
 import styles from './ShortcutsSheet.module.css';
 
-/** Typing pauses this long before the count is read out. */
-const ANNOUNCE_MS = 600;
 /** How far an arrow moves the list from the filter. */
 const LINE_PX = 48;
 
@@ -36,21 +35,13 @@ function Sheet({ onClose }: { readonly onClose: () => void }) {
   const [query, setQuery] = useState('');
   const found = filterShortcuts(query);
   const list = useRef<HTMLDivElement>(null);
-  const [announced, setAnnounced] = useState('');
   const spoken =
     query.trim() === ''
       ? ''
       : found.length === 0
         ? `${strings.shortcuts.none(query.trim())} ${strings.shortcuts.noneHint}`
         : strings.shortcuts.count(found.length);
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setAnnounced(spoken);
-    }, ANNOUNCE_MS);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [spoken]);
+  const announced = useAnnounced(spoken);
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
   }, [query]);
