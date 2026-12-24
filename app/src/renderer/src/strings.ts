@@ -1000,5 +1000,12 @@ export const strings = {
     unavailableTitle: 'The engine could not start',
     restart: 'Restart engine',
     restarting: 'Restarting…',
+    /** The open project without its engine (S3-11). */
+    stoppedTitle: 'The engine is stopped',
+    kept: (name: string) => `${name} stays on screen. Restart the engine to go on.`,
+    repeated: (times: number) => `It has stopped ${times} times in a few minutes.`,
+    outOfMemory: (mb: number) => `It ran out of memory: ${mb} MB.`,
+    reopening: (name: string) => `Reopening ${name}…`,
+    back: 'The engine is back.',
   },
 } as const;

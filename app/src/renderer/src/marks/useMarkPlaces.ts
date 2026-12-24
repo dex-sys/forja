@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Bookmark, Note } from '@shared/project-file';
 import type { NoteAnchor, NotePlace } from '@shared/protocol';
 import type { PlacedBookmark, PlacedNote } from '../code/code-marks';
+import { useEngine } from '../engine/engine-life';
 import { anchorKey } from '../project/edits';
 import { PER_REQUEST } from './store';
 
@@ -31,6 +32,9 @@ export function useMarkPlaces(
   const classId = shown?.classId;
   const view = shown?.view;
   const places = known && known.doc === doc ? known.places : NONE;
+
+  // What could not be asked without the engine is asked when it is back (S3-11).
+  const { life } = useEngine();
 
   const missing = useMemo(() => {
     const out = new Map<string, NoteAnchor>();
@@ -71,7 +75,7 @@ export function useMarkPlaces(
       live = false;
       for (const request of requests) void window.forja.notes.cancel(request);
     };
-  }, [doc, classId, view, wanted]);
+  }, [doc, classId, view, wanted, life]);
 
   const placedNotes = useMemo(
     () =>

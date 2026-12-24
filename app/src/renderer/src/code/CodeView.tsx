@@ -68,6 +68,8 @@ export interface CodeNotes {
   /** What a note on the line of `pos` is tied to; its class if that cannot be known now. */
   readonly anchorAt: (pos: number) => Promise<NoteAnchor>;
   readonly noteOn: (anchor: NoteAnchor) => Note | undefined;
+  /** Says why a note cannot be started on a line now; null while it can. */
+  readonly unavailable: (() => void) | null;
   /** Writes a note, or a new one. False if there is no room for it. */
   readonly write: (target: NoteTarget, text: string) => boolean;
   readonly remove: (id: string) => void;
@@ -427,6 +429,16 @@ export function CodeView({
       if (coming.current) return;
       const { doc } = current.state;
       const line = doc.lineAt(pos);
+      if (notes.unavailable) {
+        // A note drawn on the line needs no engine to be edited.
+        const drawn = drawnOn(current, line.from)?.note;
+        if (!drawn) notes.unavailable();
+        else {
+          const anchor = { node: drawn.node, offset: drawn.offset ?? null };
+          openBox({ pos: line.from, anchor, note: drawn, notes, typed: '' });
+        }
+        return;
+      }
       coming.current = true;
       const held = holdTyping(host.current);
       const drawnThere = drawnOn(current, line.from)?.note;

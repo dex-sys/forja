@@ -14,6 +14,10 @@ export interface LocateOptions {
 const MAIN_CLASS = 'forja.server.Main';
 const MAX_HEAP_MB = 4096;
 
+export function heapMb(totalMemoryBytes: number): number {
+  return Math.min(Math.floor(totalMemoryBytes / 2 / 2 ** 20), MAX_HEAP_MB);
+}
+
 /**
  * Builds the command that launches the engine.
  *
@@ -22,7 +26,7 @@ const MAX_HEAP_MB = 4096;
  * - Java: `FORJA_JAVA`; else, packaged, the bundled JRE (`resources/engine/jre`, ADR-0003), never
  *   the system's: the person's Java (or its absence) must not matter; in development,
  *   `$JAVA_HOME/bin/java`, else `java` from the PATH.
- * - Heap: min(50 % of RAM, 4 GB) (RNF-07).
+ * - Heap: min(50 % of RAM, 4 GB) (RNF-07). Out of it, the engine ends and says so (ADR-0003).
  */
 export function engineCommand(o: LocateOptions): EngineCommand {
   const libDir =
@@ -52,7 +56,7 @@ export function engineCommand(o: LocateOptions): EngineCommand {
       : o.env.JAVA_HOME
         ? join(o.env.JAVA_HOME, 'bin', 'java')
         : 'java');
-  const heapMb = Math.min(Math.floor(o.totalMemoryBytes / 2 / 2 ** 20), MAX_HEAP_MB);
+  const heap = heapMb(o.totalMemoryBytes);
 
   return {
     command: java,
@@ -61,7 +65,11 @@ export function engineCommand(o: LocateOptions): EngineCommand {
       // JSON-RPC channel: send it to stderr (same flags as engine/server's start script).
       '-Xlog:disable',
       '-Xlog:all=warning:stderr',
-      `-Xmx${heapMb}m`,
+      `-Xmx${heap}m`,
+      // Without the heap nothing is to be trusted: it ends, and Forja offers to restart it. The
+      // second flag keeps the JVM's last line off stdout, which is the JSON-RPC channel.
+      '-XX:+ExitOnOutOfMemoryError',
+      '-XX:+DisplayVMOutputToStderr',
       '-Djava.awt.headless=true',
       '-Dfile.encoding=UTF-8',
       '-cp',

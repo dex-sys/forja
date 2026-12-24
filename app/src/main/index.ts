@@ -27,7 +27,7 @@ import { Licences, parseLicenceArgs } from './about';
 import { APP_ENTRY } from './app-files';
 import { registerAppScheme, serveApp } from './app-protocol';
 import { EngineProcess } from './engine/engine-process';
-import { engineCommand } from './engine/locate';
+import { engineCommand, heapMb } from './engine/locate';
 import { noArgs } from './ipc-guards';
 import { fileFromArgv } from './project/cli';
 import { checkOpenable, OPENABLE_EXTENSIONS, parseOpenArgs } from './project/open-file';
@@ -140,17 +140,22 @@ const remember = (entry: RecentEntry) => {
     broadcast(ProjectChannels.recentsChanged);
   });
 };
-const project = new ProjectController({ engine, checkFile: checkOpenable, remember });
-const tree = new TreeService({ engine, state: () => project.state });
-const code = new CodeService({ engine, state: () => project.state });
-const usages = new UsagesService({ engine, state: () => project.state });
-const symbols = new SymbolsService({ engine, state: () => project.state });
-const search = new SearchService({ engine, state: () => project.state });
-const trace = new TraceService({ engine, state: () => project.state });
-const flow = new FlowService({ engine, state: () => project.state });
-const calls = new CallsService({ engine, state: () => project.state });
-const table = new StringsService({ engine, state: () => project.state });
-const notes = new NotesService({ engine, state: () => project.state });
+const project = new ProjectController({
+  engine,
+  checkFile: checkOpenable,
+  remember,
+  heapMb: heapMb(totalmem()),
+});
+const tree = new TreeService({ engine: project.projectEngine, state: () => project.state });
+const code = new CodeService({ engine: project.projectEngine, state: () => project.state });
+const usages = new UsagesService({ engine: project.projectEngine, state: () => project.state });
+const symbols = new SymbolsService({ engine: project.projectEngine, state: () => project.state });
+const search = new SearchService({ engine: project.projectEngine, state: () => project.state });
+const trace = new TraceService({ engine: project.projectEngine, state: () => project.state });
+const flow = new FlowService({ engine: project.projectEngine, state: () => project.state });
+const calls = new CallsService({ engine: project.projectEngine, state: () => project.state });
+const table = new StringsService({ engine: project.projectEngine, state: () => project.state });
+const notes = new NotesService({ engine: project.projectEngine, state: () => project.state });
 
 // The licence texts of "About" (S3-10): where they are packaged, or in a build from source.
 const electronDir = app.isPackaged
@@ -446,6 +451,9 @@ handleFromApp(ProjectChannels.openRecent, appUrl, parseOpenArgs, async (path) =>
 });
 handleFromApp(ProjectChannels.cancelOpen, appUrl, noArgs, () => {
   void project.cancel();
+});
+handleFromApp(ProjectChannels.recover, appUrl, noArgs, () => {
+  void work.recover();
 });
 handleFromApp(ProjectChannels.recents, appUrl, noArgs, () => recents.list());
 handleFromApp(ProjectChannels.work, appUrl, noArgs, () => work.work());

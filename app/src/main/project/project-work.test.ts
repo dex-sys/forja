@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -47,6 +47,7 @@ describe('ProjectWork', () => {
       for (const l of listeners) l(s);
     };
     const opened: string[] = [];
+    const recovered: string[] = [];
     const refused: string[] = [];
     const controller = {
       get state() {
@@ -56,13 +57,22 @@ describe('ProjectWork', () => {
       refuse: (name: string, message: string) => {
         refused.push(`${name}: ${message}`);
       },
+      recover: async (sameFile: () => Promise<boolean>) => {
+        const before = state;
+        if (before.kind !== 'open') return true;
+        set({ ...before, engine: 'reopening' });
+        const same = await sameFile();
+        set({ ...before, engine: same ? 'ready' : 'stopped' });
+        if (same) recovered.push(before.path);
+        return same;
+      },
       open: async (path: string) => {
         if (!(await checkOpenable(path)).ok) return;
         opened.push(path);
         set({ kind: 'opening', path, name: '', phase: null, startedAt: 0, cancelling: false });
         const sha256 = await sha256Of(path);
         const project = { name: basename(path), sha256, sizeBytes: 3, classCount: 1, jadxVersion: '1.5.6' };
-        set({ kind: 'open', path, project, roots: [] } as unknown as ProjectState);
+        set({ kind: 'open', path, project, roots: [], engine: 'ready', life: 0 } as unknown as ProjectState);
       },
     };
     const dialogs = {
@@ -97,6 +107,11 @@ describe('ProjectWork', () => {
       work,
       dialogs,
       opened,
+      recovered,
+      /** The engine of what is open dies: the state the controller leaves. */
+      stopEngine: () => {
+        if (state.kind === 'open') set({ ...state, engine: 'stopped' });
+      },
       refused,
       states,
       recents,
@@ -558,6 +573,75 @@ describe('ProjectWork', () => {
     expect(next.session).not.toBe(first.session);
     expect(next.notes.map((n) => n.text)).toEqual(['theirs', 'more']);
   });
+
+  describe('restarting the engine under a project (S3-11)', () => {
+    type Setup = ReturnType<typeof setup>;
+
+    /** Opens `path`, leaves work in it, and stops its engine. */
+    async function stopped(t: Setup, path: string) {
+      await t.work.openPath(path);
+      const before = await session(t.work);
+      t.work.changed(before.session, ui(4));
+      t.stopEngine();
+      return before;
+    }
+
+    it('goes on in place with the same APK, and the work goes on being saved', async () => {
+      const t = setup();
+      const before = await stopped(t, apk);
+      // Stopped: what the window sends is kept, and written.
+      t.work.changed(before.session, ui(5));
+      await t.work.settle('Quit anyway');
+      expect((await onDisk(auto())).ui).toEqual(ui(5));
+      await t.work.recover();
+      expect(t.recovered).toEqual([apk]);
+      expect(t.opened).toEqual([apk]);
+      expect((await session(t.work)).session).toBe(before.session);
+      expect((await onDisk(auto())).ui).toEqual(ui(5));
+    });
+
+    it('asks before opening an APK that changed, and leaves it stopped on Cancel', async () => {
+      const t = setup();
+      await stopped(t, apk);
+      await writeFile(apk, 'changed');
+      await t.work.recover();
+      expect(t.dialogs.confirmChanged).toHaveBeenCalledOnce();
+      expect(t.recovered).toEqual([]);
+      expect(t.opened).toEqual([apk]);
+      t.dialogs.confirmChanged.mockResolvedValue(true);
+      await t.work.recover();
+      expect(t.opened).toEqual([apk, apk]);
+    });
+
+    it('asks where the APK went, and brings its work back from where it is now', async () => {
+      const t = setup();
+      await stopped(t, apk);
+      const moved = join(dir, 'moved.apk');
+      await rename(apk, moved);
+      await t.work.recover();
+      expect(t.dialogs.locate).toHaveBeenCalledWith(apk);
+      expect(t.opened).toEqual([apk]);
+      t.dialogs.locate.mockResolvedValue(moved);
+      await t.work.recover();
+      expect(t.opened).toEqual([apk, moved]);
+      expect((await session(t.work)).ui).toEqual(ui(4));
+      expect(t.dialogs.confirmChanged).not.toHaveBeenCalled();
+    });
+
+    it('uses the path of a saved project: "APK changed" as opening it says', async () => {
+      const t = setup();
+      const path = await saved();
+      await stopped(t, path);
+      await writeFile(apk, 'changed');
+      await t.work.recover();
+      expect(t.dialogs.confirmChanged).toHaveBeenCalledOnce();
+      // Not written over, stopped or not.
+      expect((await onDisk(path)).inputs[0].sha256).toBe(sha);
+      t.dialogs.confirmChanged.mockResolvedValue(true);
+      await t.work.recover();
+      expect((await session(t.work)).ui).toEqual(ui(4));
+    });
+  });
 });
 
 describe('the notes and bookmarks the window sends', () => {
@@ -577,3 +661,4 @@ describe('the notes and bookmarks the window sends', () => {
     }
   });
 });
+

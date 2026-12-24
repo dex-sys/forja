@@ -34,6 +34,7 @@ export interface WorkController {
   readonly state: ProjectState;
   open(path: string, rememberAs?: string): Promise<void>;
   refuse(name: string, message: string): void;
+  recover(sameFile: () => Promise<boolean>): Promise<boolean>;
   onState(listener: (s: ProjectState) => void): unknown;
 }
 
@@ -168,6 +169,50 @@ export class ProjectWork {
       this.#pending = undefined;
     }
     await this.#deps.controller.open(path);
+  }
+
+  /** "Restart engine" with a project on screen (S3-11): in place, unless its APK is another now. */
+  async recover(): Promise<void> {
+    await this.#attaching;
+    const { controller } = this.#deps;
+    const state = controller.state;
+    if (state.kind !== 'open' || state.engine !== 'stopped') return;
+    const now = this.#current;
+    const turn = this.#turn;
+    const same = await controller.recover(async () => {
+      const check = await this.#deps.checkFile(state.path);
+      return check.ok && (await sha256Of(state.path).catch(() => null)) === state.project.sha256;
+    });
+    if (same || turn !== this.#turn || this.#current !== now) return;
+    // Gone, or changed: what opening it says then (#28).
+    if (now && !this.#deps.files.isOwn(now.saver.path)) {
+      await this.#openProject(now.saver.path, ++this.#turn);
+      return;
+    }
+    // Without a project file (it could not be loaded) there is still the APK.
+    const { sha256, sizeBytes: size } = state.project;
+    await this.#reopenOwn(now?.apk ?? { path: state.path, sha256, size }, ++this.#turn);
+  }
+
+  /** The APK of a project of the profile, which is not where it was or is not what it was. */
+  async #reopenOwn(apk: Apk, turn: number): Promise<void> {
+    const { controller, dialogs } = this.#deps;
+    let { path } = apk;
+    if (await gone(path)) {
+      const found = await dialogs.locate(path);
+      if (found === null || turn !== this.#turn) return;
+      path = found;
+    }
+    const check = await this.#deps.checkFile(path);
+    if (!check.ok) {
+      controller.refuse(check.name, check.message);
+      return;
+    }
+    const sha256 = await sha256Of(path).catch(() => null);
+    if (sha256 !== apk.sha256 && !(await dialogs.confirmChanged())) return;
+    if (!(await this.settle('Open anyway')) || turn !== this.#turn) return;
+    this.#pending = undefined;
+    await controller.open(path);
   }
 
   async #openProject(path: string, turn: number): Promise<void> {

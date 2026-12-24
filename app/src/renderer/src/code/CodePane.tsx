@@ -11,7 +11,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from 'react';
+import { ENGINE_STOPPED } from '@shared/project';
 import type { TreeNode } from '@shared/protocol';
+import { engineStopped, useEngine } from '../engine/engine-life';
 import { formatCount, packageName } from '../format';
 import { keysOf, matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
@@ -151,6 +153,14 @@ function FailureBox({
   readonly boxRef: RefObject<HTMLDivElement | null>;
 }) {
   useHandOffFocus(boxRef);
+  // Nothing wrong with the class: it is asked again when the engine is back (S3-11).
+  if (error === ENGINE_STOPPED) {
+    return (
+      <div ref={boxRef} className={cx(styles.status)} role="status">
+        <p className={cx(styles.statusTitle)}>{error}</p>
+      </div>
+    );
+  }
   return (
     <div ref={boxRef} className={cx(styles.status)} role="alert">
       <TriangleAlert {...iconProps} className={cx(styles.alertIcon)} />
@@ -355,6 +365,7 @@ export function CodePane({
   // The target goes with the request for its class, so the class on screen keeps its own while
   // the next one loads.
   const code = useClassCode(node, view, target);
+  const engine = useEngine();
   const ready = useDocument(code.shown);
   const file = useFile(code.shown);
   const editor = useRef<CodeViewHandle>(null);
@@ -485,8 +496,8 @@ export function CodePane({
     let anchor;
     try {
       anchor = await window.forja.notes.anchor(nextRequest(), classId, view, position);
-    } catch {
-      say(strings.bookmarks.notPut);
+    } catch (e) {
+      say(engineStopped(e) ? ENGINE_STOPPED : strings.bookmarks.notPut);
       return;
     }
     // Cancelled, or another APK is open by now.
@@ -533,13 +544,19 @@ export function CodePane({
             remove: (id) => {
               (storeNow.current ?? store).delete(id);
             },
+            // A new note needs the engine to say what its line is (S3-11).
+            unavailable: engine.ready
+              ? null
+              : () => {
+                  setSaid({ text: ENGINE_STOPPED, name: '', doc: shownClass.doc });
+                },
             member: (node) => {
               void store.describe([node]);
               return memberName(node, saved.names.get(node));
             },
           }
         : null,
-    [store, saved, shownClass, placed, bookmarked],
+    [store, saved, shownClass, placed, bookmarked, engine.ready],
   );
 
   // Find in the code (S2-08). It stays open, with its text and options, from class to class.
@@ -570,8 +587,8 @@ export function CodePane({
         else if (copyText(fridaHook(signature))) say(strings.code.hook.copied(name));
         else say(strings.code.hook.failed(name));
       },
-      () => {
-        if (!stale()) say(strings.code.hook.failed(target.name));
+      (e: unknown) => {
+        if (!stale()) say(engineStopped(e) ? ENGINE_STOPPED : strings.code.hook.failed(target.name));
       },
     );
   };

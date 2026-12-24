@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -75,6 +76,8 @@ import {
   type TabKey,
 } from './project/useAppShortcuts';
 import { useProjectState, useRecentFiles } from './project/useProjectState';
+import { EngineContext } from './engine/engine-life';
+import { RecoveryBanner } from './engine/RecoveryBanner';
 import { ProjectNotice } from './project/ProjectNotice';
 import { useWorkSync } from './project/useWorkSync';
 import { restore } from './project/work';
@@ -269,6 +272,7 @@ export function App() {
   const about = useRef<AboutDialogHandle>(null);
   const areas = useAreaKeys({
     menu: (area) => area.querySelector<HTMLElement>('[role=menuitem][tabindex="0"]')?.focus(),
+    banner: (area) => area.querySelector('button')?.focus(),
     tree: () => tree.current?.focus(undefined),
     tabs: (area) => area.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus(),
     main: (area) => {
@@ -366,6 +370,31 @@ export function App() {
     set: tabs?.project === openProject ? tabs.set : noTabs,
     here: () => codePane.current?.here() ?? null,
   });
+  // The engine of the project on screen (S3-11).
+  const ready = project.kind !== 'open' || project.engine === 'ready';
+  const life = project.kind === 'open' ? project.life : 0;
+  const engineLife = useMemo(() => ({ ready, life }), [ready, life]);
+  useEffect(() => {
+    if (ready) return;
+    // The traces are numbers in the engine that went.
+    for (const store of traced.stores.values()) store.engineLost();
+    searchStore.engineLost();
+  }, [ready, traced, searchStore]);
+  // What was waiting for the engine and is still on screen is asked again.
+  useEffect(() => {
+    if (life === 0 || !ready) return;
+    const open = new Set(tabs?.set.tabs.map((t) => t.node.id));
+    for (const [id, store] of traced.stores) if (open.has(id)) store.engineBack();
+    for (const [id, { store }] of traced.flows) if (open.has(id)) store.engineBack();
+    for (const [id, store] of traced.calls) if (open.has(id)) store.engineBack();
+    for (const [id, store] of traced.egos) if (open.has(id)) store.engineBack();
+    for (const [id, store] of traced.tables) if (open.has(id)) store.engineBack();
+    searchStore.engineBack();
+  }, [life, ready, tabs, traced, searchStore]);
+  const markNames = marksOf?.store;
+  useEffect(() => {
+    if (life > 0) markNames?.retry();
+  }, [life, markNames]);
   const front = tabs ? activeTab(tabs.set) : null;
   if (front && isCodeNode(front.node) && front.id !== lastCode) setLastCode(front.id);
 
@@ -948,7 +977,11 @@ export function App() {
           }
           banner={
             <>
-              {engineAlert}
+              {/* Not the engine's alert: its restart would not bring the project back. */}
+              {project.engine !== 'ready' && <RecoveryBanner state={project} />}
+              <p className="visually-hidden" role="status">
+                {project.engine === 'ready' && project.life > 0 ? strings.engine.back : ''}
+              </p>
               {projectFile.notice !== undefined && projectFile.session !== noticed && (
                 <div className={styles.notice}>
                   <ProjectNotice
@@ -1311,11 +1344,11 @@ export function App() {
   });
 
   return (
-    <>
+    <EngineContext value={engineLife}>
       {screen}
       <DropZone />
       <ShortcutsSheet ref={sheet} onGiveBack={giveFocusBack} />
       <AboutDialog ref={about} onGiveBack={giveFocusBack} />
-    </>
+    </EngineContext>
   );
 }

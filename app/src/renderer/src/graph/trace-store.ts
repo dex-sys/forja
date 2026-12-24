@@ -1,5 +1,6 @@
 // The state of one trace (S3-16), outside React, like the search's: it outlives its tab, so coming
 // back finds the graph as it was (zoom, pan, selection and filters).
+import { ENGINE_STOPPED } from '@shared/project';
 import type { TracePlaceResult, TracePoint } from '@shared/protocol';
 import type { TraceAnswer, TraceSlice } from '@shared/trace';
 import { ipcErrorMessage } from '../ipc';
@@ -186,6 +187,26 @@ export class TraceStore {
   close(): void {
     this.stop();
     this.#release();
+  }
+
+  /**
+   * The engine stopped (S3-11), and its trace numbers with it: what is drawn stays, and going on
+   * means tracing again.
+   */
+  engineLost(): void {
+    this.#run++;
+    // Not closed: the next engine may give the number to another trace.
+    this.#trace = null;
+    const { status, error, drawing } = this.#state;
+    const waiting = status === 'tracing' || (status === 'failed' && error === ENGINE_STOPPED);
+    if (drawing && (waiting || status === 'stopped')) this.#set({ status: 'lost', error: null });
+    else if (status === 'tracing') this.#set({ status: 'failed', error: ENGINE_STOPPED });
+  }
+
+  /** The engine is back: a trace that was waiting for it, with nothing drawn, is made. */
+  engineBack(): void {
+    const { status, error } = this.#state;
+    if (status === 'failed' && error === ENGINE_STOPPED) void this.run();
   }
 
   #release(): void {

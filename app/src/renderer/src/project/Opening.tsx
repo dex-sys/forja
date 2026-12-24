@@ -17,7 +17,7 @@ const PHASES: readonly OpenPhaseCode[] = [OpenPhase.reading, OpenPhase.loading, 
 type Opening = Extract<ProjectState, { kind: 'opening' }>;
 
 /** Seconds since `since`, ticking once a second (text only: nothing here animates, §2.5). */
-function useElapsed(since: number): number {
+export function useElapsed(since: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => {

@@ -61,6 +61,22 @@ renderer solo manda su parte (`ui`: las pestañas de código) y nunca ve una rut
   se rechazan las claves `__proto__`, `constructor` y `prototype`, los campos que no se conocen se conservan,
   y la ruta del APK pasa las mismas comprobaciones que cualquier fichero que se abre.
 
+**La vida del motor con un proyecto abierto, S3-11.** El proyecto es del main y de la ventana; el motor es
+desechable. El estado `open` lleva `engine`: `ready`, `stopped` o `reopening`, y `life`, cuántas veces se ha
+reabierto. Solo un cierre de verdad vuelve a `none`.
+- **Si el proceso muere**, `ProjectController` pasa a `stopped` sin tocar el proyecto. Los servicios piden al
+  motor a través de `projectEngine`, que mientras no está listo, y también para lo que estaba en vuelo,
+  falla con una sola frase (`ENGINE_STOPPED`).
+- **"Restart engine"** (`project:recover`) comprueba antes el APK (SHA-256). El mismo: arranca el motor y lo
+  abre otra vez sin salir de `open`; el resumen es un objeto nuevo, así que ninguna respuesta de la vida
+  anterior vale en la nueva. Otro o ninguno: lo de S3-02 ("APK changed", "Locate…"). Nunca se reinicia solo.
+- **El autoguardado no se entera:** el proyecto sigue abierto para `project-work`, con la misma sesión.
+- **La ventana** vuelve a pedir, cuando `life` sube, lo que falló por el motor parado: el código en pantalla,
+  las ramas del árbol, el filtro, la búsqueda, los usos, los grafos y los nombres de las notas. Guarda el
+  código de las últimas 30 clases vistas para enseñarlo mientras no hay motor. Los números de los rastreos
+  mueren con el motor: el dibujo se queda y para seguir hay que rastrear otra vez.
+- **Sin memoria** el motor termina (`-XX:+ExitOnOutOfMemoryError`) y el aviso lo dice.
+
 **Notas, S3-05.** Una nota se ata a `{node, offset}` (ADR-0004), nunca a un número de línea, y jadx no la
 conoce: la dibuja la app.
 - **El motor traduce** (`jadx-adapter/NotePlaces`): `note/anchor` da el ancla de una línea de Java o smali

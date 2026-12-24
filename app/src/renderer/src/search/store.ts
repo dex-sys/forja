@@ -1,5 +1,6 @@
 // The state of the search of one project (S2-07), outside React: the pane subscribes to it, so
 // results arriving redraw the pane and nothing else, and it outlives the tab being closed.
+import { ENGINE_STOPPED } from '@shared/project';
 import { DEFAULT_OPTIONS, isRunnable, seedQuery, toggleFlag, toggleScope } from './options';
 import type { Flag, SearchOptions, SearchScopes } from './options';
 import { decideExpansion } from './model';
@@ -90,6 +91,16 @@ export class SearchStore {
 
   stop(): void {
     this.#running?.stop();
+  }
+
+  /** The engine stopped (S3-11): the next one has decompiled nothing. */
+  engineLost(): void {
+    this.#codeSearched = false;
+  }
+
+  /** The engine is back: a search it stopped under is run again. */
+  engineBack(): void {
+    if (this.#state.run?.error === ENGINE_STOPPED) this.run();
   }
 
   /** The user opened or closed rows: `open` holds every open key. */

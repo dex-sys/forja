@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { engineStopped, useEngine } from '../engine/engine-life';
 import type { ClassCodeResult, ResourceContentResult, TreeNode } from '@shared/protocol';
 import type { CodeTarget, CodeViewKind } from './code-model';
 import { ipcErrorMessage } from '../ipc';
 
 /** A class still decompiling after this long shows "Decompiling…" (S1-10). */
 export const SLOW_CODE_MS = 150;
+/** Answers kept to show again while the engine is stopped (S3-11). */
+const KEPT = 30;
 
 /** What is on screen for a class: its code, or why there is none; or a file of the APK. */
 export type ShownCode =
@@ -62,9 +65,16 @@ export function useClassCode(
   const [shown, setShown] = useState<ShownCode | null>(null);
   const [request, setRequest] = useState({ node, view, target, number: 0 });
   const [slowRequest, setSlowRequest] = useState<number | null>(null);
+  const { life } = useEngine();
+  const [seen, setSeen] = useState(life);
+  if (seen !== life) setSeen(life);
   if (request.node !== node || request.view !== view) {
     setRequest({ node, view, target, number: request.number + 1 });
+  } else if (seen !== life && shown && ('error' in shown || shown.request !== request.number)) {
+    // The engine is back: what it could not answer is asked again.
+    setRequest({ ...request, number: request.number + 1 });
   }
+  const kept = useRef(new Map<string, ClassCodeResult | ResourceContentResult>());
   const number = request.number;
   const requestTarget = request.target;
   const requestView = request.view;
@@ -86,14 +96,25 @@ export function useClassCode(
         : requestView === 'smali'
           ? code.classSmali(node.id)
           : code.classCode(node.id);
+    const answers = kept.current;
+    const key = `${requestView} ${node.id}`;
     asked
       .then(
         (result) => {
           // null: another project opened meanwhile, or a newer request replaced this one.
-          if (live && result) setShown(shown(result));
+          if (!live || !result) return;
+          // The last used go last; the oldest makes room.
+          answers.delete(key);
+          answers.set(key, result);
+          const [oldest] = answers.keys();
+          if (answers.size > KEPT && oldest !== undefined) answers.delete(oldest);
+          setShown(shown(result));
         },
         (e: unknown) => {
-          if (live) setShown({ node, request: number, view: requestView, error: ipcErrorMessage(e) });
+          if (!live) return;
+          const before = engineStopped(e) ? answers.get(key) : undefined;
+          if (before) setShown(shown(before));
+          else setShown({ node, request: number, view: requestView, error: ipcErrorMessage(e) });
         },
       )
       .finally(() => {

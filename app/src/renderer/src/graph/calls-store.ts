@@ -1,5 +1,6 @@
 // The state of one calls graph (S2-18), outside React, like the flow's: it outlives its tab, so
 // coming back finds the graph as it was (view, zoom, pan, filters, unfolded classes, selection).
+import { ENGINE_STOPPED } from '@shared/project';
 import type { CallsAnswer } from '@shared/calls';
 import { ipcErrorMessage } from '../ipc';
 import { ALL_CALLS, type CallsDrawing, type CallsFilter } from './calls-model';
@@ -202,6 +203,12 @@ export class CallsStore {
     this.#run++;
     if (this.#asking !== null) void this.#api.cancel(this.#asking);
     this.#asking = null;
+  }
+
+  /** The engine is back (S3-11): what it could not answer is asked again. */
+  engineBack(): void {
+    const { status, error } = this.#state;
+    if (status === 'failed' && error === ENGINE_STOPPED) void this.load();
   }
 
   /** Its tab closed, or its project went: what is drawn stays, for the history to bring back. */
