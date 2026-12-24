@@ -1,4 +1,4 @@
-import { MAX_PICTURE_BYTES, PNG_MAX_SIDE } from '@shared/picture';
+import { MAX_PICTURE_BYTES, PNG_MAX_SIDE, type PictureFormat } from '@shared/picture';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,6 +34,14 @@ function dialog(...paths: (string | null)[]) {
   return { asked, show };
 }
 
+/** The file chosen, of this format. */
+async function choose(pictures: PictureExport, path: string, format: PictureFormat) {
+  const chosen = await pictures.choose(dialog(path).show, 'x');
+  if (!chosen) throw new Error('nothing chosen');
+  expect(chosen.format).toBe(format);
+  return chosen;
+}
+
 let dir = '';
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'forja-picture-'));
@@ -46,10 +54,10 @@ describe('picture arguments', () => {
   it('takes a name, then an SVG or the bytes of a PNG', () => {
     expect(parsePictureNameArgs(['x'])).toEqual(['x']);
     for (const bad of [[], [1], ['x', 'y']]) expect(() => parsePictureNameArgs(bad)).toThrow();
-    expect(parsePictureArgs([SVG])).toEqual([SVG]);
-    expect(parsePictureArgs([png(1, 1)])).toHaveLength(1);
+    expect(parsePictureArgs([1, SVG])).toEqual([1, SVG]);
+    expect(parsePictureArgs([2, png(1, 1)])).toHaveLength(2);
     const big = new Uint8Array(MAX_PICTURE_BYTES + 1);
-    for (const bad of [[], [1], [{}], [SVG, SVG], [big]]) {
+    for (const bad of [[], [1], [SVG], [1, {}], ['1', SVG], [1, SVG, SVG], [1, big]]) {
       expect(() => parsePictureArgs(bad)).toThrow();
     }
   });
@@ -66,14 +74,24 @@ describe('saving a graph as an image', () => {
   it('writes the format of the file chosen, once', async () => {
     const pictures = new PictureExport();
     const path = join(dir, 'a.svg');
-    await expect(pictures.choose(dialog(path).show, 'x')).resolves.toBe('svg');
-    await pictures.save(SVG);
+    const { file } = await choose(pictures, path, 'svg');
+    await pictures.save(file, SVG);
     await expect(readFile(path, 'utf8')).resolves.toBe(SVG);
-    await expect(pictures.save(SVG)).rejects.toThrow('No file was chosen.');
+    await expect(pictures.save(file, SVG)).rejects.toThrow('No file was chosen.');
     const image = join(dir, 'b.PNG');
-    await expect(pictures.choose(dialog(image).show, 'x')).resolves.toBe('png');
-    await pictures.save(png(10, 10));
+    await pictures.save((await choose(pictures, image, 'png')).file, png(10, 10));
     await expect(readFile(image)).resolves.toHaveLength(24);
+  });
+
+  it('writes each image to its own file, whichever is ready first', async () => {
+    const pictures = new PictureExport();
+    const [one, two] = [join(dir, 'one.svg'), join(dir, 'two.png')];
+    const first = await choose(pictures, one, 'svg');
+    const second = await choose(pictures, two, 'png');
+    await pictures.save(second.file, png(10, 10));
+    await pictures.save(first.file, SVG);
+    await expect(readFile(one, 'utf8')).resolves.toBe(SVG);
+    await expect(readFile(two)).resolves.toHaveLength(24);
   });
 
   it('writes nothing that is not an image of that format', async () => {
@@ -88,8 +106,8 @@ describe('saving a graph as an image', () => {
       ['c.png', png(PNG_MAX_SIDE, PNG_MAX_SIDE)],
     ];
     for (const [name, image] of bad) {
-      await pictures.choose(dialog(join(dir, name)).show, 'x');
-      await expect(pictures.save(image)).rejects.toThrow('Invalid image');
+      const { file } = await choose(pictures, join(dir, name), name === 'c.svg' ? 'svg' : 'png');
+      await expect(pictures.save(file, image)).rejects.toThrow('Invalid image');
     }
     expect((await readdir(dir)).filter((f) => f.startsWith('c.'))).toEqual([]);
   });
@@ -100,15 +118,14 @@ describe('saving a graph as an image', () => {
     const asked = dialog(join(dir, 'd.txt'), null);
     await expect(pictures.choose(asked.show, 'x')).resolves.toBeNull();
     expect(asked.asked).toEqual(['x.png', join(dir, 'd.txt.png')]);
-    await expect(pictures.save(png(1, 1))).rejects.toThrow('No file was chosen.');
-    await expect(pictures.choose(dialog(join(dir, 'e')).show, 'x')).resolves.toBe('png');
-    await pictures.save(png(1, 1));
+    await expect(pictures.save(1, png(1, 1))).rejects.toThrow('No file was chosen.');
+    await pictures.save((await choose(pictures, join(dir, 'e'), 'png')).file, png(1, 1));
     await expect(readdir(dir)).resolves.toContain('e.png');
   });
 
   it('says why it could not be written', async () => {
     const pictures = new PictureExport();
-    await pictures.choose(dialog(join(dir, 'no', 'f.svg')).show, 'x');
-    await expect(pictures.save(SVG)).rejects.toThrow(/folder|write/i);
+    const { file } = await choose(pictures, join(dir, 'no', 'f.svg'), 'svg');
+    await expect(pictures.save(file, SVG)).rejects.toThrow(/folder|write/i);
   });
 });

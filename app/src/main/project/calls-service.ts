@@ -9,6 +9,9 @@ import { isCancelled, parseNodeIdArgs, type TreeEngine } from './tree-service';
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
+/** The most the ids of one graph have, together: names of any length, but not without end. */
+const MAX_SHOWN_CHARS = 4_000_000;
+
 /** `calls:get` takes the request's number and a class. */
 export function parseCallsArgs(args: readonly unknown[]): [number, string] {
   const [request, classId] = args;
@@ -27,7 +30,14 @@ export function parseAroundArgs(args: readonly unknown[]): [number, MethodCallsP
   if (!Array.isArray(shown) || shown.length < 1 || shown.length > AROUND_MAX) {
     throw new Error(`Expected 1 to ${String(AROUND_MAX)} function ids`);
   }
-  const ids = shown.map((id) => parseNodeIdArgs([id])[0]);
+  // The engine named them, so they go back as they came: an APK's names may be of any length.
+  if (!shown.every((id): id is string => typeof id === 'string' && id !== '')) {
+    throw new Error('Invalid function id');
+  }
+  if (shown.reduce((sum, id) => sum + id.length, 0) > MAX_SHOWN_CHARS) {
+    throw new Error('The names of these functions are too long.');
+  }
+  const ids: readonly string[] = shown;
   if (open === null && way === null && more === 0) {
     return [request, { shown: ids, open, way, more }];
   }

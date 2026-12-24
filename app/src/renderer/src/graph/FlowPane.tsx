@@ -74,7 +74,7 @@ export function FlowPane({
   const canvas = useRef<GraphStageHandle>(null);
   const slow = useSlow(state.status === 'loading');
   const current = drawing ? currentOf(drawing, state.selected) : 0;
-  const exported = useImageExport(drawing, 'flow', `flow-of-${name}`);
+  const exported = useImageExport(store, drawing, 'flow', `flow-of-${name}`);
   useImperativeHandle(ref, () => ({
     commands: () => (exported.run ? { exportImage: exported.run } : {}),
   }));

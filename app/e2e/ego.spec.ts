@@ -387,6 +387,43 @@ async function openAlone(app: ElectronApplication, path: string) {
   };
 }
 
+test('brought back after its tab was closed, a graph goes on counting', async ({ launch }) => {
+  const { app, page } = await launch({ from: CALLS_APK });
+  const editor = await vault(page);
+  // An engine that has not counted yet, for as long as `slow` says.
+  await app.evaluate(({ ipcMain }) => {
+    type Handler = (...args: unknown[]) => Promise<{ graph: string } | null>;
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
+      ._invokeHandlers;
+    const real = handlers.get('calls:around');
+    if (!real) throw new Error('no handler');
+    const seen = globalThis as unknown as { slow: boolean };
+    seen.slow = true;
+    handlers.set('calls:around', async (...args) => {
+      const answer = await real(...args);
+      if (!answer || !seen.slow) return answer;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const graph = JSON.parse(answer.graph) as { nodes: object[] };
+      const nodes = graph.nodes.map((n) => ({ ...n, callers: -1, callees: -1 }));
+      return { graph: JSON.stringify({ ...graph, nodes }) };
+    });
+  });
+  await caretOn(editor, 'count(3);');
+  await editor.press('Control+Shift+G');
+  await expect(selected(page)).toBeFocused();
+  await expect(graph(page)).toContainText('…');
+  await page.keyboard.press('Control+w');
+  await expect(pane(page)).toBeHidden();
+  // Whatever was on its way has ended.
+  await page.waitForTimeout(300);
+  await app.evaluate(() => {
+    (globalThis as unknown as { slow: boolean }).slow = false;
+  });
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(selected(page)).toBeVisible();
+  await expect(graph(page)).not.toContainText('…');
+});
+
 test('exported as PNG and SVG: the call graph, the calls of a class and a flow graph', async ({
   launch,
 }, info) => {

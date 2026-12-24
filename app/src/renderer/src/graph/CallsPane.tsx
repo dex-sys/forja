@@ -80,6 +80,7 @@ export function CallsPane({
   const { problem, stopWaiting, openPlace, openDeclaration, showFlow, pressFunction, openLine } =
     links;
   const exported = useImageExport(
+    store,
     drawing && drawing.boxes.length > 0 ? drawing : null,
     'calls',
     `calls-in-${name}`,

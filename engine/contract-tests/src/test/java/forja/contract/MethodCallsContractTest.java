@@ -241,8 +241,20 @@ class MethodCallsContractTest {
                         "Comparable.compareTo(Object)");
         assertThat(names(callers(PKG + "Rank;->compareTo(Lcom/forja/calls/Rank;)I")))
                 .containsExactly("Rank.compareTo(Rank)", "Sorter.sort(Comparable, Object)");
-        assertThatThrownBy(() -> shown(PKG + "Rank;->compareTo(Ljava/lang/Object;)I"))
-                .isInstanceOf(UnknownNodeException.class);
+    }
+
+    @Test
+    void aBridgeAskedForIsTheFunctionItStandsFor() {
+        String bridge = PKG + "Rank;->compareTo(Ljava/lang/Object;)I";
+        assertThat(names(shown(bridge))).containsExactly("Rank.compareTo(Rank)");
+        assertThat(names(callers(bridge)))
+                .containsExactly("Rank.compareTo(Rank)", "Sorter.sort(Comparable, Object)");
+    }
+
+    @Test
+    void theBodyOfALambdaLinkedAtRunTimeIsNotLeftOut() {
+        assertThat(names(callers(PKG + "Linked;->inside()V")))
+                .containsExactly("Linked.inside()", "Linked.lambda$make$0()");
     }
 
     @Test

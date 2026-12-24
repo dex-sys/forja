@@ -273,6 +273,18 @@ describe('a call graph opened by hand', () => {
     expect(store.snapshot().limit).toBe('partial');
   });
 
+  it('goes on counting when it is brought back after its tab was closed', async () => {
+    const { store, asked, last } = setup();
+    void store.load();
+    await last().answer(answer([node('open', -1, 1)]));
+    store.close();
+    expect(asked).toHaveLength(2);
+    void store.load();
+    expect(asked).toHaveLength(3);
+    await last().answer(answer([node('open', 2, 1)]));
+    expect(store.snapshot().drawing?.boxes[0]?.sides?.callers.total).toBe(2);
+  });
+
   it('cancels what is on its way when its tab goes, and says it was not finished', () => {
     const { store, last, cancelled } = setup();
     void store.load();

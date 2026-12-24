@@ -395,14 +395,14 @@ function svgShape(shape: Shape): Html {
     (run) =>
       html`<tspan fill="${run.color}" text-decoration="${run.odd ? 'underline' : 'none'}">${run.text}</tspan>`,
   );
-  return html`<text x="${n(shape.x)}" y="${n(shape.y)}" font-family="${FAMILY[shape.font]}" font-size="${shape.size}" font-weight="${shape.weight ?? 400}" font-style="${shape.italic ? 'italic' : 'normal'}" text-anchor="${shape.align ?? 'start'}">${runs}</text>
+  return html`<text x="${n(shape.x)}" y="${n(shape.y)}" font-family="${FAMILY[shape.font]}" font-size="${shape.size}" font-weight="${shape.weight ?? 400}" font-style="${shape.italic ? 'italic' : 'normal'}" text-anchor="${shape.align ?? 'start'}" style="direction: ltr; unicode-bidi: bidi-override">${runs}</text>
 `;
 }
 
 /** An SVG of its own: nothing in it runs, or asks for anything. */
 export function svgOf({ width, height, shapes }: Scene): string {
   const origin = String(-MARGIN);
-  return html`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${origin} ${origin} ${width} ${height}" xml:space="preserve" style="white-space: pre; direction: ltr; unicode-bidi: bidi-override">
+  return html`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${origin} ${origin} ${width} ${height}" xml:space="preserve" style="white-space: pre">
 <rect x="${origin}" y="${origin}" width="${width}" height="${height}" fill="${color('bg-editor')}"/>
 ${shapes.map(svgShape)}</svg>
 `.text;
@@ -427,7 +427,7 @@ export function pngSize({ width, height }: Pick<Scene, 'width' | 'height'>) {
 let fonts: Promise<unknown> | null = null;
 
 /** The app's own fonts, which a worker does not have from the page. */
-function loadFonts(): Promise<unknown> {
+export function loadFonts(): Promise<unknown> {
   const set = (self as unknown as { fonts: FontFaceSet }).fonts;
   const family = (stack: string) => /"([^"]+)"/.exec(stack)?.[1] ?? stack;
   fonts ??= Promise.all(
@@ -440,7 +440,11 @@ function loadFonts(): Promise<unknown> {
       const face = new FontFace(name, `url(${JSON.stringify(url)})`, { weight, style });
       set.add(await face.load());
     }),
-  );
+  ).catch((e: unknown) => {
+    // The next image tries again.
+    fonts = null;
+    throw e;
+  });
   return fonts;
 }
 

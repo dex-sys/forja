@@ -14,7 +14,7 @@ import { PROJECT_SUFFIX } from '@shared/project-file';
 import { formatProtocolVersion, PROTOCOL_VERSION } from '@shared/protocol';
 import { CodeChannels } from '@shared/code';
 import { CallsChannels } from '@shared/calls';
-import { PictureChannels, type PictureFormat } from '@shared/picture';
+import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { FlowChannels } from '@shared/flow';
 import { NoteChannels } from '@shared/notes';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
@@ -184,7 +184,7 @@ async function saveTrace(html: string, name: string): Promise<TraceExportAnswer>
 
 const pictures = new PictureExport();
 
-async function choosePicture(name: string): Promise<PictureFormat | null> {
+async function choosePicture(name: string): Promise<PictureChosen | null> {
   const win = mainWindow;
   if (!win || dialogOpen) return null;
   dialogOpen = true;
@@ -457,7 +457,9 @@ handleFromApp(TraceChannels.export, appUrl, parseTraceExportArgs, saveTrace);
     calls.around(request, params),
   );
   handleFromApp(PictureChannels.choose, appUrl, parsePictureNameArgs, choosePicture);
-  handleFromApp(PictureChannels.save, appUrl, parsePictureArgs, (image) => pictures.save(image));
+  handleFromApp(PictureChannels.save, appUrl, parsePictureArgs, (file, image) =>
+    pictures.save(file, image),
+  );
   handleFromApp(CallsChannels.cancel, appUrl, parseCallsCancelArgs, (request) => {
     calls.cancel(request);
   });

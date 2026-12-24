@@ -29,7 +29,7 @@ import {
   type TreeNode,
 } from '@shared/protocol';
 import { CallsChannels, type CallsAnswer } from '@shared/calls';
-import { PictureChannels, type PictureFormat } from '@shared/picture';
+import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { CodeChannels, type UsagesSearch } from '@shared/code';
 import { NoteChannels } from '@shared/notes';
 import { FlowChannels, type FlowAnswer, type FlowView } from '@shared/flow';
@@ -189,11 +189,11 @@ const api = {
   },
   /** A graph saved as an image (S2-19): the user says where, then it is made and written. */
   picture: {
-    /** The format of the file chosen; null if none. */
-    choose: (name: string): Promise<PictureFormat | null> =>
-      ipcRenderer.invoke(PictureChannels.choose, name) as Promise<PictureFormat | null>,
-    save: (image: string | Uint8Array): Promise<void> =>
-      ipcRenderer.invoke(PictureChannels.save, image) as Promise<void>,
+    /** The file chosen, by its number, and its format; null if none. */
+    choose: (name: string): Promise<PictureChosen | null> =>
+      ipcRenderer.invoke(PictureChannels.choose, name) as Promise<PictureChosen | null>,
+    save: (file: number, image: string | Uint8Array): Promise<void> =>
+      ipcRenderer.invoke(PictureChannels.save, file, image) as Promise<void>,
   },
   /** The calls of a class (S2-18). `null`: cancelled, or another project opened. */
   calls: {

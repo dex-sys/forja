@@ -1,9 +1,9 @@
 import { PNG_MAX_PIXELS, PNG_MAX_SIDE } from '@shared/picture';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { call, fn } from './calls-fixtures';
 import { buildEgo } from './ego-model';
 import { buildFlow } from './flow-model';
-import { pngSize, sceneOf, svgOf, type PictureSource } from './picture';
+import { loadFonts, pngSize, sceneOf, svgOf, type PictureSource } from './picture';
 
 const HOSTILE = '</text><script>alert(1)</script>';
 const RLO = '\u202e';
@@ -19,6 +19,32 @@ const ego = (name: string): PictureSource => ({
 });
 
 const svg = (source: PictureSource) => svgOf(sceneOf(source));
+
+describe('the fonts of a PNG', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('are asked for again after a failure, and once they are there never again', async () => {
+    let [loads, fails] = [0, true];
+    vi.stubGlobal('self', { fonts: { add: () => undefined } });
+    vi.stubGlobal(
+      'FontFace',
+      class {
+        load(): Promise<unknown> {
+          loads++;
+          return fails ? Promise.reject(new Error('no font')) : Promise.resolve(this);
+        }
+      },
+    );
+    await expect(loadFonts()).rejects.toThrow('no font');
+    fails = false;
+    await expect(loadFonts()).resolves.toBeDefined();
+    const after = loads;
+    await loadFonts();
+    expect(loads).toBe(after);
+  });
+});
 
 describe('a graph as an image', () => {
   it('writes a name that reads as markup as text', () => {
@@ -37,7 +63,10 @@ describe('a graph as an image', () => {
     expect(text).toContain('U+202E');
     expect(text).toContain('U+0000');
     expect(text).toContain('text-decoration="underline">\u0430</tspan>');
-    expect(text).toContain('unicode-bidi: bidi-override');
+    // It is not inherited: every text says it.
+    const texts = text.match(/<text [^>]*>/g) ?? [];
+    expect(texts.length).toBeGreaterThan(2);
+    for (const of of texts) expect(of).toContain('direction: ltr; unicode-bidi: bidi-override');
     // The PNG is painted from the scene, with nothing that escapes it after.
     const painted = JSON.stringify(sceneOf(ego(`a${RLO}b`)));
     expect(painted).not.toContain(RLO);

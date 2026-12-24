@@ -341,8 +341,9 @@ final class Calls {
         ClassNode cls = arrow < 0 ? null : code.classOf(id.substring(0, arrow));
         if (cls != null) {
             MethodNode m = code.method(cls, id.substring(arrow + 2), new HashSet<>());
-            if (m == null || code.real(m) != m) throw new UnknownNodeException(id);
-            return Target.of(m);
+            if (m == null) throw new UnknownNodeException(id);
+            // A bridge is the function it stands for.
+            return Target.of(code.real(m));
         }
         var parts = OUTSIDE.matcher(id);
         if (!parts.matches()) throw new UnknownNodeException(id);
@@ -443,7 +444,8 @@ final class Calls {
         for (MethodNode m : code.mayCall(mth)) {
             if (m != mth && code.real(m) == m && calls(m, id)) return false;
         }
-        return true;
+        // The body of a lambda linked at run time: no instruction names it, but it does run.
+        return mth.getParentClass().getMethods().stream().noneMatch(m -> scan(m).dynamic);
     }
 
     /** The abstract functions that {@code mth} runs in place of: the other end of their edge. */

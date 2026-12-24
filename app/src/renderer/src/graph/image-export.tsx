@@ -1,55 +1,56 @@
-// "Export the image…" of a graph (S2-19): the user says where, the worker paints the whole graph
-// in the format chosen and the main process writes it.
+// "Export the image…" of a graph (S2-19), for the panes that draw one.
 import { ImageDown } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { ipcErrorMessage } from '../ipc';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { keysOf } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { IconButton } from '../ui/Button';
 import { iconProps } from '../ui/cx';
 import { pictureInWorker } from './draw-client';
+import { ImageExport } from './image-export-store';
 import type { PictureSource } from './picture';
 
 type Kind = PictureSource['kind'];
 type DrawingOf<K extends Kind> = Extract<PictureSource, { kind: K }>['drawing'];
 
-/** What is said of an export, for the drawing it was made of. */
-interface Said {
-  readonly drawing: object;
-  readonly text: string;
-  readonly failed: boolean;
+/** The export of each graph, by its store. */
+const all = new WeakMap<object, ImageExport>();
+
+function exportOf(graph: object): ImageExport {
+  let found = all.get(graph);
+  if (!found) {
+    found = new ImageExport({
+      choose: (name) => window.forja.picture.choose(name),
+      make: pictureInWorker,
+      save: (file, image) => window.forja.picture.save(file, image),
+    });
+    all.set(graph, found);
+  }
+  return found;
 }
 
-export function useImageExport<K extends Kind>(drawing: DrawingOf<K> | null, kind: K, name: string) {
-  const [said, setSaid] = useState<Said | null>(null);
-  const busy = useRef(false);
-  const exportImage = async (of: DrawingOf<K>) => {
-    if (busy.current) return;
-    busy.current = true;
-    setSaid(null);
-    try {
-      const format = await window.forja.picture.choose(name);
-      if (!format) return;
-      setSaid({ drawing: of, text: strings.picture.exporting, failed: false });
-      const { image, percent } = await pictureInWorker({ kind, drawing: of } as PictureSource, format);
-      await window.forja.picture.save(image);
-      setSaid({
-        drawing: of,
-        text: percent < 100 ? strings.picture.scaled(percent) : strings.picture.exported,
-        failed: false,
-      });
-    } catch (e) {
-      setSaid({ drawing: of, text: strings.picture.failed(ipcErrorMessage(e)), failed: true });
-    } finally {
-      busy.current = false;
-    }
-  };
-  // Another drawing takes away what was said of the one before.
-  const now = said?.drawing === drawing ? said : null;
+/**
+ * The export of the graph of store `graph`. What is said of it stays while `about` is the same:
+ * by default, the drawing.
+ */
+export function useImageExport<K extends Kind>(
+  graph: object,
+  drawing: DrawingOf<K> | null,
+  kind: K,
+  name: string,
+  about: unknown = drawing,
+) {
+  const made = exportOf(graph);
+  useSyncExternalStore(made.subscribe, made.snapshot);
+  useLayoutEffect(() => {
+    made.on(about);
+  }, [made, about]);
+  const said = made.of(about);
   return {
-    run: drawing ? () => void exportImage(drawing) : undefined,
-    said: now && !now.failed ? now.text : null,
-    problem: now?.failed ? now.text : null,
+    run: drawing
+      ? () => void made.run({ kind, drawing } as unknown as PictureSource, name)
+      : undefined,
+    said: said && !said.failed ? said.text : null,
+    problem: said?.failed ? said.text : null,
   };
 }
 

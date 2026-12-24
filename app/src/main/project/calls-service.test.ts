@@ -93,12 +93,17 @@ describe('the calls around functions', () => {
   it('takes what is shown, and what to open of it', () => {
     expect(parseAroundArgs([1, ['La;'], null, null, 0])).toEqual([1, none]);
     expect(parseAroundArgs([2, ['La;', 'Lb;'], 'Lb;', 'callers', 25])).toEqual([2, some]);
+    // Whatever the engine names goes back to it: a function of the APK may have any name.
+    const long = `La;->${'n'.repeat(60_000)}\0()V`;
+    expect(parseAroundArgs([3, ['La;', long], null, null, 0])[1].shown).toEqual(['La;', long]);
     const many = Array.from({ length: 501 }, () => 'La;');
     for (const bad of [
       [1],
       [1, [], null, null, 0],
       [1, many, null, null, 0],
-      [1, ['a\0'], null, null, 0],
+      [1, [''], null, null, 0],
+      [1, [1], null, null, 0],
+      [1, Array.from({ length: 100 }, () => long), null, null, 0],
       [1, 'La;', null, null, 0],
       [1, ['La;'], null, null, 1],
       [1, ['La;'], 'Lb;', 'callers', 25],

@@ -7,6 +7,7 @@ import {
   MAX_PICTURE_BYTES,
   PNG_MAX_PIXELS,
   PNG_MAX_SIDE,
+  type PictureChosen,
   type PictureFormat,
 } from '@shared/picture';
 import { writeAtomic, writeReason } from './atomic-write';
@@ -22,15 +23,19 @@ export function parsePictureNameArgs(args: readonly unknown[]): [string] {
   return [name];
 }
 
-/** `picture:save` takes the image: the text of an SVG, or the bytes of a PNG. */
-export function parsePictureArgs(args: readonly unknown[]): [string | Uint8Array] {
-  const [image] = args;
-  if (args.length !== 1 || !(typeof image === 'string' || image instanceof Uint8Array)) {
-    throw new Error('Expected an image');
+/** `picture:save` takes the file's number and the image: the text of an SVG, or a PNG's bytes. */
+export function parsePictureArgs(args: readonly unknown[]): [number, string | Uint8Array] {
+  const [file, image] = args;
+  if (
+    args.length !== 2 ||
+    typeof file !== 'number' ||
+    !(typeof image === 'string' || image instanceof Uint8Array)
+  ) {
+    throw new Error('Expected a file and an image');
   }
   const bytes = typeof image === 'string' ? Buffer.byteLength(image) : image.byteLength;
   if (bytes > MAX_PICTURE_BYTES) throw new Error('It is larger than 64 MB.');
-  return [image];
+  return [file, image];
 }
 
 /** The name the dialog proposes: the graph's is from the APK, so only plain characters stay. */
@@ -59,16 +64,17 @@ function checked(image: string | Uint8Array, format: PictureFormat): boolean {
 }
 
 export class PictureExport {
-  #chosen: { readonly path: string; readonly format: PictureFormat } | null = null;
+  /** The files chosen and not yet written: two graphs may be on their way at once. */
+  readonly #chosen = new Map<number, { readonly path: string; readonly format: PictureFormat }>();
+  #count = 0;
   readonly #files: ExportFiles;
 
   constructor(files: ExportFiles = fs) {
     this.#files = files;
   }
 
-  /** The format of the file the user chose; null if none. */
-  async choose(showSaveDialog: SaveDialog, name: string): Promise<PictureFormat | null> {
-    this.#chosen = null;
+  /** The file the user chose, by its number, and its format; null if none. */
+  async choose(showSaveDialog: SaveDialog, name: string): Promise<PictureChosen | null> {
     const path = await chooseFile(
       showSaveDialog,
       pictureFileName(name),
@@ -84,14 +90,15 @@ export class PictureExport {
     );
     if (path === null) return null;
     const format = extname(path).toLowerCase() === '.svg' ? 'svg' : 'png';
-    this.#chosen = { path, format };
-    return format;
+    const file = ++this.#count;
+    this.#chosen.set(file, { path, format });
+    return { file, format };
   }
 
-  /** Writes the image to the file just chosen, once. */
-  async save(image: string | Uint8Array): Promise<void> {
-    const chosen = this.#chosen;
-    this.#chosen = null;
+  /** Writes the image to the file chosen for it, once. */
+  async save(file: number, image: string | Uint8Array): Promise<void> {
+    const chosen = this.#chosen.get(file);
+    this.#chosen.delete(file);
     if (!chosen) throw new Error('No file was chosen.');
     if (!checked(image, chosen.format)) throw new Error('Invalid image');
     try {

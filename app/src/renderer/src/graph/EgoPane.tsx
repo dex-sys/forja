@@ -4,6 +4,7 @@ import { Redo2, Undo2 } from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useMemo,
   useImperativeHandle,
   useRef,
   useSyncExternalStore,
@@ -79,7 +80,9 @@ export function EgoPane({
 
   const { problem, stopWaiting, openPlace, openDeclaration, showFlow, pressFunction, openLine } =
     useCodeLinks({ drawing, behind, onOpen, onFlow });
-  const exported = useImageExport(drawing, 'ego', `calls-of-${name}`);
+  // The counts that arrive make another drawing of the same boxes.
+  const shown = useMemo(() => drawing?.boxes.map((b) => b.id).join('\n'), [drawing]);
+  const exported = useImageExport(store, drawing, 'ego', `calls-of-${name}`, shown);
   const select = useCallback(
     (id: string) => {
       store.select(id);
@@ -100,6 +103,11 @@ export function EgoPane({
     },
     [store],
   );
+  // Brought back by the history after its tab was closed, it goes on with what was missing.
+  useEffect(() => {
+    void store.load();
+  }, [store]);
+
   // What was asked to be seen comes into sight, once there is a view to move.
   useEffect(() => {
     if (!state.reveal || !state.transform || !drawing) return;
