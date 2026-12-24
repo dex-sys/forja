@@ -154,9 +154,9 @@ final class Renames {
     }
 
     /** Unloads the classes jadx processed apart from the ones it writes them in. */
-    void unloadInlined(Collection<ClassNode> tops) {
+    void unloadInlined(Collection<ClassNode> tops, LoadMarks marks) {
         for (ClassNode top : tops) {
-            for (ClassNode cls : inlined.getOrDefault(top, List.of())) cls.unload();
+            for (ClassNode cls : inlined.getOrDefault(top, List.of())) marks.unload(cls);
         }
     }
 
