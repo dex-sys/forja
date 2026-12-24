@@ -69,3 +69,12 @@
   flex: none;
   width: 14px;
 }
+.failed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+}
+.failed p {
+  margin: 0;
+}

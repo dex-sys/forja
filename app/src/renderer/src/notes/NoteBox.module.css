@@ -50,3 +50,8 @@
   color: var(--color-fg-muted);
   font-size: var(--size-xs);
 }
+.full {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--size-sm);
+}

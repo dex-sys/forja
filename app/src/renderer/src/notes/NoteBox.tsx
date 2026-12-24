@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
-import { MAX_NOTE_TEXT } from '@shared/project-file';
+import { MAX_NOTE_TEXT, MAX_NOTES } from '@shared/project-file';
+import { formatCount } from '../format';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
@@ -14,7 +15,8 @@ interface NoteBoxProps {
   readonly isNew: boolean;
   /** Each change of the text, for what has to keep it if the box goes. */
   readonly onDraft?: (text: string) => void;
-  readonly onSave: (text: string) => void;
+  /** False if there is no room for the note: the box stays, and says so. */
+  readonly onSave: (text: string) => boolean;
   readonly onDelete: () => void;
   readonly onCancel: () => void;
   readonly style?: CSSProperties;
@@ -37,6 +39,10 @@ export function NoteBox({
   ref,
 }: NoteBoxProps) {
   const [text, setText] = useState(initial);
+  const [full, setFull] = useState(false);
+  const save = () => {
+    setFull(!onSave(text));
+  };
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const at = field.current;
@@ -57,6 +63,7 @@ export function NoteBox({
     <div
       ref={ref}
       role="dialog"
+      data-modeless
       aria-label={label}
       className={cx(styles.box)}
       style={style}
@@ -85,7 +92,7 @@ export function NoteBox({
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.nativeEvent.isComposing) return;
           e.preventDefault();
-          onSave(text);
+          save();
         }}
       />
       <div className={cx(styles.foot)}>
@@ -93,14 +100,13 @@ export function NoteBox({
           {strings.notes.hint}
         </p>
         {!isNew && <Button onPress={onDelete}>{strings.notes.delete}</Button>}
-        <Button
-          onPress={() => {
-            onSave(text);
-          }}
-        >
-          {strings.notes.save}
-        </Button>
+        <Button onPress={save}>{strings.notes.save}</Button>
       </div>
+      {full && (
+        <p role="alert" className={cx(styles.full)}>
+          {strings.notes.full(formatCount(MAX_NOTES))}
+        </p>
+      )}
     </div>
   );
 }

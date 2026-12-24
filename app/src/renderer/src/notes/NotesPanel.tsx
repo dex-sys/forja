@@ -1,5 +1,12 @@
 import { Pencil, Search, Trash2, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   Button as AriaButton,
   Collection,
@@ -17,11 +24,13 @@ import { GroupContent, RESULT_LAYOUT, ResultRow } from '../code/ResultRows';
 import { TreeLayout } from '../project/tree/tree-layout';
 import { matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
+import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
 import { isGlyphKind, KindGlyph } from '../ui/KindGlyph';
 import { OddName } from '../ui/OddName';
 import { TextField } from '../ui/TextField';
 import { treeClass } from '../ui/TreeRow';
+import { onSaveDrafts } from './drafts';
 import { NoteBox } from './NoteBox';
 import { memberName, rowName } from './names';
 import { listNotes, type NoteRow } from './list';
@@ -73,7 +82,7 @@ type Row =
  * shows one in the code, F2 edits it here and Delete deletes it.
  */
 export function NotesPanel({ store, onOpen, onLeave, onClose }: NotesPanelProps) {
-  const { edits, names, unread } = useSyncExternalStore(store.subscribe, store.snapshot);
+  const { edits, names, failed, unread } = useSyncExternalStore(store.subscribe, store.snapshot);
   const { notes } = edits;
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<ReadonlySet<Key>>(new Set());
@@ -81,7 +90,7 @@ export function NotesPanel({ store, onOpen, onLeave, onClose }: NotesPanelProps)
   const [editing, setEditing] = useState<{ readonly id: string; readonly top: number } | null>(null);
   const panel = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const draft = useRef<{ readonly id: string; readonly from: string; text: string } | null>(null);
+  const draft = useRef<{ readonly note: Note; text: string } | null>(null);
   const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -137,6 +146,9 @@ export function NotesPanel({ store, onOpen, onLeave, onClose }: NotesPanelProps)
   const ready = !listed.loading && (total === 0 || room > 0);
   const first = useRef(true);
   useEffect(() => {
+    if (failed) panel.current?.focus();
+  }, [failed]);
+  useEffect(() => {
     if (!ready || !first.current) return;
     first.current = false;
     panel.current?.focus();
@@ -150,15 +162,27 @@ export function NotesPanel({ store, onOpen, onLeave, onClose }: NotesPanelProps)
     const entry = entries.get(String(key));
     if (entry?.found) onOpen(entry.note, entry.found);
   };
+  /** Closes the box. What was written in it is saved, as nothing says to drop it. */
+  const keepDraft = () => {
+    const now = draft.current;
+    draft.current = null;
+    setEditing(null);
+    if (now && now.text !== now.note.text && now.text.trim() !== '') store.write(now.note, now.text);
+  };
   const edit = (key: string) => {
     const entry = entries.get(key);
+    if (entry && entry.note.id === draft.current?.note.id) {
+      box.current?.querySelector('textarea')?.focus();
+      return;
+    }
     const row = [...(list.current?.querySelectorAll<HTMLElement>('[role=row][data-key]') ?? [])].find(
       (r) => r.dataset.key === key,
     );
     const around = panel.current?.getBoundingClientRect();
     if (!entry || !around) return;
     const top = row ? row.getBoundingClientRect().top - around.top : 0;
-    draft.current = { id: entry.note.id, from: entry.note.text, text: entry.note.text };
+    keepDraft();
+    draft.current = { note: entry.note, text: entry.note.text };
     setEditing({ id: entry.note.id, top });
   };
   const remove = (id: string) => {
@@ -166,6 +190,10 @@ export function NotesPanel({ store, onOpen, onLeave, onClose }: NotesPanelProps)
     const keys: string[] = [...entries.keys()];
     const at = keys.indexOf(`note:${id}`);
     const next = keys[at + 1] ?? keys[at - 1];
+    if (draft.current?.note.id === id) {
+      draft.current = null;
+      setEditing(null);
+    }
     store.delete(id);
     if (next !== undefined) focusRow(next);
     else panel.current?.focus();
@@ -238,7 +266,7 @@ export function NotesPanel({ store, onOpen, onLeave, onClose }: NotesPanelProps)
     const onPress = (e: PointerEvent) => {
       if (box.current?.contains(e.target as Node)) return;
       const now = draft.current;
-      if (!now || now.text === now.from) {
+      if (!now || now.text === now.note.text) {
         draft.current = null;
         setEditing(null);
       }
@@ -248,16 +276,26 @@ export function NotesPanel({ store, onOpen, onLeave, onClose }: NotesPanelProps)
       window.removeEventListener('pointerdown', onPress, true);
     };
   }, [editing]);
-  // The panel goes with a box open: what was written is saved, as nothing says to drop it.
-  useEffect(
-    () => () => {
-      const now = draft.current;
-      if (now && now.text !== now.from && now.text.trim() !== '') {
-        store.write({ id: now.id }, now.text);
-      }
-    },
-    [store],
-  );
+  // Its note is not there any more (undone, or the file was read again), the panel goes, or the
+  // project is about to close or to be saved.
+  const keep = useRef(keepDraft);
+  useLayoutEffect(() => {
+    keep.current = keepDraft;
+  });
+  const gone = editing !== null && !edited;
+  useEffect(() => {
+    if (gone) keep.current();
+  }, [gone]);
+  useEffect(() => {
+    const save = () => {
+      keep.current();
+    };
+    const forget = onSaveDrafts(save);
+    return () => {
+      forget();
+      save();
+    };
+  }, []);
   const closeEditor = () => {
     const id = editing?.id;
     draft.current = null;
@@ -297,6 +335,17 @@ export function NotesPanel({ store, onOpen, onLeave, onClose }: NotesPanelProps)
       </header>
       {notes.length === 0 ? (
         <p className={cx(styles.hint)}>{strings.notes.empty}</p>
+      ) : listed.loading && failed ? (
+        <div role="alert" className={cx(styles.failed)}>
+          <p>{strings.notes.failed}</p>
+          <Button
+            onPress={() => {
+              store.retry();
+            }}
+          >
+            {strings.notes.again}
+          </Button>
+        </div>
       ) : listed.loading ? (
         <p className={cx(styles.hint)}>{strings.notes.loading}</p>
       ) : total === 0 ? (
@@ -352,12 +401,13 @@ export function NotesPanel({ store, onOpen, onLeave, onClose }: NotesPanelProps)
           isNew={false}
           style={{ left: 32, top: Math.max(0, editing.top - 80) }}
           onSave={(text) => {
-            store.write({ id: edited.id }, text);
+            if (!store.write(edited, text)) return false;
             if (text.trim() === '') {
               draft.current = null;
               setEditing(null);
               panel.current?.focus();
             } else closeEditor();
+            return true;
           }}
           onDelete={() => {
             draft.current = null;

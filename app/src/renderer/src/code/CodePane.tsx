@@ -415,25 +415,26 @@ export function CodePane({
     [ready],
   );
   const placed = useNotePlaces(shownClass, saved?.edits.notes ?? NO_NOTES);
+  // A box outlives its store when the project's file is read again: it writes in the new one.
+  const storeNow = useRef(store);
+  useLayoutEffect(() => {
+    storeNow.current = store;
+  }, [store]);
   const codeNotes = useMemo<CodeNotes | null>(
     () =>
       store && saved && shownClass
         ? {
             placed,
-            anchorAt: (position) =>
-              window.forja.notes.anchor(
-                nextRequest(),
-                shownClass.classId,
-                shownClass.view,
-                position,
-              ),
-            noteOn: (anchor) => noteAt(store.snapshot().edits.notes, anchor),
-            write: (anchor, id, text) => {
-              const there = store.snapshot().edits.notes.some((n) => n.id === id);
-              store.write(id !== undefined && there ? { id } : { anchor }, text);
+            // A line that cannot be asked about is of its class: what is written has a place.
+            anchorAt: async (position) => {
+              const { classId, view } = shownClass;
+              const asked = window.forja.notes.anchor(nextRequest(), classId, view, position);
+              return (await asked.catch(() => null)) ?? { node: classId, offset: null };
             },
+            noteOn: (anchor) => noteAt(store.snapshot().edits.notes, anchor),
+            write: (target, text) => (storeNow.current ?? store).write(target, text),
             remove: (id) => {
-              store.delete(id);
+              (storeNow.current ?? store).delete(id);
             },
             member: (node) => {
               store.describe([node]);

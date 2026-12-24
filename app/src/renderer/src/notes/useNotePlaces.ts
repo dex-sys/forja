@@ -50,6 +50,8 @@ export function useNotePlaces(
     let live = true;
     void window.forja.notes
       .places(request, classId, view, anchors)
+      // Not drawn, then: the panel has them all, and the next change asks again.
+      .catch(() => null)
       .then((found) => {
         if (!live || !found) return;
         setKnown((was) => {

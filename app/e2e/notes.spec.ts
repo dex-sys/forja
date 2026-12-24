@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
 import {
   answerOpenDialog,
   caretIn,
@@ -15,7 +15,9 @@ import {
   openFromFilter,
   projectOpen,
   screen,
+  tabs,
   test,
+  TRACE_APK,
   type Forja,
 } from './helpers';
 
@@ -325,6 +327,273 @@ test('a note from a project file is painted as text, whatever it holds', async (
     '3 notes. 1 entry of the file is not a note; it is kept as it is.',
   );
   await screen(page, '31-8-hostile-panel');
+});
+
+interface Handlers {
+  readonly _invokeHandlers: Map<string, (...args: unknown[]) => unknown>;
+}
+
+/** The answers of `channel` wait until `letGo`. */
+async function hold(app: ElectronApplication, channel: string): Promise<void> {
+  await app.evaluate(({ ipcMain }, name) => {
+    const handlers = (ipcMain as unknown as Handlers)._invokeHandlers;
+    const real = handlers.get(name);
+    if (!real) throw new Error(`No handler for ${name}`);
+    const gate = new Promise<void>((done) => {
+      Object.assign(globalThis, { letGo: done });
+    });
+    handlers.set(name, async (...args) => {
+      await gate;
+      return real(...args);
+    });
+  }, channel);
+}
+const letGo = (app: ElectronApplication) =>
+  app.evaluate(() => {
+    (globalThis as unknown as { letGo: () => void }).letGo();
+  });
+
+/** `channel` fails the first `times` it is asked with `text` among what it is asked. */
+async function failing(
+  app: ElectronApplication,
+  channel: string,
+  text: string,
+  times: number,
+): Promise<void> {
+  await app.evaluate(
+    ({ ipcMain }, { name, wanted, count }) => {
+      const handlers = (ipcMain as unknown as Handlers)._invokeHandlers;
+      const real = handlers.get(name);
+      if (!real) throw new Error(`No handler for ${name}`);
+      let left = count;
+      handlers.set(name, (event, ...args) => {
+        if (left <= 0 || !JSON.stringify(args).includes(wanted)) return real(event, ...args);
+        left--;
+        return Promise.reject(new Error('Injected failure'));
+      });
+    },
+    { name: channel, wanted: text, count: times },
+  );
+}
+
+test('what is being written is kept when Forja closes or reads the project again', async ({
+  launch,
+}) => {
+  const first = await launch();
+  const editor = await greeter(first.page);
+  await caretIn(editor, 'count', 1);
+  await editor.press(';');
+  await expect(field(first.page)).toBeFocused();
+  await first.page.keyboard.type('half written');
+  await first.app.close();
+
+  const again = await launch({ home: first.home, open: false });
+  const { app, page } = again;
+  const greet = `${id('Greeter').slice(0, -1)};->greet(Ljava/lang/String;)Ljava/lang/String;`;
+  await answerOpenDialog(app, again.apk);
+  await page.keyboard.press('Control+o');
+  await projectOpen(page);
+  await expect(drawn(page)).toHaveText('half written');
+
+  // A project file changed by something else, with a box open: "Reload it".
+  await withNotes(again, 'Greeter', [note('a', greet, 'from the file')]);
+  await expect(drawn(page)).toHaveText('from the file');
+  await app.evaluate(({ dialog }) => {
+    const answer = new Promise<void>((done) => {
+      Object.assign(globalThis, { letGo: done, asked: 0 });
+    });
+    dialog.showMessageBox = async () => {
+      (globalThis as unknown as { asked: number }).asked++;
+      await answer;
+      return { response: 0, checkboxChecked: false };
+    };
+  });
+  const path = join(again.home, 'given.forja.json');
+  const file = JSON.parse(readFileSync(path, 'utf8')) as { notes: object[] };
+  file.notes.push(note('b', `${id('Greeter')}->brand()Ljava/lang/String;`, 'by a colleague'));
+  writeFileSync(path, JSON.stringify(file));
+  const code2 = code(page, 'Greeter.java');
+  await caretIn(code2, 'count', 1);
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { asked: number }).asked), {
+      timeout: 15_000,
+    })
+    .toBe(1);
+  await code2.press(';');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('mine too');
+  await letGo(app);
+  await expect(lineOf(page, 'by a colleague')).toHaveCount(1);
+  if (await box(page).isVisible()) await field(page).press('Enter');
+  await expect(lineOf(page, 'mine too')).toContainText('count++');
+  await expect(drawn(page)).toHaveCount(3);
+  await expect.poll(() => readFileSync(path, 'utf8'), { timeout: 15_000 }).toContain('mine too');
+});
+
+test('an open box keeps its text and lets the keys of the app work', async ({ launch }) => {
+  const forja = await launch({ open: false });
+  const { page } = forja;
+  const of = (name: string) => `${id('Greeter')}->${name}`;
+  await withNotes(forja, 'Greeter', [
+    note('a', of('greet(Ljava/lang/String;)Ljava/lang/String;'), 'the first'),
+    note('b', of('brand()Ljava/lang/String;'), 'the second'),
+  ]);
+  await expect(drawn(page)).toHaveCount(2);
+
+  // Another note of the panel, with this one changed: this one is saved.
+  await page.keyboard.press('Control+Shift+N');
+  await expect(row(page, 'the first')).toBeVisible();
+  await row(page, 'the first').focus();
+  await page.keyboard.press('F2');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type(', changed');
+  await row(page, 'the second').getByRole('button', { name: /^Edit the note on/ }).click();
+  await expect(field(page)).toHaveValue('the second');
+  await expect(row(page, 'the first, changed')).toBeVisible();
+  // Deleted from its row with its box open: it does not come back.
+  await page.keyboard.type(' too');
+  await row(page, 'the second').getByRole('button', { name: /^Delete the note on/ }).click();
+  await expect(box(page)).toBeHidden();
+  await expect(panel(page).getByRole('status')).toHaveText('1 note.');
+
+  // The box is not a dialog over the app: its shortcuts go on, and the text waits.
+  const editor = code(page, 'Greeter.java');
+  await caretIn(editor, 'count', 1);
+  await editor.press(';');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('waiting');
+  await page.keyboard.press('Control+Shift+F');
+  await expect(page.getByRole('textbox', { name: 'Search for' })).toBeFocused();
+  await page.keyboard.press('Control+Tab');
+  await expect(editor).toBeVisible();
+  await expect(field(page)).toHaveValue('waiting');
+  await field(page).press('Enter');
+  await expect(lineOf(page, 'waiting')).toContainText('count++');
+});
+
+test('a note that is slow to find does not take the user back to it', async ({ launch }) => {
+  const forja = await launch({ open: false });
+  const { app, page } = forja;
+  await withNotes(forja, 'Greeter', [
+    note('a', `${id('LongList')}->step05()Ljava/lang/String;`, 'far away'),
+  ]);
+  await page.keyboard.press('Control+Shift+N');
+  await expect(row(page, 'far away')).toBeVisible();
+  await hold(app, 'notes:places');
+  await row(page, 'far away').focus();
+  await page.keyboard.press('Enter');
+  await openFromFilter(page, 'MainActivity', id('MainActivity'));
+  await expect(code(page, 'MainActivity.java')).toBeFocused();
+  await letGo(app);
+  await page.waitForTimeout(1_000);
+  await expect(code(page, 'MainActivity.java')).toBeFocused();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(code(page, 'Greeter.java')).toBeVisible();
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect(code(page, 'MainActivity.java')).toBeVisible();
+});
+
+test('what the engine cannot answer about a note is said, and loses none', async ({ launch }) => {
+  const forja = await launch({ open: false });
+  const { app, page } = forja;
+  const greet = `${id('Greeter')}->greet(Ljava/lang/String;)Ljava/lang/String;`;
+  await failing(app, 'notes:describe', 'greet', 1);
+  // Its iget, which Java does not write.
+  await withNotes(forja, 'Greeter', [note('a', greet, 'reads it first', 0)]);
+  await expect(drawn(page)).toHaveCount(1);
+  await page.keyboard.press('Control+Shift+N');
+  await expect(panel(page).getByRole('alert')).toContainText('could not be read');
+  await panel(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(row(page, 'reads it first')).toBeVisible();
+
+  // No smali: the Java statement it is part of is still somewhere to go.
+  await failing(app, 'notes:places', 'smali', 1);
+  await row(page, 'reads it first').focus();
+  await page.keyboard.press('Enter');
+  await expect(code(page, 'Greeter.java')).toBeFocused();
+  await expect(caretLine(page)).toHaveText('12');
+
+  // What the line is on fails: the note goes on the class, and the box says so.
+  const editor = code(page, 'Greeter.java');
+  await failing(app, 'notes:anchor', 'Greeter', 1);
+  await caretIn(editor, 'concat');
+  await editor.press(';');
+  await page.keyboard.type('not lost');
+  await expect(box(page)).toHaveAccessibleName('Note on Greeter');
+  await expect(field(page)).toHaveValue('not lost');
+  await page.keyboard.press('Escape');
+});
+
+test('keys typed elsewhere while a box is on its way are not the note’s', async ({ launch }) => {
+  const { app, page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'MainActivity', id('MainActivity'));
+  await expect(code(page, 'MainActivity.java')).toBeFocused();
+  await page.keyboard.press('Control+Shift+Enter');
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  const editor = code(page, 'Greeter.java');
+  await expect(editor).toBeFocused();
+  await hold(app, 'notes:anchor');
+  await caretIn(editor, 'count', 1);
+  await editor.press(';');
+  await page.keyboard.press('Control+f');
+  const find = page.getByRole('textbox', { name: 'Find' });
+  await expect(find).toBeFocused();
+  await page.keyboard.type('Hello');
+  await expect(find).toHaveValue('Hello');
+  await letGo(app);
+  await page.waitForTimeout(500);
+  await expect(box(page)).toBeHidden();
+  await expect(find).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  // Typed for the note, and then another class before the box could come: it is a note there.
+  await hold(app, 'notes:anchor');
+  await caretIn(editor, 'count', 1);
+  await editor.press(';');
+  await page.keyboard.type('typed in time');
+  await tabs(page).filter({ hasText: 'MainActivity' }).click();
+  await expect(code(page, 'MainActivity.java')).toBeVisible();
+  await letGo(app);
+  await tabs(page).filter({ hasText: 'Greeter' }).click();
+  await expect(lineOf(page, 'typed in time')).toContainText('count++');
+});
+
+test('one project’s notes are never another’s, and a full one says so', async ({ launch }) => {
+  test.slow();
+  const forja = await launch({ open: false });
+  const { app, page } = forja;
+  await withNotes(
+    forja,
+    'Greeter',
+    Array.from({ length: 10_000 }, (_, i) =>
+      note(String(i), `${id('LongList')}->step05()Ljava/lang/String;`, `number ${String(i)}`),
+    ),
+  );
+  const editor = code(page, 'Greeter.java');
+  await caretIn(editor, 'count', 1);
+  await editor.press(';');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('one too many');
+  await page.keyboard.press('Enter');
+  await expect(box(page).getByRole('alert')).toContainText('10,000 notes');
+  await expect(field(page)).toHaveValue('one too many');
+  await screen(page, '31-9-full');
+  await page.keyboard.press('Escape');
+
+  // The next project's own work never comes: its notes are not these.
+  await app.evaluate(({ ipcMain }) => {
+    (ipcMain as unknown as Handlers)._invokeHandlers.set('project:work', () =>
+      Promise.resolve(null),
+    );
+  });
+  await answerOpenDialog(app, TRACE_APK);
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('banner')).toContainText('forja-trace.apk');
+  await projectOpen(page);
+  await page.keyboard.press('Control+Shift+N');
+  await page.waitForTimeout(500);
+  await expect(panel(page)).toBeHidden();
 });
 
 test('a class with 1,000 notes stays quick', async ({ launch }, info) => {

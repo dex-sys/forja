@@ -27,7 +27,9 @@ import {
 } from './code-model';
 import type { Note } from '@shared/project-file';
 import type { NoteAnchor } from '@shared/protocol';
+import { onSaveDrafts } from '../notes/drafts';
 import { NoteBox } from '../notes/NoteBox';
+import type { NoteTarget } from '../notes/store';
 import { setNotes, type PlacedNote } from './note-marks';
 import { CodeMenu, type CodeMenuState } from './CodeMenu';
 import styles from './CodeView.module.css';
@@ -52,11 +54,11 @@ export type CodeCommands = Partial<
 /** The notes of the code on screen (S3-05); none for a file of the APK. */
 export interface CodeNotes {
   readonly placed: readonly PlacedNote[];
-  /** What a note on the line of `pos` is tied to; `null` if that cannot be known now. */
-  readonly anchorAt: (pos: number) => Promise<NoteAnchor | null>;
+  /** What a note on the line of `pos` is tied to; its class if that cannot be known now. */
+  readonly anchorAt: (pos: number) => Promise<NoteAnchor>;
   readonly noteOn: (anchor: NoteAnchor) => Note | undefined;
-  /** Writes the note `id`, or a new one on `anchor` if there is none. */
-  readonly write: (anchor: NoteAnchor, id: string | undefined, text: string) => void;
+  /** Writes a note, or a new one. False if there is no room for it. */
+  readonly write: (target: NoteTarget, text: string) => boolean;
   readonly remove: (id: string) => void;
   /** How what `node` names is called. */
   readonly member: (node: string) => string;
@@ -75,13 +77,22 @@ interface OpenBox {
 }
 
 /**
- * Keeps what is typed while the engine says what a new box is on: it goes in the box, and the
- * code does not take it as its keys. `end` gives it, or `null` if Esc called the box off.
+ * Keeps what is typed in the code while the engine says what a new box is on: it goes in the box,
+ * and the code does not take it as its keys. `end` gives it, or `null` if Esc called the box off,
+ * and whether the user went on to type somewhere else.
  */
-function holdTyping() {
+function holdTyping(code: HTMLElement) {
   let typed: string | null = '';
+  let left = false;
   const onKey = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || typed === null) return;
+    if (typed === null || e.key === 'Control' || e.key === 'Shift') return;
+    // A menu that asked for the box gives the focus to the page first, and then to the code.
+    const to = e.composedPath();
+    if (!to.includes(code) && to[0] !== document.body) {
+      left ||= to.some((el) => el instanceof Element && el.matches('input, textarea'));
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') typed = null;
     else if (e.key.length === 1) typed += e.key;
     else return;
@@ -92,7 +103,7 @@ function holdTyping() {
   return {
     end: () => {
       window.removeEventListener('keydown', onKey, true);
-      return typed;
+      return { typed, left };
     },
   };
 }
@@ -297,7 +308,7 @@ export function CodeView({
   const keepDraft = () => {
     const now = writing.current;
     if (now && dirty() && now.draft.trim() !== '') {
-      now.box.notes.write(now.box.anchor, now.box.note?.id, now.draft);
+      now.box.notes.write({ ...now.box.anchor, id: now.box.note?.id }, now.draft);
     }
     closeBox();
   };
@@ -372,7 +383,7 @@ export function CodeView({
     note: (pos) => {
       const current = view.current;
       const notes = latest.current.notes;
-      if (!current || !notes) return;
+      if (!current || !notes || !host.current) return;
       if (writing.current) {
         focusBox();
         return;
@@ -381,16 +392,21 @@ export function CodeView({
       const { doc } = current.state;
       const line = doc.lineAt(pos);
       coming.current = true;
-      const held = holdTyping();
-      const asked = notes.anchorAt(line.from).catch(() => null);
-      void asked.then((anchor) => {
+      const held = holdTyping(host.current);
+      const drawnThere = drawnOn(current, line.from)?.note;
+      void notes.anchorAt(line.from).then((anchor) => {
         coming.current = false;
-        const typed = held.end();
-        // Called off, or another code or another box meanwhile.
-        if (typed === null || !anchor || current.state.doc !== doc || writing.current) return;
+        const { typed, left } = held.end();
+        if (typed === null) return;
+        // The user is elsewhere by now: no box calls them back, and what was typed is a note.
         const now = latest.current.notes;
-        if (!now) return;
-        const note = now.noteOn(anchor) ?? drawnOn(current, line.from)?.note ?? null;
+        if (left || !now || current.state.doc !== doc || writing.current) {
+          const note = notes.noteOn(anchor) ?? drawnThere;
+          if (typed.trim() === '') return;
+          notes.write({ ...(note ?? anchor), id: note?.id }, (note?.text ?? '') + typed);
+          return;
+        }
+        const note = now.noteOn(anchor) ?? drawnThere ?? null;
         // At once: the box has the focus before another key can come.
         flushSync(() => {
           openBox({
@@ -562,6 +578,14 @@ export function CodeView({
     view.current?.focus();
   };
 
+  // The project is about to close, or to be saved: what is in the box goes with it.
+  useEffect(() => {
+    if (!box) return;
+    return onSaveDrafts(() => {
+      keep.current();
+    });
+  }, [box]);
+
   // The search, in this code: on each new text or option (S2-08). As the text is typed, the
   // selection goes to the nearest match, as in any editor; a new class keeps its caret.
   const searched = useRef(find);
@@ -698,8 +722,9 @@ export function CodeView({
             if (writing.current) writing.current.draft = draft;
           }}
           onSave={(text) => {
-            box.notes.write(box.anchor, box.note?.id, text);
+            if (!box.notes.write({ ...box.anchor, id: box.note?.id }, text)) return false;
             endBox();
+            return true;
           }}
           onDelete={() => {
             if (box.note) box.notes.remove(box.note.id);

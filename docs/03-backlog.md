@@ -322,7 +322,8 @@ Del PO:
 6. Si la vista no escribe esa instrucción, la nota sale en la sentencia a la que pertenece, y se dice.
 7. Deshacer y rehacer los cambios de notas (Ctrl+Z, Ctrl+Mayús+Z); en un campo de texto esas teclas siguen
    siendo del campo.
-8. Una caja con cambios no se cierra con un clic fuera: solo guardar o Esc.
+8. Una caja con cambios no se cierra con un clic fuera. Si se va su código, se cierra la app o se guarda el
+   proyecto, lo escrito se guarda como nota: solo Esc lo descarta.
 9. Las de símbolos que este APK no tiene se conservan y el panel las enseña aparte.
 10. El texto de una nota o de un nombre nunca se interpreta, y los caracteres invisibles y bidi se ven.
 11. Nada bloquea la ventana más de 50 ms. Con 1.000 notas en una clase, guardar una o abrir el panel está

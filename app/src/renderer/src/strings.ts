@@ -308,6 +308,10 @@ export const strings = {
     empty: 'No notes yet. Press ; on a line of the code to add one.',
     noMatch: (query: string) => `No note matches “${query}”.`,
     loading: 'Reading the notes…',
+    failed: 'What the notes are on could not be read.',
+    again: 'Try again',
+    full: (most: string) =>
+      `This project has ${most} notes, the most it can keep. Delete one to save this one.`,
     count: (n: number) => `${String(n)} ${n === 1 ? 'note' : 'notes'}.`,
     unread: (n: number) =>
       n === 1

@@ -73,6 +73,9 @@ conoce: la dibuja la app.
 - **En el editor** (`code/note-marks.ts`) cada nota es un widget tras el final de la línea y una marca junto
   al número; el texto se pone como texto, con los caracteres invisibles y bidi a la vista. Solo se piden las
   líneas al mostrar una clase, y después las de las notas nuevas.
+- **Lo que se está escribiendo** no se pierde: las cajas abiertas se apuntan en `notes/drafts.ts`, y el
+  renderer las guarda antes de responder a la recogida del main (al cerrar, abrir otro APK o guardar). La
+  caja no es modal (`data-modeless`): los atajos de la app siguen.
 - **El panel** (`notes/NotesPanel`) comparte sitio y aspecto con el de usos. Toma las filas por tandas (una
   por fotograma) para que miles de notas no paren la ventana.
 

@@ -169,7 +169,7 @@ export function App() {
   const [restored, setRestored] = useState<number | null>(null);
   // The notes of that session (S3-05), and whether their panel is on show in place of the
   // usages one.
-  const [notes, setNotes] = useState<NotesStore | null>(null);
+  const [notesOf, setNotes] = useState<{ readonly project: string; readonly store: NotesStore }>();
   const [notesOpen, setNotesOpen] = useState<string | null>(null);
   // The notice about the project's file that was closed, by its session.
   const [noticed, setNoticed] = useState<number | null>(null);
@@ -189,6 +189,11 @@ export function App() {
   let travel: ((by: -1 | 1) => void) | null = null;
   // Go to class or symbol (S2-05), mounted with the open project.
   const goTo = useRef<GoToSymbolHandle>(null);
+  // Where a note of the panel lands (S3-05): how to go, from the last render, and where the user is.
+  interface Landing { readonly place: string; readonly go: (to: Visit<CodeTarget>) => void }
+  const landingRef = useRef<Landing | null>(null);
+  let landing: Landing | null = null;
+  const noteTurn = useRef(0);
   const tabKeyRef = useRef<((key: TabKey) => boolean) | null>(null);
   let onTabKey: ((key: TabKey) => boolean) | null = null;
   // What the other shortcuts do with the project on screen (none without one).
@@ -281,7 +286,10 @@ export function App() {
     const set = restore(work.ui);
     const tab = activeTab(set);
     setRestored(work.session);
-    setNotes(newNotes(work.session, work.notes, work.unread));
+    setNotes({
+      project: openProject,
+      store: newNotes(work.session, work.notes, work.unread),
+    });
     setTabs({ project: openProject, set });
     setHistory({
       project: openProject,
@@ -337,6 +345,7 @@ export function App() {
       const active = activeTab(tabsHere);
       const usagesHere = usages?.project === projectKey ? usages.request : undefined;
       const historyHere = history?.project === projectKey ? history.history : emptyHistory;
+      const notes = notesOf?.project === projectKey ? notesOf.store : null;
       // `active` stays the class under the Search tab: its code stays mounted behind it.
       const searchHere = searchTab?.project === projectKey ? searchTab : CLOSED_SEARCH;
       const searching = isSearchInFront(searchHere, tabsHere.tabs.length);
@@ -489,14 +498,28 @@ export function App() {
         codePane.current?.focus();
       };
       // From a note of the panel to its line: in Java if it is exact there, else in smali.
+      // Where the user is once the engine has answered, and another note asked for meanwhile, are
+      // of a later render: if either changed, there is nowhere to take them.
+      const place = `${String(active?.id)} ${String(historyHere.index)}/${String(historyHere.visits.length)} ${String(searching)}`;
+      landing = { place, go };
       const openNote = async ({ node, offset }: Note, { classId }: NodeDescription) => {
+        const turn = ++noteTurn.current;
         const anchors = [{ node, offset: offset ?? null }];
-        const at = async (view: 'java' | 'smali') =>
-          (await window.forja.notes.places(nextRequest(), classId, view, anchors))?.[0] ?? null;
-        const java = await at('java').catch(() => null);
-        const other = java?.exact ? null : await at('smali');
-        const place = other?.exact || !java ? other : java;
-        if (place) openAt(classId, { at: place.start, view: place === java ? 'java' : 'smali' });
+        const at = async (view: 'java' | 'smali') => {
+          const asked = window.forja.notes.places(nextRequest(), classId, view, anchors);
+          return (await asked.catch(() => null))?.[0] ?? null;
+        };
+        const java = await at('java');
+        const smali = java?.exact ? null : await at('smali');
+        const now = landingRef.current;
+        if (turn !== noteTurn.current || now?.place !== place) return;
+        const view = smali?.exact || !java ? 'smali' : 'java';
+        const start = (view === 'java' ? java : smali)?.start;
+        // With neither, its class says what is wrong with it.
+        now.go({
+          node: classNodeOf(classId),
+          target: start === undefined ? null : { at: start, view },
+        });
       };
       // A trace (S3-16): a graph tab of its own, which the history can come back to.
       const startTrace = (symbol: TraceSymbol & { readonly classId: string }) => {
@@ -970,6 +993,7 @@ export function App() {
 
   // The keys and the mouse buttons go through the latest history (none without a project).
   const latestTravel = travel;
+  const latestLanding = landing;
   const latestTabKey = onTabKey;
   const latestActions = actions;
   const latestMenu = projectMenu;
@@ -999,6 +1023,7 @@ export function App() {
   useLayoutEffect(() => {
     menuRef.current = readScreenMenu;
     travelRef.current = latestTravel;
+    landingRef.current = latestLanding;
     tabKeyRef.current = latestTabKey;
     actionsRef.current = latestActions;
   });
