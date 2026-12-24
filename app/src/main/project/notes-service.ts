@@ -71,7 +71,8 @@ export function parseNotesCancelArgs(args: readonly unknown[]): [number] {
 }
 
 /**
- * Asks the engine what notes are tied to, where the code shows them and what they are on. Each
+ * Asks the engine what notes and bookmarks are tied to, where the code shows them and what they
+ * are on. Each
  * request has the renderer's number, to be cancelled by. An answer is for the project that was
  * open when asked: if another one opens meanwhile, it is `null`, as it is when cancelled.
  */

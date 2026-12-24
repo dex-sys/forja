@@ -12,7 +12,7 @@ import {
   type RefObject,
 } from 'react';
 import type { TreeNode } from '@shared/protocol';
-import { packageName } from '../format';
+import { formatCount, packageName } from '../format';
 import { keysOf, matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { Button, IconButton } from '../ui/Button';
@@ -47,7 +47,8 @@ import {
 import type { FlowTarget } from './code-editor';
 import type { UsagesRequest } from './usages';
 import styles from './CodePane.module.css';
-import type { Note } from '@shared/project-file';
+import { MAX_BOOKMARKS, type Bookmark, type Note } from '@shared/project-file';
+import { MAX_SHOWN, type PlacedBookmark } from './code-marks';
 import {
   CodeView,
   type CodeCommands,
@@ -55,10 +56,10 @@ import {
   type FindStatus,
   type CodeNotes,
 } from './CodeView';
-import { memberName } from '../notes/names';
-import type { NotesStore } from '../notes/store';
-import { nextRequest, useNotePlaces } from '../notes/useNotePlaces';
-import { noteAt } from '../project/edits';
+import { memberName } from '../marks/names';
+import type { MarksStore, SeenLine } from '../marks/store';
+import { nextRequest, useMarkPlaces } from '../marks/useMarkPlaces';
+import { anchorKey, markAt } from '../project/edits';
 import { NO_FIND, seedOf, type FindSpec } from './find';
 import { CodeFindBar, FIND_OPTION_KEYS } from './FindBar';
 import type { Visit } from './history';
@@ -242,6 +243,7 @@ function useFile(shown: ShownCode | null) {
 }
 
 const NO_NOTES: readonly Note[] = [];
+const NO_BOOKMARKS: readonly Bookmark[] = [];
 const noStore = () => () => undefined;
 
 interface CodePaneProps {
@@ -271,8 +273,8 @@ interface CodePaneProps {
   readonly opening: number;
   /** Esc in the pane: the focus goes back to the tree. */
   readonly onLeave: () => void;
-  /** The project's notes (S3-05). */
-  readonly notes: NotesStore | null;
+  /** The project's notes and bookmarks (S3-05, S3-04). */
+  readonly notes: MarksStore | null;
   /** The caret moved (S3-02): cheap, as it is called for every move. */
   readonly onCaret?: () => void;
   /** A jump within the code on screen (S2-03): the history counts it. */
@@ -314,6 +316,8 @@ export interface CodePaneHandle {
   commands(): PaneCommands;
   /** Whether a note is drawn on the caret's line (S3-05). */
   noteAtCaret(): boolean;
+  /** Whether a bookmark is drawn on the caret's line (S3-04). */
+  bookmarkAtCaret(): boolean;
 }
 
 export type PaneCommands = CodeCommands &
@@ -399,6 +403,7 @@ export function CodePane({
       },
       selectedText: () => editor.current?.selectedText() ?? '',
       noteAtCaret: () => editor.current?.noteAtCaret() ?? false,
+      bookmarkAtCaret: () => editor.current?.bookmarkAtCaret() ?? false,
       commands: () => {
         // Without text on screen (loading, an image, a card) there is nothing to act on.
         if (!editor.current) return {};
@@ -418,44 +423,35 @@ export function CodePane({
     }),
     [],
   );
-  // The notes on the class on screen (S3-05).
+  // The notes and bookmarks on the class on screen (S3-05, S3-04).
   const saved = useSyncExternalStore(store?.subscribe ?? noStore, () => store?.snapshot());
   const shownClass = useMemo(
     () => (ready ? { classId: ready.result.classId, view: ready.view, doc: ready.doc } : null),
     [ready],
   );
-  const placed = useNotePlaces(shownClass, saved?.edits.notes ?? NO_NOTES);
+  const { notes: placed, bookmarks: bookmarked } = useMarkPlaces(
+    shownClass,
+    saved?.edits.notes ?? NO_NOTES,
+    saved?.edits.bookmarks ?? NO_BOOKMARKS,
+  );
+  // The bookmarks' panel shows the line of those whose code has been on screen.
+  useEffect(() => {
+    if (!store || !ready) return;
+    const { code } = ready.result;
+    const lines = new Map<string, SeenLine>();
+    for (const { bookmark, start, exact } of bookmarked) {
+      if (!exact) continue;
+      const end = code.indexOf('\n', start);
+      const text = code.slice(start, end < 0 ? code.length : end).slice(0, MAX_SHOWN * 2 + 1);
+      lines.set(anchorKey(bookmark.node, bookmark.offset), { text, view: ready.view });
+    }
+    store.see(lines);
+  }, [store, ready, bookmarked]);
   // A box outlives its store when the project's file is read again: it writes in the new one.
   const storeNow = useRef(store);
   useLayoutEffect(() => {
     storeNow.current = store;
   }, [store]);
-  const codeNotes = useMemo<CodeNotes | null>(
-    () =>
-      store && saved && shownClass
-        ? {
-            placed,
-            // A line that cannot be asked about is of its class: what is written has a place.
-            anchorAt: async (position) => {
-              const { classId, view } = shownClass;
-              const asked = window.forja.notes.anchor(nextRequest(), classId, view, position);
-              return (await asked.catch(() => null)) ?? { node: classId, offset: null };
-            },
-            noteOn: (anchor) => noteAt(store.snapshot().edits.notes, anchor),
-            write: (target, text) => (storeNow.current ?? store).write(target, text),
-            remove: (id) => {
-              (storeNow.current ?? store).delete(id);
-            },
-            member: (node) => {
-              store.describe([node]);
-              return memberName(node, saved.names.get(node));
-            },
-          }
-        : null,
-    [store, saved, shownClass, placed],
-  );
-
-  // Find in the code (S2-08). It stays open, with its text and options, from class to class.
   /**
    * What "Show call graph" or "Copy as Frida hook" say under the crumbs, for the code they were
    * asked in: why they did nothing, or that the hook is copied.
@@ -466,6 +462,69 @@ export function CodePane({
     readonly doc: CodeDocument;
   } | null>(null);
 
+  // What a press on a bookmark did, for a screen reader: the flag it draws says nothing there.
+  const [heard, setHeard] = useState('');
+  const toggleBookmark = async (position: number, drawn: PlacedBookmark | undefined) => {
+    if (!store || !ready || !shownClass) return;
+    const { doc, result } = ready;
+    const line = result.code.slice(0, position).split('\n').length;
+    if (drawn) {
+      (storeNow.current ?? store).removeBookmark(drawn.bookmark.id);
+      setHeard(strings.bookmarks.removed(line));
+      return;
+    }
+    const say = (text: string) => {
+      setSaid({ text, name: '', doc });
+    };
+    const { classId, view } = shownClass;
+    let anchor;
+    try {
+      anchor = await window.forja.notes.anchor(nextRequest(), classId, view, position);
+    } catch {
+      say(strings.bookmarks.notPut);
+      return;
+    }
+    // Cancelled, or another APK is open by now.
+    if (!anchor) return;
+    const done = (storeNow.current ?? store).toggleBookmark(anchor);
+    if (done === 'full') say(strings.bookmarks.full(formatCount(MAX_BOOKMARKS)));
+    else {
+      setSaid(null);
+      setHeard(strings.bookmarks[done](line));
+    }
+  };
+  const toggleRef = useRef(toggleBookmark);
+  useLayoutEffect(() => {
+    toggleRef.current = toggleBookmark;
+  });
+  const codeNotes = useMemo<CodeNotes | null>(
+    () =>
+      store && saved && shownClass
+        ? {
+            placed,
+            bookmarks: bookmarked,
+            toggleBookmark: (position, drawn) => void toggleRef.current(position, drawn),
+            // A line that cannot be asked about is of its class: what is written has a place.
+            anchorAt: async (position) => {
+              const { classId, view } = shownClass;
+              const asked = window.forja.notes.anchor(nextRequest(), classId, view, position);
+              return (await asked.catch(() => null)) ?? { node: classId, offset: null };
+            },
+            noteOn: (anchor) => markAt(store.snapshot().edits.notes, anchor),
+            write: (target, text) => (storeNow.current ?? store).write(target, text),
+            remove: (id) => {
+              (storeNow.current ?? store).delete(id);
+            },
+            member: (node) => {
+              void store.describe([node]);
+              return memberName(node, saved.names.get(node));
+            },
+          }
+        : null,
+    [store, saved, shownClass, placed, bookmarked],
+  );
+
+  // Find in the code (S2-08). It stays open, with its text and options, from class to class.
   // The last hook asked for: an earlier one that answers late is not copied.
   const hookAsked = useRef(0);
   const copyHook = (target: CallGraphTarget, doc: CodeDocument) => {
@@ -704,6 +763,9 @@ export function CodePane({
             {said.name ? <NamedIn sentence={said.text} name={said.name} /> : said.text}
           </p>
         )}
+        <p className="visually-hidden" role="status">
+          {heard}
+        </p>
         <CodeView
             notes={codeNotes}
           ref={editor}

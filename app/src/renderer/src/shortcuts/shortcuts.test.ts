@@ -29,7 +29,7 @@ const SHARED: Readonly<Record<string, readonly ShortcutId[]>> = {
   'Ctrl+E': ['exportTrace', 'exportImage'],
   'Ctrl+Z': ['undo', 'egoUndo'],
   'Ctrl+Shift+Z': ['redo', 'egoRedo'],
-  Delete: ['egoRemove', 'noteDelete'],
+  Delete: ['egoRemove', 'markDelete'],
   '↑': ['goToChoose', 'traceMove', 'rows'],
   '↓': ['goToChoose', 'toResults', 'traceMove', 'rows'],
   '←': ['traceMove', 'branches'],

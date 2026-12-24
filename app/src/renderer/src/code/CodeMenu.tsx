@@ -19,6 +19,8 @@ export interface CodeMenuState {
   readonly canCopy: boolean;
   /** A note can be written there; `edit` when one is drawn on that line. */
   readonly note: 'add' | 'edit' | null;
+  /** A bookmark can be put there; `remove` when one is drawn on that line. */
+  readonly bookmark: 'add' | 'remove' | null;
 }
 
 interface CodeMenuProps {
@@ -32,6 +34,7 @@ interface CodeMenuProps {
   readonly onFridaHook: () => void;
   readonly onCopy: () => void;
   readonly onNote: () => void;
+  readonly onBookmark: () => void;
   /** In a file of strings only (S2-11). */
   readonly onShowTable?: (() => void) | undefined;
   readonly onClose: () => void;
@@ -42,12 +45,15 @@ interface CodeMenuProps {
  * that do not apply where it opened disabled but listed, so they are always where they were.
  * React Aria gives it the menu's keys, and the focus goes back to the code when it closes.
  */
-export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow, onCalls, onCallGraph, onFridaHook, onCopy, onNote, onShowTable, onClose }: CodeMenuProps) {
+export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow, onCalls, onCallGraph, onFridaHook, onCopy, onNote, onBookmark, onShowTable, onClose }: CodeMenuProps) {
   // The point it opens at: an empty box there, for the popover to place itself against.
   const anchor = useRef<HTMLDivElement>(null);
   const noteLabel = menu.note === 'edit' ? strings.code.menu.editNote : strings.code.menu.addNote;
+  const bookmarkLabel =
+    menu.bookmark === 'remove' ? strings.code.menu.removeBookmark : strings.code.menu.addBookmark;
   const disabled = [
     ...(menu.note ? [] : ['note']),
+    ...(menu.bookmark ? [] : ['bookmark']),
     ...(menu.canGoToDefinition ? [] : ['definition']),
     ...(menu.canFindUsages ? [] : ['usages']),
     ...(menu.canTrace ? [] : ['trace']),
@@ -85,6 +91,7 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
             else if (key === 'fridaHook') onFridaHook();
             else if (key === 'copy') onCopy();
             else if (key === 'note') onNote();
+            else if (key === 'bookmark') onBookmark();
             else if (key === 'table') onShowTable?.();
           }}
         >
@@ -120,6 +127,10 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
           <MenuItem id="note" textValue={noteLabel} className={cx(styles.item)}>
             <Text slot="label">{noteLabel}</Text>
             <Keyboard className={cx(styles.keys)}>{keysText('note')}</Keyboard>
+          </MenuItem>
+          <MenuItem id="bookmark" textValue={bookmarkLabel} className={cx(styles.item)}>
+            <Text slot="label">{bookmarkLabel}</Text>
+            <Keyboard className={cx(styles.keys)}>{keysText('bookmark')}</Keyboard>
           </MenuItem>
           <Separator className={cx(styles.separator)} />
           <MenuItem id="copy" textValue={strings.code.menu.copy} className={cx(styles.item)}>

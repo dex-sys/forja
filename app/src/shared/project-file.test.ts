@@ -13,11 +13,17 @@ import {
   serializeProject,
   type ProjectFile,
   type TabWork,
-  applyNotes,
+  applyMarks,
+  bookmarkOf,
+  bookmarksOf,
+  joinMarks,
+  MAX_BOOKMARK_NAME,
+  MAX_BOOKMARKS,
+  type Bookmark,
   type Note,
   noteOf,
   notesOf,
-  parseNoteChange,
+  parseMarkChange,
   withNotes,
 } from './project-file';
 
@@ -233,7 +239,7 @@ describe('the notes of a file', () => {
 
   it.each(broken)('does not take %s for a note', (_what, value) => {
     expect(noteOf(value)).toBeNull();
-    expect(parseNoteChange({ set: [value], remove: [] })).toBeNull();
+    expect(parseMarkChange({ notes: { set: [value], remove: [] } })).toBeNull();
   });
 
   it('takes a note of 4000 characters, and 10000 notes', () => {
@@ -249,12 +255,14 @@ describe('the notes of a file', () => {
 
   it('writes back what only the file knows, and the entries it cannot read', () => {
     const file = noted({ id: 'n1' }, { ...note, colour: 'red' }, 'junk');
-    const next = applyNotes(file, {
-      set: [
-        { ...declared, text: 'edited' },
-        { ...note, id: 'new' },
-      ],
-      remove: [],
+    const next = applyMarks(file, {
+      notes: {
+        set: [
+          { ...declared, text: 'edited' },
+          { ...note, id: 'new' },
+        ],
+        remove: [],
+      },
     });
     expect(next.notes).toEqual([
       { ...declared, text: 'edited', colour: 'red' },
@@ -262,7 +270,7 @@ describe('the notes of a file', () => {
       { id: 'n1' },
       'junk',
     ]);
-    expect(applyNotes(next, { set: [], remove: [note.id, 'new'] }).notes).toEqual([
+    expect(applyMarks(next, { notes: { set: [], remove: [note.id, 'new'] } }).notes).toEqual([
       { id: 'n1' },
       'junk',
     ]);
@@ -270,9 +278,11 @@ describe('the notes of a file', () => {
   });
 
   it('writes the fields of a note in one order, as the schema says them', () => {
-    const file = applyNotes(minimal, {
-      set: [Object.fromEntries(Object.entries(note).reverse()) as unknown as Note],
-      remove: [],
+    const file = applyMarks(minimal, {
+      notes: {
+        set: [Object.fromEntries(Object.entries(note).reverse()) as unknown as Note],
+        remove: [],
+      },
     });
     const written = JSON.parse(serializeProject(file)) as { notes: object[] };
     expect(Object.keys(written.notes[0] ?? {})).toEqual([
@@ -294,7 +304,8 @@ describe('the notes of a file', () => {
   });
 
   it('takes a change only with what it knows', () => {
-    expect(parseNoteChange({ set: [note], remove: ['a'] })).toEqual({ set: [note], remove: ['a'] });
+    const whole = { notes: { set: [note], remove: ['a'] } };
+    expect(parseMarkChange(whole)).toEqual(whole);
     for (const bad of [
       null,
       { set: [note] },
@@ -303,7 +314,101 @@ describe('the notes of a file', () => {
       { set: [], remove: [1] },
       { set: 'x', remove: [] },
     ]) {
-      expect(parseNoteChange(bad), JSON.stringify(bad)).toBeNull();
+      expect(parseMarkChange({ notes: bad }), JSON.stringify(bad)).toBeNull();
     }
+  });
+});
+
+const mark: Bookmark = {
+  id: 'b-1',
+  node: 'La/b;->m(I)V',
+  offset: 4,
+  name: 'the key',
+  createdAt: '2026-12-24T10:00:00.000Z',
+};
+const marked = (...bookmarks: unknown[]): ProjectFile => ({ ...minimal, bookmarks });
+
+describe('the bookmarks of a file', () => {
+  const unnamed = { id: 'b-2', node: 'La/b;', createdAt: mark.createdAt };
+  const broken: [string, unknown][] = [
+    ['no object', 'x'],
+    ['no id', { ...mark, id: '' }],
+    ['no node', { ...mark, node: 7 }],
+    ['a negative offset', { ...mark, offset: -1 }],
+    ['an empty name', { ...mark, name: '' }],
+    ['a long name', { ...mark, name: 'a'.repeat(MAX_BOOKMARK_NAME + 1) }],
+    ['a NUL', { ...mark, name: 'a\0' }],
+    ['a local time', { ...mark, createdAt: '2026-12-24T10:00:00' }],
+  ];
+
+  it('reads the bookmarks, with or without name, and counts what is not one', () => {
+    const file = marked(mark, ...broken.map((b) => b[1]), unnamed, { ...mark, name: 'twice' });
+    expect(bookmarksOf(file)).toEqual({ bookmarks: [mark, unnamed], unread: broken.length + 1 });
+  });
+
+  it.each(broken)('does not take %s for a bookmark', (_what, value) => {
+    expect(bookmarkOf(value)).toBeNull();
+    expect(parseMarkChange({ bookmarks: { set: [value], remove: [] } })).toBeNull();
+  });
+
+  it('takes a name of 200 characters, and 10000 bookmarks', () => {
+    expect(bookmarkOf({ ...mark, name: 'a'.repeat(200) })).not.toBeNull();
+    const many = Array.from({ length: MAX_BOOKMARKS + 1 }, (_x, i) => ({ ...mark, id: String(i) }));
+    expect(bookmarksOf(marked(...many)).bookmarks).toHaveLength(10_000);
+    expect(bookmarksOf(marked(...many)).unread).toBe(1);
+  });
+
+  it('goes to the file and back, in one order, keeping what it does not know', () => {
+    const file = applyMarks(marked({ ...mark, colour: 'red' }, { id: 'b1' }), {
+      bookmarks: {
+        set: [Object.fromEntries(Object.entries({ ...mark, id: 'new' }).reverse()) as never],
+        remove: [],
+      },
+    });
+    const back = parseProjectFile(serializeProject(file));
+    expect('file' in back && back.file.bookmarks).toEqual([
+      { ...mark, colour: 'red' },
+      { ...mark, id: 'new' },
+      { id: 'b1' },
+    ]);
+    const written = JSON.parse(serializeProject(file)) as { bookmarks: object[] };
+    expect(Object.keys(written.bookmarks[1] ?? {})).toEqual([
+      'id',
+      'node',
+      'offset',
+      'name',
+      'createdAt',
+    ]);
+    const { definitions } = JSON.parse(
+      readFileSync(new URL('../../../docs/forja-project.schema.json', import.meta.url), 'utf8'),
+    ) as { definitions: { bookmark: object } };
+    const valid = new Ajv().compile(definitions.bookmark);
+    expect(valid(written.bookmarks[1]), JSON.stringify(valid.errors)).toBe(true);
+    for (const [what, value] of broken) expect(valid(value), what).toBe(false);
+  });
+
+  it('loses the name taken off one, and leaves the notes alone', () => {
+    const file = { ...marked(mark), notes: [note] };
+    const bare: Bookmark = { id: mark.id, node: mark.node, offset: 4, createdAt: mark.createdAt };
+    const next = applyMarks(file, { bookmarks: { set: [bare], remove: [] } });
+    expect(next.bookmarks).toEqual([bare]);
+    expect(next.notes).toBe(file.notes);
+    expect(applyMarks(next, { bookmarks: { set: [], remove: [mark.id] } }).bookmarks).toEqual([]);
+  });
+
+  it('joins what was put while the file could not be read, the named one first', () => {
+    const at = (id: string, offset: number, minute: number, name?: string): Bookmark => ({
+      id,
+      node: 'La;->m()V',
+      offset,
+      ...(name !== undefined && { name }),
+      createdAt: `2026-12-24T10:0${String(minute)}:00.000Z`,
+    });
+    const file = marked(at('a', 1, 1, 'named'), at('b', 2, 1), at('c', 3, 5));
+    const joinedFile = joinMarks(file, {
+      notes: [],
+      bookmarks: [at('d', 1, 3), at('e', 2, 3), at('f', 3, 3), at('g', 4, 3)],
+    });
+    expect(bookmarksOf(joinedFile).bookmarks.map((b) => b.id)).toEqual(['a', 'c', 'e', 'g']);
   });
 });

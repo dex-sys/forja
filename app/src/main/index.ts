@@ -35,7 +35,7 @@ import { ProjectController } from './project/project-controller';
 import { ProjectFiles } from './project/project-files';
 import {
   parseCollectedArgs,
-  parseNotesArgs,
+  parseMarksArgs,
   parseWorkArgs,
   ProjectWork,
   type WorkDialogs,
@@ -452,8 +452,8 @@ handleFromApp(ProjectChannels.work, appUrl, noArgs, () => work.work());
 handleFromApp(ProjectChannels.workChanged, appUrl, parseWorkArgs, (id, ui) => {
   work.changed(id, ui);
 });
-handleFromApp(ProjectChannels.notesChanged, appUrl, parseNotesArgs, (id, change) => {
-  work.notesChanged(id, change);
+handleFromApp(ProjectChannels.marksChanged, appUrl, parseMarksArgs, (id, change) => {
+  work.marksChanged(id, change);
 });
 handleFromApp(ProjectChannels.collected, appUrl, parseCollectedArgs, (sent) => {
   if (sent) work.changed(...sent);

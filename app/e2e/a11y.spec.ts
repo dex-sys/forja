@@ -180,6 +180,24 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await expect(notes).toBeHidden();
   await editor.focus();
 
+  // A bookmark (S3-04): its flag, the panel's other side and the box of its name.
+  await caretIn(editor, 'count', 1);
+  await editor.press('Control+F11');
+  await expect(codeRegion(page).locator('.cm-bookmarks .cm-bookmark')).toBeVisible();
+  await check('a bookmark on its line');
+  await page.keyboard.press('Control+Shift+B');
+  const bookmarks = page.getByRole('region', { name: 'Bookmarks', exact: true });
+  await expect(bookmarks.locator('[role=row][data-key]').first()).toBeFocused();
+  await check('bookmarks panel');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('F2');
+  await expect(page.getByRole('dialog', { name: /^Name of the bookmark on / })).toBeVisible();
+  await check('bookmark name box');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+B');
+  await expect(bookmarks).toBeHidden();
+  await editor.focus();
+
   // The graph of a value (S3-16).
   await caretIn(editor, 'str');
   await editor.press('Control+Shift+t');

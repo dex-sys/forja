@@ -4,7 +4,10 @@ import {
   deleteNote,
   editsOf,
   MAX_STEPS,
-  noteAt,
+  addBookmark,
+  deleteBookmark,
+  markAt,
+  nameBookmark,
   redo,
   undo,
   writeNote,
@@ -26,12 +29,12 @@ describe('the user’s edits', () => {
   it('adds a note, edits it and deletes it, saying what changed each time', () => {
     const first = added(editsOf([]), 'one');
     const note = { id: 'a', ...anchor, text: 'one', createdAt: now, updatedAt: now };
-    expect(first.change).toEqual({ set: [note], remove: [] });
-    expect(noteAt(first.edits.notes, anchor)).toEqual(note);
+    expect(first.change).toEqual({ notes: { set: [note], remove: [] } });
+    expect(markAt(first.edits.notes, anchor)).toEqual(note);
     const second = must(writeNote(first.edits, { id: 'a' }, 'two', later));
-    expect(second.change.set).toEqual([{ ...note, text: 'two', updatedAt: later }]);
+    expect(second.change.notes?.set).toEqual([{ ...note, text: 'two', updatedAt: later }]);
     const third = must(deleteNote(second.edits, 'a'));
-    expect(third.change).toEqual({ set: [], remove: ['a'] });
+    expect(third.change).toEqual({ notes: { set: [], remove: ['a'] } });
     expect(third.edits.notes).toEqual([]);
   });
 
@@ -40,7 +43,7 @@ describe('the user’s edits', () => {
       writeNote(editsOf([]), { anchor: { node: 'La;', offset: null }, newId: 'a' }, 'x', now),
     );
     expect(edits.notes[0]).not.toHaveProperty('offset');
-    expect(noteAt(edits.notes, { node: 'La;', offset: null })).toBeDefined();
+    expect(markAt(edits.notes, { node: 'La;', offset: null })).toBeDefined();
     expect(anchorKey('La;', 0)).not.toBe(anchorKey('La;', null));
   });
 
@@ -55,8 +58,7 @@ describe('the user’s edits', () => {
   it('deletes a note saved with no text', () => {
     const { edits } = added(editsOf([]), 'one');
     expect(must(writeNote(edits, { id: 'a' }, '', later)).change).toEqual({
-      set: [],
-      remove: ['a'],
+      notes: { set: [], remove: ['a'] },
     });
   });
 
@@ -74,15 +76,17 @@ describe('the user’s edits', () => {
     const two = must(writeNote(one, { id: 'a' }, 'two', later)).edits;
     const gone = must(deleteNote(two, 'a')).edits;
     const back = must(undo(gone));
-    expect(back.change.set[0]?.text).toBe('two');
+    expect(back.change.notes?.set[0]?.text).toBe('two');
     const before = must(undo(back.edits));
     expect(before.edits.notes[0]?.text).toBe('one');
     const none = must(undo(before.edits));
-    expect(none.change).toEqual({ set: [], remove: ['a'] });
+    expect(none.change).toEqual({ notes: { set: [], remove: ['a'] } });
     expect(undo(none.edits)).toBeNull();
     const again = must(redo(none.edits));
-    expect(again.change.set[0]?.text).toBe('one');
-    expect(redo(must(redo(again.edits)).edits)?.change).toEqual({ set: [], remove: ['a'] });
+    expect(again.change.notes?.set[0]?.text).toBe('one');
+    expect(redo(must(redo(again.edits)).edits)?.change).toEqual({
+      notes: { set: [], remove: ['a'] },
+    });
   });
 
   it('forgets what was undone once something else is done', () => {
@@ -97,5 +101,50 @@ describe('the user’s edits', () => {
       edits = must(writeNote(edits, { id: 'a' }, String(i), now)).edits;
     }
     expect(edits.undo).toHaveLength(MAX_STEPS);
+  });
+});
+
+describe('the user’s bookmarks', () => {
+  const put = (edits: Edits, newId = 'm') => must(addBookmark(edits, anchor, newId, now));
+
+  it('are put, named and taken off, with no name kept when it is empty', () => {
+    const first = put(editsOf([]));
+    const bare = { id: 'm', ...anchor, createdAt: now };
+    expect(first.change).toEqual({ bookmarks: { set: [bare], remove: [] } });
+    expect(markAt(first.edits.bookmarks, anchor)).toEqual(bare);
+    const named = must(nameBookmark(first.edits, 'm', '  the\nkey \0 '));
+    expect(named.edits.bookmarks).toEqual([{ ...bare, name: 'the key' }]);
+    expect(nameBookmark(named.edits, 'm', 'the key')).toBeNull();
+    expect(must(nameBookmark(named.edits, 'm', ' ')).edits.bookmarks).toEqual([bare]);
+    expect(nameBookmark(named.edits, 'gone', 'x')).toBeNull();
+    const gone = must(deleteBookmark(named.edits, 'm'));
+    expect(gone.change).toEqual({ bookmarks: { set: [], remove: ['m'] } });
+    expect(deleteBookmark(gone.edits, 'm')).toBeNull();
+  });
+
+  it('share the notes’ stack: undo goes back through both, in order', () => {
+    const note = added(editsOf([]), 'one').edits;
+    const both = put(note).edits;
+    const first = must(undo(both));
+    expect(first.change).toEqual({ bookmarks: { set: [], remove: ['m'] } });
+    expect(first.edits.notes).toHaveLength(1);
+    const second = must(undo(first.edits));
+    expect(second.change).toEqual({ notes: { set: [], remove: ['a'] } });
+    const again = must(redo(must(redo(second.edits)).edits));
+    expect(again.edits.notes).toHaveLength(1);
+    expect(again.edits.bookmarks).toHaveLength(1);
+  });
+
+  it('cuts a name at 200 characters, and takes no more than 10000', () => {
+    const named = must(addBookmark(editsOf([]), anchor, 'm', now, 'x'.repeat(300)));
+    expect(named.edits.bookmarks[0]?.name).toHaveLength(200);
+    const one = put(editsOf([])).edits.bookmarks[0];
+    if (!one) throw new Error('No bookmark');
+    const full = editsOf(
+      [],
+      Array.from({ length: 10_000 }, (_, i) => ({ ...one, id: String(i) })),
+    );
+    expect(addBookmark(full, anchor, 'new', now)).toBeNull();
+    expect(nameBookmark(full, '5', 'x')).not.toBeNull();
   });
 });

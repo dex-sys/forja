@@ -214,7 +214,8 @@ export async function caretIn(editor: Locator, text: string, nth = 0, into = 1):
 }
 
 /** The number of the line the caret is in, as the gutter highlights it. */
-export const caretLine = (page: Page) => codeRegion(page).locator('.cm-activeLineGutter');
+export const caretLine = (page: Page) =>
+  codeRegion(page).locator('.cm-lineNumbers .cm-activeLineGutter');
 
 /** Makes the next "Open" dialog answer `path`. */
 export async function answerOpenDialog(app: ElectronApplication, path: string): Promise<void> {

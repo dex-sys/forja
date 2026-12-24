@@ -1,4 +1,4 @@
-// How a note says what it is on.
+// How a note or a bookmark says what it is on.
 import type { NodeDescription } from '@shared/protocol';
 import { strings } from '../strings';
 
@@ -18,10 +18,10 @@ export function memberName(id: string, found: NodeDescription | null | undefined
   return id.includes('->') ? `${found.owner}.${found.name}` : found.owner;
 }
 
-/** A note's member in its class's group: `greet(String)`. */
+/** A mark's member in its class's group: `greet(String)`. */
 export function rowName(id: string, found: NodeDescription | null): string {
   if (!found) return memberName(id, found);
-  if (!id.includes('->')) return strings.notes.classItself(found.owner);
+  if (!id.includes('->')) return strings.marks.classItself(found.owner);
   const owner = found.owner === found.top ? '' : `${found.owner.slice(found.top.length + 1)}.`;
   return `${owner}${found.name}${found.params ?? ''}`;
 }

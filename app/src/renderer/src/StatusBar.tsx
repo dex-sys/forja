@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Keyboard, Lock } from 'lucide-react';
 import type { EngineView } from './engine/engine-view';
 import { keysOf } from './shortcuts/shortcuts';
@@ -15,6 +16,8 @@ export interface StatusBarProps {
   readonly engine: EngineView;
   /** jadx version of the open project, once there is one. */
   readonly jadxVersion?: string | undefined;
+  /** What going through the bookmarks says (S3-04): `Bookmark 3 of 12`. */
+  readonly said?: ReactNode;
   /** Opens the shortcuts sheet (S2-12). */
   readonly onShortcuts: () => void;
   /** Why the project is not saved (S3-02); nothing while all is well. */
@@ -25,6 +28,7 @@ export interface StatusBarProps {
 export function StatusBar({
   engine,
   jadxVersion,
+  said,
   onShortcuts,
   unsaved,
   onRetrySave,
@@ -45,6 +49,8 @@ export function StatusBar({
           <StatusAction onPress={onRetrySave}>{strings.shell.retrySave}</StatusAction>
         </>
       )}
+      {/* Always there: a region that appears with its text is not announced. */}
+      <StatusItem role="status">{said}</StatusItem>
       <StatusSpacer />
       <StatusItem>
         <Lock size={12} strokeWidth={1.8} aria-hidden="true" />

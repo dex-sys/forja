@@ -6,17 +6,18 @@ import * as fs from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { FileState, ProjectState, WorkAnswer } from '@shared/project';
 import {
-  applyNotes,
+  applyMarks,
+  bookmarksOf,
   isProjectPath,
-  joinNotes,
+  joinMarks,
   joinUi,
   mergeUi,
   notesOf,
-  parseNoteChange,
+  parseMarkChange,
   parseUiWork,
   PROJECT_SUFFIX,
   serializeProject,
-  type NoteChange,
+  type MarkChange,
   type ProjectFile,
   type UiWork,
 } from '@shared/project-file';
@@ -133,16 +134,25 @@ export class ProjectWork {
   async work(): Promise<WorkAnswer | null> {
     await this.#attaching;
     const now = this.#current;
-    return now ? { session: now.session, ui: now.saver.file.ui, ...notesOf(now.saver.file) } : null;
+    if (!now) return null;
+    const { file } = now.saver;
+    const { bookmarks, unread } = bookmarksOf(file);
+    return {
+      session: now.session,
+      ui: file.ui,
+      ...notesOf(file),
+      bookmarks,
+      unreadBookmarks: unread,
+    };
   }
 
   changed(session: number, ui: UiWork): void {
     if (this.#current?.session === session) this.#current.saver.update(ui);
   }
 
-  notesChanged(session: number, change: NoteChange): void {
+  marksChanged(session: number, change: MarkChange): void {
     if (this.#current?.session !== session) return;
-    this.#current.saver.change((file) => applyNotes(file, change));
+    this.#current.saver.change((file) => applyMarks(file, change));
   }
 
   /** The dialog, a drop, a recent file and the command line: an APK, or a project (RF-41). */
@@ -264,7 +274,10 @@ export class ProjectWork {
       this.#current = { ...now, saver: next, session: ++this.#sessions, notice: loaded.notice };
       next.update(joined);
       const { notes } = notesOf(saver.file);
-      if (notes.length) next.change((file) => joinNotes(file, notes));
+      const { bookmarks } = bookmarksOf(saver.file);
+      if (notes.length || bookmarks.length) {
+        next.change((file) => joinMarks(file, { notes, bookmarks }));
+      }
       this.#emit();
       return;
     }
@@ -329,7 +342,12 @@ export class ProjectWork {
     const saver = this.#saverFor(now.apk, now.jadx, { path, file, stamp });
     this.#current = { ...now, saver, notice };
     // What changed while it was being written.
-    saver.change((f) => ({ ...f, ui: mergeUi(f.ui, old.file.ui), notes: old.file.notes }));
+    saver.change((f) => ({
+      ...f,
+      ui: mergeUi(f.ui, old.file.ui),
+      notes: old.file.notes,
+      bookmarks: old.file.bookmarks,
+    }));
     this.#deps.remember({
       path,
       name: basename(path),
@@ -487,12 +505,12 @@ export function parseWorkArgs(args: readonly unknown[]): [number, UiWork] {
   return [session, ui];
 }
 
-/** `project:notes-changed`: the session and what changed. */
-export function parseNotesArgs(args: readonly unknown[]): [number, NoteChange] {
+/** `project:marks-changed`: the session and what changed. */
+export function parseMarksArgs(args: readonly unknown[]): [number, MarkChange] {
   const [session, value] = args;
-  const change = args.length === 2 ? parseNoteChange(value) : null;
+  const change = args.length === 2 ? parseMarkChange(value) : null;
   if (typeof session !== 'number' || !Number.isSafeInteger(session) || !change) {
-    throw new Error('Expected a session and a change of its notes');
+    throw new Error('Expected a session and a change of its notes or bookmarks');
   }
   return [session, change];
 }

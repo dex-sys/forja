@@ -18,6 +18,11 @@
 .item + .item {
   border-left: 1px solid var(--color-line-subtle);
 }
+/* One with nothing to say yet, there to be announced when it has. */
+.item:empty {
+  padding: 0;
+  border: 0;
+}
 .spacer {
   flex: 1;
 }

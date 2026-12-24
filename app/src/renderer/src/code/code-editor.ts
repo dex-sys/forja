@@ -44,7 +44,7 @@ import {
   classAt,
   type ClassSymbol,
 } from './code-model';
-import { noteMarks, type PlacedNote } from './note-marks';
+import { bookmarkGutter, noteMarks, type PlacedNote } from './code-marks';
 import { oddMarks } from './odd-marks';
 import { matches } from '../shortcuts/shortcuts';
 import { EDITOR_SPECIALS } from '../ui/odd-chars';
@@ -329,6 +329,19 @@ const theme = EditorView.theme(
       borderRadius: '50%',
       background: 'var(--color-accent-text)',
     },
+    // A bookmark (S3-04): a flag in its own column, so it sits beside a note's dot.
+    '.cm-bookmarks': { width: '14px', paddingLeft: 'var(--space-2)', cursor: 'pointer' },
+    '.cm-bookmarks .cm-gutterElement': { display: 'flex', alignItems: 'center' },
+    '.cm-bookmark': { display: 'flex' },
+    '.cm-bookmark-icon': {
+      width: '12px',
+      height: '12px',
+      fill: 'var(--color-accent-text)',
+      stroke: 'var(--color-accent-text)',
+      strokeWidth: '1.5',
+      strokeLinejoin: 'round',
+    },
+    '.cm-bookmark-nearest .cm-bookmark-icon': { fill: 'none', strokeDasharray: '2.5 1.5' },
     // Ctrl over a symbol that leads somewhere: it reads as a link (S2-02).
     '.cm-definition-link': {
       textDecoration: 'underline',
@@ -375,6 +388,10 @@ export interface CodeActions {
   readonly openNote: (placed: PlacedNote) => void;
   /** Whether notes can be written in this code, and whether one is drawn on the line of `pos`. */
   readonly noteAt: (pos: number) => { readonly drawn: boolean } | null;
+  /** Put a bookmark on the line of `pos`, or take it off (S3-04). */
+  readonly bookmark: (pos: number) => void;
+  /** As `noteAt`, for bookmarks. */
+  readonly bookmarkAt: (pos: number) => { readonly drawn: boolean } | null;
   /** Esc in the code: close the find bar (S2-08). False if it was not open. */
   readonly closeFind: () => boolean;
   /** The selection moved, or the matches changed: the find bar counts again (S2-08). */
@@ -459,6 +476,8 @@ export interface CodeMenuRequest {
   readonly calls: ClassSymbol | null;
   /** The line a note would be written on; null where there are none. */
   readonly note: { readonly pos: number; readonly drawn: boolean } | null;
+  /** The line a bookmark would be put on, likewise. */
+  readonly bookmark: { readonly pos: number; readonly drawn: boolean } | null;
   /** The method to show the call graph of; null outside one. */
   readonly callGraph: MethodSymbol | null;
   /** The method to copy the Frida hook of; null where there can be none. */
@@ -472,8 +491,12 @@ export interface CodeMenuRequest {
 
 const hasSelection = (view: EditorView) => view.state.selection.ranges.some((r) => !r.empty);
 
-function noteRequest(actions: CodeActions, pos: number): CodeMenuRequest['note'] {
-  const at = actions.noteAt(pos);
+/** What the menu says of a mark on the line of `pos`, from `noteAt` or `bookmarkAt`. */
+function markRequest(
+  markAt: CodeActions['noteAt'],
+  pos: number,
+): { readonly pos: number; readonly drawn: boolean } | null {
+  const at = markAt(pos);
   return at && { pos, drawn: at.drawn };
 }
 
@@ -653,7 +676,8 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
       trace: traceAtPos(doc, head),
       flow: flowAtPos(view.state, doc, head),
       calls: classAt(doc.code, doc.annotations, head, doc.language),
-      note: noteRequest(actions, head),
+      note: markRequest(actions.noteAt, head),
+      bookmark: markRequest(actions.bookmarkAt, head),
       callGraph: methodOnly(callGraphAt(doc, head)),
       fridaHook: methodOnly(fridaHookAt(doc, head)),
       canCopy: hasSelection(view),
@@ -738,6 +762,14 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
       },
     }),
     EditorView.domEventHandlers({
+      keydown(e, view) {
+        if (!matches(e, 'bookmark') || !actions.bookmarkAt(0)) return false;
+        e.preventDefault();
+        if (!e.repeat) actions.bookmark(view.state.selection.main.head);
+        return true;
+      },
+    }),
+    EditorView.domEventHandlers({
       mousemove(e, view) {
         pointer = { x: e.clientX, y: e.clientY };
         show(view, e.ctrlKey || e.metaKey);
@@ -791,8 +823,12 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
             a ? a[0] : (view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? 0),
             doc.language,
           ),
-          note: noteRequest(
-            actions,
+          note: markRequest(
+            actions.noteAt,
+            view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.head,
+          ),
+          bookmark: markRequest(
+            actions.bookmarkAt,
             view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.head,
           ),
           callGraph: methodOnly(
@@ -835,6 +871,12 @@ export function codeState(doc: CodeDocument, actions: CodeActions): EditorState 
       EditorState.phrases.of(strings.code.phrases),
       refuseInput,
       EditorView.contentAttributes.of({ 'aria-label': doc.label, 'aria-readonly': 'true' }),
+      // Left of the numbers; files of the APK have no bookmarks.
+      doc.language === 'java' || doc.language === 'smali'
+        ? bookmarkGutter((pos) => {
+            actions.bookmark(pos);
+          })
+        : [],
       lineNumbers(),
       highlightActiveLine(),
       highlightActiveLineGutter(),

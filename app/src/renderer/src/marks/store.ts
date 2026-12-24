@@ -1,0 +1,240 @@
+// The notes and bookmarks of the open project in the window (S3-05, S3-04): what the user does to
+// them goes to the main process at once, and what the engine says they are on is kept here.
+import {
+  MAX_BOOKMARKS,
+  MAX_NOTES,
+  type Bookmark,
+  type MarkChange,
+  type Note,
+} from '@shared/project-file';
+import type { NodeDescription, NoteAnchor } from '@shared/protocol';
+import {
+  addBookmark,
+  cleanName,
+  deleteBookmark,
+  deleteNote,
+  editsOf,
+  markAt,
+  nameBookmark,
+  redo,
+  undo,
+  writeNote,
+  type Done,
+  type Edits,
+} from '../project/edits';
+
+/** The text of the line a bookmark is on, as seen in the code of its class. */
+export interface SeenLine {
+  readonly text: string;
+  /** Java's is kept over smali's. */
+  readonly view: 'java' | 'smali';
+}
+
+export interface MarksSnapshot {
+  readonly edits: Edits;
+  /** By id; `null` for what the APK does not have. Not there: not asked yet. */
+  readonly names: ReadonlyMap<string, NodeDescription | null>;
+  /** By anchor, of the classes whose code was shown. */
+  readonly lines: ReadonlyMap<string, SeenLine>;
+  /** Some names could not be asked: `retry` does it again. */
+  readonly failed: boolean;
+  /** Entries of the file that are not notes, and that are not bookmarks. */
+  readonly unread: number;
+  readonly unreadBookmarks: number;
+}
+
+export interface MarksApi {
+  readonly send: (change: MarkChange) => void;
+  readonly describe: (
+    ids: readonly string[],
+  ) => Promise<readonly (NodeDescription | null)[] | null>;
+}
+
+export interface MarksWork {
+  readonly notes: readonly Note[];
+  readonly bookmarks: readonly Bookmark[];
+  readonly unread: number;
+  readonly unreadBookmarks: number;
+}
+
+/** What a box writes: the note it was opened on, or a new one on what its line is. */
+export interface NoteTarget {
+  readonly id?: string | undefined;
+  readonly node: string;
+  readonly offset?: number | null | undefined;
+}
+
+/** The most ids the engine takes in one request. */
+export const PER_REQUEST = 10_000;
+
+/** A UUID; `randomUUID` is only there in a secure context. */
+function newId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const hex = Array.from(bytes, (b, i) =>
+    (i === 6 ? (b & 0x0f) | 0x40 : i === 8 ? (b & 0x3f) | 0x80 : b).toString(16).padStart(2, '0'),
+  ).join('');
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+}
+
+const now = () => new Date().toISOString();
+
+export class MarksStore {
+  #snapshot: MarksSnapshot;
+  readonly #api: MarksApi;
+  readonly #listeners = new Set<() => void>();
+  readonly #asking = new Map<string, Promise<void>>();
+  readonly #failed = new Set<string>();
+
+  constructor({ notes, bookmarks, unread, unreadBookmarks }: MarksWork, api: MarksApi) {
+    this.#snapshot = {
+      edits: editsOf(notes, bookmarks),
+      names: new Map(),
+      lines: new Map(),
+      failed: false,
+      unread,
+      unreadBookmarks,
+    };
+    this.#api = api;
+  }
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  readonly snapshot = (): MarksSnapshot => this.#snapshot;
+
+  /**
+   * Writes `text` in a note, or in a new one. The file may have been read again since its box
+   * opened: a note that is gone is written anew, and one that is new there keeps its text too.
+   * False if there is no room for another one.
+   */
+  write({ id, node, offset = null }: NoteTarget, text: string): boolean {
+    const { edits } = this.#snapshot;
+    const mine = edits.notes.find((n) => n.id === id);
+    if (mine) {
+      this.#apply(writeNote(edits, mine, text, now()));
+      return true;
+    }
+    if (text.trim() === '') return true;
+    const there = markAt(edits.notes, { node, offset });
+    if (there) {
+      this.#apply(writeNote(edits, there, `${there.text}\n${text}`, now()));
+      return true;
+    }
+    if (edits.notes.length >= MAX_NOTES) return false;
+    this.#apply(writeNote(edits, { anchor: { node, offset }, newId: newId() }, text, now()));
+    return true;
+  }
+
+  delete(id: string): void {
+    this.#apply(deleteNote(this.#snapshot.edits, id));
+  }
+
+  /**
+   * Puts a bookmark on `anchor`, or takes off the one there. `full` if there is no room for
+   * another one.
+   */
+  toggleBookmark(anchor: NoteAnchor): 'added' | 'removed' | 'full' {
+    const { edits } = this.#snapshot;
+    const there = markAt(edits.bookmarks, anchor);
+    if (there) {
+      this.removeBookmark(there.id);
+      return 'removed';
+    }
+    return this.#apply(addBookmark(edits, anchor, newId(), now())) ? 'added' : 'full';
+  }
+
+  removeBookmark(id: string): void {
+    this.#apply(deleteBookmark(this.#snapshot.edits, id));
+  }
+
+  /**
+   * Names a bookmark. As a note, one that is gone since its box opened is put anew, with the
+   * name. False if there is no room for it.
+   */
+  nameBookmark(bookmark: Bookmark, name: string): boolean {
+    const { edits } = this.#snapshot;
+    const anchor = { node: bookmark.node, offset: bookmark.offset ?? null };
+    const there =
+      edits.bookmarks.find((b) => b.id === bookmark.id) ?? markAt(edits.bookmarks, anchor);
+    if (there) {
+      this.#apply(nameBookmark(edits, there.id, name));
+      return true;
+    }
+    if (cleanName(name) === '') return true;
+    if (edits.bookmarks.length >= MAX_BOOKMARKS) return false;
+    this.#apply(addBookmark(edits, anchor, newId(), now(), name));
+    return true;
+  }
+
+  /** Whether there was something to undo. */
+  undo(): boolean {
+    return this.#apply(undo(this.#snapshot.edits));
+  }
+
+  redo(): boolean {
+    return this.#apply(redo(this.#snapshot.edits));
+  }
+
+  /** Lines of the code on screen, by anchor. */
+  see(seen: ReadonlyMap<string, SeenLine>): void {
+    let lines: Map<string, SeenLine> | null = null;
+    for (const [key, line] of seen) {
+      const was = this.#snapshot.lines.get(key);
+      if (was?.text === line.text && was.view === line.view) continue;
+      if (was?.view === 'java' && line.view === 'smali') continue;
+      lines ??= new Map(this.#snapshot.lines);
+      lines.set(key, line);
+    }
+    if (lines) this.#set({ ...this.#snapshot, lines });
+  }
+
+  /** Asks again for the names that failed. */
+  retry(): void {
+    const ids = [...this.#failed];
+    this.#failed.clear();
+    this.#set({ ...this.#snapshot, failed: false });
+    void this.describe(ids);
+  }
+
+  /** Asks for the names not known yet; settles once none of these is being asked. */
+  async describe(ids: readonly string[]): Promise<void> {
+    const unknown = [...new Set(ids)].filter(
+      (id) => !this.#snapshot.names.has(id) && !this.#failed.has(id),
+    );
+    const wanted = unknown.filter((id) => !this.#asking.has(id));
+    for (let at = 0; at < wanted.length; at += PER_REQUEST) {
+      const some = wanted.slice(at, at + PER_REQUEST);
+      const asked = this.#ask(some);
+      for (const id of some) this.#asking.set(id, asked);
+    }
+    await Promise.all(new Set(unknown.flatMap((id) => this.#asking.get(id) ?? [])));
+  }
+
+  async #ask(wanted: readonly string[]): Promise<void> {
+    const found = await this.#api.describe(wanted).catch(() => null);
+    for (const id of wanted) this.#asking.delete(id);
+    if (!found) {
+      for (const id of wanted) this.#failed.add(id);
+      this.#set({ ...this.#snapshot, failed: true });
+      return;
+    }
+    const names = new Map(this.#snapshot.names);
+    wanted.forEach((id, i) => names.set(id, found[i] ?? null));
+    this.#set({ ...this.#snapshot, names });
+  }
+
+  #apply(done: Done | null): boolean {
+    if (!done) return false;
+    this.#api.send(done.change);
+    this.#set({ ...this.#snapshot, edits: done.edits });
+    return true;
+  }
+
+  #set(snapshot: MarksSnapshot): void {
+    this.#snapshot = snapshot;
+    for (const listener of this.#listeners) listener();
+  }
+}

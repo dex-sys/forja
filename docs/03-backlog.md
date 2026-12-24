@@ -321,6 +321,21 @@ se replanifica en su planning con la velocidad real)
 6. De una cadena se va a su línea en el XML y a dónde se usa.
 7. Los nombres y valores del APK se pintan como texto, con los caracteres ocultos marcados.
 
+### S3-04 · Criterios de aceptación
+
+*(PO delegado, 2026-12-24)*
+
+1. Ctrl+F11 sobre una línea de Java o smali pone un marcador; otra vez lo quita. También con el menú
+   contextual, el menú Edit y un clic a la izquierda del número.
+2. Se ve como una bandera junto al número, distinta del punto de las notas: los dos caben en una línea.
+3. Alt+AvPág y Alt+RePág van al siguiente y al anterior en el orden del panel, abriendo la clase, dan la
+   vuelta y dicen "3 of 12".
+4. El panel de notas tiene dos lados, Notes y Bookmarks (Ctrl+Mayús+B): Intro salta, Suprimir borra y F2 pone
+   nombre (opcional, 200 caracteres; sin él, la fila dice la línea si la clase ya se ha visto).
+5. Se guardan en el proyecto (10.000 como mucho), sobreviven a reabrir y a "Reload it", y se deshacen con las
+   notas.
+6. Los que el APK no tiene van en el último grupo del panel y se conservan.
+
 ### S3-05 · Criterios de aceptación
 
 Del PO:

@@ -8,7 +8,7 @@ import {
   type RecentFile,
   type WorkAnswer,
 } from '@shared/project';
-import type { NoteChange, UiWork } from '@shared/project-file';
+import type { MarkChange, UiWork } from '@shared/project-file';
 import {
   formatProtocolVersion,
   PROTOCOL_VERSION,
@@ -90,8 +90,8 @@ const api = {
       ipcRenderer.invoke(ProjectChannels.work) as Promise<WorkAnswer | null>,
     workChanged: (session: number, ui: UiWork): Promise<void> =>
       ipcRenderer.invoke(ProjectChannels.workChanged, session, ui) as Promise<void>,
-    notesChanged: (session: number, change: NoteChange): Promise<void> =>
-      ipcRenderer.invoke(ProjectChannels.notesChanged, session, change) as Promise<void>,
+    marksChanged: (session: number, change: MarkChange): Promise<void> =>
+      ipcRenderer.invoke(ProjectChannels.marksChanged, session, change) as Promise<void>,
     /** The main process asks for the work as it is now; `collected` answers it. */
     onCollect: (listener: () => void): (() => void) =>
       subscribe(ProjectChannels.collect, listener),
@@ -239,7 +239,7 @@ const api = {
     cancel: (request: number): Promise<void> =>
       ipcRenderer.invoke(CallsChannels.cancel, request) as Promise<void>,
   },
-  /** What notes are tied to and where they show (S3-05). `null`: cancelled, or another project. */
+  /** What notes and bookmarks are tied to and where they show (S3-05, S3-04). `null`: cancelled, or another project. */
   notes: {
     anchor: (
       request: number,

@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { applyNotes, newProject, serializeProject, type ProjectFile } from '@shared/project-file';
+import { applyMarks, newProject, serializeProject, type ProjectFile } from '@shared/project-file';
 import { writeAtomic } from './atomic-write';
 import { inputPathFor, KEPT_UNUSED, ProjectFiles } from './project-files';
 
@@ -158,7 +158,7 @@ describe('ProjectFiles', () => {
     const keep = {
       'notes.forja.json': serializeProject({ ...project(), notes: [{}] }),
       'noted.forja.json': serializeProject(
-        applyNotes(project(), {
+        applyMarks(project(), { notes: {
           set: [
             {
               id: 'a',
@@ -169,8 +169,9 @@ describe('ProjectFiles', () => {
             },
           ],
           remove: [],
-        }),
+        } }),
       ),
+      'marked.forja.json': serializeProject({ ...project(), bookmarks: [{}] }),
       'newer.forja.json': JSON.stringify({ ...project(), formatVersion: 9 }),
       'broken.forja.json': '{',
       'x.forja.json.damaged': '{',

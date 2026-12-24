@@ -8,7 +8,7 @@ import { checkOpenable } from './open-file';
 import { ProjectFiles } from './project-files';
 import {
   parseCollectedArgs,
-  parseNotesArgs,
+  parseMarksArgs,
   parseWorkArgs,
   ProjectWork,
   sha256Of,
@@ -389,7 +389,7 @@ describe('ProjectWork', () => {
     createdAt: '2026-12-24T10:00:00.000Z',
     updatedAt: '2026-12-24T10:00:00.000Z',
   });
-  const change = (...set: ReturnType<typeof note>[]) => ({ set, remove: [] });
+  const change = (...set: ReturnType<typeof note>[]) => ({ notes: { set, remove: [] } });
   const notesOnDisk = async (path: string) => (await onDisk(path)).notes;
 
   it('keeps notes: gives them, takes changes and saves them when settled', async () => {
@@ -398,15 +398,15 @@ describe('ProjectWork', () => {
     const first = await session(work);
     expect(first.notes).toEqual([note('old', 'a')]);
     expect(first.unread).toBe(1);
-    work.notesChanged(first.session, change(note('new')));
-    work.notesChanged(first.session + 1, change(note('of another', 'x')));
+    work.marksChanged(first.session, change(note('new')));
+    work.marksChanged(first.session + 1, change(note('of another', 'x')));
     expect(await work.settle('Quit anyway')).toBe(true);
     expect(await notesOnDisk(join(dir, 'p.forja.json'))).toEqual([
       note('old', 'a'),
       note('new'),
       { id: 'n1' },
     ]);
-    work.notesChanged(first.session, { set: [], remove: ['a'] });
+    work.marksChanged(first.session, { notes: { set: [], remove: ['a'] } });
     set({ kind: 'none' });
     await vi.waitFor(async () => {
       expect(await notesOnDisk(join(dir, 'p.forja.json'))).toEqual([note('new'), { id: 'n1' }]);
@@ -428,7 +428,7 @@ describe('ProjectWork', () => {
     const first = await session(work);
     expect(first.notes).toEqual([]);
     const mine = [at('d', 'newer than the file’s', 1, 3), at('e', 'older than the file’s', 2, 3), at('f', 'only here', 4, 3)];
-    work.notesChanged(first.session, { set: mine, remove: [] });
+    work.marksChanged(first.session, { notes: { set: mine, remove: [] } });
     await chmod(auto(), 0o600);
     await work.retry();
     const again = await session(work);
@@ -443,6 +443,25 @@ describe('ProjectWork', () => {
     expect(await notesOnDisk(auto())).toEqual([...again.notes, { id: 'n1' }]);
   });
 
+  it('joins, on trying again, the bookmarks put while the file could not be read', async () => {
+    const { work } = setup();
+    const bookmark = (id: string, offset: number) => ({
+      id,
+      node: 'La;->m()V',
+      offset,
+      createdAt: '2026-12-24T10:00:00.000Z',
+    });
+    await mkdir(files.dir, { recursive: true });
+    await saved({ inputs: [{ path: apk, sha256: sha, size: 3 }], bookmarks: [bookmark('there', 1)] }, auto());
+    await chmod(auto(), 0o000);
+    await work.openPath(apk);
+    const first = await session(work);
+    work.marksChanged(first.session, { bookmarks: { set: [bookmark('here', 2)], remove: [] } });
+    await chmod(auto(), 0o600);
+    await work.retry();
+    expect((await session(work)).bookmarks).toEqual([bookmark('there', 1), bookmark('here', 2)]);
+  });
+
   it('writes a note saved while another file is being opened, or right before quitting', async () => {
     const { work, checks, collects, set } = setup();
     await work.openPath(apk);
@@ -451,7 +470,7 @@ describe('ProjectWork', () => {
     await writeFile(other, 'two');
     const theirs = await saved({ inputs: [{ path: 'b.apk', sha256: await sha256Of(other), size: 3 }] });
     checks(() => {
-      work.notesChanged(id, change(note('while it opens', 'a')));
+      work.marksChanged(id, change(note('while it opens', 'a')));
     });
     await work.openPath(theirs);
     expect((await session(work)).notes).toEqual([]);
@@ -459,7 +478,7 @@ describe('ProjectWork', () => {
 
     // Up to the very moment the other one starts to open.
     checks(() => undefined);
-    work.notesChanged((await session(work)).session, change(note('just before', 'b')));
+    work.marksChanged((await session(work)).session, change(note('just before', 'b')));
     set({ kind: 'opening', path: apk, name: '', phase: null, startedAt: 0, cancelling: false });
     await vi.waitFor(async () => {
       expect(await notesOnDisk(theirs)).toEqual([note('just before', 'b')]);
@@ -469,22 +488,58 @@ describe('ProjectWork', () => {
     const last = await session(work);
     // It reaches the main process while the window is asked for its work.
     collects(() => {
-      work.notesChanged(last.session, change(note('on quitting', 'c')));
+      work.marksChanged(last.session, change(note('on quitting', 'c')));
     });
     expect(await work.settle('Quit anyway')).toBe(true);
     expect((await notesOnDisk(auto())).at(-1)).toEqual(note('on quitting', 'c'));
+  });
+
+  it('keeps bookmarks too: through "Save as" and "Reload it"', async () => {
+    const { work, dialogs } = setup();
+    const bookmark = (id: string) => ({ id, node: 'La;', createdAt: '2026-12-24T10:00:00.000Z' });
+    const put = (id: string) => ({ bookmarks: { set: [bookmark(id)], remove: [] } });
+    const onFile = async (path: string) => (await onDisk(path)).bookmarks;
+    await work.openPath(await saved({ bookmarks: [bookmark('old'), { id: 'b1' }] }));
+    const first = await session(work);
+    expect(first.bookmarks).toEqual([bookmark('old')]);
+    expect(first.unreadBookmarks).toBe(1);
+    work.marksChanged(first.session, put('new'));
+    const path = join(dir, 'as.forja.json');
+    // Once the new file is being written, with what there was when it started.
+    dialogs.saveAs.mockImplementation(() => {
+      setImmediate(() => {
+        work.marksChanged(first.session, put('meanwhile'));
+      });
+      return Promise.resolve(path);
+    });
+    await work.saveAs();
+    expect(await work.settle('Quit anyway')).toBe(true);
+    expect(await onFile(path)).toEqual([
+      bookmark('old'),
+      bookmark('new'),
+      bookmark('meanwhile'),
+      { id: 'b1' },
+    ]);
+
+    // The file changed outside: "Reload it" gives its bookmarks, not those of the window.
+    const now = await session(work);
+    work.marksChanged(now.session, put('mine'));
+    await saved({ bookmarks: [bookmark('theirs')] }, path);
+    dialogs.conflict.mockResolvedValue('reload');
+    expect(await work.settle('Quit anyway')).toBe(true);
+    expect((await session(work)).bookmarks).toEqual([bookmark('theirs')]);
   });
 
   it('takes the notes along to "Save as", those written meanwhile too', async () => {
     const { work, dialogs } = setup();
     await work.openPath(apk);
     const { session: id } = await session(work);
-    work.notesChanged(id, change(note('one', 'a')));
+    work.marksChanged(id, change(note('one', 'a')));
     const path = join(dir, 'as.forja.json');
     dialogs.saveAs.mockResolvedValue(path);
     const saving = work.saveAs();
     await vi.waitFor(() => { expect(dialogs.saveAs).toHaveBeenCalled(); });
-    work.notesChanged(id, change(note('two', 'b')));
+    work.marksChanged(id, change(note('two', 'b')));
     await saving;
     expect(await work.settle('Quit anyway')).toBe(true);
     expect(await notesOnDisk(path)).toEqual([note('one', 'a'), note('two', 'b')]);
@@ -495,7 +550,7 @@ describe('ProjectWork', () => {
     const path = await saved({ notes: [note('old', 'a')] });
     await work.openPath(path);
     const first = await session(work);
-    work.notesChanged(first.session, change(note('mine')));
+    work.marksChanged(first.session, change(note('mine')));
     await saved({ notes: [note('theirs', 't'), note('more', 'u')] });
     dialogs.conflict.mockResolvedValue('reload');
     expect(await work.settle('Quit anyway')).toBe(true);
@@ -505,11 +560,20 @@ describe('ProjectWork', () => {
   });
 });
 
-describe('the notes the window sends', () => {
+describe('the notes and bookmarks the window sends', () => {
   it('are a session and a change, or nothing', () => {
-    expect(parseNotesArgs([1, { set: [], remove: ['a'] }])).toEqual([1, { set: [], remove: ['a'] }]);
-    for (const bad of [[1], [1.5, { set: [], remove: [] }], [1, { set: [{}], remove: [] }]]) {
-      expect(() => parseNotesArgs(bad)).toThrow();
+    const change = { notes: { set: [], remove: ['a'] }, bookmarks: { set: [], remove: ['b'] } };
+    expect(parseMarksArgs([1, change])).toEqual([1, change]);
+    const empty = { set: [], remove: [] };
+    for (const bad of [
+      [1],
+      [1.5, { notes: empty }],
+      [1, {}],
+      [1, empty],
+      [1, { notes: empty, more: 1 }],
+      [1, { bookmarks: { set: [{}], remove: [] } }],
+    ]) {
+      expect(() => parseMarksArgs(bad)).toThrow();
     }
   });
 });

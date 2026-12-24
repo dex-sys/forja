@@ -68,16 +68,27 @@ conoce: la dibuja la app.
   vista que se muestra, con `exact: false` si esa vista no escribe la instrucción y se usa su sentencia. `node/describe` dice el
   nombre, la clase y el orden de cada nodo, sin decompilar. Protocolo 0.15.
 - **El renderer** edita la lista con funciones puras (`project/edits.ts`: escribir, borrar, deshacer y
-  rehacer, 100 pasos) y manda al main solo lo cambiado (`project:notes-changed`, analizado con los mismos
+  rehacer, 100 pasos) y manda al main solo lo cambiado (`project:marks-changed`, analizado con los mismos
   límites que el fichero), con el número de sesión. El main lo pasa a `project-saver` como las pestañas.
-- **En el editor** (`code/note-marks.ts`) cada nota es un widget tras el final de la línea y una marca junto
+- **En el editor** (`code/code-marks.ts`) cada nota es un widget tras el final de la línea y una marca junto
   al número; el texto se pone como texto, con los caracteres invisibles y bidi a la vista. Solo se piden las
   líneas al mostrar una clase, y después las de las notas nuevas.
-- **Lo que se está escribiendo** no se pierde: las cajas abiertas se apuntan en `notes/drafts.ts`, y el
+- **Lo que se está escribiendo** no se pierde: las cajas abiertas se apuntan en `marks/drafts.ts`, y el
   renderer las guarda antes de responder a la recogida del main (al cerrar, abrir otro APK o guardar). La
   caja no es modal (`data-modeless`): los atajos de la app siguen.
-- **El panel** (`notes/NotesPanel`) comparte sitio y aspecto con el de usos. Toma las filas por tandas (una
+- **El panel** (`marks/MarksPanel`) comparte sitio y aspecto con el de usos. Toma las filas por tandas (una
   por fotograma) para que miles de notas no paren la ventana.
+
+**Marcadores, S3-04.** Un marcador es una nota sin texto: la misma ancla `{node, offset}`, las mismas
+traducciones del motor (`note/anchor`, `note/places`, `node/describe`, sin cambios de protocolo), la misma
+pila de deshacer y el mismo panel, con los dos lados. El motor admite 10.000 anclas o ids por petición: con
+notas y marcadores juntos, el renderer las parte.
+- **La marca** es una columna propia del editor (`cm-bookmarks`), a la izquierda del número; hueca y
+  discontinua si la vista no escribe la instrucción.
+- **Siguiente y anterior** recorren el orden del panel (pide los nombres si faltan) desde el último al que se
+  fue; los que no están en el APK se saltan.
+- **La fila del panel** dice el nombre del marcador; si no tiene, su línea, solo si el código de su clase ya
+  se ha mostrado en esta sesión; si no, nada más que el miembro. **Nunca se decompila para llenar la lista.**
 
 **Miembros en el árbol, S2-20.** `tree/children` de una clase devuelve sus clases internas, sus
 campos y sus métodos, con el `nodeId` de ir a definición (`Lpkg/C;->m(I)V`), y sin decompilar:

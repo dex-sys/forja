@@ -11,6 +11,8 @@ export const MAX_TABS = 200;
 export const MAX_TEXT = 4096;
 export const MAX_NOTES = 10_000;
 export const MAX_NOTE_TEXT = 4000;
+export const MAX_BOOKMARKS = 10_000;
+export const MAX_BOOKMARK_NAME = 200;
 const MAX_POSITION = 1_000_000_000;
 const MAX_DEPTH = 64;
 
@@ -52,6 +54,26 @@ export interface Note {
 export interface NoteChange {
   readonly set: readonly Note[];
   readonly remove: readonly string[];
+}
+
+/** A bookmark on a symbol, or on an instruction of a method (S3-04): a note without words. */
+export interface Bookmark {
+  readonly id: string;
+  readonly node: string;
+  readonly offset?: number;
+  readonly name?: string;
+  readonly createdAt: string;
+}
+
+export interface BookmarkChange {
+  readonly set: readonly Bookmark[];
+  readonly remove: readonly string[];
+}
+
+/** What the window changed of the notes and bookmarks. */
+export interface MarkChange {
+  readonly notes?: NoteChange;
+  readonly bookmarks?: BookmarkChange;
 }
 
 export interface ProjectInput {
@@ -221,79 +243,197 @@ export function noteOf(v: unknown): Note | null {
   }
 }
 
-/** The notes of a file, and the entries that are not one: the file keeps those. */
-function readNotes(file: ProjectFile) {
-  const notes: { note: Note; raw: object }[] = [];
+const BOOKMARK_FIELDS = ['id', 'node', 'offset', 'name', 'createdAt'];
+
+/** The fields this version knows of a bookmark, or `null` if `v` is not one. */
+export function bookmarkOf(v: unknown): Bookmark | null {
+  try {
+    const raw = object(v, 'a bookmark');
+    const { name } = raw;
+    if (
+      name !== undefined &&
+      (typeof name !== 'string' || !name || name.length > MAX_BOOKMARK_NAME || name.includes('\0'))
+    ) {
+      return null;
+    }
+    return {
+      id: text(raw.id, 'its id', 1),
+      node: text(raw.node, 'its node', 1),
+      ...(raw.offset !== undefined && { offset: count(raw.offset, 'its offset') }),
+      ...(name !== undefined && { name }),
+      createdAt: timeOf(raw.createdAt),
+    };
+  } catch (e) {
+    if (e instanceof Damaged) return null;
+    throw e;
+  }
+}
+
+/** What the file knows of one kind of mark: notes, or bookmarks. */
+interface Kind<T> {
+  readonly of: (v: unknown) => T | null;
+  readonly fields: readonly string[];
+  readonly max: number;
+}
+const NOTES: Kind<Note> = { of: noteOf, fields: NOTE_FIELDS, max: MAX_NOTES };
+const BOOKMARKS: Kind<Bookmark> = { of: bookmarkOf, fields: BOOKMARK_FIELDS, max: MAX_BOOKMARKS };
+
+interface Mark {
+  readonly id: string;
+  readonly node: string;
+  readonly offset?: number;
+}
+
+/** The marks of a list of the file, and the entries that are not one: the file keeps those. */
+function readMarks<T extends Mark>(entries: readonly unknown[], kind: Kind<T>) {
+  const marks: { mark: T; raw: object }[] = [];
   const unread: unknown[] = [];
   const ids = new Set<string>();
-  for (const raw of file.notes) {
-    const note = notes.length < MAX_NOTES ? noteOf(raw) : null;
-    if (!note || ids.has(note.id)) unread.push(raw);
+  for (const raw of entries) {
+    const mark = marks.length < kind.max ? kind.of(raw) : null;
+    if (!mark || ids.has(mark.id)) unread.push(raw);
     else {
-      ids.add(note.id);
-      notes.push({ note, raw: raw as object });
+      ids.add(mark.id);
+      marks.push({ mark, raw: raw as object });
     }
   }
-  return { notes, unread };
+  return { marks, unread };
 }
+
+/** `marks` as the list of the file, each with the fields only the file knows; unread ones stay. */
+function writeMarks<T extends Mark>(
+  entries: readonly unknown[],
+  marks: readonly T[],
+  kind: Kind<T>,
+): unknown[] {
+  const { marks: before, unread } = readMarks(entries, kind);
+  const raws = new Map(before.map((m) => [m.mark.id, m.raw]));
+  const written = marks.map((mark) => {
+    // What this version knows and the mark no longer has, goes from the file too.
+    const unknown = Object.entries(raws.get(mark.id) ?? {}).filter(
+      ([key]) => !kind.fields.includes(key),
+    );
+    return ordered({ ...Object.fromEntries(unknown), ...mark }, kind.fields);
+  });
+  return [...written, ...unread];
+}
+
+const marksIn = <T extends Mark>(entries: readonly unknown[], kind: Kind<T>): T[] =>
+  readMarks(entries, kind).marks.map((m) => m.mark);
 
 export function notesOf(file: ProjectFile): { notes: Note[]; unread: number } {
-  const { notes, unread } = readNotes(file);
-  return { notes: notes.map((n) => n.note), unread: unread.length };
+  const { marks, unread } = readMarks(file.notes, NOTES);
+  return { notes: marks.map((m) => m.mark), unread: unread.length };
 }
 
-/** `file` with these notes, each with the fields only the file knows; the unread entries stay. */
-export function withNotes(file: ProjectFile, notes: readonly Note[]): ProjectFile {
-  const { notes: before, unread } = readNotes(file);
-  const raws = new Map(before.map((n) => [n.note.id, n.raw]));
-  const written = notes.map((note) => {
-    const kept: Raw = { ...raws.get(note.id) };
-    delete kept.offset;
-    return ordered({ ...kept, ...note }, NOTE_FIELDS);
-  });
-  return { ...file, notes: [...written, ...unread] };
+export function bookmarksOf(file: ProjectFile): { bookmarks: Bookmark[]; unread: number } {
+  const { marks, unread } = readMarks(file.bookmarks, BOOKMARKS);
+  return { bookmarks: marks.map((m) => m.mark), unread: unread.length };
 }
 
-/** `file` with a change of its notes: those edited stay where they were, new ones go last. */
-export function applyNotes(file: ProjectFile, { set, remove }: NoteChange): ProjectFile {
-  const notes = new Map(notesOf(file).notes.map((n) => [n.id, n]));
-  for (const id of remove) notes.delete(id);
-  for (const note of set) notes.set(note.id, note);
-  return withNotes(file, [...notes.values()]);
+export const withNotes = (file: ProjectFile, notes: readonly Note[]): ProjectFile => ({
+  ...file,
+  notes: writeMarks(file.notes, notes, NOTES),
+});
+
+export const withBookmarks = (
+  file: ProjectFile,
+  bookmarks: readonly Bookmark[],
+): ProjectFile => ({ ...file, bookmarks: writeMarks(file.bookmarks, bookmarks, BOOKMARKS) });
+
+/** Those edited stay where they were, new ones go last. */
+function changed<T extends Mark>(
+  marks: readonly T[],
+  { set, remove }: { readonly set: readonly T[]; readonly remove: readonly string[] },
+): T[] {
+  const byId = new Map(marks.map((m) => [m.id, m]));
+  for (const id of remove) byId.delete(id);
+  for (const mark of set) byId.set(mark.id, mark);
+  return [...byId.values()];
 }
 
-const sameAnchor = (a: Note, b: Note) => a.node === b.node && a.offset === b.offset;
+/** `file` with a change of its notes, its bookmarks or both. */
+export function applyMarks(file: ProjectFile, { notes, bookmarks }: MarkChange): ProjectFile {
+  let next = file;
+  if (notes) next = withNotes(next, changed(marksIn(next.notes, NOTES), notes));
+  if (bookmarks) {
+    next = withBookmarks(next, changed(marksIn(next.bookmarks, BOOKMARKS), bookmarks));
+  }
+  return next;
+}
+
+const sameAnchor = (a: Mark, b: Mark) => a.node === b.node && a.offset === b.offset;
+
+/** Of two on the same place, the one `wins` says stays; no other is lost. */
+function joined<T extends Mark>(
+  kept: readonly T[],
+  meanwhile: readonly T[],
+  wins: (there: T, mine: T) => boolean,
+): T[] {
+  let marks = [...kept];
+  for (const mark of meanwhile) {
+    if (marks.some((m) => sameAnchor(m, mark) && wins(m, mark))) continue;
+    marks = [...marks.filter((m) => !sameAnchor(m, mark) && m.id !== mark.id), mark];
+  }
+  return marks;
+}
+
+const newer = (a: string, b: string) => Date.parse(a) > Date.parse(b);
 
 /**
- * `file` with the notes written while it could not be read. Of two on the same place the newer
- * one stays; no other is lost.
+ * `file` with the notes and bookmarks written while it could not be read. Of two on the same
+ * place the newer one stays, though a bookmark with a name goes before one without.
  */
-export function joinNotes(file: ProjectFile, meanwhile: readonly Note[]): ProjectFile {
-  let notes = notesOf(file).notes;
-  for (const note of meanwhile) {
-    const time = Date.parse(note.updatedAt);
-    if (notes.some((n) => sameAnchor(n, note) && Date.parse(n.updatedAt) > time)) continue;
-    notes = [...notes.filter((n) => !sameAnchor(n, note) && n.id !== note.id), note];
+export function joinMarks(
+  file: ProjectFile,
+  meanwhile: { readonly notes: readonly Note[]; readonly bookmarks: readonly Bookmark[] },
+): ProjectFile {
+  let next = file;
+  if (meanwhile.notes.length) {
+    const notes = joined(marksIn(file.notes, NOTES), meanwhile.notes, (there, mine) =>
+      newer(there.updatedAt, mine.updatedAt),
+    );
+    next = withNotes(next, notes);
   }
-  return withNotes(file, notes);
+  if (meanwhile.bookmarks.length) {
+    const bookmarks = joined(
+      marksIn(file.bookmarks, BOOKMARKS),
+      meanwhile.bookmarks,
+      (there, mine) =>
+        !there.name === !mine.name ? newer(there.createdAt, mine.createdAt) : !!there.name,
+    );
+    next = withBookmarks(next, bookmarks);
+  }
+  return next;
 }
 
-/** The change the renderer sends: the same limits, and nothing else. `null` if it is not one. */
-export function parseNoteChange(value: unknown): NoteChange | null {
+function changeOf<T>(value: unknown, kind: Kind<T>): { set: T[]; remove: string[] } | null {
   const only = (o: unknown, fields: readonly string[]) =>
     isObject(o) && Object.keys(o).every((k) => fields.includes(k));
   if (!isObject(value) || !only(value, ['set', 'remove'])) return null;
   const { set, remove } = value;
   if (!Array.isArray(set) || !Array.isArray(remove)) return null;
-  if (set.length > MAX_NOTES || remove.length > MAX_NOTES) return null;
+  if (set.length > kind.max || remove.length > kind.max) return null;
   if (!remove.every((id) => typeof id === 'string' && id.length <= MAX_TEXT)) return null;
-  const notes: Note[] = [];
+  const marks: T[] = [];
   for (const raw of set) {
-    const note = only(raw, NOTE_FIELDS) ? noteOf(raw) : null;
-    if (!note) return null;
-    notes.push(note);
+    const mark = only(raw, kind.fields) ? kind.of(raw) : null;
+    if (!mark) return null;
+    marks.push(mark);
   }
-  return { set: notes, remove: remove as string[] };
+  return { set: marks, remove: remove as string[] };
+}
+
+/** The change the renderer sends: the same limits, and nothing else. `null` if it is not one. */
+export function parseMarkChange(value: unknown): MarkChange | null {
+  if (!isObject(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.length === 0 || !keys.every((k) => k === 'notes' || k === 'bookmarks')) return null;
+  const notes = value.notes === undefined ? undefined : changeOf(value.notes, NOTES);
+  const bookmarks =
+    value.bookmarks === undefined ? undefined : changeOf(value.bookmarks, BOOKMARKS);
+  if (notes === null || bookmarks === null) return null;
+  return { ...(notes && { notes }), ...(bookmarks && { bookmarks }) };
 }
 
 function inputOf(v: unknown): ProjectInput {
