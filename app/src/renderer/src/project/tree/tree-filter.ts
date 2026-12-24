@@ -41,3 +41,23 @@ export function countMarked(nodes: readonly FilterNode[]): number {
   for (const node of nodes) n += (node.match != null ? 1 : 0) + countMarked(node.children);
   return n;
 }
+
+/**
+ * The first `room` nodes in tree order (S3-08): the filtered tree is shown a part at a time. A
+ * branch that is not cut is the same object, and so is the whole list: React Aria keeps the rows
+ * of an object it has seen.
+ */
+export function firstRows(roots: readonly FilterNode[], room: number): readonly FilterNode[] {
+  let left = room;
+  const take = (nodes: readonly FilterNode[]): readonly FilterNode[] => {
+    const rows: FilterNode[] = [];
+    for (const n of nodes) {
+      if (left === 0) return rows;
+      left--;
+      const children = take(n.children);
+      rows.push(children === n.children ? n : { ...n, children });
+    }
+    return rows.every((n, i) => n === nodes[i]) ? nodes : rows;
+  };
+  return take(roots);
+}

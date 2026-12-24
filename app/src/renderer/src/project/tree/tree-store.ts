@@ -19,6 +19,12 @@ export const RESTORE_BATCH = 20;
 /** Rows of a saved tree that are shown together, or those of one node if it has more. */
 export const RESTORE_ROWS = 300;
 
+/**
+ * Rows added in one notice, in the whole tree (S3-08): each one is a task of the window, and
+ * React Aria copies every row of the tree in each. The rest of a large package comes after.
+ */
+export const ROWS_AT_ONCE = 300;
+
 const EMPTY: readonly TreeNode[] = Object.freeze([]);
 
 /**
@@ -26,7 +32,8 @@ const EMPTY: readonly TreeNode[] = Object.freeze([]);
  *
  * Rows read their own children with `useSyncExternalStore`, so expanding a node re-renders that
  * row only, not the 50 000 around it. Snapshots are stable arrays: the same array until that
- * node's children change.
+ * node's children change. A node that opens fills a part at a time, ROWS_AT_ONCE rows for all of
+ * them in each notice.
  */
 export class TreeStore {
   readonly roots: readonly TreeNode[];
@@ -47,6 +54,15 @@ export class TreeStore {
   /** The latest restore: an earlier one gives up. */
   #run = 0;
   #failure: { readonly nodeId: string; readonly message: string } | null = null;
+  /** The nodes still filling and how many of their rows show; each one after its ancestors. */
+  readonly #filling = new Map<string, number>();
+  /** The rows of those nodes: the same array until their source or their count changes. */
+  readonly #parts = new Map<string, { from: readonly TreeNode[]; rows: readonly TreeNode[] }>();
+  /** Rows that may still be added before the next notice. */
+  #room = ROWS_AT_ONCE;
+  #partScheduled = false;
+  /** Out of the screen: nothing fills. */
+  #held = false;
   #emitScheduled = false;
   #lastEmit = Number.NEGATIVE_INFINITY;
 
@@ -122,9 +138,117 @@ export class TreeStore {
     this.#emitSoon();
   }
 
-  /** The children to show under a node: none while it is collapsed or still loading. */
+  /**
+   * The children to show under a node: none while it is collapsed or still loading, the first ones
+   * while it is filling.
+   */
   visibleChildren(nodeId: string): readonly TreeNode[] {
-    return this.#expanded.has(nodeId) ? (this.#children.get(nodeId) ?? EMPTY) : EMPTY;
+    const all = this.#expanded.has(nodeId) ? (this.#children.get(nodeId) ?? EMPTY) : EMPTY;
+    const shown = this.#filling.get(nodeId);
+    if (shown === undefined || shown >= all.length) return all;
+    if (shown === 0) return EMPTY;
+    const part = this.#parts.get(nodeId);
+    if (part?.from === all && part.rows.length === shown) return part.rows;
+    const rows = all.slice(0, shown);
+    this.#parts.set(nodeId, { from: all, rows });
+    return rows;
+  }
+
+  /** Whether rows are still to be added to what is expanded. */
+  get filling(): boolean {
+    return this.#held || this.#filling.size > 0;
+  }
+
+  /** The tree is on screen with all its rows. */
+  filled(): Promise<void> {
+    return this.#until(() => !this.filling);
+  }
+
+  /** The tree leaves the screen (the filtered one takes its place): all of it is to fill again. */
+  hold(): void {
+    this.#held = true;
+    this.#filling.clear();
+    this.#parts.clear();
+    for (const { id } of this.roots) this.#fillFrom(id);
+    this.#emit();
+  }
+
+  /** The tree is back on the screen: its rows mount again, a part at a time. */
+  release(): void {
+    this.#held = false;
+    this.#room = ROWS_AT_ONCE;
+    this.#fill();
+    this.#emit();
+  }
+
+  /** Waits for a notice that finds `done`. */
+  #until(done: () => boolean): Promise<void> {
+    if (done()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const off = this.subscribe(() => {
+        if (!done()) return;
+        off();
+        resolve();
+      });
+    });
+  }
+
+  /** What is expanded and loaded from `id` down, parents first: those rows mount together. */
+  #openFrom(id: string, isOpen: (id: string) => boolean): string[] {
+    const open: string[] = [];
+    const stack = [id];
+    for (let at = stack.pop(); at !== undefined; at = stack.pop()) {
+      const children = this.#children.get(at);
+      if (!children || !isOpen(at)) continue;
+      open.push(at);
+      for (let i = children.length - 1; i >= 0; i--) {
+        const child = children[i];
+        if (child && isOpen(child.id)) stack.push(child.id);
+      }
+    }
+    return open;
+  }
+
+  /** `id` and what is open under it are to fill from their first row. */
+  #fillFrom(id: string): void {
+    for (const open of this.#openFrom(id, (n) => this.#expanded.has(n))) {
+      this.#filling.delete(open);
+      this.#filling.set(open, 0);
+    }
+  }
+
+  /** Adds rows while there is room for them in the next notice. */
+  #fill(): void {
+    if (this.#held) return;
+    for (const [id, shown] of this.#filling) {
+      const total = this.#children.get(id)?.length ?? 0;
+      const next = Math.min(total, shown + this.#room);
+      this.#room -= Math.max(0, next - shown);
+      if (next < total) {
+        this.#filling.set(id, next);
+        return;
+      }
+      this.#filling.delete(id);
+      this.#parts.delete(id);
+    }
+  }
+
+  /** Changes what is expanded: what opens starts to fill, and what closes stops. */
+  #expandOnly(next: ReadonlySet<string>): void {
+    const before = this.#expanded;
+    this.#expanded = next;
+    if (this.#filling.size > 0) {
+      for (const id of before) {
+        if (next.has(id)) continue;
+        for (const open of this.#openFrom(id, (n) => before.has(n))) {
+          this.#filling.delete(open);
+          this.#parts.delete(open);
+        }
+      }
+    }
+    // One under another that opens too is there already, after it.
+    for (const id of next) if (!before.has(id) && !this.#filling.has(id)) this.#fillFrom(id);
+    this.#fill();
   }
 
   /** The node of a row, among the roots and what is loaded. */
@@ -172,7 +296,7 @@ export class TreeStore {
   restore(ids: readonly string[], replace = false): Promise<void> {
     if (replace) {
       this.#wanted.clear();
-      this.#expanded = new Set();
+      this.#expandOnly(new Set());
       this.#emit();
     }
     for (const id of ids) this.#wanted.add(id);
@@ -219,6 +343,12 @@ export class TreeStore {
     this.#show(toShow);
     // What is left is not in this APK, or could not be loaded.
     this.#wanted.clear();
+    await this.#shown();
+  }
+
+  /** The rows of what is expanded are there; nothing to wait for with the tree off the screen. */
+  #shown(): Promise<void> {
+    return this.#until(() => this.#held || this.#filling.size === 0);
   }
 
   #pause(): Promise<void> {
@@ -229,7 +359,7 @@ export class TreeStore {
   #show(ids: readonly string[]): void {
     const shown = ids.filter((id) => this.#wanted.delete(id));
     if (shown.length === 0) return;
-    this.#expanded = new Set([...this.#expanded, ...shown]);
+    this.#expandOnly(new Set([...this.#expanded, ...shown]));
     this.#emit();
   }
 
@@ -251,7 +381,7 @@ export class TreeStore {
   setExpanded(keys: Iterable<string>): void {
     const next = new Set(keys);
     for (const id of this.#expanded) if (!next.has(id)) this.#wanted.delete(id);
-    this.#expanded = next;
+    this.#expandOnly(next);
     this.#emit();
     for (const id of next) if (!this.#children.has(id)) void this.#ensureLoaded(id);
   }
@@ -264,16 +394,17 @@ export class TreeStore {
 
   /**
    * Expands the nodes of `path` in order (ancestors of a class, root first), loading each one
-   * before the next. False if a step failed or the project changed.
+   * before the next, and waits for their rows. False if a step failed or the project changed.
    */
   async reveal(path: readonly string[]): Promise<boolean> {
     for (const id of path) {
       if (!(await this.#ensureLoaded(id))) return false;
       if (!this.#expanded.has(id)) {
-        this.#expanded = new Set([...this.#expanded, id]);
+        this.#expandOnly(new Set([...this.#expanded, id]));
         this.#emit();
       }
     }
+    await this.#shown();
     return true;
   }
 
@@ -326,12 +457,16 @@ export class TreeStore {
       const children = await this.#load(nodeId);
       if (children === null) return false;
       this.#children.set(nodeId, children);
+      if (this.#expanded.has(nodeId)) {
+        this.#fillFrom(nodeId);
+        this.#fill();
+      }
       return true;
     } catch (e) {
       // Collapse it so that expanding again retries, and say what happened.
       const next = new Set(this.#expanded);
       next.delete(nodeId);
-      this.#expanded = next;
+      this.#expandOnly(next);
       this.#failure = { nodeId, message: ipcErrorMessage(e) };
       if (engineStopped(e)) this.#waiting.add(nodeId);
       return false;
@@ -362,6 +497,20 @@ export class TreeStore {
   #emit(): void {
     this.#lastEmit = this.#now();
     for (const listener of this.#listeners) listener();
+    this.#room = ROWS_AT_ONCE;
+    if (!this.#held && this.#filling.size > 0) this.#nextPart();
+  }
+
+  /** The next rows, in another task: the window answers in between. */
+  #nextPart(): void {
+    if (this.#partScheduled) return;
+    this.#partScheduled = true;
+    this.#schedule(() => {
+      this.#partScheduled = false;
+      if (this.#held || this.#filling.size === 0) return;
+      this.#fill();
+      this.#emit();
+    }, 0);
   }
 }
 

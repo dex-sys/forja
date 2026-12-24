@@ -39,10 +39,10 @@ import { hasOdd } from '../../ui/odd-chars';
 import { TextField } from '../../ui/TextField';
 import { treeClass, TreeRowContent } from '../../ui/TreeRow';
 import styles from './ClassTree.module.css';
-import { countMarked, filterExpandedKeys, firstMatch, pathTo } from './tree-filter';
+import { countMarked, filterExpandedKeys, firstMatch, firstRows, pathTo } from './tree-filter';
 import { TreeLayout } from './tree-layout';
 import { isBranch } from './node-kinds';
-import { TreeStore } from './tree-store';
+import { ROWS_AT_ONCE, TreeStore } from './tree-store';
 import { useEngine } from '../../engine/engine-life';
 import { useTreeFilter } from './useTreeFilter';
 
@@ -232,27 +232,38 @@ const ITEM_ROW = '[role=row][data-key]';
  * without, a tree that shows rows is focused at once, so there is no wait during which the user
  * could move on. With `onlyIfLost`, it gives up as soon as the focus is somewhere else (the user
  * moved it). `isSelectedShown` says whether an id is the tree's selection and has a row in it,
- * drawn or not. Returns the cancel.
+ * drawn or not. While the tree is filling (`isFilling`, S3-08) the row may be still to come: that
+ * wait is not counted, and ends if the user moves the focus. Returns the cancel.
  */
 function focusWhenReady(
   treeRef: RefObject<HTMLDivElement | null>,
   id: string | null,
   isSelectedShown: (id: string) => boolean,
+  isFilling: () => boolean,
   { onlyIfLost = false, waitForRow = true } = {},
 ): () => void {
   let frame = 0;
   let tries = 0;
+  const from = document.activeElement;
+  let waited = false;
   const attempt = () => {
     const tree = treeRef.current;
     if (!tree) return;
     const now = document.activeElement;
-    if (onlyIfLost && now !== null && now !== document.body && !tree.contains(now)) return;
+    const elsewhere = now !== null && now !== document.body && !tree.contains(now);
+    if (elsewhere && (onlyIfLost || (waited && now !== from))) return;
     const row = id ? tree.querySelector<HTMLElement>(`${ITEM_ROW}[data-key="${CSS.escape(id)}"]`) : null;
     const ready = tree.querySelector('[role=row]') !== null;
     if (row) row.focus();
     else if (!id && ready) tree.focus();
+    else if (id && waitForRow && isFilling()) {
+      waited = true;
+      frame = requestAnimationFrame(attempt);
+    }
     // A selected row far down is not in the DOM even once the tree is ready: give up waiting.
-    else if ((!waitForRow && ready) || ++tries > 10) focusInstead(tree, id !== null && isSelectedShown(id));
+    else if ((!waitForRow && ready) || ++tries > 10) {
+      focusInstead(tree, id !== null && !isFilling() && isSelectedShown(id));
+    }
     else frame = requestAnimationFrame(attempt);
   };
   attempt();
@@ -426,11 +437,12 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
 
   // Whether an id is the selection and has a row in the tree shown, drawn or not (see
   // focusInstead). The filtered tree answers for itself: it keeps which of its branches are open.
-  const filteredHasRow = useRef<((id: string) => boolean) | null>(null);
+  const filteredTree = useRef<FilteredRows | null>(null);
+  const isFilling = useCallback(() => filteredTree.current?.filling ?? store.filling, [store]);
   const isSelectedShown = useCallback(
     (id: string) =>
       id === selectedRef.current &&
-      (filteredHasRow.current?.(id) ??
+      (filteredTree.current?.hasRow(id) ??
         hasRow(
           store.roots,
           (node) => node.id,
@@ -451,8 +463,8 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
   useEffect(() => {
     if (!focusRequest) return;
     const { id, waitForRow } = focusRequest;
-    return focusWhenReady(treeRef, id, isSelectedShown, { waitForRow });
-  }, [focusRequest, isSelectedShown]);
+    return focusWhenReady(treeRef, id, isSelectedShown, isFilling, { waitForRow });
+  }, [focusRequest, isSelectedShown, isFilling]);
   const focusTree = (id: string | null) => {
     setFocusRequest({ id });
   };
@@ -498,15 +510,21 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
     toScroll.current = taken;
     if (answer?.query !== wanted.filter?.trim()) return;
     const id = wanted.selected;
-    const frame = requestAnimationFrame(() => {
+    const scroll = () => {
+      // Its row may be still to come.
+      if (isFilling()) {
+        frame = requestAnimationFrame(scroll);
+        return;
+      }
       const tree = treeRef.current;
       const index = filteredRowIndex(filtered.roots, id);
       if (tree && index >= 0) scrollToRow(tree, index);
-    });
+    };
+    let frame = requestAnimationFrame(scroll);
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [taken, filtered, answer]);
+  }, [taken, filtered, answer, isFilling]);
 
   useImperativeHandle(
     ref,
@@ -555,21 +573,39 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
   // drawing it: rows are ROW_HEIGHT tall, after the layout's padding.
   useEffect(() => {
     if (!scrollTo || filtered) return;
-    const frame = requestAnimationFrame(() => {
-      const tree = treeRef.current;
-      const index = rowIndex(store, scrollTo.id);
-      if (tree && index >= 0) scrollToRow(tree, index);
+    let frame = 0;
+    let live = true;
+    // The rows above it, filling, would move it.
+    void store.filled().then(() => {
+      if (!live) return;
+      frame = requestAnimationFrame(() => {
+        const tree = treeRef.current;
+        const index = rowIndex(store, scrollTo.id);
+        if (tree && index >= 0) scrollToRow(tree, index);
+      });
     });
     return () => {
+      live = false;
       cancelAnimationFrame(frame);
     };
   }, [scrollTo, filtered, store]);
   const shownTree = filtered && answer ? `filtered ${String(answer.version)}` : 'browse';
+  // Out of the screen, the whole tree is to fill again: else all its rows would mount at once.
+  const browsing = shownTree === 'browse';
+  useLayoutEffect(() => {
+    if (browsing) return;
+    store.hold();
+    return () => {
+      store.release();
+    };
+  }, [browsing, store]);
   useLayoutEffect(() => {
     const active = document.activeElement;
     if (!focusInTree.current || (active !== null && active !== document.body)) return;
-    return focusWhenReady(treeRef, selectedRef.current, isSelectedShown, { onlyIfLost: true });
-  }, [shownTree, isSelectedShown]);
+    return focusWhenReady(treeRef, selectedRef.current, isSelectedShown, isFilling, {
+      onlyIfLost: true,
+    });
+  }, [shownTree, isSelectedShown, isFilling]);
 
   // Esc reveals the pick in the whole tree, one engine call per level, then focuses it. Typing
   // in the filter meanwhile, or moving the focus elsewhere, cancels that focus.
@@ -583,8 +619,10 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
     const leave = ++leaveCount.current;
     const focusBefore = document.activeElement;
     setQuery('');
-    if (path && path.length > 0) {
-      void store.reveal(path).then(() => {
+    const rows = path && path.length > 0 ? store.reveal(path) : Promise.resolve(true);
+    if (selected !== null) {
+      // The whole tree comes back a part at a time: its row may be in the last one.
+      void rows.then(() => store.filled()).then(() => {
         if (!thenFocusTree || leave !== leaveCount.current) return;
         const now = document.activeElement;
         const waiting =
@@ -663,6 +701,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
           value={query}
           onChange={(value) => {
             leaveCount.current++;
+            setFocusRequest(null);
             if (value.trim() === '' && query.trim() !== '') leaveFilter(false);
             else setQuery(value);
           }}
@@ -706,7 +745,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
           <FilteredTree
             key={answer.version}
             treeRef={treeRef}
-            hasRowRef={filteredHasRow}
+            rowsRef={filteredTree}
             roots={filtered.roots}
             query={answer.query}
             selected={selected}
@@ -745,9 +784,17 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
   );
 }
 
+/** What the panel asks the filtered tree while it is shown. */
+interface FilteredRows {
+  /** Whether a class has a row in it, its branches open; drawn, scrolled to or still to come. */
+  readonly hasRow: (id: string) => boolean;
+  /** Whether rows are still to come. */
+  readonly filling: boolean;
+}
+
 function FilteredTree({
   treeRef,
-  hasRowRef,
+  rowsRef,
   roots,
   query,
   selected,
@@ -755,8 +802,8 @@ function FilteredTree({
   onOpen,
 }: {
   readonly treeRef: Ref<HTMLDivElement>;
-  /** Set while this tree is shown: whether a class has a row in it, its branches open. */
-  readonly hasRowRef: RefObject<((id: string) => boolean) | null>;
+  /** Set while this tree is shown. */
+  readonly rowsRef: RefObject<FilteredRows | null>;
   readonly roots: readonly FilterNode[];
   readonly query: string;
   readonly selected: string | null;
@@ -765,19 +812,35 @@ function FilteredTree({
 }) {
   // Opened whole; the user may still close branches.
   const [expanded, setExpanded] = useState(() => filterExpandedKeys(roots));
-  useLayoutEffect(() => {
-    hasRowRef.current = (id) =>
-      hasRow(
-        roots,
-        (node) => node.node.id,
-        (node) => node.children,
-        expanded,
-        id,
-      );
+  // Its rows come a part at a time (S3-08), as in the whole tree.
+  const [room, setRoom] = useState(ROWS_AT_ONCE);
+  const shown = useMemo(() => firstRows(roots, room), [roots, room]);
+  const filling = shown !== roots;
+  useEffect(() => {
+    if (!filling) return;
+    const timer = setTimeout(() => {
+      setRoom(room + ROWS_AT_ONCE);
+    }, 0);
     return () => {
-      hasRowRef.current = null;
+      clearTimeout(timer);
     };
-  }, [hasRowRef, roots, expanded]);
+  }, [filling, room]);
+  useLayoutEffect(() => {
+    rowsRef.current = {
+      hasRow: (id) =>
+        hasRow(
+          roots,
+          (node) => node.node.id,
+          (node) => node.children,
+          expanded,
+          id,
+        ),
+      filling,
+    };
+    return () => {
+      rowsRef.current = null;
+    };
+  }, [rowsRef, roots, expanded, filling]);
   const actions = useMemo<RowActions>(
     () => ({
       open: onOpen,
@@ -798,7 +861,7 @@ function FilteredTree({
           ref={treeRef}
           aria-label={strings.tree.filteredLabel(query)}
           className={cx(treeClass.tree, styles.tree)}
-          items={roots}
+          items={shown}
           selectionMode="single"
           selectionBehavior="replace"
           escapeKeyBehavior="none"
