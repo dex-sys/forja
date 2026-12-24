@@ -4,8 +4,11 @@ import { defineConfig } from '@playwright/test';
 // namespace without network. Both need the build, the engine and the fixture APK (app/README.md).
 export default defineConfig({
   testDir: '.',
-  // A control that must fail the offline run: only when asked for.
-  testIgnore: process.env.FORJA_E2E_CONTROL ? [] : ['**/controls/**'],
+  testIgnore: [
+    '**/bench/**',
+    // A control that must fail the offline run: only when asked for.
+    ...(process.env.FORJA_E2E_CONTROL ? [] : ['**/controls/**']),
+  ],
   outputDir: 'out/results',
   globalSetup: './global-setup.ts',
   // One app at a time: each takes the screen's focus and, offline, the same two ports.

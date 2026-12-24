@@ -25,6 +25,7 @@
     "test": "vitest run",
     "e2e": "playwright test -c e2e/playwright.config.ts",
     "e2e:offline": "scripts/e2e-offline.sh",
+    "bench": "playwright test -c e2e/bench/playwright.config.ts",
     "tokens:docs": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tokens-docs.mjs"
   },
   "dependencies": {
