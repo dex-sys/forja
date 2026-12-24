@@ -71,7 +71,7 @@
   outline: none;
 }
 .input::placeholder {
-  color: var(--color-fg-subtle);
+  color: var(--color-fg-muted);
   font-family: var(--font-ui);
 }
 
@@ -124,9 +124,17 @@
   color: var(--color-accent-text);
   font-weight: var(--weight-semibold);
 }
+/* On the chosen row the ember is too dark for text: underlined, as in the tree. */
+.item[data-focused] .match {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
 .original {
   flex: none;
-  color: var(--color-fg-subtle);
+  color: var(--color-fg-muted);
   font-size: var(--size-xs);
   white-space: nowrap;
 }
@@ -137,7 +145,7 @@
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  color: var(--color-fg-subtle);
+  color: var(--color-fg-muted);
   font-family: var(--font-code);
   font-size: var(--size-xs);
   text-align: right;
@@ -167,7 +175,7 @@
   gap: var(--space-8);
   padding: var(--space-3) var(--space-6);
   border-top: 1px solid var(--color-line-default);
-  color: var(--color-fg-subtle);
+  color: var(--color-fg-muted);
   font-size: var(--size-xs);
 }
 .keys > span {

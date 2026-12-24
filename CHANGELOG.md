@@ -81,6 +81,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   sus letras. El SVG no lleva código ni pide nada a la red. Un grafo enorme sale a menor tamaño y lo dice.
 
 ### Corregido
+- En "Go to class or symbol" se leen bien el paquete, las letras que coinciden y la ayuda de teclas: no llegaban
+  al contraste mínimo (#90).
+- Un fichero con una sola clase ya no dice "1 classes" (#123).
 - El rastreo de un dato y los grafos de llamadas ya no se paran en una función a la que se llama desde una
   clase interna o una lambda: el compilador pone una función suya en medio (`access$…`) y se perdía (#131).
 - Un menú de la barra abierto justo después de cerrar otro ya no se cierra solo.

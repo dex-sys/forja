@@ -986,7 +986,10 @@ export function App() {
               menu={menuBar}
               file={{
                 name: project.project.name,
-                meta: strings.workbench.classes(formatCount(project.project.classCount)),
+                meta: strings.workbench.classes(
+                  project.project.classCount,
+                  formatCount(project.project.classCount),
+                ),
                 project: projectFile.name,
               }}
             />

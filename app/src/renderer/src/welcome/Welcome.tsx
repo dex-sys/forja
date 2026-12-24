@@ -87,7 +87,7 @@ function RecentRow({ file, now }: { readonly file: RecentFile; readonly now: num
             {strings.welcome.missing}
           </span>
         ) : (
-          <span>{strings.welcome.classes(formatCount(file.classCount))}</span>
+          <span>{strings.welcome.classes(file.classCount, formatCount(file.classCount))}</span>
         )}
         <span className={styles.folder}>{file.folder}</span>
       </span>
