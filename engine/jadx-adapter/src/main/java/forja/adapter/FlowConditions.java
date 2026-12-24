@@ -67,12 +67,13 @@ final class FlowConditions {
         if (ways.isEmpty()) return leaving;
         FlowBlock block = blocks.get(ways.getFirst().from());
         Boolean[] holds = new Boolean[ways.size()];
-        if (!showsJava(block)) {
+        if (block.more() > 0) {
+            // Cut short: its condition, the last of it, is not shown.
+        } else if (!showsJava(block)) {
             for (int i = 0; i < holds.length; i++) {
                 holds[i] = ways.get(i).kind().equals(FlowEdge.TAKEN);
             }
-        } else if (block.more() == 0 // cut short, its condition is not shown
-                && block.lines().stream().filter(l -> opens(l.text())).count() < 2) {
+        } else if (block.lines().stream().filter(l -> opens(l.text())).count() < 2) {
             // Several: jadx wrote the block's code in several places, and which body is it?
             int[] body = body(block.lines().getLast());
             if (body != null) holds = java(ways, body);

@@ -86,7 +86,8 @@ final class MethodFlow {
         ICodeReader reader = mth.getCodeReader();
         if (reader == null) throw new NoCodeException("It has no code.");
         try {
-            return new Reader(reader).read();
+            // A copy: reading its tries moves it, and jadx or another request may be at it.
+            return new Reader(reader.copy()).read();
         } catch (RuntimeException e) {
             log.warn("Cannot read the bytecode of {}", mth, e);
             throw new NoCodeException(UNREADABLE);
@@ -114,7 +115,7 @@ final class MethodFlow {
         }
 
         MethodFlow read() {
-            code.copy().visitInstructions(this::add);
+            code.visitInstructions(this::add);
             var payloads = new BitSet();
             for (int i = 0; i < all.size(); i++) {
                 if (isPayload(all.get(i).op)) payloads.set(i);

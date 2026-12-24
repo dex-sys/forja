@@ -43,6 +43,8 @@ final class FlowText {
         boolean inMethod = false;
         String skip = null; // the end of the block being skipped
         boolean invalid = false; // in the comments on an instruction that cannot be written
+        String classEnd = " " + written(classId);
+        String methodEnd = " " + written(shortId);
         for (int at = 0; at < smali.length(); ) {
             int nl = smali.indexOf('\n', at);
             int end = nl < 0 ? smali.length() : nl;
@@ -51,10 +53,9 @@ final class FlowText {
             at = end + 1;
             if (!inMethod) {
                 if (text.startsWith(".class ")) {
-                    inClass = text.endsWith(" " + classId);
+                    inClass = text.endsWith(classEnd);
                 } else {
-                    inMethod =
-                            inClass && text.startsWith(".method ") && text.endsWith(" " + shortId);
+                    inMethod = inClass && text.startsWith(".method ") && text.endsWith(methodEnd);
                 }
             } else if (skip != null) {
                 if (text.startsWith(skip)) skip = null;
@@ -81,6 +82,40 @@ final class FlowText {
             }
         }
         return null;
+    }
+
+    /**
+     * The id of a class, or a method's short one, as baksmali writes it: each name with a space of
+     * any kind (dex 040 allows them) in backticks.
+     */
+    private static String written(String id) {
+        if (id.chars().noneMatch(FlowText::isSpace)) return id;
+        var out = new StringBuilder();
+        int at = Math.max(0, id.indexOf('(')); // a class has none
+        name(id.substring(0, at), out);
+        while (at < id.length()) {
+            char c = id.charAt(at++);
+            out.append(c);
+            if (c != 'L') continue;
+            for (int end = at; end < id.length(); end++) { // the parts of a class's name
+                char d = id.charAt(end);
+                if (d != '/' && d != ';') continue;
+                name(id.substring(at, end), out);
+                out.append(d);
+                at = end + 1;
+                if (d == ';') break;
+            }
+        }
+        return out.toString();
+    }
+
+    private static void name(String name, StringBuilder out) {
+        String tick = name.chars().anyMatch(FlowText::isSpace) ? "`" : "";
+        out.append(tick).append(name).append(tick);
+    }
+
+    private static boolean isSpace(int c) {
+        return Character.getType(c) == Character.SPACE_SEPARATOR;
     }
 
     // --- Java ------------------------------------------------------------------------------------

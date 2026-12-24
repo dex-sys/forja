@@ -23,6 +23,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -54,6 +58,7 @@ class MethodCfgContractTest {
         inputs.add(manyIfs("ManyIfs", 1_200));
         inputs.add(manyIfs("Huge", 5_000));
         inputs.add(longBlock());
+        inputs.add(manyTries());
         project = JadxProject.open(inputs, JadxProject.Options.defaults(), OpenListener.NONE);
     }
 
@@ -97,7 +102,44 @@ class MethodCfgContractTest {
         for (int i = 0; i < 300; i++) lines.add("    const/4 v0, 0x" + (i % 8));
         lines.add("    return-void");
         lines.add(".end method");
+        lines.add(".method public static asks(I)V");
+        lines.add("    .registers 2");
+        for (int i = 0; i < 300; i++) lines.add("    const/4 v0, 0x" + (i % 8));
+        lines.add("    if-eqz p0, :end");
+        lines.add("    const/4 v0, 0x0");
+        lines.add("    :end");
+        lines.add("    return-void");
+        lines.add(".end method");
         return Files.write(made.resolve("Long.smali"), lines);
+    }
+
+    private static final int TRIES = 60;
+
+    /** 40 methods, more than the graphs kept, of {@link #TRIES} {@code try} each. */
+    private static Path manyTries() throws IOException {
+        var lines = new ArrayList<String>();
+        lines.add(".class public " + PKG + "Tries;");
+        lines.add(".super Ljava/lang/Object;");
+        for (int m = 0; m < 40; m++) {
+            lines.add(".method public static run" + m + "()V");
+            lines.add("    .registers 1");
+            for (int t = 0; t < TRIES; t++) {
+                lines.add("    :start_" + t);
+                lines.add("    invoke-static {}, " + PKG + "Tries;->run0()V");
+                lines.add("    :end_" + t);
+                lines.add(
+                        "    .catch Ljava/lang/Error; {:start_%1$d .. :end_%1$d} :to_%1$d"
+                                .formatted(t));
+                lines.add("    nop");
+            }
+            lines.add("    return-void");
+            for (int t = 0; t < TRIES; t++) {
+                lines.add("    :to_" + t);
+                lines.add("    return-void");
+            }
+            lines.add(".end method");
+        }
+        return Files.write(made.resolve("Tries.smali"), lines);
     }
 
     // --- The graph, in words ---------------------------------------------------------------------
@@ -449,6 +491,72 @@ class MethodCfgContractTest {
         return JadxProject.open(List.of(dex), JadxProject.Options.defaults(), OpenListener.NONE);
     }
 
+    /** Dex 040 allows them, and an obfuscator may use them: the smali has them in backticks. */
+    @Test
+    void namesWithSpacesHaveTheirGraphs(@TempDir Path dir) throws Exception {
+        String odd = "Lcom/forja\u00a0x/A\u2003B;";
+        String quoted = "Lcom/`forja\u00a0x`/`A\u2003B`;";
+        Path smali =
+                Files.write(
+                        dir.resolve("Odd.smali"),
+                        List.of(
+                                ".class public " + quoted,
+                                ".super Ljava/lang/Object;",
+                                ".method public static `not run`([[" + quoted + "I)V",
+                                "    .registers 3",
+                                "    const/4 v0, 0x1",
+                                "    return-void",
+                                ".end method",
+                                ".method public static run([[" + quoted + "I)V",
+                                "    .registers 3",
+                                "    const/4 v0, 0x2",
+                                "    return-void",
+                                ".end method"));
+        Path dex = dir.resolve("classes.dex");
+        var options = new SmaliOptions();
+        options.apiLevel = 30;
+        options.outputDexFile = dex.toString();
+        assertThat(Smali.assemble(options, List.of(smali.toString()))).isTrue();
+        try (var p =
+                JadxProject.open(List.of(dex), JadxProject.Options.defaults(), OpenListener.NONE)) {
+            String args = "([[" + odd + "I)V";
+            assertThat(blocks(p.methodCfg(odd + "->not run" + args, "smali", NEVER)))
+                    .containsExactly("@0 exit: const/4 v0, 0x1; return-void");
+            assertThat(blocks(p.methodCfg(odd + "->run" + args, "smali", NEVER)))
+                    .containsExactly("@0 exit: const/4 v0, 0x2; return-void");
+        }
+    }
+
+    /** jadx's reader of a method's {@code try} blocks moves as it reads, and it is one for all. */
+    @Test
+    void severalAtOnceDoNotMixTheirTries() throws Exception {
+        var expected = new ArrayList<MethodCfgResult>();
+        for (int m = 0; m < 40; m++) expected.add(smali("Tries;->run" + m + "()V"));
+        assertThat(expected.getFirst().edges())
+                .filteredOn(e -> e.kind().equals("exception"))
+                .hasSize(TRIES);
+        int threads = 4;
+        var together = new CyclicBarrier(threads);
+        try (var pool = Executors.newFixedThreadPool(threads)) {
+            var all = new ArrayList<Future<?>>();
+            for (int t = 0; t < threads; t++) {
+                all.add(
+                        pool.submit(() -> {
+                            for (int i = 0; i < 400; i++) {
+                                together.await(10, TimeUnit.SECONDS);
+                                var r = smali("Tries;->run" + i % 40 + "()V");
+                                // Not isEqualTo: it would print them whole.
+                                assertThat(r.equals(expected.get(i % 40)))
+                                        .as("graph %s, %s edges", i, r.edges().size())
+                                        .isTrue();
+                            }
+                            return null;
+                        }));
+            }
+            for (var one : all) one.get(60, TimeUnit.SECONDS);
+        }
+    }
+
     // --- Limits ----------------------------------------------------------------------------------
 
     @Test
@@ -485,6 +593,13 @@ class MethodCfgContractTest {
         assertThat(block.lines()).hasSize(200);
         assertThat(block.more()).isEqualTo(101);
         assertThat(block.exit()).isTrue();
+    }
+
+    @Test
+    void aConditionThatWasCutSaysNeitherYesNorNo() {
+        var r = smali("Long;->asks(I)V");
+        assertThat(r.blocks().getFirst().more()).isEqualTo(101);
+        assertThat(edges(r)).containsExactly("0>2 taken", "0>1 notTaken", "1>2 next");
     }
 
     // --- Java ------------------------------------------------------------------------------------
