@@ -1,20 +1,14 @@
 // From a trace to what is drawn (S3-16): the size and texts of each box, the lines and their
-// labels. Pure; where the boxes go is layout.ts's, which runs in a worker.
+// labels. Pure: buildDrawing runs in a worker, away from the window.
 import type { TraceCut, TraceEdge, TraceNode, TracePoint, TraceResult } from '@shared/protocol';
 import { strings } from '../strings';
 import { codeLabel, isUnseen } from '../ui/odd-chars';
 import { columnsOf } from './columns';
 import { filterGraph, hiddenWays, type Filter, type Graph, type HiddenWays } from './filter';
-import type { Layout, LayoutEdge, LayoutNode, LayoutOptions, Point } from './layout';
+import { layoutGraph, type Layout, type LayoutOptions, type Point } from './layout';
 
 export const BOX_WIDTH = { min: 120, max: 280 };
 export const GAPS: LayoutOptions = { columnGap: 160, rowGap: 24 };
-
-export type LayoutRunner = (
-  nodes: readonly LayoutNode[],
-  edges: readonly LayoutEdge[],
-  options: LayoutOptions,
-) => Promise<Layout>;
 
 export interface Box {
   readonly node: TraceNode;
@@ -54,8 +48,8 @@ export interface Drawing {
   readonly filter: Filter;
   /** How many nodes the filter's toggles hid. */
   readonly hidden: number;
-  /** How many ways of each node the filter hid. */
-  readonly hiddenWays: HiddenWays;
+  /** How many ways of each box the filter hid. */
+  readonly hiddenWays: readonly HiddenWays[];
   readonly boxes: readonly Box[];
   readonly edges: readonly TraceEdge[];
   readonly lines: readonly Line[];
@@ -243,7 +237,7 @@ function partsOf(pair: Pair, edges: readonly TraceEdge[], boxes: readonly Box[])
 
 /** The drawing of `graph`, its boxes where `layout` put them. */
 export function drawingFrom(
-  graph: Graph & { readonly hidden: number; readonly hiddenWays?: HiddenWays },
+  graph: Graph & { readonly hidden: number; readonly hiddenWays?: readonly HiddenWays[] },
   pairs: readonly Pair[],
   layout: Layout,
   filter: Filter,
@@ -274,7 +268,7 @@ export function drawingFrom(
   return {
     filter,
     hidden: graph.hidden,
-    hiddenWays: graph.hiddenWays ?? new Map(),
+    hiddenWays: graph.hiddenWays ?? [],
     boxes,
     edges: graph.edges,
     lines,
@@ -285,15 +279,12 @@ export function drawingFrom(
   };
 }
 
-export async function buildDrawing(
-  result: TraceResult,
-  filter: Filter,
-  layout: LayoutRunner,
-): Promise<Drawing> {
+/** All of it takes a long time with thousands of functions: draw-client.ts runs it in a worker. */
+export function buildDrawing(result: TraceResult, filter: Filter): Drawing {
   const graph = filterGraph(result, filter);
   const columns = columnsOf(graph);
   const pairs = pairsOf(graph, columns);
-  const placed = await layout(
+  const placed = layoutGraph(
     graph.nodes.map((node, i) => ({ id: String(i), ...boxSize(node), column: columns[i] ?? 0 })),
     pairs.map((p) => ({ from: String(p.a), to: String(p.b) })),
     GAPS,

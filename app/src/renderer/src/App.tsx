@@ -42,7 +42,7 @@ import {
 import type { UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
-import { layoutInWorker } from './graph/layout-client';
+import { drawInWorker } from './graph/draw-client';
 import { TracePane, type TracePaneHandle } from './graph/TracePane';
 import { TraceStore } from './graph/trace-store';
 import { DropZone } from './project/DropZone';
@@ -418,7 +418,7 @@ export function App() {
       // A trace (S3-16): a graph tab of its own, which the history can come back to.
       const startTrace = (symbol: TraceSymbol & { readonly classId: string }) => {
         const id = `graph:${String(++traceCount.current)}` as GraphNode['id'];
-        const store = new TraceStore(symbol, window.forja.trace, layoutInWorker);
+        const store = new TraceStore(symbol, window.forja.trace, drawInWorker);
         traced.stores.set(id, store);
         go({ node: { id, kind: 'graph', name: symbol.name, hasChildren: false }, target: null });
         void store.run();

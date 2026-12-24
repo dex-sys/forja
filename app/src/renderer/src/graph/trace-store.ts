@@ -1,10 +1,10 @@
 // The state of one trace (S3-16), outside React, like the search's: it outlives its tab, so coming
 // back finds the graph as it was (zoom, pan, selection and filters).
-import type { TracePlaceResult, TracePoint, TraceResult } from '@shared/protocol';
-import type { TraceAnswer } from '@shared/trace';
+import type { TracePlaceResult, TracePoint } from '@shared/protocol';
+import type { TraceAnswer, TraceSlice } from '@shared/trace';
 import { ipcErrorMessage } from '../ipc';
 import { ALL, sameFilter, type Filter } from './filter';
-import { buildDrawing, type Box, type Drawing, type LayoutRunner } from './model';
+import type { Box, Drawing } from './model';
 import { keepAt, type View } from './view-math';
 
 export interface TraceApi {
@@ -14,6 +14,9 @@ export interface TraceApi {
   close(trace: number): Promise<void>;
   place(point: TracePoint): Promise<TracePlaceResult | null>;
 }
+
+/** Makes the drawing of a slice's `graph`. */
+export type Drawer = (graph: string, filter: Filter) => Promise<Drawing>;
 
 /** What to trace: see TraceStartParams. */
 export interface TraceOrigin {
@@ -44,7 +47,7 @@ export interface TraceSnapshot {
 export class TraceStore {
   readonly #origin: TraceOrigin;
   readonly #api: TraceApi;
-  readonly #layout: LayoutRunner;
+  readonly #drawer: Drawer;
   readonly #listeners = new Set<() => void>();
   /** Each run and place has a number: what arrives late is dropped. */
   #run = 0;
@@ -54,17 +57,17 @@ export class TraceStore {
   /** The engine's trace, while it may still hold it. */
   #trace: number | null = null;
   /** The newest answer of the engine, and of which tracing. */
-  #result: { readonly answer: TraceResult; readonly of: number } | null = null;
+  #result: { readonly answer: TraceSlice; readonly of: number } | null = null;
   /** What the drawing, made or on its way, is of. */
   #drawn: {
-    readonly answer: TraceResult;
+    readonly answer: TraceSlice;
     readonly of: number;
     readonly filter: Filter;
   } | null = null;
   /** Which tracing the drawing on screen is of. */
   #shown = 0;
-  /** A layout is running: there is never more than one. */
-  #laying = false;
+  /** A drawing is being made: there is never more than one. */
+  #drawing = false;
   #state: TraceSnapshot = {
     status: 'tracing',
     error: null,
@@ -76,10 +79,10 @@ export class TraceStore {
     find: { open: false, text: '' },
   };
 
-  constructor(origin: TraceOrigin, api: TraceApi, layout: LayoutRunner) {
+  constructor(origin: TraceOrigin, api: TraceApi, drawer: Drawer) {
     this.#origin = origin;
     this.#api = api;
-    this.#layout = layout;
+    this.#drawer = drawer;
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -153,7 +156,7 @@ export class TraceStore {
           status = 'done';
           break;
         }
-        // The next slice does not wait for the layout.
+        // The next slice does not wait for the drawing.
         void this.#draw();
         answer = await this.#api.more(answer.trace);
       }
@@ -218,7 +221,7 @@ export class TraceStore {
     }
   }
 
-  /** What is to be laid out next: the newest of what there is, unless it already was. */
+  /** What is to be drawn next: the newest of what there is, unless it already was. */
   #next() {
     const newest = this.#result ?? this.#drawn;
     if (!newest) return null;
@@ -229,16 +232,16 @@ export class TraceStore {
   }
 
   /**
-   * Lays out what there is, one layout at a time: the slices that come meanwhile are dropped but
+   * Draws what there is, one drawing at a time: the slices that come meanwhile are dropped but
    * the newest.
    */
   async #draw(): Promise<void> {
-    if (this.#laying) return;
-    this.#laying = true;
+    if (this.#drawing) return;
+    this.#drawing = true;
     for (let next = this.#next(); next; next = this.#next()) {
       this.#drawn = next;
       try {
-        const drawing = await buildDrawing(next.answer, next.filter, this.#layout);
+        const drawing = await this.#drawer(next.answer.graph, next.filter);
         // Another filter was asked for meanwhile: this one is not shown.
         if (sameFilter(next.filter, this.#state.filter)) this.#show(drawing, next.of);
       } catch (e) {
@@ -250,7 +253,7 @@ export class TraceStore {
         break;
       }
     }
-    this.#laying = false;
+    this.#drawing = false;
   }
 
   /** Puts a drawing on screen, fitted anew or with the anchor where it was. */

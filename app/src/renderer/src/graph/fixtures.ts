@@ -1,7 +1,8 @@
 // For the tests: a trace written by hand.
 import type { TraceEdge, TraceNode, TraceResult } from '@shared/protocol';
-import { layoutGraph } from './layout';
-import type { LayoutRunner } from './model';
+import type { TraceSlice } from '@shared/trace';
+import { buildDrawing } from './model';
+import type { Drawer } from './trace-store';
 
 export const node = (name: string, more: Partial<TraceNode> = {}): TraceNode => ({
   id: `La/${name};->${name}()V`,
@@ -36,6 +37,13 @@ export const result = (
   limit = 100,
 ): TraceResult => ({ trace, nodes, edges, done, limit });
 
-/** The layout the worker runs, without the worker. */
-export const layout: LayoutRunner = (nodes, edges, options) =>
-  Promise.resolve(layoutGraph(nodes, edges, options));
+/** The same as the window gets it. */
+export const slice = (of: TraceResult): TraceSlice => ({
+  trace: of.trace,
+  done: of.done,
+  graph: JSON.stringify(of),
+});
+
+/** What the worker does, without the worker. */
+export const draw: Drawer = (graph, filter) =>
+  Promise.resolve(buildDrawing(JSON.parse(graph) as TraceResult, filter));

@@ -88,6 +88,13 @@ describe('the trace service', () => {
     await expect(trace.expand(1, undefined, 5)).resolves.toEqual({ failed: 'lost' });
   });
 
+  it('gives the graph as text: the window does not take it object by object', async () => {
+    const result = { trace: 4, nodes: [], edges: [], done: true, limit: 100 };
+    const { trace } = service(() => Promise.resolve(result));
+    const answer = await trace.more(4);
+    expect(answer).toEqual({ trace: 4, done: true, graph: JSON.stringify(result) });
+  });
+
   it('passes any other failure on', async () => {
     const { trace } = service(failWith(ErrorCodes.InternalError));
     await expect(trace.more(1)).rejects.toThrow('no');

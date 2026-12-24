@@ -1,7 +1,7 @@
-import type { TracePlaceResult } from '@shared/protocol';
+import type { TracePlaceResult, TraceResult } from '@shared/protocol';
 import type { TraceAnswer } from '@shared/trace';
 import { describe, expect, it, vi } from 'vitest';
-import { edge, layout, node, result } from './fixtures';
+import { draw, edge, node, result, slice } from './fixtures';
 import { TraceStore, type TraceApi } from './trace-store';
 
 interface Call<R> {
@@ -10,7 +10,7 @@ interface Call<R> {
 }
 
 /** The trace calls, answered by hand. */
-function fake(lay = layout) {
+function fake(drawer = draw) {
   const asked: Call<TraceAnswer | null>[] = [];
   const places: Call<TracePlaceResult | null>[] = [];
   const closed: number[] = [];
@@ -35,7 +35,7 @@ function fake(lay = layout) {
     },
     place: () => answer(places),
   };
-  const store = new TraceStore({ classId: 'La;', nodeId: 'n', start: 3 }, api, lay);
+  const store = new TraceStore({ classId: 'La;', nodeId: 'n', start: 3 }, api, drawer);
   return { store, asked, places, closed, calls };
 }
 
@@ -44,8 +44,12 @@ const first = result([origin], [], false);
 const whole = result([origin, node('a')], [edge(0, 1)]);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-async function reply(run: ReturnType<typeof fake>, i: number, answer: TraceAnswer | null) {
-  run.asked[i]?.resolve(answer);
+async function reply(
+  run: ReturnType<typeof fake>,
+  i: number,
+  answer: TraceResult | TraceAnswer | null,
+) {
+  run.asked[i]?.resolve(answer && 'nodes' in answer ? slice(answer) : answer);
   await settle();
 }
 
@@ -186,39 +190,39 @@ describe('the trace store', () => {
     expect(placed.mock.calls).toEqual([[at], [null]]);
   });
 
-  it('runs one layout at a time, for the newest slice only, and always the last', async () => {
-    const laid: { count: number; end: () => Promise<void> }[] = [];
+  it('makes one drawing at a time, of the newest slice only, and always the last', async () => {
+    const drawn: { count: number; end: () => Promise<void> }[] = [];
     const run = fake(
-      (nodes, edges, options) =>
+      (graph, filter) =>
         new Promise((resolve) => {
-          laid.push({
-            count: nodes.length,
+          drawn.push({
+            count: (JSON.parse(graph) as TraceResult).nodes.length,
             end: async () => {
-              resolve(await layout(nodes, edges, options));
+              resolve(await draw(graph, filter));
               await settle();
             },
           });
         }),
     );
-    const slice = (n: number, done = false) =>
+    const of = (n: number, done = false) =>
       result(
         Array.from({ length: n }, (_, i) => (i === 0 ? origin : node(`n${String(i)}`))),
         [],
         done,
       );
     void run.store.run();
-    await reply(run, 0, slice(1));
-    // It asks for more without waiting for the layout.
-    await reply(run, 1, slice(2));
-    await reply(run, 2, slice(3));
-    await reply(run, 3, slice(4, true));
-    expect(laid.map((l) => l.count)).toEqual([1]);
-    await laid[0]?.end();
+    await reply(run, 0, of(1));
+    // It asks for more without waiting for the drawing.
+    await reply(run, 1, of(2));
+    await reply(run, 2, of(3));
+    await reply(run, 3, of(4, true));
+    expect(drawn.map((l) => l.count)).toEqual([1]);
+    await drawn[0]?.end();
     expect(boxes(run.store)).toHaveLength(1);
-    expect(laid.map((l) => l.count)).toEqual([1, 4]);
-    await laid[1]?.end();
+    expect(drawn.map((l) => l.count)).toEqual([1, 4]);
+    await drawn[1]?.end();
     expect(boxes(run.store)).toHaveLength(4);
-    expect(laid).toHaveLength(2);
+    expect(drawn).toHaveLength(2);
   });
 
   const two = result([origin, node('a')], [edge(0, 1)], false);

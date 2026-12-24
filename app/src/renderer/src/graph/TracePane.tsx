@@ -582,7 +582,7 @@ function Details({
     const list = waysOf(drawing, index, side).flatMap(({ edge, other }) =>
       edge.places.map((point, i) => ({ edge, other, point, i })),
     );
-    const hidden = drawing.hiddenWays.get(node.id)?.[side] ?? 0;
+    const hidden = drawing.hiddenWays[index]?.[side] ?? 0;
     const none = side === 'in' ? strings.trace.nothingIn : strings.trace.nothingOut;
     const note = hidden > 0 ? strings.trace.hiddenWays(hidden) : list.length === 0 ? none : null;
     return (

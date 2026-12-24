@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ALL } from './filter';
-import { edge, layout, node, result } from './fixtures';
+import { edge, node, result } from './fixtures';
 import { BOX_WIDTH, boxSize, buildDrawing, cutText, isCut, placeOf, plainText, waysOf } from './model';
 
 const origin = node('o', { origin: true });
@@ -24,13 +24,13 @@ describe('the drawing', () => {
     expect(isCut(cut)).toBe(false);
   });
 
-  it('draws one line for the edges between two boxes, with their labels joined', async () => {
+  it('draws one line for the edges between two boxes, with their labels joined', () => {
     const edges = [
       edge(0, 1),
       edge(0, 1, { arg: 0, certain: false }),
       edge(1, 0, { way: 'return', arg: -1 }),
     ];
-    const { lines } = await buildDrawing(result([origin, node('a')], edges), ALL, layout);
+    const { lines } = buildDrawing(result([origin, node('a')], edges), ALL);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ a: 0, b: 1, possible: false });
     // One at each end.
@@ -42,9 +42,9 @@ describe('the drawing', () => {
     ]);
   });
 
-  it('dashes a line none of whose edges is certain, and names a field', async () => {
+  it('dashes a line none of whose edges is certain, and names a field', () => {
     const edges = [edge(0, 1, { way: 'field', arg: -1, field: 'token', certain: false })];
-    const { lines } = await buildDrawing(result([origin, node('a')], edges), ALL, layout);
+    const { lines } = buildDrawing(result([origin, node('a')], edges), ALL);
     expect(lines[0]).toMatchObject({
       possible: true,
       parts: [{ arrow: '', text: 'token', code: true, possible: true }],
@@ -52,20 +52,20 @@ describe('the drawing', () => {
     expect(lines[0]?.heads.match(/z/g)).toHaveLength(1);
   });
 
-  it('draws recursion, and two boxes of a column, beside them', async () => {
+  it('draws recursion, and two boxes of a column, beside them', () => {
     const edges = [edge(0, 0), edge(0, 1), edge(0, 2), edge(1, 2)];
     const trace = result([origin, node('a'), node('b')], edges);
-    const drawing = await buildDrawing(trace, ALL, layout);
+    const drawing = buildDrawing(trace, ALL);
     for (const line of drawing.lines) expect(line.label.x).toBeLessThan(drawing.width);
     const self = drawing.lines.find((l) => l.a === 0 && l.b === 0);
     expect(self?.label.x).toBeGreaterThan(drawing.boxes[0]?.width ?? Infinity);
   });
 
-  it('opens where the value comes in; a library, the first place that calls it', async () => {
+  it('opens where the value comes in; a library, the first place that calls it', () => {
     const enter = { methodId: 'La;->a()V', offset: -1 };
     const library = node('lib', { library: true, enter: null });
     const trace = result([origin, node('a', { enter }), library], [edge(0, 1), edge(1, 2)]);
-    const drawing = await buildDrawing(trace, ALL, layout);
+    const drawing = buildDrawing(trace, ALL);
     expect(placeOf(drawing, 1)).toEqual(enter);
     expect(placeOf(drawing, 2)).toEqual({ methodId: 'place 1 2', offset: 4 });
     expect(waysOf(drawing, 1, 'in').map((w) => w.other.node.name)).toEqual(['o']);

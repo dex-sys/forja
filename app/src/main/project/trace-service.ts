@@ -119,7 +119,8 @@ export class TraceService {
     notFound: 'notFound' | 'lost',
   ): Promise<TraceAnswer | null> {
     try {
-      return await this.#ask<TraceResult>(method, params);
+      const result = await this.#ask<TraceResult>(method, params);
+      return result && { trace: result.trace, done: result.done, graph: JSON.stringify(result) };
     } catch (e) {
       if (isNotFound(e)) return { failed: notFound };
       throw e;

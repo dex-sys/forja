@@ -393,7 +393,7 @@ test('seen before it ends, stopped and continued', async ({ launch }) => {
   // The first answer with its first functions only, and the next one held until the test says.
   await app.evaluate(({ ipcMain }) => {
     type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
-    interface Answer {
+    interface Graph {
       nodes: unknown[];
       edges: { from: number; to: number }[];
     }
@@ -406,13 +406,14 @@ test('seen before it ends, stopped and continued', async ({ launch }) => {
       (globalThis as { forjaGoOn?: () => void }).forjaGoOn = resolve;
     });
     handlers.set('trace:start', async (event, ...args) => {
-      const answer = (await start(event, ...args)) as Answer;
-      return {
-        ...answer,
-        nodes: answer.nodes.slice(0, 3),
-        edges: answer.edges.filter((e) => e.from < 3 && e.to < 3),
-        done: false,
+      const answer = (await start(event, ...args)) as { graph: string };
+      const whole = JSON.parse(answer.graph) as Graph;
+      const first = {
+        ...whole,
+        nodes: whole.nodes.slice(0, 3),
+        edges: whole.edges.filter((e) => e.from < 3 && e.to < 3),
       };
+      return { ...answer, graph: JSON.stringify(first), done: false };
     });
     handlers.set('trace:more', async (event, ...args) => {
       await held;
@@ -434,6 +435,6 @@ test('seen before it ends, stopped and continued', async ({ launch }) => {
   await app.evaluate(() => {
     (globalThis as { forjaGoOn?: () => void }).forjaGoOn?.();
   });
-  await expect(summaryOf(page)).toContainText('100 functions: the limit.');
+  await expect(summaryOf(page)).toContainText('100 functions. The limit of 100');
   await expect(box(page, 'all')).toBeFocused();
 });

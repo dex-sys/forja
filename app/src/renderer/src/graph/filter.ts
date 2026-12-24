@@ -21,24 +21,26 @@ export interface Graph {
   readonly edges: readonly TraceEdge[];
 }
 
-/** For each node, by id, how many places into it and out of it a filter took away. */
-export type HiddenWays = ReadonlyMap<string, { readonly in: number; readonly out: number }>;
+/** How many places into a node and out of it a filter took away. */
+export interface HiddenWays {
+  readonly in: number;
+  readonly out: number;
+}
 
-export function hiddenWays(all: Graph, shown: Graph): HiddenWays {
-  const ways = new Map<string, { in: number; out: number }>();
+/** Of each node of `shown`, in its order. */
+export function hiddenWays(all: Graph, shown: Graph): HiddenWays[] {
+  const ways = new Map(shown.nodes.map((n) => [n.id, { in: 0, out: 0 }]));
   const add = (graph: Graph, by: number) => {
     for (const { from, to, places } of graph.edges) {
-      for (const [i, side] of [[from, 'out'], [to, 'in']] as const) {
-        const id = graph.nodes[i]?.id ?? '';
-        const node = ways.get(id) ?? { in: 0, out: 0 };
-        node[side] += by * places.length;
-        ways.set(id, node);
-      }
+      const start = ways.get(graph.nodes[from]?.id ?? '');
+      const end = ways.get(graph.nodes[to]?.id ?? '');
+      if (start) start.out += by * places.length;
+      if (end) end.in += by * places.length;
     }
   };
   add(all, 1);
   add(shown, -1);
-  return ways;
+  return [...ways.values()];
 }
 
 /** Direction first, then the two toggles. `hidden` counts the nodes the toggles took away. */
