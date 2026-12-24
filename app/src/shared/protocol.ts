@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 19 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 20 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -58,6 +58,8 @@ export const Methods = {
   noteAnchor: 'note/anchor',
   notePlaces: 'note/places',
   nodeDescribe: 'node/describe',
+  nodeRename: 'node/rename',
+  renamesSet: 'renames/set',
   methodCalls: 'method/calls',
   methodSignature: 'method/signature',
   textCharacters: 'text/characters',
@@ -290,7 +292,8 @@ export interface ClassCodeParams {
 }
 
 /**
- * A symbol in the code, as it travels: `[start, end, kind, nodeId, declaration]`. Offsets are
+ * A symbol in the code, as it travels: `[start, end, kind, nodeId, declaration]`, and for a
+ * parameter or local variable that can be renamed its `renameId` after them. Offsets are
  * UTF-16 indexes into `code`. The range may cover a keyword: `super`/`this` for constructor
  * calls and `new` for the declaration of an anonymous class.
  */
@@ -300,6 +303,7 @@ export type CodeAnnotation = readonly [
   kind: AnnotationKind,
   nodeId: string,
   declaration: boolean,
+  renameId?: string,
 ];
 
 export interface ClassCodeResult {
@@ -812,6 +816,53 @@ export interface NodeDescription {
 /** Answer of `node/describe`: one for each id, null for one the APK does not have. */
 export interface NodeDescribeResult {
   readonly nodes: readonly (NodeDescription | null)[];
+}
+
+/** `node/rename` (S3-01). */
+export interface NodeRenameParams {
+  /** A class, method or field, or the `renameId` of a parameter or local variable. */
+  readonly nodeId: string;
+  /** Null goes back to the name it had before the user renamed it. */
+  readonly name: string | null;
+}
+
+/** Why a rename was not done (forja.protocol.RenameRefusal). */
+export type RenameRefusalReason =
+  | 'notAnIdentifier'
+  | 'reservedWord'
+  | 'taken'
+  | 'outsideTheApk'
+  | 'constructor'
+  | 'unknown'
+  | 'notRenamable';
+
+/** The longest name a rename takes, in UTF-16 chars. */
+export const MAX_RENAME_NAME = 200;
+
+export interface NodeRenameResult {
+  /** The name the symbol has now; empty if it is not known. */
+  readonly name: string;
+  readonly refused?: {
+    readonly reason: RenameRefusalReason;
+    /** Who has the name (`taken`: a node id or renameId) or the class outside the APK. */
+    readonly detail?: string;
+  };
+  /** The top-level classes whose code has to be read again. */
+  readonly changed: readonly string[];
+  /** The other methods renamed with it. */
+  readonly family: readonly string[];
+}
+
+/** `renames/set`: all the names the user gave, replacing those there were. */
+export interface RenamesSetParams {
+  readonly renames: readonly { readonly node: string; readonly name: string }[];
+}
+
+/** The most renames `renames/set` takes. */
+export const MAX_RENAMES = 10_000;
+
+export interface RenamesSetResult {
+  readonly refused: readonly { readonly node: string; readonly reason: RenameRefusalReason }[];
 }
 
 /** `method/signature` (S3-06): a method as a Frida script names it. Raw names, as at run time. */

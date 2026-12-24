@@ -108,6 +108,7 @@ test('without a project the menus list everything and disable what cannot be don
       'Copy',
       'Copy as Frida hook',
       'Select all',
+      'Rename…',
       'Add a note…',
       'Add bookmark',
       'Undo the last change',

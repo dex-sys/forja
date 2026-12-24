@@ -87,6 +87,15 @@ tiene su propio formato `.jadx` (JSON con `projectVersion`, `files`, `codeData`,
 - Son campos de comodidad: si uno está mal escrito se ignora (y no se vuelve a escribir), en vez de rechazar
   el fichero.
 
+### Enmienda (S3-01, 2026-12-24)
+
+- **Un renombre** es `{ "node", "name", "jadx"? }`: el símbolo por su id original (o la variable por su
+  `renameId`) y el nombre dado. Uno por nodo y uno por familia de métodos, 10 000 como mucho; las entradas
+  que no lo son **se conservan**. `jadx` solo va en las variables `#var:`, que otra versión puede numerar de
+  otra forma: no se le aplican.
+- No se traducen a `JadxCodeData` de una pieza: al abrir el APK el motor los recibe todos con `renames/set`,
+  antes de que la ventana tenga nada. `formatVersion` sigue en 1.
+
 ### Ampliación (Sprint 5, decidida el 2026-12-24)
 
 El [ADR-0009](0009-proyecto-con-scripts.md) añade una carpeta al lado del fichero para los scripts de Frida, y

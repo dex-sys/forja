@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.ToIntFunction;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 
 /**
@@ -86,6 +87,34 @@ final class SymbolIndex {
         return entries.length;
     }
 
+    /**
+     * A copy with the entries {@code update} changes (S3-01): a search under way keeps the one it
+     * has. Much quicker than building it again: only the changed names are read.
+     */
+    SymbolIndex with(UnaryOperator<Entry> update) {
+        return new SymbolIndex(this, update);
+    }
+
+    private SymbolIndex(SymbolIndex from, UnaryOperator<Entry> update) {
+        entries = from.entries.clone();
+        isClass = from.isClass;
+        masks = from.masks.clone();
+        originalMasks = from.originalMasks.clone();
+        folded = from.folded.clone();
+        searchOrder = from.searchOrder; // by class and position, which stay
+        for (int i = 0; i < entries.length; i++) {
+            Entry e = update.apply(entries[i]);
+            if (e != entries[i]) set(i, e);
+        }
+    }
+
+    private void set(int i, Entry e) {
+        entries[i] = e;
+        masks[i] = Fuzzy.maskOf(e.name());
+        originalMasks[i] = e.original() == null ? 0 : Fuzzy.maskOf(e.original());
+        folded[i] = Folded.of(e);
+    }
+
     private static boolean isMember(String kind) {
         return kind.equals(NodeKind.METHOD)
                 || kind.equals(NodeKind.FIELD)
@@ -152,7 +181,7 @@ final class SymbolIndex {
         for (ClassNode inner : cls.getInnerClasses()) addClass(out, inner);
     }
 
-    private static String renamed(String alias, String name) {
+    static String renamed(String alias, String name) {
         return alias.equals(name) ? null : name;
     }
 

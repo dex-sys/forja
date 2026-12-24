@@ -18,6 +18,8 @@ import {
   type CodeDocument,
 } from './code-editor';
 import {
+  annotationAt,
+  carry,
   declarationOf,
   type CodeSpot,
   type Definition,
@@ -51,6 +53,7 @@ export type CodeCommands = Partial<
     | 'callGraph'
     | 'fridaHook'
     | 'note'
+    | 'rename'
     | 'bookmark',
     () => void
   >
@@ -97,13 +100,14 @@ interface OpenBox {
 /**
  * Keeps what is typed in the code while the engine says what a new box is on: it goes in the box,
  * and the code does not take it as its keys. `end` gives it, or `null` if Esc called the box off,
- * and whether the user went on to type somewhere else.
+ * whether Enter ended it already, and whether the user went on to type somewhere else.
  */
 function holdTyping(code: HTMLElement) {
   let typed: string | null = '';
+  let entered = false;
   let left = false;
   const onKey = (e: KeyboardEvent) => {
-    if (typed === null || e.key === 'Control' || e.key === 'Shift') return;
+    if (typed === null || entered || e.key === 'Control' || e.key === 'Shift') return;
     // A menu that asked for the box gives the focus to the page first, and then to the code.
     const to = e.composedPath();
     if (!to.includes(code) && to[0] !== document.body) {
@@ -112,6 +116,9 @@ function holdTyping(code: HTMLElement) {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') typed = null;
+    else if (e.key === 'Enter' && e.shiftKey) typed += '\n';
+    // As in the box: with nothing typed there is nothing to end yet.
+    else if (e.key === 'Enter' && typed.trim() !== '') entered = true;
     else if (e.key.length === 1) typed += e.key;
     else return;
     e.preventDefault();
@@ -121,7 +128,7 @@ function holdTyping(code: HTMLElement) {
   return {
     end: () => {
       window.removeEventListener('keydown', onKey, true);
-      return { typed, left };
+      return { typed, entered, left };
     },
   };
 }
@@ -169,7 +176,15 @@ interface CodeViewProps {
    * Where to put the caret and scroll to (a declaration, centred); the top if null. With
    * `scroll`, the code is scrolled as it was (going back, S2-03).
    */
-  readonly reveal: { readonly from: number; readonly scroll?: ScrollSpot | undefined } | null;
+  /** `keep`: the same code with other names (S3-01): the caret and the scroll are carried. */
+  readonly reveal:
+    | { readonly from: number; readonly scroll?: ScrollSpot | undefined }
+    | 'keep'
+    | null;
+  /** Rename what is at `pos` (S3-01); `rect` is where its name is on screen. */
+  readonly onRename: (pos: number, rect: { readonly left: number; readonly bottom: number; readonly top: number }) => void;
+  /** Given while the code is of before a rename: what needs its positions only says so. */
+  readonly busy?: (() => void) | undefined;
   /** Go to a definition that is not in this code: its class has to open (S2-02). */
   readonly onDefinition: (definition: Definition) => void;
   /** Find the usages of a symbol (S2-04). */
@@ -227,6 +242,8 @@ export function CodeView({
   onCloseFind,
   onCaret,
   notes,
+  onRename,
+  busy,
   ref,
 }: CodeViewProps) {
   const frame = useRef<HTMLDivElement>(null);
@@ -240,6 +257,7 @@ export function CodeView({
         readonly flow: FlowTarget | null;
         readonly calls: ClassSymbol | null;
         readonly notePos: number | null;
+        readonly renamePos: number | null;
         readonly bookmarkPos: number | null;
         readonly callGraph: MethodSymbol | null;
         readonly fridaHook: MethodSymbol | null;
@@ -301,6 +319,8 @@ export function CodeView({
     find,
     findOpenStep,
     notes,
+    onRename,
+    busy,
   });
   useLayoutEffect(() => {
     latest.current = {
@@ -319,8 +339,15 @@ export function CodeView({
       find,
       findOpenStep,
       notes,
+      onRename,
+      busy,
     };
   });
+  /** Whether what was asked has to wait for the new code; says so. */
+  const waits = () => {
+    latest.current.busy?.();
+    return latest.current.busy !== undefined;
+  };
 
   // The note being written (S3-05).
   const [box, setBox] = useState<OpenBox | null>(null);
@@ -415,9 +442,11 @@ export function CodeView({
       latest.current.onFindUsages(target);
     },
     trace: (symbol) => {
+      if (waits()) return;
       latest.current.onTrace(symbol);
     },
     flow: (method) => {
+      if (waits()) return;
       latest.current.onFlow(method);
     },
     calls: (target) => {
@@ -426,7 +455,7 @@ export function CodeView({
     note: (pos) => {
       const current = view.current;
       const notes = latest.current.notes;
-      if (!current || !notes || !host.current) return;
+      if (!current || !notes || !host.current || waits()) return;
       if (writing.current) {
         focusBox();
         return;
@@ -449,16 +478,16 @@ export function CodeView({
       const drawnThere = drawnOn(current, line.from)?.note;
       void notes.anchorAt(line.from).then(({ anchor, stopped }) => {
         coming.current = false;
-        const { typed, left } = held.end();
+        const { typed, entered, left } = held.end();
         if (typed === null) return;
         // The engine went meanwhile. What was typed is not lost: the box says what it is on.
         if (stopped && typed.trim() === '' && !drawnThere) {
           notes.sayStopped();
           return;
         }
-        // The user is elsewhere by now: no box calls them back, and what was typed is a note.
+        // Entered already, or the user is elsewhere by now: no box, and what was typed is a note.
         const now = latest.current.notes;
-        if (left || !now || current.state.doc !== doc || writing.current) {
+        if (entered || left || !now || current.state.doc !== doc || writing.current) {
           const note = notes.noteOn(anchor) ?? drawnThere;
           if (typed.trim() === '') return;
           notes.write({ ...(note ?? anchor), id: note?.id }, (note?.text ?? '') + typed);
@@ -480,7 +509,7 @@ export function CodeView({
     openNote: ({ note, start }) => {
       const current = view.current;
       const now = latest.current.notes;
-      if (!current || !now) return;
+      if (!current || !now || waits()) return;
       if (writing.current) {
         focusBox();
         return;
@@ -501,13 +530,21 @@ export function CodeView({
     bookmark: (pos) => {
       const current = view.current;
       const notes = latest.current.notes;
-      if (!current || !notes) return;
+      if (!current || !notes || waits()) return;
       notes.toggleBookmark(current.state.doc.lineAt(pos).from, flagsOn(current, pos));
     },
     bookmarkAt: (pos) => {
       const current = view.current;
       if (!current || !latest.current.notes) return null;
       return { drawn: flagsOn(current, pos).length > 0 };
+    },
+    rename: (pos) => {
+      const current = view.current;
+      if (!current) return;
+      const a = annotationAt(latest.current.doc.annotations, pos);
+      const at = current.coordsAtPos(Math.min(a?.[0] ?? pos, current.state.doc.length));
+      const { left, top } = current.scrollDOM.getBoundingClientRect();
+      latest.current.onRename(pos, at ?? { left, top, bottom: top });
     },
     callGraph: (target) => {
       latest.current.onCallGraph(target);
@@ -522,7 +559,7 @@ export function CodeView({
     findMoved: (current) => {
       report(current);
     },
-    openMenu: ({ definition, usages, trace, flow, calls, callGraph, fridaHook, note, bookmark, canCopy, x, y }) => {
+    openMenu: ({ definition, usages, trace, flow, calls, callGraph, fridaHook, rename, note, bookmark, canCopy, x, y }) => {
       const box = frame.current?.getBoundingClientRect();
       if (!box) return;
       setMenu({
@@ -542,6 +579,8 @@ export function CodeView({
         canGoToDefinition: definition !== null,
         canFindUsages: usages !== null,
         canTrace: trace !== null,
+        renamePos: rename,
+        canRename: rename !== null,
         canCopy,
         note: note ? (note.drawn ? 'edit' : 'add') : null,
         notePos: note?.pos ?? null,
@@ -563,18 +602,49 @@ export function CodeView({
     [],
   );
 
+  /** The document the editor holds: `latest` has the new one before the editor does. */
+  const inEditor = useRef<CodeDocument | null>(null);
   useEffect(() => {
     const current = view.current;
     if (!current) return;
     // A panel the new state closes (the search, say) would take the focus with it.
     const hadFocus = host.current?.contains(document.activeElement) === true;
     setMenu(null);
-    keep.current();
+    const old = inEditor.current;
+    inEditor.current = doc;
+    // Read here and not when the new code was asked for: the user has gone on meanwhile.
+    const was =
+      reveal === 'keep' && old
+        ? { old, selection: current.state.selection.main, scroll: spotOf(current).scroll }
+        : null;
+    if (!was) keep.current();
     current.setState(codeState(doc, actions.current));
+    if (was) {
+      const to = (pos: number) => Math.min(carry(was.old, doc, pos), current.state.doc.length);
+      current.dispatch({
+        selection: { anchor: to(was.selection.anchor), head: to(was.selection.head) },
+        effects: EditorView.scrollIntoView(current.state.doc.lineAt(to(was.scroll.line)).from, {
+          y: 'start',
+          yMargin: was.scroll.offset,
+        }),
+      });
+      // The note being written goes with its line.
+      const open = writing.current;
+      if (open) {
+        const pos = current.state.doc.lineAt(to(open.box.pos)).from;
+        open.box = { ...open.box, pos };
+        setBox(open.box);
+      }
+      applyFind(current, latest.current.find);
+      report(current);
+      if (hadFocus && !current.hasFocus) current.focus();
+      return;
+    }
     // The code may have changed since (decompiled again): stay inside it.
     const length = current.state.doc.length;
-    const at = Math.min(reveal?.from ?? 0, length);
-    const scroll = reveal?.scroll;
+    const place = reveal === 'keep' ? null : reveal;
+    const at = Math.min(place?.from ?? 0, length);
+    const scroll = place?.scroll;
     current.dispatch({
       selection: { anchor: at },
       effects: scroll
@@ -584,7 +654,7 @@ export function CodeView({
             y: 'start',
             yMargin: scroll.offset,
           })
-        : EditorView.scrollIntoView(at, { y: reveal ? 'center' : 'start' }),
+        : EditorView.scrollIntoView(at, { y: place ? 'center' : 'start' }),
     });
     applyFind(current, latest.current.find);
     report(current);
@@ -699,7 +769,7 @@ export function CodeView({
       commands: () => {
         const current = view.current;
         if (!current) return {};
-        const { definition, usages, trace, flow, calls, callGraph, fridaHook } = symbolAtCaret(
+        const { definition, usages, trace, flow, calls, callGraph, fridaHook, rename } = symbolAtCaret(
           current,
           latest.current.doc,
         );
@@ -728,6 +798,11 @@ export function CodeView({
             },
             bookmark: () => {
               actions.current.bookmark(head);
+            },
+          }),
+          ...(rename !== null && {
+            rename: () => {
+              actions.current.rename(rename);
             },
           }),
           ...(definition && {
@@ -790,25 +865,7 @@ export function CodeView({
         const { from, to } = current.state.selection.main;
         return from !== to && matchAt(findMatches(current.state, spec), from, to) >= 0;
       },
-      spot: () => {
-        const current = view.current;
-        if (!current) return null;
-        // The height, in the document, at the top edge of the view.
-        const top = current.scrollDOM.getBoundingClientRect().top - current.documentTop;
-        const line = current.lineBlockAtHeight(Math.max(0, top));
-        // scrollIntoView places the caret's box, which starts below the line's top (the line is
-        // taller than the text): it is counted in, so the scroll comes back to the pixel.
-        const caretTop = current.coordsAtPos(line.from, 1)?.top;
-        const below = caretTop === undefined ? 0 : caretTop - (current.documentTop + line.top);
-        const head = current.state.selection.main.head;
-        const at = current.state.doc.lineAt(head);
-        return {
-          at: head,
-          position: { line: at.number, column: head - at.from + 1 },
-          scroll: { line: line.from, offset: Math.min(0, line.top - top) + below },
-          top: current.state.doc.lineAt(line.from).number,
-        };
-      },
+      spot: () => (view.current ? spotOf(view.current) : null),
     }),
     [],
   );
@@ -820,7 +877,8 @@ export function CodeView({
       {box && (
         <NoteBox
           ref={boxEl}
-          key={box.note?.id ?? String(box.pos)}
+          // One box at a time, and its line may move under it: the draft stays.
+          key="note"
           member={(notes ?? box.notes).member(box.anchor.node)}
           text={(box.note?.text ?? '') + box.typed}
           isNew={!box.note}
@@ -915,6 +973,17 @@ export function CodeView({
               }, 0);
             }
           }}
+          onRename={() => {
+            setMenu(null);
+            const { renamePos } = menu;
+            if (renamePos !== null) {
+              setTimeout(() => {
+                // The box gives the focus back to the code.
+                view.current?.focus();
+                actions.current.rename(renamePos);
+              }, 0);
+            }
+          }}
           onBookmark={() => {
             setMenu(null);
             const { bookmarkPos } = menu;
@@ -957,6 +1026,25 @@ export function CodeView({
       )}
     </div>
   );
+}
+
+/** Where the caret is and how the code is scrolled (S2-03). */
+function spotOf(current: EditorView) {
+  // The height, in the document, at the top edge of the view.
+  const top = current.scrollDOM.getBoundingClientRect().top - current.documentTop;
+  const line = current.lineBlockAtHeight(Math.max(0, top));
+  // scrollIntoView places the caret's box, which starts below the line's top (the line is
+  // taller than the text): it is counted in, so the scroll comes back to the pixel.
+  const caretTop = current.coordsAtPos(line.from, 1)?.top;
+  const below = caretTop === undefined ? 0 : caretTop - (current.documentTop + line.top);
+  const head = current.state.selection.main.head;
+  const at = current.state.doc.lineAt(head);
+  return {
+    at: head,
+    position: { line: at.number, column: head - at.from + 1 },
+    scroll: { line: line.from, offset: Math.min(0, line.top - top) + below },
+    top: current.state.doc.lineAt(line.from).number,
+  };
 }
 
 /**

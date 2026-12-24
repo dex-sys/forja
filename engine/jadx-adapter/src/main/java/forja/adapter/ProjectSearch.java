@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -154,18 +155,18 @@ final class ProjectSearch {
             if (kept != null) return kept;
         }
         gate.sweepIfDue(checkCancelled);
-        ICodeInfo info =
+        String code =
                 gate.reading(() -> {
                     boolean fresh = !cache.contains(key);
                     ICodeInfo read = cache.withoutCaching(cls::getCode);
                     if (fresh) gate.decompiled();
-                    return read;
+                    if (isFailure(read)) return null;
+                    // Kept while no rename can run: code with old names must not outlive it.
+                    texts.put(key, read.getCodeStr());
+                    return read.getCodeStr();
                 });
-        String code = info.getCodeStr();
-        boolean failed = isFailure(info);
-        if (!failed) texts.put(key, code);
         gate.sweepIfDue(checkCancelled);
-        return failed ? null : code;
+        return code;
     }
 
     /**
@@ -236,5 +237,15 @@ final class ProjectSearch {
 
     void clear() {
         texts.clear();
+    }
+
+    /** The top-level classes (raw names) whose code is kept and {@code wanted} takes. */
+    List<String> keptWhere(Predicate<String> wanted) {
+        return texts.keysWhere(wanted);
+    }
+
+    /** Drops the code kept of a top-level class (its raw name). */
+    void forget(String key) {
+        texts.remove(key);
     }
 }

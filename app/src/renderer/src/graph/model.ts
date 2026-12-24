@@ -10,7 +10,9 @@ import {
 } from '@shared/protocol';
 import { formatCount } from '../format';
 import { strings } from '../strings';
-import { codeLabel, isUnseen } from '../ui/odd-chars';
+import { plainText } from '../ui/odd-chars';
+
+export { plainText };
 import { columnsOf } from './columns';
 import { filterGraph, hiddenWays, type Filter, type Graph, type HiddenWays } from './filter';
 import { layoutGraph, type Layout, type LayoutOptions, type Point } from './layout';
@@ -90,11 +92,6 @@ function limitedOf({ nodes, limit }: TraceResult): Limited | null {
   const left = nodes.reduce((n, node) => n + leftOut(node), 0);
   if (left === 0) return null;
   return { limit, left, reached: nodes.length >= limit, room: nodes.length < TRACE_MAX };
-}
-
-/** A name from the APK for an attribute, where nothing can mark it: the unseen spelled out. */
-export function plainText(text: string): string {
-  return Array.from(text, (c) => (isUnseen(c) ? codeLabel(c.codePointAt(0) ?? 0) : c)).join('');
 }
 
 /** What names a function or a field: a trace's node and a call graph's have it. */

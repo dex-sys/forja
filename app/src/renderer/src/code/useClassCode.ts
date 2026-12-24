@@ -42,6 +42,8 @@ export type ShownCode =
       readonly node: TreeNode;
       readonly request: number;
       readonly result: ClassCodeResult;
+      /** Asked again because names changed (S3-01): it takes the place of the same code. */
+      readonly refresh?: boolean;
       /** Java or smali (S2-09). */
       readonly view: CodeViewKind;
       /** The definition that opened it (S2-02), shown with it until another class replaces it. */
@@ -63,7 +65,17 @@ export interface ClassCode {
   readonly slow: boolean;
   /** Asks again for the class on screen (after a failure). */
   readonly retry: () => void;
+  /** The code on screen is of before a rename, and the new one is on its way. */
+  readonly refreshing: boolean;
 }
+
+/** The classes whose code a rename changed; `n` counts the renames. */
+export interface Stale {
+  readonly n: number;
+  readonly classes: ReadonlySet<string>;
+}
+
+export const NOT_STALE: Stale = { n: 0, classes: new Set() };
 
 /**
  * The decompiled code of `node`, or its smali (`view`, S2-09); for a file of the APK (S2-10),
@@ -79,15 +91,26 @@ export function useClassCode(
   node: TreeNode | null,
   view: CodeViewKind = 'java',
   target: CodeTarget | null = null,
+  stale: Stale = NOT_STALE,
 ): ClassCode {
   const [shown, setShown] = useState<ShownCode | null>(null);
-  const [request, setRequest] = useState({ node, view, target, number: 0 });
+  const [request, setRequest] = useState({ node, view, target, number: 0, refresh: false });
+  const [seenStale, setSeenStale] = useState(stale.n);
   const [slowRequest, setSlowRequest] = useState<number | null>(null);
   const { life } = useEngine();
   const [seen, setSeen] = useState(life);
   if (seen !== life) setSeen(life);
   if (request.node !== node || request.view !== view) {
-    setRequest({ node, view, target, number: request.number + 1 });
+    setRequest({ node, view, target, number: request.number + 1, refresh: false });
+  } else if (stale.n !== seenStale) {
+    setSeenStale(stale.n);
+    // Smali and files keep the names of the APK.
+    const pending = shown?.request !== request.number;
+    const onScreen = shown && 'result' in shown && stale.classes.has(shown.result.classId);
+    if (view === 'java' && node && node.kind !== 'file' && (pending || onScreen)) {
+      // One on its way is asked again as it was.
+      setRequest({ ...request, number: request.number + 1, refresh: !pending || request.refresh });
+    }
   } else if (seen !== life && shown && ('error' in shown || shown.request !== request.number)) {
     // The engine is back: what it could not answer is asked again.
     setRequest({ ...request, number: request.number + 1 });
@@ -96,18 +119,28 @@ export function useClassCode(
   const number = request.number;
   const requestTarget = request.target;
   const requestView = request.view;
+  const refresh = request.refresh;
+
+  // Before the request: what is kept of those classes is of their old names.
+  useEffect(() => {
+    for (const [key, answer] of kept.current) {
+      if (!key.startsWith('java ') || 'nodeId' in answer) continue;
+      if (stale.classes.has(answer.classId)) kept.current.delete(key);
+    }
+  }, [stale]);
 
   useEffect(() => {
     if (!node) return;
     let live = true;
+    // The same code is on screen: nothing to say while it is brought up to date.
     const timer = setTimeout(() => {
-      if (live) setSlowRequest(number);
+      if (live && !refresh) setSlowRequest(number);
     }, SLOW_CODE_MS);
     const code = window.forja.code;
     const shown = (result: ClassCodeResult | ResourceContentResult): ShownCode =>
       'nodeId' in result
         ? { node, request: number, resource: result, view: requestView, target: requestTarget }
-        : { node, request: number, result, view: requestView, target: requestTarget };
+        : { node, request: number, result, view: requestView, target: requestTarget, refresh };
     const asked: Promise<ClassCodeResult | ResourceContentResult | null> =
       node.kind === 'file'
         ? code.resourceContent(node.id)
@@ -129,7 +162,8 @@ export function useClassCode(
           setShown(shown(result));
         },
         (e: unknown) => {
-          if (!live) return;
+          // The old code stays; it is asked again when the engine is back.
+          if (!live || (refresh && engineStopped(e))) return;
           const before = engineStopped(e) ? keptFor(answers, requestView, node.id) : undefined;
           if (before) setShown(shown(before));
           else setShown({ node, request: number, view: requestView, error: ipcErrorMessage(e) });
@@ -142,13 +176,14 @@ export function useClassCode(
       live = false;
       clearTimeout(timer);
     };
-  }, [node, number, requestTarget, requestView]);
+  }, [node, number, requestTarget, requestView, refresh]);
 
   const pending = node && shown?.request !== number ? node : null;
   return {
     shown,
     pending,
     slow: pending !== null && slowRequest === number,
+    refreshing: pending !== null && refresh,
     retry: () => {
       setRequest((r) => ({ ...r, number: r.number + 1 }));
     },

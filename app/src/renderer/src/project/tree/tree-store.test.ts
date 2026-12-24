@@ -432,3 +432,29 @@ describe('TreeStore, a saved tree (S3-03)', () => {
     expect([...sizes].filter((n) => n > 0)).toEqual([2, 4, 5]);
   });
 });
+
+describe('after a rename (S3-01)', () => {
+  it('reads the renamed level again, keeping the rows of what did not change', async () => {
+    let names = ['A', 'B'];
+    const asked: string[] = [];
+    const store = new TreeStore([pkg('com.a'), pkg('com.b')], (id) => {
+      asked.push(id);
+      return Promise.resolve(names.map((n) => ({ ...cls(`com/a/${n}`), name: n })));
+    });
+    store.setExpanded(['pkg:com.a', 'pkg:com.b']);
+    store.setExpanded(['pkg:com.a']);
+    await new Promise((r) => setTimeout(r, 0));
+    const [a, b] = store.visibleChildren('pkg:com.a');
+    asked.length = 0;
+    names = ['A', 'Token'];
+    await store.refresh('Lcom/a/B;', new Set(['Lcom/a/B;']));
+    expect(asked).toEqual(['pkg:com.a']);
+    const after = store.visibleChildren('pkg:com.a');
+    expect(after[0]).toBe(a);
+    expect(after[1]).not.toBe(b);
+    expect(after[1]?.name).toBe('Token');
+    // Nothing new: the same list, and nothing to draw.
+    await store.refresh('Lcom/a/B;', new Set(['Lcom/a/B;']));
+    expect(store.visibleChildren('pkg:com.a')).toBe(after);
+  });
+});

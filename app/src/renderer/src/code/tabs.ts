@@ -248,6 +248,26 @@ export function learn<T>(
 }
 
 /**
+ * `node` is now called `name`, and the code of the classes `changed` is another (S3-01): the tab
+ * of a renamed class takes its new name, and the places kept in that code are found by line and
+ * column. The nodes stay the same objects, so nothing is asked for again here.
+ */
+export function renamed<T extends object>(
+  set: TabSet<T>,
+  node: string,
+  name: string,
+  changed: ReadonlySet<string>,
+  restored: (target: T) => T,
+): TabSet<T> {
+  const tabs = set.tabs.map((t) => {
+    if (!isCodeNode(t.node) || !changed.has(t.classId)) return t;
+    const target = t.target && restored(t.target);
+    return { ...t, target, ...(t.classId === node && { name }) };
+  });
+  return { ...set, tabs };
+}
+
+/**
  * What tells apart two tabs with the same name: the last part of the class's package (`a.b.c` →
  * `c`), or a file's folder (S2-10): `values-es` for `res/values-es/strings.xml`.
  */

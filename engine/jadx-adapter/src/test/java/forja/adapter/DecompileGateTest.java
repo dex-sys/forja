@@ -9,6 +9,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,6 +73,48 @@ class DecompileGateTest {
                     .hasCauseInstanceOf(CancellationException.class);
             return false;
         }
+    }
+
+    @Test
+    void aRenameWaitingForASlowClassHoldsNoOtherBack() throws Exception {
+        var symbols = new ReentrantLock();
+        var cancel = new AtomicBoolean();
+        var ran = new AtomicBoolean();
+        var rename =
+                CompletableFuture.runAsync(() ->
+                        gate.exclusively(
+                                symbols,
+                                () -> {
+                                    if (cancel.get()) throw new CancellationException();
+                                },
+                                () -> ran.getAndSet(true)));
+        try {
+            Thread.sleep(500); // it is waiting for the write side
+            for (int i = 0; i < 5; i++) {
+                CompletableFuture.supplyAsync(() -> gate.reading(() -> "read")).get(2, SECONDS);
+                Thread.sleep(100);
+            }
+            assertThat(ran).isFalse();
+        } finally {
+            cancel.set(true);
+        }
+        assertThatThrownBy(() -> rename.get(5, SECONDS))
+                .isInstanceOfAny(
+                        CancellationException.class, java.util.concurrent.ExecutionException.class);
+        assertThat(ran).isFalse();
+    }
+
+    @Test
+    void aRenameRunsOnceTheSlowClassIsDone() throws Exception {
+        var symbols = new ReentrantLock();
+        var rename =
+                CompletableFuture.supplyAsync(
+                        () -> gate.exclusively(symbols, () -> {}, symbols::isHeldByCurrentThread));
+        Thread.sleep(300);
+        assertThat(rename).isNotDone();
+        done.countDown();
+        assertThat(rename.get(5, SECONDS)).isTrue();
+        assertThat(symbols.isLocked()).isFalse();
     }
 
     @Test

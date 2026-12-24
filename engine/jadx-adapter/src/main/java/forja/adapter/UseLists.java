@@ -17,10 +17,14 @@ import java.util.Map;
 final class UseLists {
     private final Map<MethodNode, List<MethodNode>> methods = new HashMap<>();
     private final Map<FieldNode, List<MethodNode>> fields = new HashMap<>();
+    private final Map<ClassNode, List<ClassNode>> classes = new HashMap<>();
+    private final Map<ClassNode, List<MethodNode>> classesIn = new HashMap<>();
 
     /** To be made before anything is decompiled. */
     UseLists(RootNode root) {
-        for (ClassNode cls : root.getClasses()) {
+        for (ClassNode cls : root.getClasses(true)) {
+            if (!cls.getUseIn().isEmpty()) classes.put(cls, List.copyOf(cls.getUseIn()));
+            if (!cls.getUseInMth().isEmpty()) classesIn.put(cls, List.copyOf(cls.getUseInMth()));
             for (MethodNode m : cls.getMethods()) {
                 if (!m.getUseIn().isEmpty()) methods.put(m, List.copyOf(m.getUseIn()));
             }
@@ -36,5 +40,15 @@ final class UseLists {
 
     List<MethodNode> of(FieldNode fld) {
         return fields.getOrDefault(fld, List.of());
+    }
+
+    /** The classes that use a class. */
+    List<ClassNode> of(ClassNode cls) {
+        return classes.getOrDefault(cls, List.of());
+    }
+
+    /** The methods that use a class. */
+    List<MethodNode> methodsUsing(ClassNode cls) {
+        return classesIn.getOrDefault(cls, List.of());
     }
 }

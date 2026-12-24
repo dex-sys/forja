@@ -157,7 +157,7 @@ final class Usages {
      * The constants jadx writes by name in any class: javac copied their values into the code, so
      * jadx's lists of uses never see them (S2-04).
      */
-    private static Set<FieldInfo> globalConstants(RootNode root) {
+    static Set<FieldInfo> globalConstants(RootNode root) {
         Set<FieldInfo> out = new HashSet<>();
         for (IFieldInfoRef f : root.getConstValues().getGlobalConstFields().values()) {
             out.add(f.getFieldInfo());
@@ -166,7 +166,7 @@ final class Usages {
     }
 
     /** Whether {@code cls} or a class inside it declares one of {@code constants}. */
-    private static boolean holdsConstant(ClassNode cls, Set<FieldInfo> constants) {
+    static boolean holdsConstant(ClassNode cls, Set<FieldInfo> constants) {
         for (FieldNode f : cls.getFields()) if (constants.contains(f.getFieldInfo())) return true;
         for (ClassNode inner : cls.getInnerClasses())
             if (holdsConstant(inner, constants)) return true;

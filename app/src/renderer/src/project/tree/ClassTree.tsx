@@ -30,7 +30,7 @@ import { MAX_EXPANDED, type TreeWork } from '@shared/project-file';
 import type { FilterNode, TreeNode } from '@shared/protocol';
 import { formatCount } from '../../format';
 import { overlayOpen } from '../../shortcuts/overlay';
-import { keysOf } from '../../shortcuts/shortcuts';
+import { keysOf, matches } from '../../shortcuts/shortcuts';
 import { strings } from '../../strings';
 import { IconButton } from '../../ui/Button';
 import { cx, iconProps } from '../../ui/cx';
@@ -298,6 +298,15 @@ function scrollToRow(tree: HTMLElement, index: number) {
   }
 }
 
+/** The node of `id` in the filtered tree. */
+function filteredNode(roots: readonly FilterNode[], id: string): TreeNode | null {
+  for (const { node, children } of roots) {
+    const found = node.id === id ? node : filteredNode(children, id);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** The row of `id` in the filtered tree as it opens, whole; -1 if it has none. */
 function filteredRowIndex(roots: readonly FilterNode[], id: string): number {
   let index = 0;
@@ -338,6 +347,8 @@ export interface ClassTreeProps {
   readonly saved?: SavedTree | undefined;
   /** What the project keeps of the tree may have changed. */
   readonly onWork?: () => void;
+  /** F2 on a class's row (S3-01): the node, its name, where it is and how to come back. */
+  readonly onRename?: (node: TreeNode, row: HTMLElement) => void;
 }
 
 export interface SavedTree {
@@ -363,13 +374,15 @@ export interface ClassTreeHandle {
   show(classId: string): void;
   /** What the project keeps of the tree (S3-03); nothing before the saved one is taken. */
   work(): TreeWork | undefined;
+  /** `node` was renamed, and the classes `changed` have other code (S3-01). */
+  refresh(node: string, changed: ReadonlySet<string>): void;
 }
 
 /**
  * The package and class tree with its filter (S1-09). Virtualized; browsing loads a level at a
  * time and filtering asks the engine, which searches the whole APK.
  */
-export function ClassTree({ roots, onOpen, ref, saved, onWork }: ClassTreeProps) {
+export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: ClassTreeProps) {
   const [store] = useState(() => new TreeStore(roots, (id) => window.forja.tree.children(id)));
 
   // Row actions are a context value: a new object on every render would re-render every row,
@@ -398,7 +411,8 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork }: ClassTreeProps)
   const failure = useSyncExternalStore(store.subscribe, () => store.failure);
 
   const [query, setQuery] = useState('');
-  const filter = useTreeFilter(query);
+  const [renames, setRenames] = useState(0);
+  const filter = useTreeFilter(query, renames);
   const answer = filter.answer;
   const filtered = filter.active && answer?.result ? answer.result : null;
 
@@ -514,6 +528,17 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork }: ClassTreeProps)
       focusFilter: () => {
         focusField(inputRef.current);
       },
+      refresh: (node, changed) => {
+        setRenames((n) => n + 1);
+        const row = () =>
+          treeRef.current?.querySelector<HTMLElement>(`${ITEM_ROW}[data-key="${CSS.escape(node)}"]`);
+        const had = row();
+        const focused = had !== null && had !== undefined && had === document.activeElement;
+        void store.refresh(node, changed).then(() => {
+          // A renamed class moves among its siblings: in sight again, if the user is still on it.
+          if (focused && document.activeElement === row()) setScrollTo({ id: node });
+        });
+      },
       show: (classId) => {
         const count = ++showCount.current;
         void store.pathTo(classId).then(async (found) => {
@@ -600,6 +625,17 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork }: ClassTreeProps)
       e.stopPropagation();
       leaveFilter(true);
       return;
+    }
+    if (onRename && matches(e.nativeEvent, 'renameInTree')) {
+      const row = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('[role="row"]') : null;
+      const id = row?.getAttribute('data-key');
+      if (row && id) {
+        e.preventDefault();
+        e.stopPropagation();
+        const node = filtered ? filteredNode(filtered.roots, id) : store.node(id);
+        if (node) onRename(node, row);
+        return;
+      }
     }
     // WAI-ARIA tree: → on an open node moves to its first child, which is the next row.
     if (e.key !== 'ArrowRight' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;

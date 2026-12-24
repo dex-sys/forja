@@ -9,7 +9,7 @@ sin telemetría.
 > **Estado:** tercera versión, [v0.3.0](https://github.com/dex-sys/forja/releases/tag/v0.3.0): además de leer
 > y navegar el código, se rastrea un dato por las funciones que recorre, se ven grafos de flujo y de
 > llamadas, y las notas, los marcadores y la sesión se guardan con el proyecto. Faltan para la 1.0.0
-> renombrar y los ajustes. La imagen de arriba es la **maqueta aprobada** del design system, no una captura.
+> renombrar, que ya está en `main`, y los ajustes. La imagen de arriba es la **maqueta aprobada** del design system, no una captura.
 
 ## Qué es
 

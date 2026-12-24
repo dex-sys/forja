@@ -28,6 +28,8 @@ import {
   notesOf,
   parseMarkChange,
   withNotes,
+  applyRename,
+  renamesOf,
 } from './project-file';
 
 const SHA = 'a'.repeat(64);
@@ -497,5 +499,33 @@ describe('the session in ui (S3-03)', () => {
     expect(joinUi(kept, { tabs: [], active: null }).tree).toEqual(kept.tree);
     const many = Array.from({ length: MAX_EXPANDED }, (_, i) => `pkg:p${String(i)}`);
     expect(joinUi(kept, { ...now, tree: { expanded: many } }).tree?.expanded).toEqual(many);
+  });
+});
+
+describe('renames', () => {
+  const rename = (node: string, name: string) => ({ node, name });
+
+  it('opens a file without them, and keeps the entries that are not one', () => {
+    const none: Partial<ProjectFile> = { ...full };
+    delete (none as Record<string, unknown>).renames;
+    expect(renamesOf(fileOf(JSON.stringify(none)))).toEqual({ renames: [], unread: 0 });
+    const bad = [{ node: 'La;' }, rename('Lb;', 'a b'), rename('Lc;', '<img>'), 7];
+    const file = fileOf(JSON.stringify({ ...full, renames: [rename('La;', 'A'), ...bad] }));
+    expect(renamesOf(file)).toEqual({ renames: [rename('La;', 'A')], unread: 4 });
+    const after = applyRename(file, 'La;', [], null, '1.5.6').file;
+    expect(after.renames).toEqual(bad);
+    expect(fileOf(serializeProject(after)).renames).toEqual(bad);
+  });
+
+  it('keeps one entry for a family, and says what it was called', () => {
+    const [a, b] = ['La;->m()V', 'Lb;->m()V'];
+    const first = applyRename(minimal, a, [b], 'one', '1.5.6');
+    expect(first.before).toBeNull();
+    const second = applyRename(first.file, b, [a], 'two', '1.5.6');
+    expect(second.before).toBe('one');
+    expect(second.file.renames).toEqual([rename(b, 'two')]);
+    // Only a variable's id depends on the jadx that made it.
+    const local = applyRename(minimal, 'La;->f()V#var:1:2', [], 'v', '1.5.6').file;
+    expect(local.renames).toEqual([{ ...rename('La;->f()V#var:1:2', 'v'), jadx: '1.5.6' }]);
   });
 });

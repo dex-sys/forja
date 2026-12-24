@@ -66,6 +66,7 @@ export const strings = {
     flow: 'Show flow graph',
     calls: 'Show calls in the class',
     callGraph: 'Show call graph',
+    rename: 'Rename…',
     fridaHook: 'Copy as Frida hook',
     filter: 'Filter classes and files',
     nextArea: 'Next area',
@@ -159,8 +160,10 @@ export const strings = {
       bookmark: 'Put a bookmark on the line, or take it off',
       nextBookmark: 'Next bookmark',
       previousBookmark: 'Previous bookmark',
-      undo: 'Undo the last note or bookmark change',
-      redo: 'Redo the note or bookmark change',
+      undo: 'Undo the last note, bookmark or rename',
+      redo: 'Redo the note, bookmark or rename',
+      rename: 'Rename the symbol at the caret',
+      renameInTree: 'Rename the selected class',
       notes: 'Show the notes panel',
       bookmarks: 'Show the bookmarks panel',
       markEdit: 'Edit the selected note, or name the bookmark',
@@ -417,6 +420,7 @@ export const strings = {
       callGraph: 'Show call graph',
       copy: 'Copy',
       fridaHook: 'Copy as Frida hook',
+      rename: 'Rename…',
     },
     /** What "Copy as Frida hook" says (S3-06). */
     hook: {
@@ -437,14 +441,53 @@ export const strings = {
     /** The same, going to the smali (S2-09). */
     notInSmali: (name: string) => `${name} is not in the smali. Showing its class.`,
   },
+  /** Renaming symbols (S3-01). */
+  rename: {
+    box: (name: string) => `New name for ${name}`,
+    hint: (undo: string) => `Enter renames, Esc cancels, ${undo} undoes`,
+    original: 'Original name:',
+    useOriginal: 'Use the original name',
+    renaming: 'Renaming…',
+    notAName: 'Not a Java name.',
+    reservedWord: (word: string) => `${word} is a word of Java.`,
+    tooLong: (most: number) => `A name has ${String(most)} characters at most.`,
+    /** By why the engine, or the project, refused. */
+    refused: {
+      notAnIdentifier: 'Not a Java name.',
+      reservedWord: 'That is a word of Java.',
+      taken: 'Something here already has that name.',
+      outsideTheApk: (owner: string) =>
+        `It overrides a method of ${owner}, outside the APK: its name cannot change.`,
+      constructor: 'A constructor has the name of its class: rename the class.',
+      unknown: 'This is not in the APK.',
+      notRenamable: 'This cannot be renamed.',
+      full: (most: string) => `This project has ${most} renames, the most it can keep.`,
+    },
+    done: (was: string, now: string) => `Renamed ${was} to ${now}.`,
+    also: (n: number) => `Also ${String(n)} other ${n === 1 ? 'method' : 'methods'}.`,
+    /** An undo or a redo that was not done. */
+    notUndone: (name: string, why: string) => `${name} was not renamed. ${why}`,
+    updating: 'The code is being brought up to date.',
+    inJava: 'Rename it in the Java view.',
+    noPackages: 'Packages cannot be renamed.',
+    noName: 'Put the caret on a name.',
+  },
   /** The one panel of notes and bookmarks (S3-05, S3-04), and what both say. */
   marks: {
     sides: 'Panel',
     missing: 'Not in this APK',
     classItself: (name: string) => `class ${name}`,
     /** In the Edit menu, by what the next step is of. */
-    undo: { note: 'Undo the last note change', bookmark: 'Undo the last bookmark change' },
-    redo: { note: 'Redo the note change', bookmark: 'Redo the bookmark change' },
+    undo: {
+      note: 'Undo the last note change',
+      bookmark: 'Undo the last bookmark change',
+      rename: (name: string) => `Undo rename of ${name}`,
+    },
+    redo: {
+      note: 'Redo the note change',
+      bookmark: 'Redo the bookmark change',
+      rename: (name: string) => `Redo rename of ${name}`,
+    },
   },
   /** Bookmarks (S3-04). */
   bookmarks: {
