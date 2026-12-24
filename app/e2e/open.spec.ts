@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { answerOpenDialog, expect, projectOpen, screen, test } from './helpers';
 
@@ -38,4 +38,19 @@ test('a file that is not an APK gets a notice that says why', async ({ launch })
   await expect(notice).toContainText('report.pdf is not an Android app.');
   await expect(page.getByRole('heading', { name: 'Forja' })).toBeVisible();
   await screen(page, '04-not-an-apk');
+});
+
+test('without a UTF-8 locale, an APK with accents in its path opens', async ({ launch }) => {
+  const { app, page, home, apk } = await launch({
+    open: false,
+    env: { LANG: '', LC_ALL: '', LC_CTYPE: '' },
+  });
+  const folder = join(home, 'análisis ñ 🔍');
+  mkdirSync(folder);
+  const accented = join(folder, 'aplicación.apk');
+  copyFileSync(apk, accented);
+  await answerOpenDialog(app, accented);
+  await page.keyboard.press('Control+o');
+  await projectOpen(page);
+  await expect(page.getByRole('banner')).toContainText('aplicación.apk');
 });
