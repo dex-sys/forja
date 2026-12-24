@@ -48,6 +48,8 @@ interface Launch {
   readonly from?: string;
   /** The HOME of an earlier launch of this test, closed by now: what it remembered. */
   readonly home?: string;
+  /** Another file for the command line in place of the APK, such as a project. */
+  readonly file?: string;
 }
 
 export interface Forja {
@@ -65,7 +67,7 @@ interface Running extends Forja {
 
 async function start(
   dir: string,
-  { open = true, from = FIXTURE, home = join(dir, 'home') }: Launch,
+  { open = true, from = FIXTURE, home = join(dir, 'home'), file }: Launch,
 ) {
   mkdirSync(home, { recursive: true });
   const apk = join(home, basename(from));
@@ -78,7 +80,7 @@ async function start(
       : [];
   const app = await _electron.launch({
     // The app's folder first: what follows it is not taken for a file to open.
-    args: [APP_DIR, '--ozone-platform=headless', ...ports, ...(open ? [apk] : [])],
+    args: [APP_DIR, '--ozone-platform=headless', ...ports, ...(open ? [file ?? apk] : [])],
     // Without it Playwright adds --no-sandbox, which the app refuses (RNF-17).
     chromiumSandbox: true,
     env: {

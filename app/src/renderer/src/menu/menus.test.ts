@@ -18,7 +18,9 @@ describe('the menu bar', () => {
 
   it('names every item once, with keys from the list', () => {
     expect(new Set(commands.map((c) => c.id)).size).toBe(commands.length);
-    for (const c of commands) expect(() => shortcut(c.shortcut)).not.toThrow();
+    for (const { shortcut: keys } of commands) {
+      if (keys) expect(() => shortcut(keys)).not.toThrow();
+    }
   });
 
   it('disables what nothing runs', () => {

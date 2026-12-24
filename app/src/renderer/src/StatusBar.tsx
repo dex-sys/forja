@@ -3,6 +3,7 @@ import type { EngineView } from './engine/engine-view';
 import { keysOf } from './shortcuts/shortcuts';
 import { strings } from './strings';
 import {
+  StatusAction,
   StatusBar as Bar,
   StatusButton,
   StatusDot,
@@ -16,9 +17,18 @@ export interface StatusBarProps {
   readonly jadxVersion?: string | undefined;
   /** Opens the shortcuts sheet (S2-12). */
   readonly onShortcuts: () => void;
+  /** Why the project is not saved (S3-02); nothing while all is well. */
+  readonly unsaved?: string | undefined;
+  readonly onRetrySave: () => void;
 }
 
-export function StatusBar({ engine, jadxVersion, onShortcuts }: StatusBarProps) {
+export function StatusBar({
+  engine,
+  jadxVersion,
+  onShortcuts,
+  unsaved,
+  onRetrySave,
+}: StatusBarProps) {
   return (
     <Bar>
       <StatusItem role="status">
@@ -26,6 +36,15 @@ export function StatusBar({ engine, jadxVersion, onShortcuts }: StatusBarProps) 
         {engine.label}
       </StatusItem>
       {jadxVersion && <StatusItem>jadx {jadxVersion}</StatusItem>}
+      {unsaved !== undefined && (
+        <>
+          <StatusItem role="status">
+            <StatusDot tone="danger" />
+            {strings.shell.notSaved(unsaved)}
+          </StatusItem>
+          <StatusAction onPress={onRetrySave}>{strings.shell.retrySave}</StatusAction>
+        </>
+      )}
       <StatusSpacer />
       <StatusItem>
         <Lock size={12} strokeWidth={1.8} aria-hidden="true" />

@@ -42,6 +42,24 @@ niveles** (`tree/children`) para no serializar 50 000 nodos de golpe. El filtro 
 (`tree/filter`) busca en el motor, que tiene todas las clases: devuelve solo las ramas que llevan
 a una coincidencia, con los mismos nodos que `tree/children` (S1-09).
 
+**Proyecto, S3-02.** El proceso main es el único que lee y escribe ficheros de proyecto (ADR-0004); el
+renderer solo manda su parte (`ui`: las pestañas de código) y nunca ve una ruta.
+- **Uno por APK en el perfil**, `userData/projects/<sha256>.forja.json` (0600), que se escribe con el primer
+  cambio. "Save project as…" lo lleva donde diga el usuario y deja en el perfil un enlace
+  (`{"format":"forja-link","path":…}`). Al arrancar se borran los enlaces a ficheros que ya no están y los
+  proyectos del perfil sin nada del usuario (renombres, notas, marcadores), salvo los 20 usados por última
+  vez. Nada fuera del perfil se borra.
+- **`project/project-work`** decide qué pasa al abrir, guardar y salir; **`project-files`** lee y escribe
+  los ficheros; **`project-saver`** escribe 2 s después del último cambio (10 s como mucho desde el primero),
+  de uno en uno y nunca sobre lo que otro cambió (fecha y tamaño); **`atomic-write`** (temporal, `fsync`,
+  `rename`) lo comparten los proyectos, los recientes y la exportación de rastreos.
+- **La ventana manda su trabajo** 300 ms después de tocar las pestañas y 1 s después de mover el cursor, con
+  el número de sesión del proyecto, para que nada caiga en otro. Antes de salir o de abrir otra cosa, el main
+  se lo pide (`project:collect`) y espera como mucho 1 s, y 3 s a que se escriba.
+- **Un `.forja.json` puede venir de fuera:** se analiza con límites (20 MB, 200 pestañas, 4.096 caracteres),
+  se rechazan las claves `__proto__`, `constructor` y `prototype`, los campos que no se conocen se conservan,
+  y la ruta del APK pasa las mismas comprobaciones que cualquier fichero que se abre.
+
 **Miembros en el árbol, S2-20.** `tree/children` de una clase devuelve sus clases internas, sus
 campos y sus métodos, con el `nodeId` de ir a definición (`Lpkg/C;->m(I)V`), y sin decompilar:
 - **Orden del código.** jadx escribe las clases internas y los métodos por su línea de origen, pero

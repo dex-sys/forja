@@ -10,8 +10,8 @@ export type CommandId = Exclude<keyof typeof strings.menu, MenuId | 'label' | 'o
 
 export interface MenuCommand {
   readonly id: CommandId;
-  /** Whose keys it shows. */
-  readonly shortcut: ShortcutId;
+  /** Whose keys it shows, if it has any. */
+  readonly shortcut?: ShortcutId;
   /** A radio of the two views, or a check box. */
   readonly mark?: 'radio' | 'check';
 }
@@ -28,7 +28,20 @@ const item = (id: CommandId & ShortcutId): MenuCommand => ({ id, shortcut: id })
 const view = (id: 'java' | 'smali'): MenuCommand => ({ id, shortcut: 'switchView', mark: 'radio' });
 
 export const MENUS: readonly MenuSpec[] = [
-  { id: 'file', entries: [item('open'), 'recent', 'separator', item('exportTrace'), 'separator', item('exit')] },
+  {
+    id: 'file',
+    entries: [
+      item('open'),
+      'recent',
+      'separator',
+      item('saveProject'),
+      { id: 'saveProjectAs' },
+      'separator',
+      item('exportTrace'),
+      'separator',
+      item('exit'),
+    ],
+  },
   {
     id: 'edit',
     entries: [

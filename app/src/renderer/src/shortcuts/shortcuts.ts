@@ -43,6 +43,7 @@ function entry(
 
 export const SHORTCUTS: readonly Shortcut[] = [
   entry('open', 'file', [['Ctrl', 'O']]),
+  entry('saveProject', 'file', [['Ctrl', 'S']]),
   entry('exportTrace', 'file', [['Ctrl', 'E']], WHERE.trace),
   entry('exit', 'file', [['Ctrl', 'Q']]),
   entry('cancelOpen', 'file', [['Esc']], WHERE.opening),

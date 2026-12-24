@@ -65,3 +65,9 @@
 .danger {
   background: var(--color-danger);
 }
+.action {
+  width: auto;
+  padding: 0 var(--space-4);
+  font: inherit;
+  text-decoration: underline;
+}

@@ -6,6 +6,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Proyecto** (S3-02): lo que se hace en un APK se guarda solo, y al volver a abrirlo vuelven sus pestañas,
+  su orden, Java o smali, el cursor y la pestaña activa. File > "Save project as…" (Ctrl+S la primera vez) lo
+  guarda en un `.forja.json` donde se quiera, con su [esquema](docs/forja-project.schema.json), y desde
+  entonces se autoguarda ahí. Se abre como un APK (diálogo, arrastrar, línea de órdenes o recientes). Avisa si
+  el APK ha cambiado o no está, rechaza sin tocarlo un proyecto dañado o más nuevo, pregunta si el fichero se
+  cambió fuera de Forja y dice cuándo no ha podido guardar. Nada sale del equipo.
 - **Rastreo de un dato** (S3-16): "Trace this value" (Ctrl+Mayús+T, clic derecho o el menú Go) sobre una
   variable, un parámetro, un campo o una llamada abre en una pestaña el grafo de las funciones por las que
   pasa, de dónde viene y a dónde va. Cada línea dice por qué: argumento, devuelto o campo. Lo que solo es

@@ -27,3 +27,9 @@
   font-size: var(--size-sm);
   overflow-wrap: anywhere;
 }
+.info {
+  border-color: var(--color-line-default);
+}
+.info .icon {
+  color: var(--color-fg-muted);
+}

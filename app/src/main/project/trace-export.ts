@@ -1,9 +1,9 @@
 // Saving an exported trace (S3-19): the renderer writes the document, here it is checked, the
 // user says where, and it is written whole or not at all. The renderer never learns the path.
-import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
-import { dirname, extname, join } from 'node:path';
+import { extname } from 'node:path';
 import type { TraceExportAnswer } from '@shared/trace';
+import { writeAtomic, writeReason, type AtomicFiles } from './atomic-write';
 
 export const MAX_EXPORT_BYTES = 32 * 1024 * 1024;
 const MAX_FILE_NAME = 80;
@@ -34,10 +34,7 @@ export type SaveDialog = (
   options: SaveOptions,
 ) => Promise<{ readonly canceled: boolean; readonly filePath: string }>;
 
-export type ExportFiles = Pick<
-  typeof fs,
-  'access' | 'stat' | 'writeFile' | 'chmod' | 'rename' | 'rm'
->;
+export type ExportFiles = Pick<typeof fs, 'access'> & AtomicFiles;
 
 export async function exportTrace(
   showSaveDialog: SaveDialog,
@@ -59,44 +56,11 @@ export async function exportTrace(
         continue;
       }
     }
-    await writeWhole(path, html, files);
+    try {
+      await writeAtomic(path, html, { files });
+    } catch (e) {
+      throw new Error(writeReason(e), { cause: e });
+    }
     return 'saved';
-  }
-}
-
-/** Why it was not written, to show. The system's own message has the path in it. */
-function reasonOf(e: unknown): string {
-  const code = e instanceof Error && 'code' in e ? String(e.code) : '';
-  switch (code) {
-    case 'EACCES':
-    case 'EPERM':
-    case 'EROFS':
-      return 'You cannot write in that folder.';
-    case 'ENOENT':
-    case 'ENOTDIR':
-      return 'That folder does not exist.';
-    case 'ENOSPC':
-    case 'EDQUOT':
-      return 'The disk is full.';
-    default:
-      return `The file could not be written${code && ` (${code})`}.`;
-  }
-}
-
-/**
- * Through a file of its own beside it, so that a failed write leaves what was there. Who may read
- * it is as with any other file: as before if it replaces one, else as the user's umask says.
- */
-async function writeWhole(path: string, text: string, files: ExportFiles): Promise<void> {
-  const temporary = join(dirname(path), `.${randomUUID()}.tmp`);
-  try {
-    const old = await files.stat(path).catch(() => null);
-    const mode = old ? old.mode & 0o777 : 0o666;
-    await files.writeFile(temporary, text, { flag: 'wx', mode });
-    if (old) await files.chmod(temporary, mode);
-    await files.rename(temporary, path);
-  } catch (e) {
-    await files.rm(temporary, { force: true }).catch(() => undefined);
-    throw new Error(reasonOf(e), { cause: e });
   }
 }

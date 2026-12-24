@@ -91,6 +91,8 @@ interface CodeViewProps {
   readonly findOpenStep: -1 | 0 | 1;
   /** How the search goes here: on each new code, search or move of the selection. */
   readonly onFindStatus: (status: FindStatus | null) => void;
+  /** The caret moved (S3-02). */
+  readonly onCaret?: (() => void) | undefined;
   /** Esc in the code: close the find bar. False if it was not open. */
   readonly onCloseFind: () => boolean;
   readonly ref?: Ref<CodeViewHandle>;
@@ -112,6 +114,7 @@ export function CodeView({
   findOpenStep,
   onFindStatus,
   onCloseFind,
+  onCaret,
   ref,
 }: CodeViewProps) {
   const frame = useRef<HTMLDivElement>(null);
@@ -174,6 +177,7 @@ export function CodeView({
     onJump,
     onFindStatus,
     onCloseFind,
+    onCaret,
     find,
     findOpenStep,
   });
@@ -187,6 +191,7 @@ export function CodeView({
       onJump,
       onFindStatus,
       onCloseFind,
+      onCaret,
       find,
       findOpenStep,
     };
@@ -250,6 +255,9 @@ export function CodeView({
       latest.current.onFlow(method);
     },
     closeFind: () => latest.current.onCloseFind(),
+    caretMoved: () => {
+      latest.current.onCaret?.();
+    },
     findMoved: (current) => {
       report(current);
     },
@@ -393,8 +401,11 @@ export function CodeView({
         // taller than the text): it is counted in, so the scroll comes back to the pixel.
         const caretTop = current.coordsAtPos(line.from, 1)?.top;
         const below = caretTop === undefined ? 0 : caretTop - (current.documentTop + line.top);
+        const head = current.state.selection.main.head;
+        const at = current.state.doc.lineAt(head);
         return {
-          at: current.state.selection.main.head,
+          at: head,
+          position: { line: at.number, column: head - at.from + 1 },
           scroll: { line: line.from, offset: Math.min(0, line.top - top) + below },
         };
       },

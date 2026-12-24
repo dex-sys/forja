@@ -1,0 +1,469 @@
+// The open project's work (S3-02): which file it lives in, what opening a `.forja.json` does, and
+// saving before anything that would lose it. The dialogs and the window are given from outside.
+import { createHash } from 'node:crypto';
+import { createReadStream, existsSync } from 'node:fs';
+import * as fs from 'node:fs/promises';
+import { basename, dirname, extname, join, resolve } from 'node:path';
+import type { FileState, ProjectState, WorkAnswer } from '@shared/project';
+import {
+  isProjectPath,
+  parseUiWork,
+  PROJECT_SUFFIX,
+  serializeProject,
+  type ProjectFile,
+  type UiWork,
+} from '@shared/project-file';
+import { writeAtomic, writeReason } from './atomic-write';
+import type { FileCheck } from './open-file';
+import { inputPathFor, type Apk, type Loaded, type ProjectFiles } from './project-files';
+import { ProjectSaver, type SaverState } from './project-saver';
+import type { RecentEntry } from './recents';
+
+/** How long quitting, or opening something else, waits for a write. */
+export const FLUSH_TIMEOUT_MS = 3000;
+
+export interface WorkController {
+  readonly state: ProjectState;
+  open(path: string, rememberAs?: string): Promise<void>;
+  refuse(name: string, message: string): void;
+  onState(listener: (s: ProjectState) => void): unknown;
+}
+
+export type GiveUp = 'Open anyway' | 'Quit anyway';
+
+export interface WorkDialogs {
+  /** The APK of a project is not at `apkPath`: where it is now, or null. */
+  locate(apkPath: string): Promise<string | null>;
+  /** The APK is not the one the project was saved with: open it all the same? */
+  confirmChanged(): Promise<boolean>;
+  /** The project file was changed outside. */
+  conflict(): Promise<'reload' | 'keep' | 'later'>;
+  /** It could not be saved: go on and lose what is not saved? */
+  giveUp(reason: string, choice: GiveUp): Promise<boolean>;
+  saveAs(defaultPath: string): Promise<string | null>;
+  failed(reason: string): Promise<void>;
+}
+
+export interface ProjectWorkDeps {
+  readonly files: ProjectFiles;
+  readonly controller: WorkController;
+  readonly dialogs: WorkDialogs;
+  readonly checkFile: (path: string) => Promise<FileCheck>;
+  /** Asks the window to send its work as it is now; resolves once it has, or will not. */
+  readonly collect: () => Promise<void>;
+  readonly versions: { readonly app: string; readonly protocol: string };
+  readonly remember: (entry: RecentEntry) => void;
+  readonly onFileState: (state: FileState) => void;
+  readonly flushTimeoutMs?: number;
+}
+
+type OpenState = Extract<ProjectState, { kind: 'open' }>;
+
+interface Current {
+  readonly saver: ProjectSaver;
+  readonly apk: Apk;
+  readonly jadx: string;
+  readonly classCount: number;
+  readonly session: number;
+  readonly notice?: string | undefined;
+}
+
+/** A project the user chose, waiting for its APK to open. */
+interface Pending {
+  readonly apkPath: string;
+  readonly loaded: Loaded;
+}
+
+export async function sha256Of(path: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
+  return hash.digest('hex');
+}
+
+const gone = (path: string) =>
+  fs.stat(path).then(
+    () => false,
+    (e: unknown) => e instanceof Error && 'code' in e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'),
+  );
+
+export class ProjectWork {
+  readonly #deps: ProjectWorkDeps;
+  readonly #pruned: Promise<unknown>;
+  #current: Current | undefined;
+  #pending: Pending | undefined;
+  #attaching: Promise<unknown> = Promise.resolve();
+  /** A question or a "Save as" write under way, which settling waits for. */
+  #asking: Promise<unknown> | undefined;
+  /** Counts the changes between open and not: a load that one overtakes is dropped. */
+  #generation = 0;
+  /** While settling, a conflict is asked about there and not twice. */
+  #settling = false;
+  #sessions = 0;
+  /** Counts what was asked to open: a newer one drops the older. */
+  #turn = 0;
+  #isOpen = false;
+
+  constructor(deps: ProjectWorkDeps) {
+    this.#deps = deps;
+    this.#pruned = deps.files.prune().catch(() => undefined);
+    deps.controller.onState((s) => {
+      this.#onState(s);
+    });
+  }
+
+  get fileState(): FileState {
+    const now = this.#current;
+    if (!now) return { session: null, name: null, status: 'saved' };
+    const { saver } = now;
+    return {
+      session: now.session,
+      name: this.#deps.files.isOwn(saver.path) ? null : basename(saver.path),
+      ...saver.state,
+      ...(now.notice !== undefined && { notice: now.notice }),
+    };
+  }
+
+  async work(): Promise<WorkAnswer | null> {
+    await this.#attaching;
+    const now = this.#current;
+    return now ? { session: now.session, ui: now.saver.file.ui } : null;
+  }
+
+  changed(session: number, ui: UiWork): void {
+    if (this.#current?.session === session) this.#current.saver.update(ui);
+  }
+
+  /** The dialog, a drop, a recent file and the command line: an APK, or a project (RF-41). */
+  async openPath(path: string): Promise<void> {
+    if (isProjectPath(path)) {
+      await this.#openProject(path, ++this.#turn);
+      return;
+    }
+    // A file that will be refused leaves the project as it is: nothing to ask about it.
+    if ((await this.#deps.checkFile(path)).ok) {
+      const turn = ++this.#turn;
+      if (!(await this.settle('Open anyway')) || turn !== this.#turn) return;
+      this.#pending = undefined;
+    }
+    await this.#deps.controller.open(path);
+  }
+
+  async #openProject(path: string, turn: number): Promise<void> {
+    const { files, controller, dialogs } = this.#deps;
+    // Before reading: it may be the project that is open.
+    if (!(await this.settle('Open anyway')) || turn !== this.#turn) return;
+    const name = basename(path);
+    const opened = await files.open(path);
+    if (turn !== this.#turn) return;
+    if (!opened.ok) {
+      controller.refuse(name, opened.message);
+      return;
+    }
+    let { apkPath } = opened;
+    let asked = false;
+    if (await gone(apkPath)) {
+      asked = true;
+      const found = await dialogs.locate(apkPath);
+      if (found === null || turn !== this.#turn) return;
+      apkPath = found;
+    }
+    const check = await this.#deps.checkFile(apkPath);
+    if (!check.ok) {
+      controller.refuse(name, check.message);
+      return;
+    }
+    let sha256;
+    try {
+      sha256 = await sha256Of(apkPath);
+    } catch {
+      controller.refuse(name, `Cannot read ${check.name}.`);
+      return;
+    }
+    if (sha256 !== opened.file.inputs[0].sha256) {
+      asked = true;
+      if (!(await dialogs.confirmChanged())) return;
+    }
+    // The project on screen may have changed while the user answered.
+    if (asked && !(await this.settle('Open anyway'))) return;
+    if (turn !== this.#turn) return;
+    this.#pending = { apkPath, loaded: { path, file: opened.file, stamp: opened.stamp } };
+    await controller.open(apkPath, path);
+  }
+
+  /**
+   * Saves what is not saved; whether it is safe to go on. A write that fails, or takes too long,
+   * is asked about.
+   */
+  async settle(choice: GiveUp): Promise<boolean> {
+    await this.#attaching;
+    await this.#asking;
+    if (!this.#current) return true;
+    await this.#deps.collect();
+    const now = this.#current;
+    this.#settling = true;
+    try {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<'late'>((done) => {
+        timer = setTimeout(() => {
+          done('late');
+        }, this.#deps.flushTimeoutMs ?? FLUSH_TIMEOUT_MS);
+      });
+      const written = await Promise.race([now.saver.flush(), late]);
+      clearTimeout(timer);
+      if (written === true) return true;
+      const { status, reason } = now.saver.state;
+      if (status === 'conflict') {
+        const answer = await this.#deps.dialogs.conflict();
+        if (answer === 'keep') return await now.saver.overwrite();
+        if (answer === 'reload') return await this.#reload(now);
+        return false;
+      }
+      return await this.#deps.dialogs.giveUp(
+        written === 'late' ? 'Writing it took too long.' : (reason ?? ''),
+        choice,
+      );
+    } finally {
+      this.#settling = false;
+    }
+  }
+
+  /** Ctrl+S: now; for the project in the profile, where the user says. */
+  async save(): Promise<void> {
+    await this.#attaching;
+    const now = this.#current;
+    if (!now) return;
+    if (this.#deps.files.isOwn(now.saver.path)) await this.saveAs();
+    else await this.retry();
+  }
+
+  /** "Try again". */
+  async retry(): Promise<void> {
+    const now = this.#current;
+    if (!now) return;
+    const { saver } = now;
+    if (saver.blocked !== undefined) {
+      const loaded = await this.#deps.files.load(now.apk);
+      if (this.#current !== now || loaded.blocked !== undefined) return;
+      const next = this.#saverFor(now.apk, now.jadx, loaded);
+      this.#current = { ...now, saver: next, notice: loaded.notice };
+      next.update(saver.file.ui);
+      this.#emit();
+      return;
+    }
+    await this.#deps.collect();
+    if (saver.state.status === 'conflict') await this.#askConflict();
+    else await saver.flush();
+  }
+
+  async saveAs(): Promise<void> {
+    await this.#attaching;
+    const now = this.#current;
+    if (!now) return;
+    const { files, dialogs } = this.#deps;
+    await this.#deps.collect();
+    const stem = basename(now.apk.path, extname(now.apk.path));
+    let proposed = files.isOwn(now.saver.path)
+      ? join(dirname(now.apk.path), `${stem}${PROJECT_SUFFIX}`)
+      : now.saver.path;
+    let path;
+    for (;;) {
+      const chosen = await dialogs.saveAs(proposed);
+      if (chosen === null || this.#current !== now) return;
+      path = isProjectPath(chosen)
+        ? resolve(chosen)
+        : `${resolve(chosen).replace(/\.json$/i, '')}${PROJECT_SUFFIX}`;
+      // The dialog asked about replacing the name the user typed, not this one.
+      if (path !== resolve(chosen) && path !== proposed && existsSync(path)) {
+        proposed = path;
+      } else if (files.isOwn(path)) {
+        await dialogs.failed('Choose a folder outside Forja’s own.');
+      } else break;
+    }
+    const writing = this.#moveTo(now, path);
+    this.#asking = writing.finally(() => {
+      this.#asking = undefined;
+    });
+    await writing;
+  }
+
+  async #moveTo(now: Current, path: string): Promise<void> {
+    const { files, dialogs } = this.#deps;
+    const old = now.saver;
+    await old.stop();
+    const file = this.#prepare(now.apk, now.jadx, path, old.file, true);
+    let stamp;
+    try {
+      stamp = await writeAtomic(path, serializeProject(file));
+    } catch (e) {
+      old.resume();
+      await dialogs.failed(writeReason(e));
+      return;
+    }
+    let notice;
+    try {
+      const moved = files.isOwn(old.path) && old.blocked === undefined;
+      await files.writeLink(now.apk.sha256, path, moved);
+    } catch {
+      notice = `Saved. Opening the APK alone will not open ${basename(path)}: Forja could not note it.`;
+    }
+    if (this.#current !== now) return;
+    const saver = this.#saverFor(now.apk, now.jadx, { path, file, stamp });
+    this.#current = { ...now, saver, notice };
+    // What changed while it was being written.
+    saver.update(old.file.ui);
+    this.#deps.remember({
+      path,
+      name: basename(path),
+      sizeBytes: now.apk.size,
+      classCount: now.classCount,
+      openedAt: Date.now(),
+    });
+    this.#emit();
+  }
+
+  #onState(state: ProjectState): void {
+    if (state.kind === 'open') {
+      if (this.#isOpen) return;
+      this.#isOpen = true;
+      this.#attaching = this.#attach(state);
+      return;
+    }
+    this.#isOpen = false;
+    this.#generation++;
+    if (state.kind === 'opening') this.#detach();
+    else {
+      this.#pending = undefined;
+      // The engine stopped: what there is goes to disk, and stays here if it cannot.
+      void this.#current?.saver.flush();
+    }
+  }
+
+  #detach(): void {
+    if (!this.#current) return;
+    void this.#current.saver.stop();
+    this.#current = undefined;
+    this.#emit();
+  }
+
+  async #attach(state: OpenState): Promise<void> {
+    this.#detach();
+    const apk = { path: state.path, sha256: state.project.sha256, size: state.project.sizeBytes };
+    const generation = this.#generation;
+    const pending = this.#pending;
+    this.#pending = undefined;
+    await this.#pruned;
+    let loaded;
+    try {
+      loaded =
+        pending?.apkPath === state.path ? pending.loaded : await this.#deps.files.load(apk);
+    } catch {
+      // Without a project file the APK is still usable; nothing to show for it.
+      return;
+    }
+    if (generation !== this.#generation) return;
+    const saver = this.#saverFor(apk, state.project.jadxVersion, loaded);
+    this.#current = {
+      saver,
+      apk,
+      jadx: state.project.jadxVersion,
+      classCount: state.project.classCount,
+      session: ++this.#sessions,
+      notice: loaded.notice,
+    };
+    this.#emit();
+  }
+
+  /** `anew`: written to a new place, where the path is worked out again. */
+  #prepare(apk: Apk, jadx: string, path: string, file: ProjectFile, anew = false): ProjectFile {
+    const [input, ...others] = file.inputs;
+    let written = apk.path;
+    if (!this.#deps.files.isOwn(path)) {
+      // The path the file has stays while it leads to this APK, or to a copy of it elsewhere.
+      const kept =
+        !anew && input.sha256 === apk.sha256 && existsSync(resolve(dirname(path), input.path));
+      written = kept ? input.path : inputPathFor(path, apk.path);
+    }
+    return {
+      ...file,
+      createdWith: { ...file.createdWith, ...this.#deps.versions, jadx },
+      inputs: [{ ...input, path: written, sha256: apk.sha256, size: apk.size }, ...others],
+    };
+  }
+
+  #saverFor(apk: Apk, jadx: string, loaded: Loaded): ProjectSaver {
+    const own = this.#deps.files.isOwn(loaded.path);
+    const saver: ProjectSaver = new ProjectSaver({
+      path: loaded.path,
+      file: loaded.file,
+      stamp: loaded.stamp,
+      blocked: loaded.blocked,
+      newMode: own ? 0o600 : 0o666,
+      prepare: (file) => this.#prepare(apk, jadx, loaded.path, file),
+      write: async (path, text, options) => {
+        if (own) await fs.mkdir(this.#deps.files.dir, { recursive: true, mode: 0o700 });
+        return writeAtomic(path, text, options);
+      },
+      onState: (state: SaverState) => {
+        if (this.#current?.saver !== saver) return;
+        this.#emit();
+        if (state.status === 'conflict' && !this.#settling) void this.#askConflict();
+      },
+    });
+    return saver;
+  }
+
+  #askConflict(): Promise<unknown> {
+    this.#asking ??= (async () => {
+      const now = this.#current;
+      if (!now) return;
+      const answer = await this.#deps.dialogs.conflict();
+      if (this.#current !== now) return;
+      if (answer === 'keep') await now.saver.overwrite();
+      else if (answer === 'reload') await this.#reload(now);
+    })().finally(() => {
+      this.#asking = undefined;
+    });
+    return this.#asking;
+  }
+
+  /** "Reload it": the file's work in place of ours. False if the file cannot be used. */
+  async #reload(now: Current): Promise<boolean> {
+    const { files, dialogs } = this.#deps;
+    const opened = await files.open(now.saver.path);
+    if (!opened.ok) {
+      await dialogs.failed(opened.message);
+      return false;
+    }
+    if (this.#current !== now) return false;
+    void now.saver.stop();
+    const saver = this.#saverFor(now.apk, now.jadx, {
+      path: now.saver.path,
+      file: opened.file,
+      stamp: opened.stamp,
+    });
+    // A new session: the window takes the work again, and what it had on the way is dropped.
+    this.#current = { ...now, saver, session: ++this.#sessions, notice: undefined };
+    this.#emit();
+    return true;
+  }
+
+  #emit(): void {
+    this.#deps.onFileState(this.fileState);
+  }
+}
+
+/** `project:work-changed`: the session and the work. */
+export function parseWorkArgs(args: readonly unknown[]): [number, UiWork] {
+  const [session, value] = args;
+  const ui = args.length === 2 ? parseUiWork(value) : null;
+  if (typeof session !== 'number' || !Number.isSafeInteger(session) || !ui) {
+    throw new Error('Expected a session and its work');
+  }
+  return [session, ui];
+}
+
+/** `project:collected`: the same, or nothing when the window has no work. */
+export function parseCollectedArgs(args: readonly unknown[]): [[number, UiWork] | null] {
+  if (args.length === 1 && args[0] === null) return [null];
+  return [parseWorkArgs(args)];
+}

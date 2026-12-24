@@ -326,6 +326,8 @@ export interface CodeActions {
   readonly closeFind: () => boolean;
   /** The selection moved, or the matches changed: the find bar counts again (S2-08). */
   readonly findMoved: (view: EditorView) => void;
+  /** The caret or the selection moved (S3-02). */
+  readonly caretMoved: () => void;
 }
 
 /** The matches of the find bar in this code (S2-08), set by the view around the editor. */
@@ -664,6 +666,9 @@ export function codeState(doc: CodeDocument, actions: CodeActions): EditorState 
     doc: doc.code,
     extensions: [
       EditorState.readOnly.of(true),
+      EditorView.updateListener.of((update) => {
+        if (update.selectionSet) actions.caretMoved();
+      }),
       EditorState.phrases.of(strings.code.phrases),
       refuseInput,
       EditorView.contentAttributes.of({ 'aria-label': doc.label, 'aria-readonly': 'true' }),

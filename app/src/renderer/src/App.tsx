@@ -62,6 +62,9 @@ import {
   type TabKey,
 } from './project/useAppShortcuts';
 import { useProjectState, useRecentFiles } from './project/useProjectState';
+import { ProjectNotice } from './project/ProjectNotice';
+import { useWorkSync } from './project/useWorkSync';
+import { restore } from './project/work';
 import { SearchPane, type SearchFocus } from './search/SearchPane';
 import { SearchStore } from './search/store';
 import {
@@ -141,11 +144,15 @@ function newGraphs(project: string | null) {
 
 export function App() {
   const engine = describeEngine(useEngineStatus());
-  const project = useProjectState();
+  const { state: project, work, file: projectFile } = useProjectState();
   const recents = useRecentFiles();
   const [dismissed, setDismissed] = useState<OpenFailure | undefined>();
   // The open classes (S2-01), for the project they were opened in.
   const [tabs, setTabs] = useState<{ readonly project: string; readonly set: TabSet<CodeTarget> }>();
+  // The session whose saved work is in the tabs (S3-02).
+  const [restored, setRestored] = useState<number | null>(null);
+  // The notice about the project's file that was closed, by its session.
+  const [noticed, setNoticed] = useState<number | null>(null);
   // Counts the openings that take the focus to the code: the class already on screen still moves it.
   const [openings, setOpenings] = useState(0);
   const tree = useRef<ClassTreeHandle>(null);
@@ -246,6 +253,24 @@ export function App() {
   }, [tabs, traced]);
   // The last code tab in front: its code stays behind a graph.
   const [lastCode, setLastCode] = useState<number | null>(null);
+  // A project just opened, or read again: its saved work goes to the tabs and the history.
+  if (openProject !== null && work && work.session !== restored) {
+    const set = restore(work.ui);
+    const tab = activeTab(set);
+    setRestored(work.session);
+    setTabs({ project: openProject, set });
+    setHistory({
+      project: openProject,
+      history: tab
+        ? visit(emptyHistory, null, { node: tab.node, target: tab.target })
+        : emptyHistory,
+    });
+  }
+  const caretMoved = useWorkSync({
+    session: openProject !== null && restored === work?.session ? restored : null,
+    set: tabs?.project === openProject ? tabs.set : noTabs,
+    here: () => codePane.current?.here() ?? null,
+  });
   const front = tabs ? activeTab(tabs.set) : null;
   if (front && isCodeNode(front.node) && front.id !== lastCode) setLastCode(front.id);
 
@@ -255,6 +280,12 @@ export function App() {
       engine={engine}
       jadxVersion={project.kind === 'open' ? project.project.jadxVersion : undefined}
       onShortcuts={() => sheet.current?.open()}
+      unsaved={
+        projectFile.status === 'failed' || projectFile.status === 'conflict'
+          ? (projectFile.reason ?? '')
+          : undefined
+      }
+      onRetrySave={() => void window.forja.project.retrySave()}
     />
   );
 
@@ -467,6 +498,10 @@ export function App() {
         openAt(classId, { at, view, expect: { text, from, to } });
       };
       actions = {
+        saveProject: () => {
+          void window.forja.project.save();
+          return true;
+        },
         goTo: () => {
           goTo.current?.open();
           return true;
@@ -523,6 +558,8 @@ export function App() {
       };
       projectMenu = () => {
         const run: MenuBarState['run'] = {
+          saveProject: actions.saveProject,
+          saveProjectAs: () => void window.forja.project.saveAs(),
           goTo: actions.goTo,
           search: actions.search,
           filter: () => tree.current?.focusFilter(),
@@ -576,12 +613,23 @@ export function App() {
               file={{
                 name: project.project.name,
                 meta: strings.workbench.classes(formatCount(project.project.classCount)),
+                project: projectFile.name,
               }}
             />
           }
           banner={
             <>
               {engineAlert}
+              {projectFile.notice !== undefined && projectFile.session !== noticed && (
+                <div className={styles.notice}>
+                  <ProjectNotice
+                    message={projectFile.notice}
+                    onDismiss={() => {
+                      setNoticed(projectFile.session);
+                    }}
+                  />
+                </div>
+              )}
               {failure && failure !== dismissed && (
                 <div className={styles.notice}>
                   <FailureNotice
@@ -656,6 +704,7 @@ export function App() {
                       setUsages({ project: projectKey, request });
                     }}
                     opening={openings}
+                    onCaret={caretMoved}
                     onLeave={() => {
                       tree.current?.focus(coded?.node.id);
                     }}

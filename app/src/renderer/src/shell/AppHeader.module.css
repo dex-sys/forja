@@ -34,3 +34,7 @@
   font-size: var(--size-xs);
   white-space: nowrap;
 }
+.project {
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}

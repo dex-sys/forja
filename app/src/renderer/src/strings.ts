@@ -14,6 +14,8 @@ export const strings = {
     sidebar: 'Packages and classes',
     resizeSidebar: 'Resize sidebar',
     localOnly: 'Local only',
+    notSaved: (reason: string) => `Not saved: ${reason}`,
+    retrySave: 'Try again',
   },
   /** The menu bar (S2-23). */
   menu: {
@@ -28,6 +30,8 @@ export const strings = {
     openRecent: 'Open recent',
     noRecent: 'No recent files',
     missing: 'File not found',
+    saveProject: 'Save project',
+    saveProjectAs: 'Save project as…',
     exportTrace: 'Export the trace…',
     exit: 'Exit',
     copy: 'Copy',
@@ -85,6 +89,7 @@ export const strings = {
     },
     actions: {
       open: 'Open an APK or DEX file',
+      saveProject: 'Save the project',
       exportTrace: 'Export the graph as HTML',
       exit: 'Exit Forja',
       cancelOpen: 'Cancel opening',

@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import type { EngineStatus } from '@shared/engine-status';
 import type { OpenFailure, ProjectState } from '@shared/project';
 import {
@@ -90,16 +91,24 @@ export class ProjectController {
     return () => this.#listeners.delete(listener);
   }
 
-  /** Opens `path` (absolute), replacing the open project. Never rejects. */
-  async open(path: string): Promise<void> {
+  /** A file that did not open: said where the user is, and an open project stays open. */
+  refuse(name: string, message: string): void {
+    const failure: OpenFailure = { name, reason: 'unreadable', message };
+    const state = this.#state;
+    if (state.kind === 'open') this.#set({ ...state, failure });
+    else if (state.kind === 'none') this.#set({ kind: 'none', failure });
+    // While another file is opening, that open goes on and this one is dropped.
+  }
+
+  /**
+   * Opens `path` (absolute), replacing the open project. Never rejects. `rememberAs`: the file the
+   * user opened, if it was not `path` itself (a project, S3-02).
+   */
+  async open(path: string, rememberAs?: string): Promise<void> {
     const check = await this.#deps.checkFile(path);
     if (!check.ok) {
       // Refused before reaching the engine: an open project stays open.
-      const failure: OpenFailure = { name: check.name, reason: 'unreadable', message: check.message };
-      const state = this.#state;
-      if (state.kind === 'open') this.#set({ ...state, failure });
-      else if (state.kind === 'none') this.#set({ kind: 'none', failure });
-      // While another file is opening, that open goes on and this one is dropped.
+      this.refuse(check.name, check.message);
       return;
     }
 
@@ -156,8 +165,8 @@ export class ProjectController {
     if (this.#stale(attempt)) return;
     this.#finish(attempt, { kind: 'open', path, project: result.project, roots: result.roots });
     this.#deps.remember({
-      path,
-      name: result.project.name,
+      path: rememberAs ?? path,
+      name: rememberAs === undefined ? result.project.name : basename(rememberAs),
       sizeBytes: result.project.sizeBytes,
       classCount: result.project.classCount,
       openedAt: this.#now(),

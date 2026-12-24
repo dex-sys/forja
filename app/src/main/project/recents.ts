@@ -1,8 +1,8 @@
 // Recently opened files (RF-06), kept in the app's profile on this machine only.
-import { randomUUID } from 'node:crypto';
-import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import type { RecentFile } from '@shared/project';
+import { writeAtomic } from './atomic-write';
 
 export const MAX_RECENTS = 10;
 export const RECENTS_FILE = 'recent-files.json';
@@ -116,14 +116,12 @@ export class RecentFiles {
     return this.#run((entries) => this.#save(withoutRecent(entries, path)));
   }
 
-  /** Keeps `list` and writes it through a temporary file and a rename. */
+  /** Keeps `list` and writes it whole or not at all. */
   async #save(list: RecentEntry[]): Promise<void> {
     this.#list = list;
-    const tmp = `${this.#file}.${randomUUID()}.tmp`;
     try {
       await mkdir(dirname(this.#file), { recursive: true });
-      await writeFile(tmp, serializeRecents(list), { mode: 0o600 });
-      await rename(tmp, this.#file);
+      await writeAtomic(this.#file, serializeRecents(list), { newMode: 0o600 });
     } catch {
       // Not remembered on disk this time; opening files keeps working.
     }
