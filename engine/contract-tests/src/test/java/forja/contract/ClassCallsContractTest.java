@@ -55,6 +55,8 @@ class ClassCallsContractTest {
     @AfterAll
     static void close() {
         project.close();
+        // The suite runs in one small heap: a closed project is not held on to.
+        project = null;
     }
 
     private static ClassCallsResult calls(String cls) {
@@ -63,7 +65,7 @@ class ClassCallsContractTest {
 
     // --- The graph, in words ---------------------------------------------------------------------
 
-    private static String name(CallNode n) {
+    static String name(CallNode n) {
         String short_ =
                 n.kind().equals("constructor") ? "new " + n.owner() : n.owner() + "." + n.name();
         return short_ + n.params();

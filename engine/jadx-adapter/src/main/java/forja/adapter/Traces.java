@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
@@ -58,6 +59,7 @@ final class Traces {
     private final Function<ClassNode, @Nullable ClassNode> listed;
 
     private @Nullable TraceCode code; // guarded by this, like the traces
+    private final Calls.Cache calls = new Calls.Cache(); // and this
     private final Map<Integer, DataTrace> traces =
             new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
@@ -177,6 +179,11 @@ final class Traces {
      */
     synchronized <T> T withCode(Function<TraceCode, T> use) {
         return use.apply(code());
+    }
+
+    /** {@link #withCode}, with what the calls around functions keep. */
+    synchronized <T> T withCalls(BiFunction<TraceCode, Calls.Cache, T> use) {
+        return use.apply(code(), calls);
     }
 
     private TraceCode code() {

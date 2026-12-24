@@ -19,6 +19,9 @@ import java.util.List;
  *     outsideCaller} (Android or a library may call it), {@code shared} (a call may run it that no
  *     edge says: it names a function with too many implementations, this one of them) and {@code
  *     cut} (it has calls whose other end the size limit left out)
+ * @param callers how many other functions call it, or -1 if not counted: {@code class/calls} does
+ *     not count, and {@code method/calls} answers without it when it would take too long
+ * @param callees how many other functions it calls, the same way
  */
 public record CallNode(
         String id,
@@ -31,7 +34,9 @@ public record CallNode(
         boolean library,
         boolean inApp,
         int implementations,
-        List<String> notes) {
+        List<String> notes,
+        int callers,
+        int callees) {
 
     public static final String NATIVE = "native";
     public static final String ABSTRACT = "abstract";

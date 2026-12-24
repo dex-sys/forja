@@ -1,9 +1,9 @@
 // The keys that move between the boxes of a calls graph (S2-18): the trace's (navigate.ts), and
 // ways to reach the boxes that no line joins.
-import type { CallsDrawing } from './calls-model';
+import type { CallGraph } from './calls-model';
 import { moveFrom, type MoveKey } from './navigate';
 
-export function callsMove(drawing: CallsDrawing, from: number, key: MoveKey): number | null {
+export function callsMove(drawing: CallGraph, from: number, key: MoveKey): number | null {
   const here = drawing.boxes[from];
   if (!here) return null;
   const boxes = drawing.boxes.map((box, i) => ({ box, i }));

@@ -33,7 +33,7 @@ tope de la velocidad real (55 a 61) · **Release prevista:** `v0.3.0`.
 | 8 | #49 | S2-16 · Motor: grafo de flujo de un método | 5 |
 | 9 | #50 | S2-17 · Vista de grafo de flujo de método | 5 |
 | 10 | #51 | S2-18 · Modo clase: llamadas entre métodos | 5 |
-| 11 | #52 | S2-19 · Modo entre clases: herencia y llamadas | 8 |
+| 11 | #52 | S2-19 · Grafo de llamadas de un método, abierto a mano, y grafos como imagen | 8 |
 | 12 | #28 | S3-02 · Proyecto: guardar, abrir y autoguardado | 5 |
 | 13 | #31 | S3-05 · Notas en el código y panel | 5 |
 
@@ -96,6 +96,10 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-24 | **Licencias permitidas en los paquetes npm:** MIT, ISC, BSD, 0BSD, Apache-2.0, OFL-1.1, Zlib, CC0, Unlicense, BlueOak y Python-2.0. Otra hace fallar la compilación | Solo avisar: nadie lee los avisos. Las de copyleft (GPL, LGPL, MPL) no entran sin decidirlo aparte | `ALLOWED_LICENCES` en `scripts/licences.mjs` |
 | 2026-12-24 | **La licencia de Chromium no se enseña en "About":** se dice qué fichero es y se abre su carpeta | Mostrarla: son varios megas de HTML ajeno dentro de la app | `LicencesPane.tsx` |
 | 2026-12-24 | **La dirección del proyecto sale como texto,** sin enlace | Un enlace que abra el navegador: la app no toca la red ni pide a otro que lo haga | `AboutPane.tsx` |
+| 2026-12-24 | **"Show call graph" con Ctrl+Mayús+G,** clic derecho o el menú Go. Si donde está el cursor no hay un método del APK, dice por qué | Abrir el de la clase en su lugar: no es lo que se ha pedido | `callGraphAt` en `code-model.ts` |
+| 2026-12-24 | **Las cajas se abren de 25 en 25 y hasta 500.** Cada lado dice cuántas quedan | Abrirlas todas: a `Object.<init>` la llaman miles | `MAX_SHOWN` en `Calls.java` |
+| 2026-12-24 | **La imagen es el grafo entero, en PNG o SVG,** sin leyenda ni selección. El rastreo de un dato sigue saliendo en HTML | Exportar solo lo que se ve en pantalla: habría que juntar trozos | `picture.ts` |
+| 2026-12-24 | **Ctrl+Z deshace notas solo con el código a la vista.** En un grafo deshace el grafo | Deshacer siempre notas: cambiaría una que no se ve | `canUndo` en `App.tsx` |
 
 ## Seguimiento
 
@@ -115,4 +119,5 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-24 | #51 Llamadas en una clase | Hecho | Ctrl+Mayús+K abre quién llama a quién en la clase ([captura](screens/sprint-3/s2-18-calls.png)), con las demás clases plegadas ([desplegada](screens/sprint-3/s2-18-calls-unfolded.png)). Clic a su código, doble clic a su grafo de flujo. 20 tests de contrato. En Binary Eye, las 94.885 instrucciones de llamada del smali, contrastadas con el grafo: ninguna falta. Al abrir una clase muy grande queda a veces una tarea de 50 a 67 ms. |
 | 2026-12-24 | #31 Notas | Hecho | `;` sobre una línea escribe una nota ahí mismo, en Java o en smali ([captura](screens/sprint-3/s3-05-notes.png)), y Ctrl+Mayús+N las lista todas ([panel](screens/sprint-3/s3-05-notes-panel.png)). Siguen en su sitio al cerrar y abrir Forja. En las clases mayores de Binary Eye, el motor dice dónde va una nota en 47 ms o menos. Con 1.000 notas en una clase queda a veces una tarea de 55 a 60 ms. |
 | 2026-12-24 | #36 About y licencias | Hecho | Help > "About Forja" dice las versiones y deja copiarlas ([captura](screens/sprint-3/s3-10-about.png)), y enseña la licencia de cada componente ([licencias](screens/sprint-3/s3-10-licences.png)). En la app empaquetada son 110, y se leen los 109 textos que se enseñan. Compilar falla con una licencia no permitida. |
+| 2026-12-24 | #52 Llamadas de un método | Hecho | Ctrl+Mayús+G abre un método en el centro y cada caja se abre a mano por cada lado, también entre ficheros ([captura](screens/sprint-3/s2-19-call-graph.png)). Los grafos de llamadas y de flujo se exportan en PNG y SVG ([exportado](screens/sprint-3/s2-19-exported.png)). En Binary Eye, abrir de 25 en 25 hasta 301 cajas tarda 165 ms o menos cada vez. |
 | 2026-12-24 | #131 Defecto del rastreo | Hecho | Lo encontró el PO: el rastreo se paraba en una función llamada desde una clase interna y decía que nadie la llamaba. En su APK, el grafo pasa de 19 a 64 funciones. Los grafos de llamadas tenían el mismo hueco. |

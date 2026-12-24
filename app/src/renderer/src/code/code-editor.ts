@@ -363,6 +363,8 @@ export interface CodeActions {
   readonly flow: (method: FlowTarget) => void;
   /** The calls of a class (S2-18): Ctrl+Shift+K or the context menu. */
   readonly calls: (target: ClassSymbol) => void;
+  /** The call graph of a method (S2-19): Ctrl+Shift+G or the context menu. */
+  readonly callGraph: (target: CallGraphTarget) => void;
   /** Open the context menu at a point on screen, for the symbol there (or at the caret). */
   readonly openMenu: (menu: CodeMenuRequest) => void;
   /** Write or edit a note on the line of `pos` (S3-05): `;` or the context menu. */
@@ -455,6 +457,8 @@ export interface CodeMenuRequest {
   readonly calls: ClassSymbol | null;
   /** The line a note would be written on; null where there are none. */
   readonly note: { readonly pos: number; readonly drawn: boolean } | null;
+  /** The method to show the call graph of; null outside one. */
+  readonly callGraph: MethodSymbol | null;
   /** Whether there is a selection to copy. */
   readonly canCopy: boolean;
   /** Where to open, in the window's coordinates. */
@@ -504,6 +508,27 @@ function flowAtPos(state: EditorState, doc: CodeDocument, pos: number): FlowTarg
   return { ...method, at: { view: doc.language, pos: method.inside ? start : null } };
 }
 
+/** A method to show the call graph of (S2-19), or why there is none to show. */
+export type CallGraphTarget = MethodSymbol | { readonly refused: string; readonly name: string };
+
+/** The method named at `pos`, or around it; null in what is not code. */
+function callGraphAt(doc: CodeDocument, pos: number): CallGraphTarget | null {
+  if (doc.language !== 'java' && doc.language !== 'smali') return null;
+  // A call to outside the APK is about that function, not about the method it is in.
+  const outside =
+    doc.language === 'java' && !annotationAt(doc.annotations, pos)
+      ? externalCallAt(doc.code, pos)
+      : null;
+  if (outside) {
+    return { refused: strings.code.outsideMethod(outside.name), name: outside.name };
+  }
+  const method = methodAt(doc.code, doc.annotations, pos, doc.language);
+  return method ?? { refused: strings.code.noMethod, name: '' };
+}
+
+const methodOnly = (target: CallGraphTarget | null) =>
+  target && !('refused' in target) ? target : null;
+
 /** What the actions on a symbol act on at the caret, for the menu bar (S2-23). */
 export function symbolAtCaret(view: EditorView, doc: CodeDocument) {
   const head = view.state.selection.main.head;
@@ -513,6 +538,7 @@ export function symbolAtCaret(view: EditorView, doc: CodeDocument) {
     trace: traceAtPos(doc, head),
     flow: flowAtPos(view.state, doc, head),
     calls: classAt(doc.code, doc.annotations, head, doc.language),
+    callGraph: callGraphAt(doc, head),
   };
 }
 
@@ -607,6 +633,7 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
       flow: flowAtPos(view.state, doc, head),
       calls: classAt(doc.code, doc.annotations, head, doc.language),
       note: noteRequest(actions, head),
+      callGraph: methodOnly(callGraphAt(doc, head)),
       canCopy: hasSelection(view),
       x: visible ? caret.left : Math.max(seen.left, content.left),
       y: visible ? caret.bottom : seen.top,
@@ -656,6 +683,15 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
           const head = view.state.selection.main.head;
           const target = classAt(doc.code, doc.annotations, head, doc.language);
           if (target) actions.calls(target);
+          return target !== null;
+        },
+      },
+      {
+        // Where there is no method it says why.
+        key: 'Mod-Shift-g',
+        run: (view) => {
+          const target = callGraphAt(doc, view.state.selection.main.head);
+          if (target) actions.callGraph(target);
           return target !== null;
         },
       },
@@ -727,6 +763,9 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
           note: noteRequest(
             actions,
             view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.head,
+          ),
+          callGraph: methodOnly(
+            callGraphAt(doc, a ? a[0] : (view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? 0)),
           ),
           canCopy: hasSelection(view),
           x: e.clientX,

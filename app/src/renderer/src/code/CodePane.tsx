@@ -36,6 +36,7 @@ import {
   type CodeSpot,
   type CodeTarget,
   type ClassSymbol,
+  type MethodSymbol,
   type CodeViewKind,
   type Definition,
   type TraceSymbol,
@@ -261,6 +262,8 @@ interface CodePaneProps {
   readonly onFlow: (method: FlowTarget) => void;
   /** Show the calls of a class (S2-18). */
   readonly onCalls: (target: ClassSymbol) => void;
+  /** Show the call graph of a method (S2-19). */
+  readonly onCallGraph: (method: MethodSymbol) => void;
   /** How many times a class has been opened from the tree: each time, the focus comes here. */
   readonly opening: number;
   /** Esc in the pane: the focus goes back to the tree. */
@@ -329,6 +332,7 @@ export function CodePane({
   onTrace,
   onFlow,
   onCalls,
+  onCallGraph,
   opening,
   onLeave,
   notes: store,
@@ -446,6 +450,13 @@ export function CodePane({
   );
 
   // Find in the code (S2-08). It stays open, with its text and options, from class to class.
+  /** Why "Show call graph" did nothing, for the code it was asked in. */
+  const [refused, setRefused] = useState<{
+    readonly refused: string;
+    readonly name: string;
+    readonly doc: CodeDocument;
+  } | null>(null);
+
   const [find, setFind] = useState<{
     readonly open: boolean;
     readonly spec: FindSpec;
@@ -637,10 +648,23 @@ export function CodePane({
             />
           </p>
         )}
+        {refused?.doc === ready.doc && (
+          <p className={cx(styles.note)} role="status">
+            {refused.name ? (
+              <NamedIn sentence={refused.refused} name={refused.name} />
+            ) : (
+              refused.refused
+            )}
+          </p>
+        )}
         <CodeView
             notes={codeNotes}
           ref={editor}
-          onCaret={onCaret}
+          onCaret={() => {
+            // What was said was about where the caret was.
+            setRefused(null);
+            onCaret?.();
+          }}
           doc={ready.doc}
           reveal={ready.reveal}
           onDefinition={onDefinition}
@@ -673,6 +697,13 @@ export function CodePane({
           }}
           onFlow={onFlow}
           onCalls={onCalls}
+          onCallGraph={(target) => {
+            if ('refused' in target) setRefused({ ...target, doc: ready.doc });
+            else {
+              setRefused(null);
+              onCallGraph(target);
+            }
+          }}
         />
       </>
     );
@@ -701,6 +732,7 @@ export function CodePane({
         onTrace={() => undefined}
         onFlow={() => undefined}
         onCalls={() => undefined}
+        onCallGraph={() => undefined}
       />
     );
   } else if (file) {

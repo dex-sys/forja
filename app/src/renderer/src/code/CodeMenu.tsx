@@ -14,6 +14,7 @@ export interface CodeMenuState {
   readonly canTrace: boolean;
   readonly canShowFlow: boolean;
   readonly canShowCalls: boolean;
+  readonly canShowCallGraph: boolean;
   readonly canCopy: boolean;
   /** A note can be written there; `edit` when one is drawn on that line. */
   readonly note: 'add' | 'edit' | null;
@@ -26,6 +27,7 @@ interface CodeMenuProps {
   readonly onTrace: () => void;
   readonly onFlow: () => void;
   readonly onCalls: () => void;
+  readonly onCallGraph: () => void;
   readonly onCopy: () => void;
   readonly onNote: () => void;
   readonly onClose: () => void;
@@ -36,7 +38,7 @@ interface CodeMenuProps {
  * that do not apply where it opened disabled but listed, so they are always where they were.
  * React Aria gives it the menu's keys, and the focus goes back to the code when it closes.
  */
-export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow, onCalls, onCopy, onNote, onClose }: CodeMenuProps) {
+export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow, onCalls, onCallGraph, onCopy, onNote, onClose }: CodeMenuProps) {
   // The point it opens at: an empty box there, for the popover to place itself against.
   const anchor = useRef<HTMLDivElement>(null);
   const noteLabel = menu.note === 'edit' ? strings.code.menu.editNote : strings.code.menu.addNote;
@@ -47,6 +49,7 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
     ...(menu.canTrace ? [] : ['trace']),
     ...(menu.canShowFlow ? [] : ['flow']),
     ...(menu.canShowCalls ? [] : ['calls']),
+    ...(menu.canShowCallGraph ? [] : ['callGraph']),
     ...(menu.canCopy ? [] : ['copy']),
   ];
   return (
@@ -73,6 +76,7 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
             else if (key === 'trace') onTrace();
             else if (key === 'flow') onFlow();
             else if (key === 'calls') onCalls();
+            else if (key === 'callGraph') onCallGraph();
             else if (key === 'copy') onCopy();
             else if (key === 'note') onNote();
           }}
@@ -96,6 +100,10 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
           <MenuItem id="calls" textValue={strings.code.menu.calls} className={cx(styles.item)}>
             <Text slot="label">{strings.code.menu.calls}</Text>
             <Keyboard className={cx(styles.keys)}>{keysText('calls')}</Keyboard>
+          </MenuItem>
+          <MenuItem id="callGraph" textValue={strings.code.menu.callGraph} className={cx(styles.item)}>
+            <Text slot="label">{strings.code.menu.callGraph}</Text>
+            <Keyboard className={cx(styles.keys)}>{keysText('callGraph')}</Keyboard>
           </MenuItem>
           <MenuItem id="note" textValue={noteLabel} className={cx(styles.item)}>
             <Text slot="label">{noteLabel}</Text>

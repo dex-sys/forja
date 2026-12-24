@@ -2,6 +2,7 @@ package forja.adapter;
 
 import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeResult;
+import forja.protocol.MethodCallsResult;
 import forja.protocol.MethodCfgResult;
 import forja.protocol.NodeDescription;
 import forja.protocol.NodeIds;
@@ -27,6 +28,7 @@ import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.ProcessState;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -73,6 +75,14 @@ public final class JadxProject implements AutoCloseable {
     private final ResourceTree resources;
     private final DecompileGate gate;
     private final ProjectSearch search;
+
+    /** See {@link #methodCalls}. */
+    public static final int MAX_SHOWN_CALLS = Calls.MAX_SHOWN;
+
+    public static final int MAX_MORE_CALLS = Calls.MAX_MORE;
+
+    private static final Duration COUNTING = Duration.ofMillis(250);
+
     private final Traces traces;
     private final Flows flows;
     private final Map<ClassNode, ClassNode> hidden; // as they are when it opens; see hidden()
@@ -404,6 +414,37 @@ public final class JadxProject implements AutoCloseable {
                                     id, cls, top, held.computeIfAbsent(top, NotePlaces::held)));
         }
         return out;
+    }
+
+    /**
+     * The calls around some functions (S2-19): see {@link forja.protocol.MethodCallsResult}.
+     * Nothing is decompiled. It waits for the trace under way.
+     *
+     * @param shown the functions on screen, at most {@link #MAX_SHOWN_CALLS}
+     * @param open one of them to open, or null
+     * @param callers whether to open who calls it, or else what it calls
+     * @param more how many of those to add, at most {@link #MAX_MORE_CALLS}
+     * @throws UnknownNodeException if an id is not one of a function
+     */
+    public MethodCallsResult methodCalls(
+            List<String> shown,
+            @Nullable String open,
+            boolean callers,
+            int more,
+            Runnable checkCancelled) {
+        return methodCalls(shown, open, callers, more, COUNTING, checkCancelled);
+    }
+
+    /** The same, with the time that counting may take. */
+    public MethodCallsResult methodCalls(
+            List<String> shown,
+            @Nullable String open,
+            boolean callers,
+            int more,
+            Duration counting,
+            Runnable checkCancelled) {
+        return traces.withCalls((code, cache) ->
+                Calls.around(code, cache, shown, open, callers, more, counting, checkCancelled));
     }
 
     /**

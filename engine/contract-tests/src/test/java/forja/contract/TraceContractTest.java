@@ -354,6 +354,19 @@ class TraceContractTest {
     }
 
     @Test
+    void whoCallsAFunctionThroughOneOfTheCompiler() {
+        code("Accessed");
+        String build = PKG + "Accessed;->build()Ljava/lang/String;";
+        String access = PKG + "Accessed;->access$build(" + PKG + "Accessed;)Ljava/lang/String;";
+        assertThat(project.methodCalls(List.of(build), build, true, 100, NEVER).nodes())
+                .extracting(n -> n.name())
+                .containsExactly("build", "access$build");
+        assertThat(project.methodCalls(List.of(access), access, true, 100, NEVER).nodes())
+                .extracting(n -> n.name())
+                .containsExactly("access$build", "built");
+    }
+
+    @Test
     void theOtherParameterGoesElsewhere() {
         TraceResult r = parameter("Direct", "start(Ljava/lang/String;Ljava/lang/String;)V", 1);
         assertThat(nodes(r))

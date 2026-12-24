@@ -19,6 +19,8 @@ export function fn(name: string, more: Partial<CallNode> = {}): CallNode {
     inApp: true,
     implementations: 0,
     notes: [],
+    callers: -1,
+    callees: -1,
     ...more,
   };
 }

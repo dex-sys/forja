@@ -1,7 +1,12 @@
 import type { ProjectState } from '@shared/project';
 import { Methods } from '@shared/protocol';
 import { describe, expect, it } from 'vitest';
-import { CallsService, parseCallsArgs, parseCallsCancelArgs } from './calls-service';
+import {
+  CallsService,
+  parseAroundArgs,
+  parseCallsArgs,
+  parseCallsCancelArgs,
+} from './calls-service';
 
 const project = { name: 'a.apk', sizeBytes: 1, sha256: 'x', classCount: 1, loadMillis: 1, jadxVersion: '1' };
 const open: ProjectState = { kind: 'open', path: '/a.apk', project, roots: [] };
@@ -78,5 +83,43 @@ describe('asking for the calls of a class', () => {
     finish({ left: 0 });
     await expect(answer).resolves.toBeNull();
     await expect(run.calls.get(2, 'La;')).rejects.toThrow('No APK is open.');
+  });
+});
+
+describe('the calls around functions', () => {
+  const none = { shown: ['La;'], open: null, way: null, more: 0 };
+  const some = { shown: ['La;', 'Lb;'], open: 'Lb;', way: 'callers', more: 25 } as const;
+
+  it('takes what is shown, and what to open of it', () => {
+    expect(parseAroundArgs([1, ['La;'], null, null, 0])).toEqual([1, none]);
+    expect(parseAroundArgs([2, ['La;', 'Lb;'], 'Lb;', 'callers', 25])).toEqual([2, some]);
+    // Whatever the engine names goes back to it: a function of the APK may have any name.
+    const long = `La;->${'n'.repeat(60_000)}\0()V`;
+    expect(parseAroundArgs([3, ['La;', long], null, null, 0])[1].shown).toEqual(['La;', long]);
+    const many = Array.from({ length: 501 }, () => 'La;');
+    for (const bad of [
+      [1],
+      [1, [], null, null, 0],
+      [1, many, null, null, 0],
+      [1, [''], null, null, 0],
+      [1, [1], null, null, 0],
+      [1, Array.from({ length: 100 }, () => long), null, null, 0],
+      [1, 'La;', null, null, 0],
+      [1, ['La;'], null, null, 1],
+      [1, ['La;'], 'Lb;', 'callers', 25],
+      [1, ['La;'], 'La;', 'both', 25],
+      [1, ['La;'], 'La;', 'callees', 0],
+      [1, ['La;'], 'La;', 'callees', 26],
+      [-1, ['La;'], null, null, 0],
+      [1, ['La;'], null, null, 0, 0],
+    ]) {
+      expect(() => parseAroundArgs(bad), JSON.stringify(bad).slice(0, 80)).toThrow();
+    }
+  });
+
+  it('sends method/calls and gives the graph as text', async () => {
+    const run = service(() => Promise.resolve({ left: 0 }));
+    await expect(run.calls.around(1, some)).resolves.toEqual({ graph: '{"left":0}' });
+    expect(run.sent).toEqual([[Methods.methodCalls, some]]);
   });
 });

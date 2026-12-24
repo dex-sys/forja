@@ -103,7 +103,7 @@ test('without a project the menus list everything and disable what cannot be don
 }) => {
   const { page } = await launch({ open: false });
   expect(await disabled(page, '30-menu-empty')).toEqual({
-    File: ['Save project', 'Save project as…', 'Export the trace…'],
+    File: ['Save project', 'Save project as…', 'Export the trace…', 'Export the image…'],
     Edit: [
       'Copy',
       'Select all',
@@ -126,6 +126,7 @@ test('without a project the menus list everything and disable what cannot be don
       'Trace this value',
       'Show flow graph',
       'Show calls in the class',
+      'Show call graph',
       'Filter classes and files',
     ],
     Tabs: ['Next', 'Previous', 'Move left', 'Move right', 'Keep open', 'Close', 'Close others'],
@@ -272,7 +273,7 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   // One class just opened: nothing selected, nothing under the caret, nowhere to go back to. Its
   // calls can be shown: they need no name under the caret.
   expect(await disabled(page, '36-menu-project')).toEqual({
-    File: ['Export the trace…'],
+    File: ['Export the trace…', 'Export the image…'],
     Edit: ['Copy', 'Undo the last note change', 'Redo the note change'],
     View: ['Close usages panel'],
     Go: [
