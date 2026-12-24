@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import allowed from './axe-allowed.json';
 import {
@@ -40,6 +42,11 @@ interface AxeResults {
     }[];
   }[];
 }
+
+// The inventory of the build under test, for the licences pane.
+test.beforeAll(() => {
+  execFileSync(process.execPath, [resolve(__dirname, '../scripts/third-party-notices.mjs')]);
+});
 
 async function audit(page: Page, state: string): Promise<Violation[]> {
   if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axeSource());
@@ -233,6 +240,21 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   await check('shortcuts sheet');
   await page.keyboard.press('Escape');
+
+  // "About Forja" (S3-10), both panes; the licences with the inventory built above.
+  await page.keyboard.press('F10');
+  await page.keyboard.press('h');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  const about = page.getByRole('dialog', { name: 'About Forja' });
+  await expect(about.getByRole('button', { name: 'Copy details' })).toBeVisible();
+  await check('about');
+  await about.getByRole('tab', { name: 'Licences' }).click();
+  await expect(about.locator('pre')).toContainText('TERMS AND CONDITIONS');
+  await check('about, licences');
+  await page.keyboard.press('Escape');
+  await expect(about).toBeHidden();
 
   // The flow graph (S2-17), of an APK whose methods branch: yes, no, a loop and the tags.
   await answerOpenDialog(app, FLOW_APK);

@@ -1,0 +1,244 @@
+/* "About Forja" (S3-10): the surfaces and motion of the shortcuts sheet. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: var(--space-8);
+  background: rgba(5, 7, 9, 0.35);
+}
+.overlay[data-entering] {
+  animation: fade var(--motion-duration-base) var(--motion-ease-standard);
+}
+.modal {
+  width: min(920px, calc(100vw - 64px));
+  outline: none;
+}
+.modal[data-entering] {
+  animation: rise var(--motion-duration-base) var(--motion-ease-standard);
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+/* One height for both panes: changing pane moves nothing. */
+.dialog {
+  display: flex;
+  flex-direction: column;
+  height: min(600px, calc(100vh - 2 * var(--space-8)));
+  overflow: hidden;
+  background: var(--color-bg-overlay);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-overlay);
+  outline: none;
+}
+.dialog > :last-child {
+  flex: 1;
+}
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--size-header);
+  padding: 0 var(--space-4) 0 var(--space-6);
+}
+.title {
+  margin: 0;
+  color: var(--color-fg-strong);
+  font-size: var(--size-md);
+  font-weight: var(--weight-semibold);
+}
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  cursor: pointer;
+  outline: none;
+}
+.close[data-hovered] {
+  background: var(--color-bg-hover);
+  color: var(--color-fg-strong);
+}
+.close[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+/* About */
+.about {
+  height: 100%;
+  overflow: auto;
+  padding: var(--space-5) var(--space-6);
+}
+.about:focus-visible,
+.text:focus-visible {
+  outline-offset: -2px;
+}
+.about p {
+  max-width: 72ch;
+  margin: 0 0 var(--space-4);
+}
+.about .name {
+  color: var(--color-fg-strong);
+  font-size: var(--size-xl);
+  font-weight: var(--weight-semibold);
+}
+.subhead {
+  margin: var(--space-6) 0 var(--space-3);
+  color: var(--color-fg-strong);
+  font-size: var(--size-xs);
+  font-weight: var(--weight-semibold);
+}
+.versions {
+  margin: 0 0 var(--space-5);
+}
+.versions > div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  min-height: 21px;
+}
+.versions dt {
+  color: var(--color-fg-muted);
+}
+.versions dd {
+  margin: 0;
+  color: var(--color-fg-strong);
+  user-select: text;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+.copied {
+  color: var(--color-success);
+}
+.address {
+  color: var(--color-fg-muted);
+}
+.selectable {
+  color: var(--color-fg-default);
+  user-select: text;
+}
+
+/* Licences: the list, and the text of the one chosen. */
+.licences {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  /* Narrower in a small window: a licence's 78 columns stay whole. */
+  width: clamp(224px, 28%, 280px);
+  min-height: 0;
+  padding-top: var(--space-4);
+  border-right: 1px solid var(--color-line-default);
+}
+.side > :first-child {
+  padding: 0 var(--space-4);
+}
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+  /* The group titles stick over the rows scrolled to. */
+  scroll-padding-top: var(--size-row);
+}
+.group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  height: var(--size-row);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-line-default);
+  background: var(--color-bg-overlay);
+  color: var(--color-fg-strong);
+  font-size: var(--size-xs);
+  font-weight: var(--weight-semibold);
+}
+.row {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) var(--space-4);
+  cursor: default;
+  outline: none;
+}
+.row[data-hovered] {
+  background: var(--color-bg-hover);
+}
+.row[data-selected] {
+  background: var(--color-bg-selected);
+}
+.row[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.rowName {
+  overflow-wrap: anywhere;
+  color: var(--color-fg-strong);
+  font-size: var(--size-xs);
+}
+.rowMeta {
+  color: var(--color-fg-muted);
+  font-size: var(--size-2xs);
+}
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: var(--space-4);
+}
+.text pre {
+  margin: 0;
+  color: var(--color-fg-default);
+  font-family: var(--font-code);
+  font-size: var(--size-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.text pre > span {
+  display: block;
+  content-visibility: auto;
+  /* 40 lines, until it has been drawn. */
+  contain-intrinsic-block-size: auto 680px;
+}
+.shipped {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+.shipped p {
+  margin: 0;
+}
+.message {
+  margin: 0;
+  padding: var(--space-5) var(--space-6);
+  color: var(--color-fg-muted);
+}
