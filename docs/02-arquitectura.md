@@ -354,6 +354,14 @@ funciones y 5.000 cadenas, como filas en listas.
   millones de caracteres en total (cadenas y nombres por separado); la tabla dice si recorta.
 - **En la app** (`table/HermesPane`) comparte la rejilla, los estilos y el filtro en trozos con la tabla de
   strings; el estado de cada fichero vive fuera de la vista, por proyecto.
+- **La búsqueda global mira sus dos tablas** (protocolo 0.21). Con «Resources», `search/text` incluye los
+  `.bundle` y `.hbc`: si es Hermes, cada fila que coincide es un sitio con `table` (`strings` o `functions`) y
+  `line`, su índice; si es JavaScript, se busca como texto. Todas las filas comparten los 2 s de un fichero, y
+  de los 100 sitios que se envían las funciones tienen la mitad si hacen falta. Abrir un resultado elige la fila
+  en la tabla, aunque aún no haya llegado.
+- **Los grafos de llamadas dicen dónde se cambia de lenguaje** (`ReactNativeCalls`): `fromJavaScript` en un
+  método con `@ReactMethod`, y `toJavaScript` en el que llama a un método de una interfaz que extiende
+  `JavaScriptModule`, a `callFunction` de `CatalystInstance` o `ReactInstance`, o a `RCTDeviceEventEmitter.emit`.
 
 **Búsqueda global, S2-07.** `search/names` responde de una vez con los nombres que contienen el
 texto. `search/text(scope, from, to)` busca en un tramo del código o de los recursos:

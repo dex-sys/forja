@@ -3,6 +3,7 @@ package forja.adapter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -131,6 +132,42 @@ public final class TextMatcher {
         var found = new Collector(text, 1, 1);
         scan(found, Math.min(deadlineNanos, NAME_DEADLINE_NANOS), checkCancelled);
         return found.ranges.isEmpty() ? null : found.ranges.getFirst();
+    }
+
+    /**
+     * The first match in each row that has one.
+     *
+     * @param rows the indexes of the first rows found
+     * @param ranges the match in each of {@code rows}, as {@code {start, end}}
+     * @param count the rows found, up to {@link #MAX_COUNT}
+     */
+    record RowMatches(List<Integer> rows, List<int[]> ranges, int count) {}
+
+    /**
+     * The rows of a table with a match, keeping the first {@code keep}. The rows share the time one
+     * item gets: there may be hundreds of thousands.
+     *
+     * @throws TooSlowException if they take longer than an item gets
+     */
+    RowMatches rows(int size, IntFunction<String> textOf, int keep, Runnable checkCancelled) {
+        var rows = new ArrayList<Integer>();
+        var ranges = new ArrayList<int[]>();
+        int count = 0;
+        long end = System.nanoTime() + deadlineNanos;
+        for (int i = 0; i < size && count < MAX_COUNT; i++) {
+            if ((i & 1023) == 0) checkCancelled.run();
+            long left = end - System.nanoTime();
+            if (left <= 0) throw new TooSlowException(new IllegalStateException("Out of time"));
+            var found = new Collector(textOf.apply(i), 1, 1);
+            scan(found, left, checkCancelled);
+            if (found.count == 0) continue;
+            count++;
+            if (rows.size() < keep) {
+                rows.add(i);
+                ranges.add(found.ranges.getFirst());
+            }
+        }
+        return new RowMatches(rows, ranges, count);
     }
 
     /** The matches taken so far in a text. */

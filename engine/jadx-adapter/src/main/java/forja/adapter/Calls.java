@@ -80,7 +80,8 @@ final class Calls {
             int offset) {}
 
     /** What the code of a function calls. */
-    private record Scan(List<Call> calls, boolean reflection, boolean dynamic) {}
+    private record Scan(
+            List<Call> calls, boolean reflection, boolean dynamic, boolean javaScript) {}
 
     /** Who calls a function, and whether there were more than could be read. */
     private record Callers(List<MethodNode> from, boolean partial, boolean shared) {}
@@ -488,14 +489,19 @@ final class Calls {
         var calls = new ArrayList<Call>();
         boolean reflection = false;
         boolean dynamic = false;
+        boolean javaScript = false;
         for (int i = 0; i < in.insns.size(); i++) {
             Insn insn = in.insns.get(i);
             if (insn.op != Op.INVOKE) continue;
-            if (insn.ref == null) dynamic = true;
-            else if (LibraryModel.reflective(insn.ref)) reflection = true;
+            if (insn.ref == null) {
+                dynamic = true;
+                continue;
+            }
+            javaScript |= ReactNativeCalls.toJavaScript(insn.ref, code);
+            if (LibraryModel.reflective(insn.ref)) reflection = true;
             else if (!superOfObject(in, i)) calls(in, i, calls);
         }
-        var scan = new Scan(calls, reflection, dynamic);
+        var scan = new Scan(calls, reflection, dynamic, javaScript);
         scans.put(mth, scan);
         return scan;
     }
@@ -622,6 +628,8 @@ final class Calls {
         Scan scan = scans.get(t.mth);
         if (scan != null && scan.reflection) notes.add(CallNode.REFLECTION);
         if (scan != null && scan.dynamic) notes.add(CallNode.DYNAMIC);
+        if (ReactNativeCalls.fromJavaScript(t.mth)) notes.add(CallNode.FROM_JAVASCRIPT);
+        if (scan != null && scan.javaScript) notes.add(CallNode.TO_JAVASCRIPT);
         if (code.of(t.mth).unreadable) notes.add(CallNode.UNREADABLE);
         if (code.answersOutside(t.mth)) notes.add(CallNode.OUTSIDE_CALLER);
         if (shared.contains(t.id)) notes.add(CallNode.SHARED);
