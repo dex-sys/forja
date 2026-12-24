@@ -88,6 +88,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('closeOthers', 'tabs', [['Ctrl', 'Shift', 'W']]),
 
   entry('switchView', 'code', [['Ctrl', 'Shift', 'S']]),
+  entry('symbolInfo', 'code', [['I']], WHERE.code),
   entry('rename', 'code', [['N'], ['F2']], WHERE.code),
   entry('note', 'code', [[';']], WHERE.code),
   entry('bookmark', 'code', [['Ctrl', 'F11']], WHERE.code),

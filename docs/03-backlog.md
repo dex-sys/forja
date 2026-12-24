@@ -420,6 +420,23 @@ Fuera: notas en recursos o en el manifiesto, en los bloques del grafo de flujo y
 
 ---
 
+### S2-13 · Criterios de aceptación
+
+1. Con el ratón medio segundo sobre un nombre del código, en Java o en smali, sale una ventanita. De una clase, un
+   método o un campo enseña su firma; de un parámetro o una variable, la línea que lo declara y su número.
+2. Si la app enseña otro nombre para el miembro, su clase o su paquete (por jadx o por el usuario), añade el del
+   APK. De una variable no: la app no guarda su nombre anterior.
+3. `I` la abre en el cursor y la lee un lector de pantalla. La cierran `I`, mover el cursor o salir del código. Donde
+   no hay símbolo lo dice.
+4. Se queda mientras el ratón está en el nombre o en ella. Esc la cierra esté donde esté el foco, y solo a ella: la
+   barra de buscar sigue abierta.
+5. No sale con el botón pulsado, ni sobre lo seleccionado, ni sobre un paquete o una llamada de fuera del APK.
+6. Los nombres se pintan como texto, con los caracteres que no se ven escritos por su código, y se cortan a 500.
+7. Si el motor no responde enseña el nombre; si falla, además el del APK, y dice que no hay firma.
+8. Sin violaciones nuevas de axe.
+
+Fuera: `throws`, Javadoc, enlaces o copiar en la ventanita, y los ficheros de recursos.
+
 ### S2-06 · Criterios de aceptación
 
 1. Ctrl+Mayús+P, o View > "Command palette…", la abre con o sin APK; las mismas teclas, Esc o un clic fuera la

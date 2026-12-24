@@ -226,6 +226,18 @@ las referencias `R` siguen con el nombre del APK. Protocolo 0.20.
   jadx. Renombrar una sí decompila su clase, para ver los nombres que ya hay y que jadx lo ha aplicado.
 - **Paquetes** no se renombran.
 
+**Información de un símbolo, S2-13.** `node/describe` devuelve también `signature`: la declaración en una línea
+(modificadores, tipos sin paquete y la clase de un miembro). Protocolo 0.21.
+- **La escribe el adaptador** (`Headers`) con lo que jadx cargó, sin decompilar. Los tipos llevan el nombre que
+  enseña la app, así que una clase renombrada sale con el nuevo. Es para leerla: no tiene por qué compilar, y no
+  lleva `throws`, los parámetros de tipo de una clase o método ni los nombres de los parámetros.
+- **La app no la guarda:** la pide cada vez, y tras un renombrado no queda nada viejo. El nombre del APK lo saca
+  del id (`code/symbol-info.ts`) y solo lo enseña si es otro.
+- **De un parámetro o variable** la app enseña la línea que lo declara, sin preguntar al motor.
+- **La ventanita es la de CodeMirror** (`hoverTooltip`, en `code/symbol-tip.ts`) con una fuente síncrona: se abre
+  con el nombre y se completa al llegar la firma. Con una promesa, CodeMirror volvería a buscar bajo el ratón, y
+  `I` podría abrirse en otro símbolo.
+
 **Usos (xrefs), S2-04.** Son dos métodos, para que la respuesta sea incremental y cancelable.
 - **`node/usages(nodeId)`:** devuelve las clases de primer nivel que usan el símbolo, según las
   listas que jadx calcula al cargar (`getUseIn()` de clases, métodos y campos). Para una clase

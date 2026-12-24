@@ -479,7 +479,8 @@ final class NotePlaces {
                     topName,
                     pkg,
                     null,
-                    rank);
+                    rank,
+                    Headers.of(cls));
         }
         String member = id.substring(arrow + 2);
         if (member.indexOf('(') < 0) {
@@ -494,7 +495,8 @@ final class NotePlaces {
                     topName,
                     pkg,
                     null,
-                    rank + 1 + cls.getFields().indexOf(f));
+                    rank + 1 + cls.getFields().indexOf(f),
+                    Headers.of(f));
         }
         MethodNode m = cls.searchMethodByShortId(member);
         if (m == null) return null;
@@ -515,7 +517,8 @@ final class NotePlaces {
                 topName,
                 pkg,
                 SymbolIndex.parameters(mi.getArgumentsTypes()),
-                rank + 1 + cls.getFields().size() + cls.getMethods().indexOf(m));
+                rank + 1 + cls.getFields().size() + cls.getMethods().indexOf(m),
+                Headers.of(m, kind));
     }
 
     /** The top-level class first, then those its code holds, by name. */

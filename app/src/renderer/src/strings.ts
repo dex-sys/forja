@@ -186,6 +186,7 @@ export const strings = {
       previousBookmark: 'Previous bookmark',
       undo: 'Undo the last note, bookmark or rename',
       redo: 'Redo the note, bookmark or rename',
+      symbolInfo: 'Show information about the symbol',
       rename: 'Rename the symbol at the caret',
       renameInTree: 'Rename the selected class',
       notes: 'Show the notes panel',
@@ -430,6 +431,13 @@ export const strings = {
     closeTab: 'Close',
     /** CodeMirror's go to line (Ctrl+Alt+G), by the phrases it asks for. */
     phrases: { 'Go to line': 'Go to line', go: 'Go', close: 'Close' },
+    /** The tip of a symbol (S2-13). */
+    symbol: {
+      inApk: (name: string) => `In the APK: ${name}`,
+      declaredOn: (line: number) => `Declared on line ${String(line)}`,
+      noSignature: 'Signature not available',
+      none: 'No class, method, field or variable of the APK here',
+    },
     /** The context menu of the code (S2-02). */
     menu: {
       label: 'Code actions',

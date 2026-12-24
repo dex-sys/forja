@@ -278,6 +278,13 @@ function useFile(shown: ShownCode | null) {
   }, [shown]);
 }
 
+/** For the tip of a symbol (S2-13), asked each time: a rename leaves nothing old. */
+const describeSymbol = (id: string) =>
+  window.forja.notes.describe(nextRequest(), [id]).then(
+    (found) => found?.[0] ?? null,
+    () => null, // stopped or failed: the tip says that there is no signature
+  );
+
 const NO_NOTES: readonly Note[] = [];
 const NO_BOOKMARKS: readonly Bookmark[] = [];
 const noStore = () => () => undefined;
@@ -926,6 +933,7 @@ export function CodePane({
           onFridaHook={(target) => {
             copyHook(target, ready.doc);
           }}
+          describe={describeSymbol}
         />
       </>
     );
@@ -957,6 +965,7 @@ export function CodePane({
         onCalls={() => undefined}
         onCallGraph={() => undefined}
         onFridaHook={() => undefined}
+        describe={() => Promise.resolve(null)}
         onRename={() => undefined}
       />
     );
