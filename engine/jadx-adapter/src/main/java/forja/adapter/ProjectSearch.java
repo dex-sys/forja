@@ -154,18 +154,18 @@ final class ProjectSearch {
             if (kept != null) return kept;
         }
         gate.sweepIfDue(checkCancelled);
-        ICodeInfo info =
+        String code =
                 gate.reading(() -> {
                     boolean fresh = !cache.contains(key);
                     ICodeInfo read = cache.withoutCaching(cls::getCode);
                     if (fresh) gate.decompiled();
-                    return read;
+                    if (isFailure(read)) return null;
+                    // Kept while no rename can run: code with old names must not outlive it.
+                    texts.put(key, read.getCodeStr());
+                    return read.getCodeStr();
                 });
-        String code = info.getCodeStr();
-        boolean failed = isFailure(info);
-        if (!failed) texts.put(key, code);
         gate.sweepIfDue(checkCancelled);
-        return failed ? null : code;
+        return code;
     }
 
     /**
@@ -236,5 +236,10 @@ final class ProjectSearch {
 
     void clear() {
         texts.clear();
+    }
+
+    /** Drops the code kept of a top-level class (its raw name). */
+    void forget(String key) {
+        texts.remove(key);
     }
 }

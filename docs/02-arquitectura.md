@@ -208,6 +208,19 @@ hay en pantalla y, si `open` es una de ellas, añade hasta `more` (100 como much
 aristas entre todas, cuántas quedan (`left`) y si no se pudieron leer todas las llamadas (`partial`). Cada
 función dice en `callers` y `callees` cuántas otras la llaman y llama (-1 si aún no está contado).
 
+**Renombrar, S3-01.** `node/rename` cambia solo el *alias* de jadx: los ids, el smali, la firma de Frida y
+las referencias `R` siguen con el nombre del APK. Protocolo 0.20.
+- **Sin `CodeData` de jadx:** su actualización recorre todas las clases en cada cambio y no quita alias. El
+  adaptador (`Renames`) cambia el alias del nodo, y una pasada propia (`UserNamesPass`) pone al decompilar los
+  nombres de las variables y repone los que jadx vuelve a elegir (constantes de un `enum` ofuscado).
+- **Con nada decompilando** (`DecompileGate` en exclusiva): se olvidan de la caché, de la búsqueda y de jadx
+  las clases que enseñan el nombre (`changed`), según las listas de usos del arranque (`UseLists`) y las de
+  ahora. No se decompila ninguna.
+- **Árbol e índice de símbolos** se actualizan en el sitio; el índice busca por el nombre nuevo y el original.
+- **Variables:** su id es `<método>#arg:<n>` o `#var:<registro>:<versión>`, estable para la misma versión de
+  jadx. Renombrar una sí decompila su clase, para ver los nombres que ya hay y que jadx lo ha aplicado.
+- **Paquetes** no se renombran.
+
 **Usos (xrefs), S2-04.** Son dos métodos, para que la respuesta sea incremental y cancelable.
 - **`node/usages(nodeId)`:** devuelve las clases de primer nivel que usan el símbolo, según las
   listas que jadx calcula al cargar (`getUseIn()` de clases, métodos y campos). Para una clase
