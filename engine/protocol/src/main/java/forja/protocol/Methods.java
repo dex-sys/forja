@@ -100,4 +100,7 @@ public final class Methods {
 
     /** All the names the user gave, sent once when a project opens. */
     public static final String RENAMES_SET = "renames/set";
+
+    /** Whether some names could be given, and what each would rename. Changes nothing (S3-13). */
+    public static final String RENAMES_CHECK = "renames/check";
 }

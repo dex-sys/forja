@@ -1019,6 +1019,7 @@ export function App() {
         const run: MenuBarState['run'] = {
           saveProject: actions.saveProject,
           saveProjectAs: () => void window.forja.project.saveAs(),
+          ...(ready && { importJadx: () => void window.forja.project.importJadx() }),
           goTo: actions.goTo,
           search: actions.search,
           filter: () => tree.current?.focusFilter(),

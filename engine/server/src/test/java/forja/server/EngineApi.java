@@ -98,6 +98,10 @@ public interface EngineApi {
     CompletableFuture<forja.protocol.RenamesSetResult> setRenames(
             forja.protocol.RenamesSetParams params);
 
+    @JsonRequest("renames/check")
+    CompletableFuture<forja.protocol.RenamesCheckResult> checkRenames(
+            forja.protocol.RenamesSetParams params);
+
     @JsonRequest("resource/content")
     CompletableFuture<forja.protocol.ResourceContentResult> resourceContent(
             forja.protocol.ResourceContentParams params);

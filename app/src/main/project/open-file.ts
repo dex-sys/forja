@@ -3,6 +3,7 @@
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { basename, extname, isAbsolute } from 'node:path';
+import { isJadxPath } from '@shared/jadx-project';
 
 /** What jadx opens (as jadx-gui's dialog lists it). */
 export const OPENABLE_EXTENSIONS = [
@@ -53,6 +54,13 @@ export async function checkOpenable(path: string): Promise<FileCheck> {
   }
   if (info.isDirectory()) return { ok: false, name, message: `${name} is a folder, not a file.` };
   if (!info.isFile()) return { ok: false, name, message: `${name} is not a regular file.` };
+  if (isJadxPath(name)) {
+    return {
+      ok: false,
+      name,
+      message: `${name} is a jadx-gui project. Open its APK first, then use File > Import from jadx-gui….`,
+    };
+  }
   if (!isOpenable(name)) {
     return {
       ok: false,

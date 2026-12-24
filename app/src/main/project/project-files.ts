@@ -84,17 +84,21 @@ function linkOf(content: string): string | null {
   }
 }
 
-async function read(path: string): Promise<Read> {
+type TextRead =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'unreadable'; readonly why: string }
+  | { readonly kind: 'tooLarge' | 'notText'; readonly stamp: Stamp }
+  | { readonly kind: 'text'; readonly content: string; readonly stamp: Stamp };
+
+/** A regular file of up to 20 MB, in UTF-8: Forja's projects, and those of jadx-gui. */
+export async function readText(path: string): Promise<TextRead> {
   let info: Stats;
   let bytes: Buffer;
   try {
     info = await fs.stat(path);
     // A pipe or a device would never end.
     if (!info.isFile()) return { kind: 'unreadable', why: 'it is not a regular file' };
-    if (info.size > MAX_PROJECT_BYTES) {
-      const parsed = { refused: 'damaged', detail: 'it is larger than 20 MB' } as const;
-      return { kind: 'project', parsed, stamp: stampOf(info) };
-    }
+    if (info.size > MAX_PROJECT_BYTES) return { kind: 'tooLarge', stamp: stampOf(info) };
     bytes = await fs.readFile(path);
   } catch (e) {
     const code = codeOf(e);
@@ -102,13 +106,24 @@ async function read(path: string): Promise<Read> {
     return { kind: 'unreadable', why: code === 'EACCES' ? 'access denied' : `error ${code}` };
   }
   const stamp = stampOf(info);
-  let content: string;
   try {
     // Fatal: writing back a file with its bad bytes replaced would change them.
-    content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return { kind: 'text', content, stamp };
   } catch {
-    return { kind: 'project', parsed: { refused: 'damaged', detail: 'it is not UTF-8' }, stamp };
+    return { kind: 'notText', stamp };
   }
+}
+
+async function read(path: string): Promise<Read> {
+  const found = await readText(path);
+  if (found.kind === 'none' || found.kind === 'unreadable') return found;
+  const { stamp } = found;
+  if (found.kind !== 'text') {
+    const detail = found.kind === 'tooLarge' ? 'it is larger than 20 MB' : 'it is not UTF-8';
+    return { kind: 'project', parsed: { refused: 'damaged', detail }, stamp };
+  }
+  const { content } = found;
   const to = linkOf(content);
   return to === null
     ? { kind: 'project', parsed: parseProjectFile(content), stamp }

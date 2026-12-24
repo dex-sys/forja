@@ -30,6 +30,7 @@ import forja.protocol.OpenProjectParams;
 import forja.protocol.ProgressParams;
 import forja.protocol.ProtocolVersion;
 import forja.protocol.Range;
+import forja.protocol.RenameCheck;
 import forja.protocol.RenameEntry;
 import forja.protocol.RenameRefusal;
 import forja.protocol.RenameRefused;
@@ -796,6 +797,11 @@ class ProjectServiceTest {
         assertThat(h.engine.setRenames(new RenamesSetParams(all)).get(30, SECONDS).refused())
                 .containsExactly(new RenameRefused("LNope;", RenameRefusal.UNKNOWN));
 
+        assertThat(h.engine.checkRenames(new RenamesSetParams(all)).get(30, SECONDS).checked())
+                .containsExactly(
+                        new RenameCheck(greet, List.of(), null),
+                        new RenameCheck("LNope;", List.of(), RenameRefusal.UNKNOWN));
+
         var tooMany = java.util.Collections.nCopies(10_001, new RenameEntry(greet, "a"));
         for (var future :
                 List.of(
@@ -804,6 +810,8 @@ class ProjectServiceTest {
                         h.engine.setRenames(null),
                         h.engine.setRenames(new RenamesSetParams(null)),
                         h.engine.setRenames(new RenamesSetParams(tooMany)),
+                        h.engine.checkRenames(null),
+                        h.engine.checkRenames(new RenamesSetParams(tooMany)),
                         h.engine.setRenames(
                                 new RenamesSetParams(List.of(new RenameEntry(null, "a")))))) {
             assertThat(errorCode(future)).isEqualTo(ErrorCodes.INVALID_PARAMS);

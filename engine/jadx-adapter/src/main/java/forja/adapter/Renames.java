@@ -1,6 +1,7 @@
 package forja.adapter;
 
 import forja.protocol.NodeIds;
+import forja.protocol.RenameCheck;
 import forja.protocol.RenameEntry;
 import forja.protocol.RenameRefusal;
 import forja.protocol.RenameRefused;
@@ -94,8 +95,12 @@ final class Renames {
         }
     }
 
-    /** The top-level class that shows a variable, or why it cannot be renamed. */
-    record Variable(ClassNode top, @Nullable RenameRefusal refused) {}
+    /** The top-level class that shows a variable and its method, or why it cannot be renamed. */
+    record Variable(ClassNode top, MethodNode mth, @Nullable RenameRefusal refused) {
+        static Variable unknown() {
+            return new Variable(null, null, new RenameRefusal(RenameRefusal.UNKNOWN, null));
+        }
+    }
 
     /** A class, field or method, or why the id is not one that can be renamed. */
     private record Target(@Nullable Object node, @Nullable RenameRefusal refused) {
@@ -254,6 +259,51 @@ final class Renames {
         }
         takeBackClashes(applied, notDone);
         return new Outcome("", null, Set.of(), List.of(), classes, members, notDone, Set.of());
+    }
+
+    /**
+     * Whether each of these names could be given, leaving aside who has it already, and what it
+     * would rename. Changes nothing.
+     */
+    List<RenameCheck> check(List<RenameEntry> entries, Runnable checkCancelled) {
+        var out = new ArrayList<RenameCheck>();
+        for (RenameEntry entry : entries) {
+            checkCancelled.run();
+            out.add(check(entry.node(), entry.name() == null ? "" : entry.name()));
+        }
+        return out;
+    }
+
+    private RenameCheck check(String nodeId, String name) {
+        if (VarIds.isVarId(nodeId)) {
+            Variable var = variable(nodeId, name);
+            if (var.refused() != null) return checked(nodeId, var.refused());
+            VarIds.Key key = VarIds.parse(nodeId).key();
+            // jadx-gui's id of a parameter may be that of its variable.
+            String id =
+                    key.arg() < 0 || var.mth().getCodeReader() == null
+                            ? VarIds.of(var.mth(), key.reg(), key.ssa())
+                            : nodeId;
+            return id == null
+                    ? checked(nodeId, new RenameRefusal(RenameRefusal.NOT_RENAMABLE, null))
+                    : new RenameCheck(id, List.of(), null);
+        }
+        Target target = target(nodeId);
+        RenameRefusal refused =
+                target.refused() != null
+                        ? target.refused()
+                        : wrongName(name, target.node() instanceof ClassNode);
+        if (refused != null) return checked(nodeId, refused);
+        var family = new ArrayList<String>();
+        for (Object member : family(target.node())) {
+            if (member != target.node()) family.add(id(member));
+        }
+        family.sort(null);
+        return new RenameCheck(nodeId, family, null);
+    }
+
+    private static RenameCheck checked(String nodeId, RenameRefusal refused) {
+        return new RenameCheck(nodeId, List.of(), refused.reason());
     }
 
     /**
@@ -663,7 +713,7 @@ final class Renames {
     Variable variable(String renameId, @Nullable String name) {
         VarIds.Parsed parsed = VarIds.parse(renameId);
         int arrow = parsed == null ? -1 : parsed.methodId().indexOf("->");
-        if (arrow < 0) return new Variable(null, new RenameRefusal(RenameRefusal.UNKNOWN, null));
+        if (arrow < 0) return Variable.unknown();
         String classId = parsed.methodId().substring(0, arrow);
         ClassNode cls = tree.find(classId);
         if (cls == null && classId.length() > 2 && NodeIds.isClass(classId)) {
@@ -675,9 +725,9 @@ final class Renames {
                         ? null
                         : cls.searchMethodByShortId(parsed.methodId().substring(arrow + 2));
         if (mth == null || parsed.key().arg() >= mth.getMethodInfo().getArgumentsTypes().size()) {
-            return new Variable(null, new RenameRefusal(RenameRefusal.UNKNOWN, null));
+            return Variable.unknown();
         }
-        return new Variable(top, name == null ? null : wrongName(name, false));
+        return new Variable(top, mth, name == null ? null : wrongName(name, false));
     }
 
     /** The name the user gave it; null if none. */

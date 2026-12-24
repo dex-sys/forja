@@ -36,6 +36,7 @@ export const MENUS: readonly MenuSpec[] = [
       'separator',
       item('saveProject'),
       { id: 'saveProjectAs' },
+      { id: 'importJadx' },
       'separator',
       item('exportTrace'),
       item('exportImage'),

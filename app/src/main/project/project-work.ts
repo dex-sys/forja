@@ -1,11 +1,18 @@
 // The open project's work (S3-02): which file it lives in, what opening a `.forja.json` does, and
 // saving before anything that would lose it. The dialogs and the window are given from outside.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { FileState, ProjectState, RenameAnswer, WorkAnswer } from '@shared/project';
-import { Methods, MAX_RENAMES, type NodeRenameResult } from '@shared/protocol';
+import {
+  Methods,
+  MAX_RENAMES,
+  type NodeDescribeResult,
+  type NodeRenameResult,
+  type RenamesCheckResult,
+} from '@shared/protocol';
+import { parseJadxProject, planImport, type JadxChecked, type JadxProject } from '@shared/jadx-project';
 import {
   applyMarks,
   applyRename,
@@ -25,8 +32,9 @@ import {
   type UiWork,
 } from '@shared/project-file';
 import { writeAtomic, writeReason } from './atomic-write';
+import { importedText, importQuestion, type ImportQuestion } from './jadx-import';
 import type { FileCheck } from './open-file';
-import { inputPathFor, type Apk, type Loaded, type ProjectFiles } from './project-files';
+import { inputPathFor, readText, type Apk, type Loaded, type ProjectFiles } from './project-files';
 import { ProjectSaver, type SaverState } from './project-saver';
 import type { RecentEntry } from './recents';
 import { setAll, type EngineRequest } from './rename-service';
@@ -58,6 +66,11 @@ export interface WorkDialogs {
   giveUp(reason: string, choice: GiveUp): Promise<boolean>;
   saveAs(defaultPath: string): Promise<string | null>;
   failed(reason: string): Promise<void>;
+  /** Which jadx-gui project to import, or null. */
+  chooseJadx(): Promise<string | null>;
+  /** Import it, once told what goes in and what does not? */
+  confirmImport(question: ImportQuestion): Promise<boolean>;
+  importFailed(reason: string): Promise<void>;
 }
 
 export interface ProjectWorkDeps {
@@ -141,6 +154,7 @@ export class ProjectWork {
   /** Counts what was asked to open: a newer one drops the older. */
   #turn = 0;
   #isOpen = false;
+  #importing = false;
 
   constructor(deps: ProjectWorkDeps) {
     this.#deps = deps;
@@ -491,6 +505,97 @@ export class ProjectWork {
       this.#asking = undefined;
     });
     await writing;
+  }
+
+  /** "Import from jadx-gui…" (RF-45): its names and comments, where the user has none. */
+  async importJadx(): Promise<void> {
+    if (this.#importing) return;
+    this.#importing = true;
+    try {
+      const failed = await this.#importJadx();
+      if (failed !== null) await this.#deps.dialogs.importFailed(failed);
+    } finally {
+      this.#importing = false;
+    }
+  }
+
+  /** Why nothing was imported; null if it was, or the user did not want it. */
+  async #importJadx(): Promise<string | null> {
+    await this.#attaching;
+    const { controller, dialogs } = this.#deps;
+    const session = this.#current?.session;
+    const turn = this.#turn;
+    /** Why it cannot go on: the engine, or another project. "Save as" keeps the session. */
+    const over = () => {
+      const { state } = controller;
+      const now = this.#current;
+      if (!now || now.session !== session || turn !== this.#turn || state.kind !== 'open') {
+        return 'Another project was opened.';
+      }
+      return state.engine === 'ready' ? null : 'The engine stopped.';
+    };
+    if (!this.#current || over() !== null) return over();
+    if (this.#current.saver.blocked !== undefined) return 'Your project could not be saved first.';
+    const { apk, jadx } = this.#current;
+
+    const path = await dialogs.chooseJadx();
+    if (path === null) return null;
+    const read = await readText(path);
+    if (read.kind === 'none') return 'The file is not there.';
+    if (read.kind === 'unreadable') return `It cannot be read: ${read.why}.`;
+    if (read.kind === 'tooLarge') return 'It is larger than 20 MB.';
+    const parsed = read.kind === 'text' ? parseJadxProject(read.content) : { refused: 'damaged' };
+    if ('refused' in parsed) {
+      return parsed.refused === 'damaged' ? 'It is damaged.' : 'This is not a jadx-gui project.';
+    }
+    let checked;
+    try {
+      checked = await this.#checkJadx(parsed, jadx);
+    } catch {
+      return over() ?? 'The engine could not check its names.';
+    }
+    const plan = (file: ProjectFile) =>
+      planImport(file, parsed, checked, { time: new Date().toISOString(), newId: randomUUID });
+    // Told apart from the last look: the user may go on working while the question is there.
+    if (over() !== null) return over();
+    const question = importQuestion(plan(this.#current.saver.file), parsed, apk.path);
+    if (!(await dialogs.confirmImport(question))) return null;
+
+    if (over() !== null) return over();
+    await this.#deps.collect();
+    await this.#renaming;
+    if (over() !== null) return over();
+    const { saver } = this.#current;
+    const saved = await saver.flush();
+    // A conflict is asked about by itself: one question at a time.
+    await this.#asking;
+    if (over() !== null) return over();
+    if (!saved || this.#current.saver !== saver || saver.dirty) {
+      return 'Your project could not be saved first.';
+    }
+    // From here on nothing waits: what is there now is what stays.
+    const { file, names, notes } = plan(saver.file);
+    if (names + notes === 0) return null;
+    await this.#openAgain(this.#current, {
+      path: saver.path,
+      file,
+      stamp: saver.stamp,
+      unwritten: true,
+      notice: `Imported ${importedText({ names, notes })}.`,
+    });
+    return null;
+  }
+
+  async #checkJadx({ renames, comments }: JadxProject, jadx: string): Promise<JadxChecked> {
+    const { request } = this.#deps;
+    const ids = [...new Set(comments.map((c) => c.node))];
+    const names = renames.length
+      ? (await request<RenamesCheckResult>(Methods.renamesCheck, { renames })).checked
+      : [];
+    const nodes = ids.length
+      ? (await request<NodeDescribeResult>(Methods.nodeDescribe, { ids })).nodes
+      : [];
+    return { names, nodes: new Set(ids.filter((_, i) => nodes[i])), jadx };
   }
 
   async #moveTo(now: Current, path: string): Promise<void> {

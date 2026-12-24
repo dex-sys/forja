@@ -20,6 +20,7 @@ describe('checkOpenable', () => {
     dir = await mkdtemp(join(tmpdir(), 'forja-open-'));
     await writeFile(join(dir, 'app.APK'), 'x');
     await writeFile(join(dir, 'notes.txt'), 'x');
+    await writeFile(join(dir, 'x.jadx'), '{}');
     await writeFile(join(dir, 'locked.dex'), 'x');
     await chmod(join(dir, 'locked.dex'), 0o000);
     await mkdir(join(dir, 'folder.apk'));
@@ -38,6 +39,12 @@ describe('checkOpenable', () => {
     expect(await checkOpenable(join(dir, 'notes.txt'))).toMatchObject({
       ok: false,
       message: expect.stringContaining('is not an Android app') as unknown,
+    });
+    expect(await checkOpenable(join(dir, 'x.jadx'))).toEqual({
+      ok: false,
+      name: 'x.jadx',
+      message:
+        'x.jadx is a jadx-gui project. Open its APK first, then use File > Import from jadx-gui….',
     });
     // Root reads anything: the check only holds for a normal user.
     if (process.getuid?.() !== 0) {

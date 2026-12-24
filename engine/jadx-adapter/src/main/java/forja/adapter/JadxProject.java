@@ -15,6 +15,7 @@ import forja.protocol.OpenPhase;
 import forja.protocol.ReactNative;
 import forja.protocol.RenameEntry;
 import forja.protocol.RenameRefusal;
+import forja.protocol.RenamesCheckResult;
 import forja.protocol.RenamesSetResult;
 import forja.protocol.ResourceContentResult;
 import forja.protocol.ResourceStringsResult;
@@ -783,6 +784,16 @@ public final class JadxProject implements AutoCloseable {
                             });
             traces.renamed();
             return result;
+        } finally {
+            renaming.unlock();
+        }
+    }
+
+    /** Whether some names could be given (S3-13); see {@link Renames#check}. */
+    public RenamesCheckResult checkRenames(List<RenameEntry> entries, Runnable checkCancelled) {
+        oneAtATime(checkCancelled);
+        try {
+            return new RenamesCheckResult(renames.check(entries, checkCancelled));
         } finally {
             renaming.unlock();
         }

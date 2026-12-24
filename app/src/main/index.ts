@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   Menu,
   session,
@@ -32,6 +33,7 @@ import { noArgs } from './ipc-guards';
 import { fileFromArgv } from './project/cli';
 import { checkOpenable, OPENABLE_EXTENSIONS, parseOpenArgs } from './project/open-file';
 import { ProjectController } from './project/project-controller';
+import { shownPath } from './project/jadx-import';
 import { ProjectFiles } from './project/project-files';
 import {
   parseCollectedArgs,
@@ -259,13 +261,6 @@ async function ask(cancel: number, options: MessageBoxOptions): Promise<number> 
   return response;
 }
 
-/** A path from a project file, to show: nothing in it that hides or reorders what is read. */
-function shownPath(path: string): string {
-  return path
-    .slice(0, 1000)
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`);
-}
-
 const workDialogs: WorkDialogs = {
   async locate(apkPath) {
     const answer = await ask(1, {
@@ -325,6 +320,38 @@ const workDialogs: WorkDialogs = {
   },
   async failed(reason) {
     await ask(0, { message: 'The project could not be saved', detail: reason, buttons: ['OK'] });
+  },
+  async chooseJadx() {
+    if (!mainWindow || dialogOpen) return null;
+    dialogOpen = true;
+    try {
+      const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+        title: 'Import from jadx-gui',
+        properties: ['openFile'],
+        filters: [
+          { name: 'jadx-gui projects', extensions: ['jadx'] },
+          { name: 'All files', extensions: ['*'] },
+        ],
+      });
+      return canceled ? null : (filePaths[0] ?? null);
+    } finally {
+      dialogOpen = false;
+    }
+  },
+  async confirmImport({ message, detail, list, some }) {
+    const buttons = [
+      ...(some ? ['Import'] : []),
+      ...(list === null ? [] : ['Copy the list']),
+      some ? 'Cancel' : 'Close',
+    ];
+    for (;;) {
+      const answer = await ask(buttons.length - 1, { type: 'question', message, detail, buttons });
+      if (buttons[answer] !== 'Copy the list') return buttons[answer] === 'Import';
+      await clipboard.writeText(list ?? '');
+    }
+  },
+  async importFailed(reason) {
+    await ask(0, { message: 'Nothing was imported', detail: reason, buttons: ['OK'] });
   },
 };
 
@@ -477,6 +504,7 @@ handleFromApp(ProjectChannels.fileState, appUrl, noArgs, () => work.fileState);
 handleFromApp(ProjectChannels.save, appUrl, noArgs, () => work.save());
 handleFromApp(ProjectChannels.saveAs, appUrl, noArgs, () => work.saveAs());
 handleFromApp(ProjectChannels.retrySave, appUrl, noArgs, () => work.retry());
+handleFromApp(ProjectChannels.importJadx, appUrl, noArgs, () => work.importJadx());
 handleFromApp(TreeChannels.children, appUrl, parseNodeIdArgs, (id) => tree.children(id));
 handleFromApp(TreeChannels.filter, appUrl, parseFilterArgs, (query) => tree.filter(query));
 handleFromApp(CodeChannels.classCode, appUrl, parseNodeIdArgs, (id) => code.classCode(id));
