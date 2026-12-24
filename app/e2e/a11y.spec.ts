@@ -261,10 +261,10 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   await check('shortcuts sheet');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeHidden();
+  // It gives the focus back a frame after it closes: a menu opened before that would lose it.
+  await expect(code(page, 'AndroidManifest.xml')).toBeFocused();
 
-  // "About Forja" (S3-10), both panes; the licences with the inventory built above. Each key once
-  // the last one has acted: F10 does nothing while a dialog is still closing.
+  // "About Forja" (S3-10), both panes; the licences with the inventory built above.
   await page.keyboard.press('F10');
   await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeFocused();
   await page.keyboard.press('h');
