@@ -101,13 +101,13 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
             <Text slot="label">{strings.code.menu.calls}</Text>
             <Keyboard className={cx(styles.keys)}>{keysText('calls')}</Keyboard>
           </MenuItem>
-          <MenuItem id="note" textValue={noteLabel} className={cx(styles.item)}>
-            <Text slot="label">{noteLabel}</Text>
-            <Keyboard className={cx(styles.keys)}>{keysText('note')}</Keyboard>
-          </MenuItem>
           <MenuItem id="callGraph" textValue={strings.code.menu.callGraph} className={cx(styles.item)}>
             <Text slot="label">{strings.code.menu.callGraph}</Text>
             <Keyboard className={cx(styles.keys)}>{keysText('callGraph')}</Keyboard>
+          </MenuItem>
+          <MenuItem id="note" textValue={noteLabel} className={cx(styles.item)}>
+            <Text slot="label">{noteLabel}</Text>
+            <Keyboard className={cx(styles.keys)}>{keysText('note')}</Keyboard>
           </MenuItem>
           <Separator className={cx(styles.separator)} />
           <MenuItem id="copy" textValue={strings.code.menu.copy} className={cx(styles.item)}>
