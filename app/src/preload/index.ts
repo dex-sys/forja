@@ -1,6 +1,13 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { type EngineStatus, IpcChannels } from '@shared/engine-status';
-import { ProjectChannels, type ProjectState, type RecentFile } from '@shared/project';
+import {
+  ProjectChannels,
+  type FileState,
+  type ProjectState,
+  type RecentFile,
+  type WorkAnswer,
+} from '@shared/project';
+import type { UiWork } from '@shared/project-file';
 import {
   formatProtocolVersion,
   PROTOCOL_VERSION,
@@ -67,6 +74,27 @@ const api = {
       ipcRenderer.invoke(ProjectChannels.openRecent, path) as Promise<void>,
     cancelOpen: (): Promise<void> =>
       ipcRenderer.invoke(ProjectChannels.cancelOpen) as Promise<void>,
+    /** The work kept for the open project (S3-02); `null` if there is none. */
+    work: (): Promise<WorkAnswer | null> =>
+      ipcRenderer.invoke(ProjectChannels.work) as Promise<WorkAnswer | null>,
+    workChanged: (session: number, ui: UiWork): Promise<void> =>
+      ipcRenderer.invoke(ProjectChannels.workChanged, session, ui) as Promise<void>,
+    /** The main process asks for the work as it is now; `collected` answers it. */
+    onCollect: (listener: () => void): (() => void) =>
+      subscribe(ProjectChannels.collect, listener),
+    collected: (work: { session: number; ui: UiWork } | null): Promise<void> =>
+      (work
+        ? ipcRenderer.invoke(ProjectChannels.collected, work.session, work.ui)
+        : ipcRenderer.invoke(ProjectChannels.collected, null)) as Promise<void>,
+    save: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.save) as Promise<void>,
+    saveAs: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.saveAs) as Promise<void>,
+    retrySave: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.retrySave) as Promise<void>,
+    fileState: (): Promise<FileState> =>
+      ipcRenderer.invoke(ProjectChannels.fileState) as Promise<FileState>,
+    onFileState: (listener: (state: FileState) => void): (() => void) =>
+      subscribe(ProjectChannels.fileStateChanged, (s) => {
+        listener(s as FileState);
+      }),
   },
   tree: {
     /** Children of a node; `null` if another project opened meanwhile. */

@@ -235,6 +235,28 @@ export interface CodeSpot {
   readonly view?: CodeViewKind;
   /** What a search saw at `at` (S2-07): the code shown may differ, see resolvePlace. */
   readonly expect?: ExpectedPlace;
+  /** `at` as a line and a column, as the project file keeps it (S3-02). */
+  readonly position?: Position;
+  /** Read from the project file: `position` says where, and `at` nothing. */
+  readonly restored?: boolean;
+}
+
+/** Both from 1. */
+export interface Position {
+  readonly line: number;
+  readonly column: number;
+}
+
+/** The offset of a position in `code`, kept inside it: the code may have changed since. */
+export function offsetOf(code: string, { line, column }: Position): number {
+  let from = 0;
+  for (let n = 1; n < line; n++) {
+    const next = code.indexOf('\n', from);
+    if (next < 0) break;
+    from = next + 1;
+  }
+  const end = code.indexOf('\n', from);
+  return Math.min(from + column - 1, end < 0 ? code.length : end);
 }
 
 /** A line as a search saw it (UsagePlace): its text without indentation and the match in it. */

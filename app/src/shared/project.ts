@@ -1,4 +1,5 @@
 // The open project as the main process sees it, and the recent files: sent to the renderer.
+import type { UiWork } from './project-file';
 import type { OpenPhaseCode, ProjectSummary, TreeNode } from './protocol';
 
 /** Why an open failed; the renderer picks the title, the message says what happened. */
@@ -65,4 +66,35 @@ export const ProjectChannels = {
   recents: 'recents:list',
   removeRecent: 'recents:remove',
   recentsChanged: 'recents:changed',
+  /** The project's work (S3-02): asked for once it is open, sent back as it changes. */
+  work: 'project:work',
+  workChanged: 'project:work-changed',
+  /** The main process asks for the work as it is now, before it saves it for good. */
+  collect: 'project:collect',
+  collected: 'project:collected',
+  save: 'project:save',
+  saveAs: 'project:save-as',
+  retrySave: 'project:retry-save',
+  fileState: 'project:file-state',
+  fileStateChanged: 'project:file-state-changed',
 } as const;
+
+/** The open project's work. `session` goes back with each change, so none lands in another. */
+export interface WorkAnswer {
+  readonly session: number;
+  readonly ui: UiWork;
+}
+
+/** The open project's file, as the window shows it. Never a path. */
+export interface FileState {
+  /** `null` while there is no project file. */
+  readonly session: number | null;
+  /** The name of a project the user saved; `null` for the one in the profile. */
+  readonly name: string | null;
+  readonly status: 'saved' | 'pending' | 'saving' | 'failed' | 'conflict';
+  readonly reason?: string;
+  /** Something to tell once about the project that was opened. */
+  readonly notice?: string;
+}
+
+export const NO_FILE: FileState = { session: null, name: null, status: 'saved' };

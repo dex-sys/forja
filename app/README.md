@@ -326,6 +326,9 @@ menú nativo de Electron sigue quitado.
 - El estado del proyecto vive en el proceso principal (`src/main/project/`). El renderer solo
   lo muestra, así que el diálogo, soltar un fichero, los recientes y la línea de comandos van
   por el mismo camino.
+- **Proyecto** (S3-02, [ADR-0004](../docs/adr/0004-formato-proyecto.md)): `shared/project-file.ts`
+  analiza y escribe el `.forja.json`; en `src/main/project/`, `project-work.ts` decide qué pasa al
+  abrir, guardar y salir, y la ventana le manda sus pestañas (`renderer/src/project/work.ts`).
 
 ## Seguridad del proceso de renderizado (S1-07)
 

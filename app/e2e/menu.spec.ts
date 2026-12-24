@@ -102,7 +102,7 @@ test('without a project the menus list everything and disable what cannot be don
 }) => {
   const { page } = await launch({ open: false });
   expect(await disabled(page, '30-menu-empty')).toEqual({
-    File: ['Export the trace…'],
+    File: ['Save project', 'Save project as…', 'Export the trace…'],
     Edit: [
       'Copy',
       'Select all',

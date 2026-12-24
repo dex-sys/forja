@@ -431,7 +431,9 @@ function Command({
             </span>
           )}
           <Text slot="label">{label}</Text>
-          <Keyboard className={cx(menuStyles.keys)}>{keysText(command.shortcut)}</Keyboard>
+          {command.shortcut && (
+            <Keyboard className={cx(menuStyles.keys)}>{keysText(command.shortcut)}</Keyboard>
+          )}
         </>
       )}
     </MenuItem>

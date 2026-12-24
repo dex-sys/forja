@@ -1,0 +1,171 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Forja project (.forja.json), format 1",
+  "description": "ADR-0004. Fields not listed are allowed and are kept when Forja writes the file again. Keys named __proto__, constructor or prototype are refused, and the file may be 20 MB at most.",
+  "type": "object",
+  "required": [
+    "format",
+    "formatVersion",
+    "createdWith",
+    "inputs",
+    "renames",
+    "notes",
+    "bookmarks",
+    "ui"
+  ],
+  "properties": {
+    "format": {
+      "const": "forja-project"
+    },
+    "formatVersion": {
+      "const": 1
+    },
+    "createdWith": {
+      "type": "object",
+      "required": [
+        "app",
+        "jadx",
+        "protocol"
+      ],
+      "properties": {
+        "app": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^[^\\u0000]*$"
+        },
+        "jadx": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^[^\\u0000]*$"
+        },
+        "protocol": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^[^\\u0000]*$"
+        }
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": [
+        {
+          "type": "object",
+          "required": [
+            "path",
+            "sha256",
+            "size"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 4096,
+              "pattern": "^[^\\u0000]*$",
+              "minLength": 1,
+              "description": "Absolute, or relative to the folder of the project file."
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        }
+      ]
+    },
+    "renames": {
+      "type": "array"
+    },
+    "notes": {
+      "type": "array"
+    },
+    "bookmarks": {
+      "type": "array"
+    },
+    "ui": {
+      "type": "object",
+      "required": [
+        "tabs",
+        "active"
+      ],
+      "properties": {
+        "tabs": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": [
+              "node",
+              "kind",
+              "name",
+              "view",
+              "fixed"
+            ],
+            "properties": {
+              "node": {
+                "type": "string",
+                "maxLength": 4096,
+                "pattern": "^[^\\u0000]*$",
+                "minLength": 1,
+                "description": "The top-level class, or the file of the APK, with its original name."
+              },
+              "kind": {
+                "enum": [
+                  "class",
+                  "interface",
+                  "enum",
+                  "annotation",
+                  "record",
+                  "file"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 4096,
+                "pattern": "^[^\\u0000]*$"
+              },
+              "view": {
+                "enum": [
+                  "java",
+                  "smali"
+                ]
+              },
+              "fixed": {
+                "type": "boolean"
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000000,
+                "description": "Line of the caret, from 1."
+              },
+              "column": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000000,
+                "description": "Column of the caret, from 1."
+              }
+            }
+          }
+        },
+        "active": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          ],
+          "description": "Index in tabs."
+        }
+      }
+    }
+  }
+}

@@ -49,6 +49,17 @@ tiene su propio formato `.jadx` (JSON con `projectVersion`, `files`, `codeData`,
 - Al cargar, `renames` y `notes` se traducen a `JadxCodeData` (renames y comments) en el
   adaptador.
 
+### Enmienda (S3-02, 2026-12-24)
+
+- **`ui` es** `{ "tabs": [...], "active": 0 }` en lugar de `openTabs` y `activeTab`. Cada pestaña lleva
+  `node` (la clase de nivel superior o el fichero del APK), `kind`, `name`, `view` (`java` o `smali`),
+  `fixed` y, si se sabe, `line` y `column` del cursor, desde 1. `active` es un índice, o `null`. Las pestañas
+  de grafo no se guardan. `treeExpanded` queda para S3-03.
+- **El esquema** está en [`forja-project.schema.json`](../forja-project.schema.json). `jadxOptions` es
+  opcional y Forja todavía no lo escribe.
+- **Proyecto automático** en el perfil y enlace al guardado: ver la [arquitectura](../02-arquitectura.md).
+- Los campos que una versión no conoce **se conservan** al volver a escribir.
+
 ## Consecuencias
 
 - (+) El análisis se puede versionar y compartir sin compartir el APK.

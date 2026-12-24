@@ -56,6 +56,21 @@ export function StatusButton({
   );
 }
 
+/** An action in words, beside what it is about. */
+export function StatusAction({
+  onPress,
+  children,
+}: {
+  readonly onPress: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Button className={cx(styles.button, styles.action)} onPress={onPress}>
+      {children}
+    </Button>
+  );
+}
+
 /** Pushes the items after it to the right. */
 export function StatusSpacer() {
   return <span className={styles.spacer} />;

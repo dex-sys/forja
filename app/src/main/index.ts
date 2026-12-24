@@ -1,8 +1,17 @@
 import { homedir, totalmem } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, Menu, session } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  Menu,
+  session,
+  type MessageBoxOptions,
+} from 'electron';
 import { IpcChannels } from '@shared/engine-status';
 import { ProjectChannels } from '@shared/project';
+import { PROJECT_SUFFIX } from '@shared/project-file';
+import { formatProtocolVersion, PROTOCOL_VERSION } from '@shared/protocol';
 import { CodeChannels } from '@shared/code';
 import { FlowChannels } from '@shared/flow';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
@@ -16,7 +25,14 @@ import { noArgs } from './ipc-guards';
 import { fileFromArgv } from './project/cli';
 import { checkOpenable, OPENABLE_EXTENSIONS, parseOpenArgs } from './project/open-file';
 import { ProjectController } from './project/project-controller';
-import { RecentFiles } from './project/recents';
+import { ProjectFiles } from './project/project-files';
+import {
+  parseCollectedArgs,
+  parseWorkArgs,
+  ProjectWork,
+  type WorkDialogs,
+} from './project/project-work';
+import { RecentFiles, type RecentEntry } from './project/recents';
 import { characterNames, parseCharactersArgs } from './project/characters-service';
 import { CodeService } from './project/code-service';
 import {
@@ -92,15 +108,12 @@ const engine = new EngineProcess(
 );
 
 const recents = new RecentFiles(app.getPath('userData'), homedir());
-const project = new ProjectController({
-  engine,
-  checkFile: checkOpenable,
-  remember: (entry) => {
-    void recents.add(entry).then(() => {
-      broadcast(ProjectChannels.recentsChanged);
-    });
-  },
-});
+const remember = (entry: RecentEntry) => {
+  void recents.add(entry).then(() => {
+    broadcast(ProjectChannels.recentsChanged);
+  });
+};
+const project = new ProjectController({ engine, checkFile: checkOpenable, remember });
 const tree = new TreeService({ engine, state: () => project.state });
 const code = new CodeService({ engine, state: () => project.state });
 const usages = new UsagesService({ engine, state: () => project.state });
@@ -127,11 +140,12 @@ async function openWithDialog(): Promise<void> {
       properties: ['openFile'],
       filters: [
         { name: 'Android apps and Java archives', extensions: [...OPENABLE_EXTENSIONS] },
+        { name: 'Forja projects', extensions: ['json'] },
         { name: 'All files', extensions: ['*'] },
       ],
     });
     const [path] = filePaths;
-    if (!canceled && path) void project.open(path);
+    if (!canceled && path) void work.openPath(path);
   } finally {
     dialogOpen = false;
   }
@@ -147,6 +161,121 @@ async function saveTrace(html: string, name: string): Promise<TraceExportAnswer>
     dialogOpen = false;
   }
 }
+
+/** The index of the button chosen; `cancel` with no window, and with Esc. */
+async function ask(cancel: number, options: MessageBoxOptions): Promise<number> {
+  if (!mainWindow) return cancel;
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    noLink: true,
+    cancelId: cancel,
+    defaultId: cancel,
+    ...options,
+  });
+  return response;
+}
+
+/** A path from a project file, to show: nothing in it that hides or reorders what is read. */
+function shownPath(path: string): string {
+  return path
+    .slice(0, 1000)
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`);
+}
+
+const workDialogs: WorkDialogs = {
+  async locate(apkPath) {
+    const answer = await ask(1, {
+      message: 'The APK of this project is not where it was',
+      detail: shownPath(apkPath),
+      buttons: ['Locate…', 'Cancel'],
+      defaultId: 0,
+    });
+    if (answer !== 0 || !mainWindow) return null;
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: 'Locate the APK',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Android apps and Java archives', extensions: [...OPENABLE_EXTENSIONS] },
+        { name: 'All files', extensions: ['*'] },
+      ],
+    });
+    return canceled ? null : (filePaths[0] ?? null);
+  },
+  async confirmChanged() {
+    const answer = await ask(1, {
+      message: 'The APK has changed since this project was saved',
+      detail: 'Your work may not match its code.',
+      buttons: ['Open anyway', 'Cancel'],
+    });
+    return answer === 0;
+  },
+  async conflict() {
+    const answer = await ask(2, {
+      message: 'The project’s file was changed outside Forja',
+      detail: 'Reload it to take what the file says, or keep yours and write over it.',
+      buttons: ['Reload it', 'Keep mine', 'Not now'],
+    });
+    return answer === 0 ? 'reload' : answer === 1 ? 'keep' : 'later';
+  },
+  async giveUp(reason, choice) {
+    const answer = await ask(1, {
+      message: 'The project could not be saved',
+      detail: reason,
+      buttons: [choice, 'Cancel'],
+    });
+    return answer === 0;
+  },
+  async saveAs(defaultPath) {
+    if (!mainWindow || dialogOpen) return null;
+    dialogOpen = true;
+    try {
+      const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save project as',
+        defaultPath,
+        filters: [{ name: `Forja projects (${PROJECT_SUFFIX})`, extensions: ['json'] }],
+      });
+      return canceled || !filePath ? null : filePath;
+    } finally {
+      dialogOpen = false;
+    }
+  },
+  async failed(reason) {
+    await ask(0, { message: 'The project could not be saved', detail: reason, buttons: ['OK'] });
+  },
+};
+
+/** How long the window has to send its work before what arrived is saved. */
+const COLLECT_TIMEOUT_MS = 1000;
+let collected: (() => void) | undefined;
+
+function collectWork(): Promise<void> {
+  if (!mainWindow || mainWindow.webContents.isCrashed()) return Promise.resolve();
+  return new Promise((done) => {
+    const finish = () => {
+      clearTimeout(timer);
+      collected = undefined;
+      done();
+    };
+    const timer = setTimeout(finish, COLLECT_TIMEOUT_MS);
+    collected?.();
+    collected = finish;
+    broadcast(ProjectChannels.collect);
+  });
+}
+
+// Its listener before the one that tells the window, so that the work is being loaded by then.
+const work = new ProjectWork({
+  files: new ProjectFiles(join(app.getPath('userData'), 'projects')),
+  controller: project,
+  dialogs: workDialogs,
+  checkFile: checkOpenable,
+  collect: collectWork,
+  versions: { app: app.getVersion(), protocol: formatProtocolVersion(PROTOCOL_VERSION) },
+  remember,
+  onFileState: (state) => {
+    broadcast(ProjectChannels.fileStateChanged, state);
+  },
+});
 
 function zoom(win: BrowserWindow, command: ZoomCommand): void {
   win.webContents.setZoomFactor(nextZoomFactor(win.webContents.getZoomFactor(), command));
@@ -194,6 +323,12 @@ function createWindow(): void {
   });
 
   mainWindow = win;
+  // Closing quits the app, which saves the project first and may be told not to.
+  win.on('close', (event) => {
+    if (engineStopped) return;
+    event.preventDefault();
+    app.quit();
+  });
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = undefined;
   });
@@ -221,15 +356,27 @@ handleFromApp(WindowChannels.close, appUrl, noArgs, () => {
 handleFromApp(ProjectChannels.state, appUrl, noArgs, () => project.state);
 handleFromApp(ProjectChannels.openDialog, appUrl, noArgs, () => openWithDialog());
 handleFromApp(ProjectChannels.open, appUrl, parseOpenArgs, (path) => {
-  void project.open(path);
+  void work.openPath(path);
 });
 handleFromApp(ProjectChannels.openRecent, appUrl, parseOpenArgs, async (path) => {
-  if (await recents.has(path)) void project.open(path);
+  if (await recents.has(path)) void work.openPath(path);
 });
 handleFromApp(ProjectChannels.cancelOpen, appUrl, noArgs, () => {
   void project.cancel();
 });
 handleFromApp(ProjectChannels.recents, appUrl, noArgs, () => recents.list());
+handleFromApp(ProjectChannels.work, appUrl, noArgs, () => work.work());
+handleFromApp(ProjectChannels.workChanged, appUrl, parseWorkArgs, (id, ui) => {
+  work.changed(id, ui);
+});
+handleFromApp(ProjectChannels.collected, appUrl, parseCollectedArgs, (sent) => {
+  if (sent) work.changed(...sent);
+  collected?.();
+});
+handleFromApp(ProjectChannels.fileState, appUrl, noArgs, () => work.fileState);
+handleFromApp(ProjectChannels.save, appUrl, noArgs, () => work.save());
+handleFromApp(ProjectChannels.saveAs, appUrl, noArgs, () => work.saveAs());
+handleFromApp(ProjectChannels.retrySave, appUrl, noArgs, () => work.retry());
 handleFromApp(TreeChannels.children, appUrl, parseNodeIdArgs, (id) => tree.children(id));
 handleFromApp(TreeChannels.filter, appUrl, parseFilterArgs, (query) => tree.filter(query));
 handleFromApp(CodeChannels.classCode, appUrl, parseNodeIdArgs, (id) => code.classCode(id));
@@ -297,7 +444,7 @@ app.on('second-instance', (_event, _argv, _cwd, data) => {
   const file = typeof data === 'object' && data !== null && 'file' in data ? data.file : null;
   if (typeof file === 'string') {
     try {
-      void project.open(parseOpenArgs([file])[0]);
+      void work.openPath(parseOpenArgs([file])[0]);
     } catch {
       // Not an absolute path: ignored.
     }
@@ -313,20 +460,33 @@ void app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();
   void engine.start();
-  if (launchFile) void project.open(launchFile);
+  if (launchFile) void work.openPath(launchFile);
 });
 
 app.on('window-all-closed', () => {
   app.quit();
 });
 
-// Give the engine a chance to shut down cleanly (shutdown + exit) before quitting.
+// The project is saved, then the engine gets a chance to shut down cleanly (shutdown + exit).
 let engineStopped = false;
+let quitting = false;
 app.on('before-quit', (event) => {
   if (engineStopped) return;
   event.preventDefault();
-  void engine.stop().finally(() => {
-    engineStopped = true;
-    app.quit();
-  });
+  if (quitting) return;
+  quitting = true;
+  void work
+    .settle('Quit anyway')
+    // Whatever went wrong there, the app can still be closed.
+    .catch(() => true)
+    .then(async (go) => {
+      if (!go) {
+        quitting = false;
+        return;
+      }
+      await engine.stop().finally(() => {
+        engineStopped = true;
+        app.quit();
+      });
+    });
 });

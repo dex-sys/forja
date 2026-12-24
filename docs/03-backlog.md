@@ -267,7 +267,7 @@ mismas interacciones; el diseño se aprueba con una maqueta antes de implementar
 | ID | Historia (resumen) | Épica | Pts | Prio | Criterios clave |
 |---|---|---|---|---|---|
 | S3-01 | Renombrar símbolos con propagación (RF-40) | E7 | 8 | M | Tecla F2/Shift+F6; validación de identificador Java; refresco de pestañas afectadas; deshacer |
-| S3-02 | Proyecto: guardar, abrir y autoguardado (RF-41, ADR-0004) | E7 | 5 | M | Escritura atómica; aviso si cambia el SHA-256; recientes |
+| S3-02 | Proyecto: guardar, abrir y autoguardado (RF-41, ADR-0004) | E7 | 5 | M | Escritura atómica; aviso si cambia el SHA-256; recientes. Detalle abajo |
 | S3-03 | Restauración de sesión: pestañas, posiciones y árbol | E7 | 3 | M | Al reabrir el proyecto todo queda como estaba |
 | S3-04 | Marcadores (RF-42) | E7 | 3 | M | Ctrl+F11 (o similar), panel y saltos por teclado |
 | S3-05 | Notas inline y panel de notas (RF-43) | E7 | 5 | M | Se ven como comentario de jadx en el código; se editan desde el panel |
@@ -286,6 +286,24 @@ mismas interacciones; el diseño se aprueba con una maqueta antes de implementar
 
 **Must + Should: 51 pts** · Could: 13 pts (incluye las historias movidas desde el S2;
 se replanifica en su planning con la velocidad real)
+
+### S3-02 · Criterios de aceptación
+
+*(PO delegado, 2026-12-24)*
+
+1. Lo que se hace en un APK se guarda solo: cerrar y abrir Forja devuelve las pestañas, las vistas y las
+   posiciones. *(Las ramas abiertas del árbol, con S3-03.)*
+2. "Save project as…" escribe un `.forja.json` donde se diga; desde entonces el autoguardado (2 s tras el
+   último cambio, y al cerrar) va ahí.
+3. Abrir un `.forja.json` (diálogo, arrastrar, línea de órdenes, recientes) abre su APK con él.
+4. Escritura atómica (temporal, `fsync`, `rename`): un corte nunca deja medio fichero.
+5. Si el APK ha cambiado (SHA-256), se avisa antes de usarlo, con "Open anyway" y "Cancel"; si no está,
+   "Locate…".
+6. Un proyecto dañado o más nuevo se rechaza diciendo por qué y nunca se sobrescribe.
+7. JSON Schema en `docs/`, comprobado por un test contra lo que escribe la app; migraciones encadenadas, con
+   tests.
+8. La ruta del APK es relativa cuando se puede (mismo árbol), para mover juntos proyecto y APK.
+9. Ningún dato sale del equipo; los ficheros del perfil son 0600.
 
 ---
 

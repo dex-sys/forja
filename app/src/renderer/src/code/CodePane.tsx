@@ -28,6 +28,7 @@ import {
   definitionOfDeclaration,
   enclosingJava,
   enclosingSmali,
+  offsetOf,
   placesOf,
   resolvePlace,
   smaliClassPath,
@@ -162,7 +163,8 @@ function FailureBox({
 
 /** Where to show a place in the code; a search's is looked for again (S2-07). */
 function revealSpot(code: string, spot: CodeSpot) {
-  const from = spot.expect ? resolvePlace(code, spot.at, spot.expect) : spot.at;
+  const at = spot.restored && spot.position ? offsetOf(code, spot.position) : spot.at;
+  const from = spot.expect ? resolvePlace(code, at, spot.expect) : at;
   return { from, scroll: spot.scroll };
 }
 
@@ -250,6 +252,8 @@ interface CodePaneProps {
   readonly opening: number;
   /** Esc in the pane: the focus goes back to the tree. */
   readonly onLeave: () => void;
+  /** The caret moved (S3-02): cheap, as it is called for every move. */
+  readonly onCaret?: () => void;
   /** A jump within the code on screen (S2-03): the history counts it. */
   readonly onJump: (to: Visit<CodeTarget>) => void;
   /** Back and forward (S2-03), beside the crumbs. */
@@ -309,6 +313,7 @@ export function CodePane({
   onFlow,
   opening,
   onLeave,
+  onCaret,
   onJump,
   history,
   onArrive,
@@ -577,6 +582,7 @@ export function CodePane({
         )}
         <CodeView
           ref={editor}
+          onCaret={onCaret}
           doc={ready.doc}
           reveal={ready.reveal}
           onDefinition={onDefinition}
@@ -616,6 +622,7 @@ export function CodePane({
     body = (
       <CodeView
         ref={editor}
+        onCaret={onCaret}
         doc={doc}
         reveal={reveal}
         onDefinition={onDefinition}
