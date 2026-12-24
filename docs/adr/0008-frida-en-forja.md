@@ -46,8 +46,8 @@ En este orden, el primero que valga:
 1. **La app ya lleva el gadget** ([ADR-0010](0010-parche-e-instalacion.md)): no hace falta servidor ni root.
 2. **Ya hay un `frida-server` en marcha:** se usa. Forja nunca para uno que no ha arrancado.
 3. **Lo arranca Forja,** con el botón "Start frida-server" y solo en un móvil con root o en un emulador:
-   - el usuario elige el fichero la primera vez, y Forja no lo descarga; se comprueba que es para la
-     arquitectura del móvil;
+   - la primera vez hace falta el fichero: el usuario elige uno que tenga, o pulsa "Download"
+     ([punto 6](#6-excepción-a-cero-red-rnf-16)). Se comprueba que es para la arquitectura del móvil;
    - se copia a `/data/local/tmp/`, si no está ya el mismo (SHA-256);
    - si `adb` ya entra como root, se lanza tal cual; si no, con `su -c`. Como `su` puede sacar un aviso en el
      móvil, solo se prueba al pulsar el botón. Forja no ejecuta `adb root`, que reinicia la conexión;
@@ -82,16 +82,25 @@ consultas continuas en segundo plano.
   como texto y se limita (1 MB por mensaje y 100.000 líneas de consola).
 - `adb` y el puente se lanzan con listas de argumentos, nunca a través de un intérprete de órdenes.
 
-### 6. Enmienda a «cero red» (RNF-16)
+### 6. Excepción a «cero red» (RNF-16)
 
-Lo que pide el PO necesita `adb`, que usa un puerto local. La regla queda así desde el Sprint 5:
+El PO la aceptó el 2026-12-24: *"El 0 red puede ser flexible en caso de no existir alternativa. Por ejemplo
+el caso de objection el servidor de frida y de adb"*. La regla queda así desde el Sprint 5:
 
-> Forja no abre puertos ni se conecta a internet. **Solo cuando el usuario usa el panel de Frida**, lanza
-> `adb` y Frida, que hablan con el servidor `adb` del propio equipo (`127.0.0.1:5037`) y, por él, con el
-> móvil. Abrir y analizar un APK sigue sin tocar la red.
+> Abrir y analizar un APK no toca la red, y Forja nunca abre un puerto. **Solo desde el panel de Frida, y con
+> una acción del usuario,** Forja lanza `adb` y Frida, que usan el puerto local de `adb`
+> (`127.0.0.1:5037`), y puede descargar `frida-server` o el gadget.
 
-`adb` puede dejar su servidor en marcha. Forja no lo para, porque otros programas lo usan. Forja no descarga
-el servidor ni el gadget, y no conecta móviles por Wi-Fi: si el usuario ya conectó uno, aparece en la lista.
+- **Descargar es el último recurso:** antes se usa lo que ya haya en el equipo o el fichero que elija el
+  usuario.
+- El botón dice qué se baja, cuánto ocupa y de dónde: solo de las versiones publicadas de Frida en GitHub, y
+  la misma versión que hay en el PC.
+- Se comprueba el SHA-256 que publica GitHub. Si no coincide, o no lo publica, el fichero se borra y se dice.
+- No se envía nada del APK, del móvil ni del proyecto.
+- La descarga la hace siempre Forja, no `objection`: así la excepción está en un solo sitio y se puede probar.
+
+`adb` puede dejar su servidor en marcha. Forja no lo para, porque otros programas lo usan. Forja no conecta
+móviles por Wi-Fi: si el usuario ya conectó uno, aparece en la lista.
 
 ## Lo que se ha probado (2026-12-24, equipo del PO)
 

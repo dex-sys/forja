@@ -18,12 +18,13 @@ Es GPL-3.0: Forja lo ejecuta, pero no lo incluye ni copia su código. Necesita a
 `zipalign` y `apksigner`; antes de empezar se dice cuál falta. Hacer el parche nosotros se descarta: sería
 mantener otro `objection`.
 
-### 2. Sin red y sin tocar nada del usuario
+### 2. `objection`, sin red y sin tocar nada del usuario
 
 `objection` descarga el gadget y busca actualizaciones por su cuenta. Para que no lo haga:
 
-- El usuario elige una vez el gadget de cada arquitectura (`.so` o `.so.xz`). Si `objection` ya lo tiene
-  descargado, Forja propone ese.
+- El gadget de cada arquitectura se consigue una vez: el que `objection` ya tenga descargado, un fichero del
+  usuario (`.so` o `.so.xz`) o, si no hay otro, la descarga del
+  [ADR-0008](0008-frida-en-forja.md#6-excepción-a-cero-red-rnf-16).
 - Forja le prepara una carpeta propia con ese gadget y le indica siempre la versión y la arquitectura.
 - Las demás herramientas conservan la carpeta personal de verdad, para que sigan funcionando los scripts que
   el usuario tenga para lanzarlas.

@@ -83,7 +83,7 @@
 | RF-59 | **Gestionar scripts de Frida:** crear, editar, renombrar, borrar y activar. Se guardan con el proyecto como ficheros normales. | M | 5 |
 | RF-60 | **Sesión en vivo:** conectarse a una app o arrancarla, cargar y quitar scripts, ver su salida, llamar a sus funciones y mandarles mensajes. | M | 5 |
 | RF-61 | **Arrancar y parar `frida-server`** en un móvil con root o en un emulador. | M | 5 |
-| RF-62 | **Parchear el APK** con el gadget de Frida mediante `objection`, sin red y sin tocar el original. | M | 5 |
+| RF-62 | **Parchear el APK** con el gadget de Frida mediante `objection`, sin tocar el original. | M | 5 |
 | RF-63 | **Instalar con `adb`** el APK parcheado en el móvil elegido, y abrirlo. | M | 5 |
 | RF-64 | **Hooks de una clase o de un rastreo entero** en un solo script. | C | 5 |
 
@@ -155,7 +155,7 @@
 
 | ID | Requisito | Verificación |
 |---|---|---|
-| RNF-16 | **Cero red:** ninguna conexión saliente ni puerto abierto. Sin telemetría, informes de fallos remotos ni auto-actualización. El motor se comunica **solo por stdio**. *Desde el Sprint 5, pendiente de que lo confirme el PO:* solo desde el panel de Frida, Forja lanza `adb` y Frida, que usan el puerto local de `adb` ([ADR-0008](adr/0008-frida-en-forja.md)). | El AppImage arranca y abre un APK bajo `unshare -rn` (sin red) en la CI de la release (S1-12); la e2e completa corre también bajo `unshare -rn` (S1-11, al final del Sprint 2); y se revisan las dependencias nuevas en cada PR |
+| RNF-16 | **Cero red:** ninguna conexión saliente ni puerto abierto. Sin telemetría, informes de fallos remotos ni auto-actualización. El motor se comunica **solo por stdio**. **Excepción desde el Sprint 5** (PO, 2026-12-24: solo donde no hay alternativa): desde el panel de Frida y con una acción del usuario, Forja lanza `adb` y Frida y puede descargar `frida-server` o el gadget ([ADR-0008](adr/0008-frida-en-forja.md)). | El AppImage arranca y abre un APK bajo `unshare -rn` (sin red) en la CI de la release (S1-12); la e2e completa corre también bajo `unshare -rn` (S1-11, al final del Sprint 2); y se revisan las dependencias nuevas en cada PR |
 | RNF-17 | **Electron endurecido:** `contextIsolation`, `sandbox`, sin `nodeIntegration`, CSP estricta, navegación y ventanas nuevas bloqueadas, y todos los permisos (cámara, notificaciones, etc.) denegados. Los enlaces externos, como mucho, se copian, nunca se abren solos. | Test e2e más checklist de seguridad de Electron |
 | RNF-18 | **El APK es una entrada no confiable:** su contenido (strings, XML, nombres) se pinta siempre como texto, nunca como HTML. Se usan las protecciones de jadx (`jadx.api.security`) contra *path traversal* y *zip bombs*, con límites de tamaño en la vista previa de recursos. | Tests con fixtures maliciosos |
 

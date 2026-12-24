@@ -41,15 +41,21 @@ En el JSON se añade un solo campo:
 }
 ```
 
-- **`formatVersion` pasa a 2, pero solo en los proyectos que tienen algo de Frida.** Un Forja anterior los
-  rechaza con el aviso que ya existe. Si los aceptara, "Save as" dejaría los scripts atrás. Los demás
-  siguen en la 1.
-- **Los proyectos de hoy se abren igual** y no se reescriben por abrirlos.
-- **"Save as" copia la carpeta de los scripts.** Si falta al abrir, el proyecto se abre y se dice qué
-  scripts no están.
+- **`formatVersion` pasa a 2, pero solo en los proyectos que tienen algo de Frida.** Forja lee las dos
+  versiones y escribe una u otra según haya o no `frida`; hoy escribe siempre la última que conoce, y eso
+  cambia. Los proyectos de hoy se abren igual y no se reescriben por abrirlos.
+- **Un Forja anterior rechaza un proyecto de la versión 2,** en vez de perder sus scripts. La 0.3.0, la
+  primera que se publica con proyectos, ya lo hace también al abrir el APK, y no solo el proyecto.
+- **"Save as" copia los scripts, no los APK parcheados,** que se pueden volver a hacer. Un APK parcheado que
+  no está (también tras un `git clone`) se enseña como que falta, con "Patch again".
+- **Si faltan los scripts al abrir,** el proyecto se abre y se dice cuáles no están.
+- **La carpeta acompaña siempre a su proyecto.** Si el JSON se aparta por estar dañado, o "Save as" escribe
+  encima de otro proyecto, su carpeta se aparta con él, con otro nombre. Un script nuevo nunca escribe sobre
+  un fichero que el proyecto no tenga en su lista: toma otro nombre.
 - **Un script cambiado desde otro editor se vuelve a leer.** Si también tiene cambios sin guardar en Forja,
   se pregunta.
-- **Un proyecto automático con scripts nunca se borra solo,** igual que los que tienen notas.
+- **Un proyecto automático con algo de Frida cuenta como trabajo del usuario** y nunca se borra solo, aunque
+  solo tenga un APK parcheado o una sesión.
 - **El número de serie del móvil no se guarda:** el proyecto se comparte.
 - **El fichero puede venir de fuera:** un nombre de script no lleva carpetas ni es un enlace, y hay topes de
   500 scripts y 1 MB por script.

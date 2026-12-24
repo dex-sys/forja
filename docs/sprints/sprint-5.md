@@ -17,7 +17,7 @@ Forja."*
 | Gestionar scripts e interactuar con ellos | Lista, editor, sesión con consola y llamadas a sus funciones. **Ningún script se ejecuta solo** | [ADR-0008](../adr/0008-frida-en-forja.md), S5-05, S5-06 y S5-10 |
 | Rediseñar el fichero del proyecto | **El mismo fichero, y una carpeta al lado** con los scripts. Los proyectos de hoy se abren igual | [ADR-0009](../adr/0009-proyecto-con-scripts.md) |
 | Cómo lanzar el servidor | Gadget si la app lo lleva; si no, el `frida-server` que ya esté en marcha; si no, **lo arranca Forja con un botón**, con root o en un emulador | [ADR-0008](../adr/0008-frida-en-forja.md) |
-| Autoparche con objection | Con el `objection` del usuario, **sin red, sobre una copia**, y comprobando el resultado | [ADR-0010](../adr/0010-parche-e-instalacion.md) |
+| Autoparche con objection | Con el `objection` del usuario, **sobre una copia y comprobando el resultado**. El gadget solo se descarga si no hay otro, con un botón | [ADR-0010](../adr/0010-parche-e-instalacion.md) |
 | `adb` para instalar el APK parcheado | Se elige el móvil, y **nunca se desinstala nada sin confirmarlo** | [ADR-0010](../adr/0010-parche-e-instalacion.md) |
 | Estado de Frida en el cliente | Ocho estados, cada uno con lo que se puede hacer | [ADR-0008](../adr/0008-frida-en-forja.md) |
 
@@ -47,9 +47,10 @@ Los criterios de aceptación de cada una están en su issue.
 ## Qué hace falta del PO
 
 1. **Un móvil Android conectado, o un emulador.** Con root para S5-07 y sin root para S5-08; vale uno de cada.
-2. **Confirmar la enmienda a «cero red»** ([ADR-0008, punto 6](../adr/0008-frida-en-forja.md)): Forja lanzaría
-   `adb` y Frida, que usan un puerto local, solo desde el panel de Frida. Sin ella no hay Sprint 5.
-3. **Los ficheros `frida-server` y gadget** de la versión que use, porque Forja no los descarga.
+2. **Ver la maqueta** del panel de Frida, que se hace en S5-01.
+
+**Ya decidido por el PO (2026-12-24):** la red se admite donde no haya alternativa, como `adb`, el servidor de
+Frida y `objection` ([ADR-0008, punto 6](../adr/0008-frida-en-forja.md#6-excepción-a-cero-red-rnf-16)).
 
 ## Definition of Ready
 
