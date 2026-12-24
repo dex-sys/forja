@@ -355,7 +355,10 @@ export function App() {
     for (const [id, store] of traced.calls) if (!open.has(id)) store.close();
     for (const [id, store] of traced.egos) if (!open.has(id)) store.close();
     for (const [id, store] of traced.tables) if (!open.has(id)) store.close();
-    for (const [id, store] of traced.hermes) if (!open.has(id)) store.close();
+    for (const [id, store] of traced.hermes) {
+      if (open.has(id)) store.resume();
+      else store.close();
+    }
   }, [tabs, traced]);
   // The last code tab in front: its code stays behind a graph.
   const [lastCode, setLastCode] = useState<number | null>(null);
@@ -402,6 +405,7 @@ export function App() {
     for (const [id, store] of traced.calls) if (open.has(id)) store.engineBack();
     for (const [id, store] of traced.egos) if (open.has(id)) store.engineBack();
     for (const [id, store] of traced.tables) if (open.has(id)) store.engineBack();
+    for (const [id, store] of traced.hermes) if (open.has(id)) store.engineBack();
     searchStore.engineBack();
   }, [life, ready, tabs, traced, searchStore]);
   const markNames = marksOf?.store;

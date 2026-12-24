@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ENGINE_STOPPED } from '@shared/project';
 import type { HermesContentResult } from '@shared/protocol';
 import { HermesStore, type HermesApi } from './hermes-store';
+import { TableStore } from './table-store';
 
 const slice = (from: number, functions: number, strings: number): HermesContentResult => ({
   version: 96,
@@ -98,5 +100,80 @@ describe('the tables of a Hermes file', () => {
     store.run();
     release(slice(0, 5, 5));
     await settled(store, 'done');
+  });
+
+  it('goes on when it is on show again before its pane had gone', async () => {
+    const answers: ((value: HermesContentResult | null) => void)[] = [];
+    const store = new HermesStore(
+      api(() => new Promise((resolve) => answers.push(resolve))),
+      'res:a',
+    );
+    store.resume();
+    expect(answers).toHaveLength(0); // never asked for: its pane does
+    store.run();
+    store.close();
+    store.resume();
+    store.resume();
+    expect(answers).toHaveLength(2);
+    answers[0]?.(null);
+    answers[1]?.(slice(0, 5, 5));
+    await settled(store, 'done');
+  });
+
+  it('reads the file again after an answer dropped by opening the APK again', async () => {
+    let dropped = true;
+    const store = new HermesStore(
+      api((_r, _i, from) => Promise.resolve(dropped ? null : slice(from, 5, 5))),
+      'res:a',
+    );
+    store.run();
+    await settled(store, 'failed');
+    dropped = false;
+    store.run();
+    await settled(store, 'done');
+  });
+
+  it('asks again when the engine is back, if that was why it failed', async () => {
+    let why: string | null = ENGINE_STOPPED;
+    const hermes = vi.fn((_r: number, _i: string, from: number) =>
+      why === null ? Promise.resolve(slice(from, 5, 5)) : Promise.reject(new Error(why)),
+    );
+    const store = new HermesStore(api(hermes), 'res:a');
+    store.run();
+    await settled(store, 'failed');
+    why = null;
+    store.engineBack();
+    await settled(store, 'done');
+
+    why = 'cut short';
+    const broken = new HermesStore(api(hermes), 'res:b');
+    broken.run();
+    await settled(broken, 'failed');
+    const asked = hermes.mock.calls.length;
+    broken.engineBack();
+    broken.run();
+    expect(hermes).toHaveBeenCalledTimes(asked);
+  });
+
+  it('never has the number of a request of the strings table, which would cancel it', async () => {
+    const numbers: number[] = [];
+    const hermes = new HermesStore(
+      api((request, _i, from) => {
+        numbers.push(request);
+        return Promise.resolve(slice(from, 5, 5));
+      }),
+      'res:a',
+    );
+    const strings = new TableStore({
+      strings: (request) => {
+        numbers.push(request);
+        return Promise.resolve(null);
+      },
+      cancel: () => Promise.resolve(),
+    });
+    hermes.run();
+    strings.run();
+    await settled(hermes, 'done');
+    expect(new Set(numbers).size).toBe(2);
   });
 });

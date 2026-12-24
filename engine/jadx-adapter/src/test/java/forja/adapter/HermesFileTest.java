@@ -134,6 +134,21 @@ class HermesFileTest {
     }
 
     @Test
+    void namesAreReadWhenTheStringsTogetherAreOverTheirLimit() {
+        var builder = new HermesBuilder(96);
+        for (int i = 0; i <= HermesFile.MAX_CHARS / HermesFile.MAX_STRING; i++) {
+            builder.string("x".repeat(HermesFile.MAX_STRING));
+        }
+        int name = HermesFile.MAX_CHARS / HermesFile.MAX_STRING + 1;
+        builder.overflow("openVault").function(name, 1, 4, 128);
+
+        HermesFile file = HermesFile.parse(builder.build(), () -> {});
+
+        assertThat(file.strings().get(name).text()).isEmpty();
+        assertThat(file.functions().get(0).name()).isEqualTo("openVault");
+    }
+
+    @Test
     void aFileCutShortAnywhereIsRefused() {
         byte[] whole = small();
         for (int length = 0; length < whole.length; length++) {

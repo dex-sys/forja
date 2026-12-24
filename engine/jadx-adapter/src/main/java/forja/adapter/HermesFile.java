@@ -130,6 +130,10 @@ record HermesFile(
         private final long storageSize;
         private final Runnable checkCancelled;
         private final List<Str> strings = new ArrayList<>();
+
+        /** The strings whose text is not whole in the list. */
+        private final BitSet shortened = new BitSet();
+
         private int nameChars;
         private boolean cut;
 
@@ -178,7 +182,16 @@ record HermesFile(
                 String text = string(i, Math.min(MAX_STRING, MAX_CHARS - chars));
                 chars += text.length();
                 strings.add(new Str(text, identifiers.get(i)));
+                if (text.length() < length(i)) shortened.set(i);
             }
+        }
+
+        /** The length the table gives a string already read. */
+        private long length(int index) {
+            long entry = u32(in, layout.table + (long) index * 4);
+            long length = entry >>> 24;
+            if (length < 255) return length;
+            return u32(in, layout.overflow + ((entry >>> 1) & 0x7fffff) * 8 + 4);
         }
 
         /** The string of that index, its first {@code most} characters. */
@@ -215,7 +228,9 @@ record HermesFile(
             }
             int most = Math.min(MAX_NAME, MAX_CHARS - nameChars);
             String name;
-            if (index < strings.size() && strings.get((int) index).text().length() <= most) {
+            if (index < strings.size()
+                    && !shortened.get((int) index)
+                    && strings.get((int) index).text().length() <= most) {
                 name = strings.get((int) index).text(); // shared, not decoded again
             } else {
                 name = string((int) index, most);

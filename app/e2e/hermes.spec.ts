@@ -38,7 +38,11 @@ test('a Hermes bundle is told of, opened as tables, filtered and copied', async 
   // The other table, by the keyboard.
   await hermes(page).getByRole('radio', { name: 'Functions' }).press('Space');
   const functions = hermes(page).getByRole('textbox', { name: 'Filter functions' });
-  await functions.press('Control+f');
+  await expect(functions).toBeVisible();
+  // The control that was pressed is the other grid's now, and keeps the focus.
+  await expect(hermes(page).getByRole('radio', { name: 'Functions' })).toBeFocused();
+  await page.keyboard.press('Control+f');
+  await expect(functions).toBeFocused();
   await page.keyboard.type('openVault');
   await expect(rows(page)).toHaveCount(1);
   // Number, name, parameters, size, offset.

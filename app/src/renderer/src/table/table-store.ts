@@ -82,6 +82,9 @@ export const among = (matches: readonly number[], count: number): Shown => ({
 /** Numbers every request of the table's: what one is cancelled by. */
 let requests = 0;
 
+/** A request's number. The strings and Hermes's tables share the service that cancels by it. */
+export const nextRequest = (): number => ++requests;
+
 export class TableStore {
   readonly #api: TableApi;
   readonly #listeners = new Set<() => void>();
@@ -143,7 +146,7 @@ export class TableStore {
   }
 
   async #load(locale: string): Promise<void> {
-    const request = ++requests;
+    const request = nextRequest();
     this.#asking = { request, locale };
     let loaded: Loaded = { ...(this.#cache.get(locale) ?? EMPTY), status: 'loading', error: null };
     this.#put(locale, loaded);

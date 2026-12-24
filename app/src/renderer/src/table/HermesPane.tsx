@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type Ref,
+  type RefObject,
 } from 'react';
 import type { HermesFunction, HermesString } from '@shared/protocol';
 import { copyText } from '../code/copy-text';
@@ -132,6 +133,8 @@ export function HermesPane({ store, viewRef, ref }: HermesPaneProps) {
   useLayoutEffect(() => {
     store.run();
   }, [store]);
+  // Choosing the other table puts another grid in place: the focus goes on in its own control.
+  const switchedRef = useRef(false);
   // Each table has its own filter, selection and scroll.
   return state.tab === 'strings' ? (
     <Grid
@@ -144,6 +147,7 @@ export function HermesPane({ store, viewRef, ref }: HermesPaneProps) {
       total={state.head?.stringRows ?? 0}
       one={(row) => row[0]}
       whole={(row) => row[0]}
+      switchedRef={switchedRef}
       viewRef={viewRef}
       ref={ref}
     />
@@ -157,6 +161,7 @@ export function HermesPane({ store, viewRef, ref }: HermesPaneProps) {
       layout={cx(styles.functions)}
       total={state.head?.functionRows ?? 0}
       one={(row) => row[0] || ANONYMOUS}
+      switchedRef={switchedRef}
       viewRef={viewRef}
       ref={ref}
     />
@@ -174,6 +179,8 @@ interface GridProps<T> extends HermesPaneProps {
   readonly one: (row: T) => string;
   /** What the panel under the table shows of the selected row. */
   readonly whole?: (row: T) => string;
+  /** The table was chosen in the other one's control, which is gone. */
+  readonly switchedRef: RefObject<boolean>;
 }
 
 function Grid<T>({
@@ -185,6 +192,7 @@ function Grid<T>({
   total,
   one,
   whole,
+  switchedRef,
   viewRef,
   ref,
 }: GridProps<T>) {
@@ -201,6 +209,12 @@ function Grid<T>({
   const [view, setView] = useState({ top: list.scroll, height: 600 });
   const [early, setEarly] = useState(false);
   const toFocus = useRef<number | null>(null);
+  const pressed = useRef(false);
+  useLayoutEffect(() => {
+    if (!switchedRef.current) return;
+    switchedRef.current = false;
+    box.current?.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.focus();
+  }, [switchedRef]);
 
   const current = list.current();
   const range = list.range();
@@ -256,6 +270,11 @@ function Grid<T>({
     measure();
     requestAnimationFrame(focusDrawn);
   };
+  const focusRow = () => {
+    toFocus.current = current;
+    focusDrawn();
+    requestAnimationFrame(focusDrawn);
+  };
   const focusRows = () => {
     if (current === null) return;
     const el = scroller.current;
@@ -264,9 +283,7 @@ function Grid<T>({
       el.scrollTop = Math.max(0, top - el.clientHeight / 2);
     }
     measure();
-    toFocus.current = current;
-    focusDrawn();
-    requestAnimationFrame(focusDrawn);
+    focusRow();
   };
   // The box held the focus while there was no row to take it.
   const onRows = useEffectEvent(() => {
@@ -405,8 +422,17 @@ function Grid<T>({
       aria-label={strings.hermes.region}
       data-own-filter
       onKeyDown={onKeyDown}
+      onPointerDown={() => {
+        pressed.current = true;
+        setTimeout(() => {
+          pressed.current = false;
+        }, 0);
+      }}
       onFocus={(e) => {
-        if (e.target === e.currentTarget) focusRows();
+        if (e.target !== e.currentTarget) return;
+        // A press on a header or on a text: the list stays where it is.
+        if (pressed.current) focusRow();
+        else focusRows();
       }}
     >
       <div className={cx(table.bar)}>
@@ -415,6 +441,7 @@ function Grid<T>({
           options={TABS}
           selected={state.tab}
           onChange={(tab) => {
+            switchedRef.current = true;
             store.setTab(tab);
           }}
         />

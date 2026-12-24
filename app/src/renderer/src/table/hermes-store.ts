@@ -1,9 +1,10 @@
 // The tables of a Hermes file (S3-14), outside React like the strings table's: coming back to the
 // file finds them as they were.
+import { ENGINE_STOPPED } from '@shared/project';
 import type { HermesContentResult, HermesFunction, HermesString } from '@shared/protocol';
 import { ipcErrorMessage } from '../ipc';
 import { needleOf, spanOf, type Needle } from './table-model';
-import { among, FILTER_SLICE_MS, identity, type Shown } from './table-store';
+import { among, FILTER_SLICE_MS, identity, nextRequest, type Shown } from './table-store';
 
 export interface HermesApi {
   hermes(request: number, nodeId: string, from: number): Promise<HermesContentResult | null>;
@@ -185,8 +186,6 @@ export interface HermesSnapshot {
   readonly tab: 'strings' | 'functions';
 }
 
-let requests = 0;
-
 export class HermesStore {
   readonly strings = new RowList<HermesString>((s) => s[0]);
   readonly functions = new RowList<HermesFunction>((f) => f[0] || ANONYMOUS);
@@ -219,15 +218,26 @@ export class HermesStore {
     this.#set({ tab });
   }
 
-  /** Reads what is still to be read. */
+  /** Reads what is still to be read; also after an answer dropped by opening an APK again. */
   run(): void {
-    if (this.#asking !== null) return;
-    if (this.#state.status === 'done' || this.#state.status === 'failed') return;
+    const { status, error } = this.#state;
+    if (this.#asking !== null || status === 'done') return;
+    if (status === 'failed' && error !== null) return;
     void this.#load();
   }
 
+  /** On show again before its pane had gone: what close() stopped goes on. */
+  resume(): void {
+    if (this.#state.status === 'loading') this.run();
+  }
+
+  /** The engine is back (S3-11): what failed because it had stopped is read again. */
+  engineBack(): void {
+    if (this.#state.error === ENGINE_STOPPED) this.retry();
+  }
+
   async #load(): Promise<void> {
-    const request = ++requests;
+    const request = nextRequest();
     this.#asking = request;
     this.#set({ status: 'loading', error: null });
     try {
