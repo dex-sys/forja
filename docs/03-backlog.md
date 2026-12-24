@@ -30,6 +30,7 @@
 | **E9 · Calidad transversal** | Rendimiento, accesibilidad y privacidad (habilitadores) | 1–3 |
 | **E10 · Grafos** | Grafos al estilo IDA con el diseño de Forja: flujo de un método (bloques smali o Java), llamadas dentro de una clase y relaciones entre clases. Absorbe la antigua F3 | 2 |
 | **E11 · Rastreo de un dato** | Seguir un dato concreto por las funciones que recorre, en un grafo dentro de una pestaña | 3 |
+| **E12 · Frida en vivo** | Scripts, sesión, servidor, parche con objection e instalación con `adb` | 5 |
 | *F1, F2, F4 · Ambicioso* | *Futuro: no se implementa en estos 3 sprints* | — |
 
 ---
@@ -419,11 +420,18 @@ Fuera: notas en recursos o en el manifiesto, en los bloques del grafo de flujo y
 
 ---
 
+## Sprint 5: Frida en vivo
+
+Historias, orden y decisiones en [`sprints/sprint-5.md`](sprints/sprint-5.md). Los criterios de aceptación
+están en las issues #147 a #157.
+
+---
+
 ## Backlog futuro: épicas "Ambicioso" (no se implementan ahora)
 
 | Épica | Qué sería | Viabilidad | Riesgos y dependencias |
 |---|---|---|---|
-| **F1 · Frida en vivo** | Conectar a un dispositivo o emulador (USB/ADB), listar clases cargadas, activar y desactivar hooks generados desde la vista de código y ver la salida en un panel | **Alta-media.** Existe el binding `frida` para Node, pero es un módulo nativo que hay que recompilar para la ABI de Electron. Alternativa más simple: lanzar `frida` por CLI como proceso hijo | Requiere dispositivo rooteado o emulador, o frida-gadget. Hay que revisar RNF-16: el tráfico a un dispositivo local por USB/ADB es aceptable, pero conviene escribirlo como excepción explícita. Ya en v1, los nodeId raw dejan los hooks preparados |
+| ~~**F1 · Frida en vivo**~~ → **adelantada al Sprint 5 como E12** | Ver [`sprints/sprint-5.md`](sprints/sprint-5.md) | Decidida en los ADR 0008, 0009 y 0010 | — |
 | **F2 · Diff entre dos APKs** | Comparar dos versiones: clases y métodos añadidos, eliminados y cambiados, con diff de código | **Media.** Con nombres sin ofuscar es directo (dos `JadxDecompiler`). **Con ofuscación**, que cambia entre versiones, hace falta emparejar por firma o similitud: es un problema abierto | Memoria (dos APKs grandes, unas 2 veces la RAM); el emparejamiento difuso es investigación. Hace falta un spike |
 | ~~**F3 · Grafo de llamadas**~~ → **adelantada al Sprint 2 como E10** (S2-18, S2-19) | Grafo de llamadas alrededor de un método (*ego graph* con profundidad N), navegable | **Alta.** jadx ya da las aristas (`JavaMethod.getUsed()` / `getUseIn()`); el layout con elkjs o Cytoscape | Escala: hay que limitar la profundidad y agrupar; obtener las aristas obliga a decompilar las clases vecinas (coste) |
 | **F4 · Resúmenes de clase con IA** | Explicación en lenguaje natural de una clase o método | **Media-baja dentro de las restricciones.** **Choca con "100 % local, sin red"** si se usa una API en la nube. Opción coherente: un modelo **local** (llama.cpp u Ollama) con modelos de código de 7–14B, con calidad aceptable y dependiente del hardware | Decisión de producto: o solo local, o una excepción opcional y explícita. Tamaño de los modelos, latencia y riesgo de alucinaciones (hay que mostrar fuentes y líneas) |
