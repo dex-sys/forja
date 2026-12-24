@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { HermesTable } from '@shared/protocol';
 import { group, hit } from './fake-api';
 import { destinationOf, keyStep, rowsOf, typeTo } from './rows';
 import type { RunState } from './runner';
@@ -48,6 +49,33 @@ describe('the rows of the results', () => {
       expect: { text: 'key', from: 0, to: 3 },
     });
     expect(to('more:code:Lcom/a/C1;')).toMatchObject({ target: null });
+  });
+
+  it('leads to the row of a table in a Hermes file', () => {
+    // Its places start anywhere in their own string: only the row tells them apart.
+    const place = (table: HermesTable, line: number) => ({
+      ...{ start: 0, end: 3, line, text: 'key', from: 0, to: 3, table },
+    });
+    const node = { id: 'res:a.hbc', kind: 'file', name: 'a.hbc', hasChildren: false } as const;
+    const places = [place('strings', 4), place('strings', 7), place('functions', 4)];
+    const found = rowsOf(
+      {
+        names: { ...run.names, hits: [] },
+        code: null,
+        resources: { ...run.code, groups: [{ index: 0, node, places, count: 3 }] } as never,
+      },
+      new Map([
+        ['section:resources', true],
+        ['resources:res:a.hbc', true],
+      ]),
+    ).slice(2);
+    expect(new Set(found.map((r) => r.id)).size).toBe(3);
+    expect(found.map((r) => destinationOf(r)?.row)).toEqual([
+      { table: 'strings', index: 4 },
+      { table: 'strings', index: 7 },
+      { table: 'functions', index: 4 },
+    ]);
+    expect(found.every((r) => destinationOf(r)?.target === null)).toBe(true);
   });
 
   it('moves with the arrows, Home, End and the pages, kept in the list', () => {

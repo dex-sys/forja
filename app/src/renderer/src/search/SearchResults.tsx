@@ -13,8 +13,7 @@ import {
   type Ref,
 } from 'react';
 import type { TreeNode } from '@shared/protocol';
-import type { CodeTarget } from '../code/code-model';
-import { GroupContent, PlaceContent, ResultRow } from '../code/ResultRows';
+import { GroupContent, PlaceContent, ResultRow, rowName } from '../code/ResultRows';
 import { formatCount, packageName } from '../format';
 import { RESOURCE_PREFIX } from '../project/tree/node-kinds';
 import { strings } from '../strings';
@@ -25,7 +24,7 @@ import { spansOf } from '../ui/odd-chars';
 import { OddName } from '../ui/OddName';
 import { treeClass, Twisty, twistyButtonClass } from '../ui/TreeRow';
 import { COUNT_CAP, type SectionKind } from './model';
-import { destinationOf, keyStep, rowsOf, typeTo, type Row } from './rows';
+import { destinationOf, keyStep, rowsOf, typeTo, type Row, type SearchOpen } from './rows';
 import type { RunState } from './runner';
 import styles from './SearchResults.module.css';
 
@@ -58,7 +57,7 @@ function labelOf(row: Row): string {
     case 'name':
       return [row.hit.name, row.hit.detail, ownerOf(row.hit.owner)].filter(Boolean).join(' ');
     case 'place':
-      return `${strings.usages.line(row.place.line)}: ${row.place.text}`;
+      return `${rowName(row.place)}: ${row.place.text}`;
     case 'more': {
       const count = formatCount(row.more) + (row.capped ? '+' : '');
       return row.kind === 'code'
@@ -249,7 +248,7 @@ interface SearchResultsProps {
   readonly run: RunState;
   readonly expansion: ReadonlyMap<string, boolean>;
   readonly onExpandedChange: (open: ReadonlySet<unknown>) => void;
-  readonly onOpen: (node: TreeNode, target: CodeTarget | null) => void;
+  readonly onOpen: SearchOpen;
   /** The row with the focus is going away: it must go somewhere that stays. */
   readonly onFocusLost: () => void;
   readonly ref?: Ref<SearchResultsHandle>;
@@ -347,7 +346,7 @@ export function SearchResults({
       },
       activate: (row: Row) => {
         const to = destinationOf(row);
-        if (to) latest.current.onOpen(to.node, to.target);
+        if (to) latest.current.onOpen(to.node, to.target, to.row);
         else toggle(row);
       },
     };

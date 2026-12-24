@@ -60,6 +60,56 @@ describe('the tables of a Hermes file', () => {
     expect(store.functions.current()).toBe(1);
   });
 
+  it('shows the row a search found, once it has arrived, without the filter', async () => {
+    const answers: (() => void)[] = [];
+    const store = new HermesStore(
+      api(
+        (_r, _i, from) =>
+          new Promise((resolve) => {
+            answers.push(() => {
+              resolve(slice(from, 2, 2));
+            });
+          }),
+      ),
+      'res:a',
+    );
+    store.functions.setFilter('f0');
+    store.show('functions', 2);
+    expect(store.snapshot().tab).toBe('functions');
+    expect(store.functions.snapshot().filter).toBe('');
+    store.run();
+    answers[0]?.();
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+    expect(store.functions.takeShow()).toBe(false); // the third row is in the next slice
+    answers[1]?.();
+    await settled(store, 'done');
+    expect(store.functions.snapshot().current).toBe(2);
+    expect(store.functions.takeShow()).toBe(true);
+    expect(store.functions.takeShow()).toBe(false);
+
+    // Already there: at once, also the same one again.
+    store.show('functions', 2);
+    expect(store.functions.takeShow()).toBe(true);
+    store.show('strings', 1);
+    expect(store.snapshot().tab).toBe('strings');
+    expect(store.strings.current()).toBe(1);
+  });
+
+  it('leaves the choice to the user who went on before the row arrived', async () => {
+    const store = new HermesStore(
+      api((_r, _i, from) => Promise.resolve(slice(from, 5, 5))),
+      'res:a',
+    );
+    store.show('strings', 1);
+    store.strings.forgetWanted();
+    store.run();
+    await settled(store, 'done');
+    expect(store.strings.takeShow()).toBe(false);
+    expect(store.strings.current()).toBe(0);
+  });
+
   it('says why it failed, and does not wait for an answer that will not come', async () => {
     const failing = new HermesStore(
       api(() => Promise.reject(new Error('cut short'))),

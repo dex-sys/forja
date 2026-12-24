@@ -378,9 +378,8 @@ final class Usages {
                 text,
                 start - from,
                 Math.min(end - from, text.length()),
-                oddNames == null || CodeNames.ascii(text)
-                        ? null
-                        : within(oddNames.get(), from, to));
+                oddNames == null || CodeNames.ascii(text) ? null : within(oddNames.get(), from, to),
+                null);
     }
 
     /** The names that fall in {@code from..to}, as offsets in it; null if none does. */

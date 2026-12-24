@@ -193,4 +193,26 @@ class TextMatcherTest {
         assertThatThrownBy(() -> slow.find("a".repeat(5_000) + "b", 100, cancel))
                 .isInstanceOf(CancellationException.class);
     }
+
+    /** The rows of a table (S3-14) are one item: they share its time and its limit. */
+    @Test
+    void theRowsOfATableAreFoundOnceEach() {
+        var rows = List.of("a key", "nothing", "key of a key", "");
+        var matcher = TextMatcher.compile("KEY", false, false, false);
+        var found = matcher.rows(rows.size(), rows::get, 1, () -> {});
+        assertThat(found.count()).isEqualTo(2);
+        assertThat(found.rows()).containsExactly(0);
+        assertThat(found.ranges()).containsExactly(new int[] {2, 5});
+        assertThat(matcher.rows(20_000, i -> "key", 100, () -> {}).count())
+                .isEqualTo(TextMatcher.MAX_COUNT);
+    }
+
+    @Test
+    void theRowsOfATableShareTheTimeOfAnItem() {
+        // Each row is quick: it is all of them that are not.
+        var matcher =
+                TextMatcher.compile("(a+)+b", true, false, true, TimeUnit.MILLISECONDS.toNanos(50));
+        assertThatThrownBy(() -> matcher.rows(200_000, i -> "a".repeat(18), 1, () -> {}))
+                .isInstanceOf(TextMatcher.TooSlowException.class);
+    }
 }

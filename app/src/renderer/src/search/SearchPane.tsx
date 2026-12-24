@@ -10,14 +10,13 @@ import {
 } from 'react';
 import { ToggleButton } from 'react-aria-components';
 import { MAX_SEARCH_QUERY } from '@shared/code';
-import type { TreeNode } from '@shared/protocol';
-import type { CodeTarget } from '../code/code-model';
 import { FIND_KEYS, FIND_OPTION_KEYS, Option } from '../code/FindBar';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
 import { TextField } from '../ui/TextField';
 import { isRunnable, type Flag, type SearchScopes } from './options';
+import type { SearchOpen } from './rows';
 import styles from './SearchPane.module.css';
 import { SearchResults, type SearchResultsHandle } from './SearchResults';
 import { progressOf, statusOf } from './status';
@@ -41,7 +40,7 @@ const SCOPES: readonly (keyof SearchScopes)[] = ['names', 'code', 'resources'];
 interface SearchPaneProps {
   readonly store: SearchStore;
   readonly focusRequest: SearchFocus;
-  readonly onOpen: (node: TreeNode, target: CodeTarget | null) => void;
+  readonly onOpen: SearchOpen;
   /** Esc outside the results: the focus goes to the tree. */
   readonly onLeave: () => void;
 }
