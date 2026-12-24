@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Page } from '@playwright/test';
-import { code, expect, id, openFromFilter, projectOpen, screen, test } from './helpers';
+import { code, engineOf, expect, id, openFromFilter, projectOpen, screen, test } from './helpers';
 
 const APP_DIR = resolve(__dirname, '..');
 const { version } = JSON.parse(readFileSync(join(APP_DIR, 'package.json'), 'utf8')) as {
@@ -133,6 +133,10 @@ test('About, without a project: versions, details to copy and the licences', asy
   await expect(value(page, 'System')).toBeVisible();
   await screen(page, 's3-10-about-narrow');
 
+  // Esc closes it from a row of the list too, whose selection is not for Esc to clear.
+  await tab(page, 'Licences').click();
+  await filter.press('ArrowDown');
+  await expect(list.getByRole('option', { selected: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => page.evaluate((el) => el === document.activeElement, before)).toBe(true);
@@ -213,4 +217,13 @@ test('the longest licence text shows in under 50 ms (RNF-01)', async ({ launch }
   const ms = times.map((t) => t.toFixed(1)).join(' ');
   console.log(`longest licence: ${longest.name}, ${String(longest.length)} chars, ms: ${ms}`);
   expect(Math.min(...times)).toBeLessThan(50);
+});
+
+test('the versions follow the engine while the dialog is open', async ({ launch }) => {
+  const { app, page } = await launch({ open: false });
+  await openAbout(page);
+  await expect(value(page, 'Java')).toHaveText(/^\d+/);
+  process.kill(await engineOf(app), 'SIGKILL');
+  await expect(value(page, 'Engine')).toHaveText('Not running');
+  await expect(value(page, 'Java')).toHaveText('Not running');
 });

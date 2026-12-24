@@ -104,6 +104,7 @@ export function LicencesPane() {
           aria-label={s.list}
           selectionMode="single"
           selectionBehavior="replace"
+          escapeKeyBehavior="none"
           selectedKeys={shown ? [shown.id] : []}
           onSelectionChange={(keys) => {
             const [key] = keys === 'all' ? [] : [...keys];

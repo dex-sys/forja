@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AboutInfo } from '@shared/about';
+import { useEngineStatus } from '../engine/useEngineStatus';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
@@ -24,6 +25,8 @@ function copyText(text: string): void {
 export function AboutPane() {
   const [info, setInfo] = useState<AboutInfo | null>(null);
   const [copied, setCopied] = useState(false);
+  // The engine may start, or stop, with the dialog open.
+  const { state } = useEngineStatus();
   useEffect(() => {
     let live = true;
     void window.forja.about.info().then((i) => {
@@ -32,7 +35,7 @@ export function AboutPane() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [state]);
   const s = strings.about;
   return (
     // It may not fit in a short window: it scrolls, with the keyboard too.
