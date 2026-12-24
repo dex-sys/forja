@@ -39,6 +39,19 @@ FORJA_E2E_CONTROL=1 npm run e2e:offline -- controls   # control: esta pasada tie
 - Las violaciones de axe conocidas van en `e2e/axe-allowed.json`, cada una con su issue. Falla una
   nueva y también una que ya no ocurre.
 
+## Medidas de rendimiento (#34)
+
+No son pruebas: no van con `npm run e2e` ni en CI. Miden la app construida, sin ventanas, sobre los
+APK públicos del corpus (tras `installDist` y `npm run build`):
+
+```sh
+FORJA_BENCH_DIR=<carpeta de los APK> npm run bench              # o: npm run bench -- -g newpipe
+```
+
+- El resultado queda en `e2e/out/bench/`, un JSON por APK y pasada.
+- El APK se copia al directorio temporal: si `/tmp` está en memoria, pon `TMPDIR` en disco (ruta
+  corta). Element necesita 5 GB libres; si no los hay, se salta.
+
 ## Vista de código (S1-10)
 
 - **Editor:** CodeMirror 6 de solo lectura (`code/`), con el tema sacado de los tokens:

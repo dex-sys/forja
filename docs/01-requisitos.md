@@ -113,7 +113,7 @@
 | RNF-02 | **Carga** *(recalibrado por el PO el 2026-12-12 tras el spike S1-03)*: feedback visual en menos de 200 ms; la UI sigue respondiendo y se puede cancelar durante toda la carga; progreso por fases y tiempo transcurrido visibles; tiempo de carga **no superior al de jadx-gui en la misma máquina (+10 % como mucho)**. Referencia en el equipo del PO: Element (31 k clases), 20–25 s. | Benchmark con el corpus, comparado con jadx-gui |
 | RNF-03 | **Abrir una clase:** primera decompilación de una clase típica con p95 ≤ 1,5 s. Desde la caché, p95 ≤ 150 ms del clic al código pintado. | Benchmark |
 | RNF-04 | **Fluidez:** árbol de más de 50 000 nodos y fichero de más de 10 000 líneas con desplazamiento sin saltos (virtualización en árbol, listas y editor). | Prueba manual con trazas |
-| RNF-05 | **Caché:** caché LRU en memoria del código decompilado y caché opcional en disco (`~/.cache/forja/<sha256-del-apk>/`), que se puede borrar desde los ajustes. | Test |
+| RNF-05 | **Caché:** caché LRU en memoria del código decompilado y caché opcional en disco (`~/.cache/forja/<sha256-del-apk>/`), que se puede borrar desde los ajustes. *Por ahora solo hay caché en memoria: la de disco espera una decisión del PO ([rendimiento](rendimiento.md)).* | Test |
 
 ### Arranque
 
