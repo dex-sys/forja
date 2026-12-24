@@ -40,6 +40,8 @@ import {
 export interface MenuBarState {
   run: Partial<Record<CommandId, (() => unknown) | undefined>>;
   view: 'java' | 'smali' | null;
+  /** Items that read otherwise as things are now. */
+  labels?: Partial<Record<CommandId, string>>;
 }
 
 interface MenuBarProps {
@@ -352,7 +354,10 @@ function BarMenu({ menu, state, win, recents, autoFocus, onRun }: BarMenuProps) 
     if (entry === 'separator') return <Separator key={i} className={cx(menuStyles.separator)} />;
     if (entry === 'recent') return <RecentMenu key={entry} recents={recents} onRun={onRun} />;
     // Said on each item: a section with marks does not take the menu's disabled keys.
-    return <Command key={entry.id} command={entry} isDisabled={disabled.has(entry.id)} />;
+    const label = state.labels?.[entry.id] ?? strings.menu[entry.id];
+    return (
+      <Command key={entry.id} command={entry} label={label} isDisabled={disabled.has(entry.id)} />
+    );
   };
   return (
     <Menu
@@ -406,12 +411,13 @@ function sections(entries: readonly MenuEntry[]): Section[] {
 
 function Command({
   command,
+  label,
   isDisabled,
 }: {
   readonly command: MenuCommand;
+  readonly label: string;
   readonly isDisabled: boolean;
 }) {
-  const label = strings.menu[command.id];
   return (
     <MenuItem
       id={command.id}

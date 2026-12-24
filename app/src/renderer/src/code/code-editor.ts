@@ -43,7 +43,9 @@ import {
   classAt,
   type ClassSymbol,
 } from './code-model';
+import { noteMarks, type PlacedNote } from './note-marks';
 import { oddMarks } from './odd-marks';
+import { matches } from '../shortcuts/shortcuts';
 import { EDITOR_SPECIALS } from '../ui/odd-chars';
 import { strings } from '../strings';
 
@@ -289,6 +291,43 @@ const theme = EditorView.theme(
     '.tok-annotation': { color: 'var(--syntax-annotation)' },
     '.tok-punctuation': { color: 'var(--syntax-punctuation)' },
     '.tok-decl': { fontWeight: 'var(--weight-semibold)' },
+    // A note (S3-05): the app's words over the code, unlike its comments in colour and font.
+    '.cm-note': {
+      marginLeft: '2ch',
+      padding: '0 var(--space-3)',
+      borderRadius: 'var(--radius-xs)',
+      background: 'var(--color-accent-tint)',
+      color: 'var(--color-fg-strong)',
+      fontFamily: 'var(--font-ui)',
+      fontSize: 'var(--size-sm)',
+      // Another font on the same baseline would make its line taller than the rest.
+      lineHeight: '1',
+      whiteSpace: 'pre',
+      cursor: 'pointer',
+      userSelect: 'none',
+    },
+    '.cm-note-text': { unicodeBidi: 'isolate' },
+    '.cm-note-icon': {
+      width: '11px',
+      height: '11px',
+      marginRight: 'var(--space-3)',
+      verticalAlign: '-1px',
+      fill: 'none',
+      stroke: 'var(--color-accent-text)',
+      strokeWidth: '1.5',
+    },
+    '.cm-note-nearest .cm-note-icon': { strokeDasharray: '2.5 1.5' },
+    '.cm-lineNumbers .cm-gutterElement.cm-has-note': { position: 'relative' },
+    '.cm-lineNumbers .cm-gutterElement.cm-has-note::before': {
+      content: '""',
+      position: 'absolute',
+      left: 'var(--space-3)',
+      top: 'calc(50% - 3px)',
+      width: '6px',
+      height: '6px',
+      borderRadius: '50%',
+      background: 'var(--color-accent-text)',
+    },
     // Ctrl over a symbol that leads somewhere: it reads as a link (S2-02).
     '.cm-definition-link': {
       textDecoration: 'underline',
@@ -326,6 +365,12 @@ export interface CodeActions {
   readonly calls: (target: ClassSymbol) => void;
   /** Open the context menu at a point on screen, for the symbol there (or at the caret). */
   readonly openMenu: (menu: CodeMenuRequest) => void;
+  /** Write or edit a note on the line of `pos` (S3-05): `;` or the context menu. */
+  readonly note: (pos: number) => void;
+  /** A note drawn in the code was clicked. */
+  readonly openNote: (placed: PlacedNote) => void;
+  /** Whether notes can be written in this code, and whether one is drawn on the line of `pos`. */
+  readonly noteAt: (pos: number) => { readonly drawn: boolean } | null;
   /** Esc in the code: close the find bar (S2-08). False if it was not open. */
   readonly closeFind: () => boolean;
   /** The selection moved, or the matches changed: the find bar counts again (S2-08). */
@@ -408,6 +453,8 @@ export interface CodeMenuRequest {
   readonly flow: FlowTarget | null;
   /** The class to show the calls of; null outside one. */
   readonly calls: ClassSymbol | null;
+  /** The line a note would be written on; null where there are none. */
+  readonly note: { readonly pos: number; readonly drawn: boolean } | null;
   /** Whether there is a selection to copy. */
   readonly canCopy: boolean;
   /** Where to open, in the window's coordinates. */
@@ -416,6 +463,11 @@ export interface CodeMenuRequest {
 }
 
 const hasSelection = (view: EditorView) => view.state.selection.ranges.some((r) => !r.empty);
+
+function noteRequest(actions: CodeActions, pos: number): CodeMenuRequest['note'] {
+  const at = actions.noteAt(pos);
+  return at && { pos, drawn: at.drawn };
+}
 
 /** Where the symbol at `pos` leads, if there is one and it leads somewhere. */
 function definitionAtPos(doc: CodeDocument, pos: number): Definition | null {
@@ -554,6 +606,7 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
       trace: traceAtPos(doc, head),
       flow: flowAtPos(view.state, doc, head),
       calls: classAt(doc.code, doc.annotations, head, doc.language),
+      note: noteRequest(actions, head),
       canCopy: hasSelection(view),
       x: visible ? caret.left : Math.max(seen.left, content.left),
       y: visible ? caret.bottom : seen.top,
@@ -608,6 +661,15 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
       },
       { key: 'Shift-F10', run: atCaret },
     ]),
+    // ";", as in IDA: by the character typed, whatever keys give it.
+    EditorView.domEventHandlers({
+      keydown(e, view) {
+        if (!matches(e, 'note') || !actions.noteAt(0)) return false;
+        e.preventDefault();
+        actions.note(view.state.selection.main.head);
+        return true;
+      },
+    }),
     EditorView.domEventHandlers({
       mousemove(e, view) {
         pointer = { x: e.clientX, y: e.clientY };
@@ -661,6 +723,10 @@ function definitions(doc: CodeDocument, actions: CodeActions): Extension {
             doc.annotations,
             a ? a[0] : (view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? 0),
             doc.language,
+          ),
+          note: noteRequest(
+            actions,
+            view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.head,
           ),
           canCopy: hasSelection(view),
           x: e.clientX,
@@ -716,6 +782,9 @@ export function codeState(doc: CodeDocument, actions: CodeActions): EditorState 
         : [],
       indentGuides(indentLevels(doc.code)),
       definitions(doc, actions),
+      noteMarks((placed) => {
+        actions.openNote(placed);
+      }),
       findMatchesInView(actions),
       keymap.of([...editorSearchKeys, ...defaultKeymap]),
       theme,

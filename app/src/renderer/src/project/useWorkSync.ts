@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { CodeTarget } from '../code/code-model';
 import type { Visit } from '../code/history';
 import type { TabSet } from '../code/tabs';
+import { saveDrafts } from '../notes/drafts';
 import { workOf } from './work';
 
 export const TABS_DELAY_MS = 300;
@@ -47,6 +48,7 @@ export function useWorkSync(work: Work): () => void {
   useEffect(
     () =>
       window.forja.project.onCollect(() => {
+        saveDrafts();
         void window.forja.project.collected(now());
       }),
     [now],

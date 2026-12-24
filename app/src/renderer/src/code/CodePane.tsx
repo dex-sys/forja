@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type Ref,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
@@ -43,12 +44,18 @@ import {
 import type { FlowTarget } from './code-editor';
 import type { UsagesRequest } from './usages';
 import styles from './CodePane.module.css';
+import type { Note } from '@shared/project-file';
 import {
   CodeView,
   type CodeCommands,
   type CodeViewHandle,
   type FindStatus,
+  type CodeNotes,
 } from './CodeView';
+import { memberName } from '../notes/names';
+import type { NotesStore } from '../notes/store';
+import { nextRequest, useNotePlaces } from '../notes/useNotePlaces';
+import { noteAt } from '../project/edits';
 import { NO_FIND, seedOf, type FindSpec } from './find';
 import { CodeFindBar, FIND_OPTION_KEYS } from './FindBar';
 import type { Visit } from './history';
@@ -230,6 +237,9 @@ function useFile(shown: ShownCode | null) {
   }, [shown]);
 }
 
+const NO_NOTES: readonly Note[] = [];
+const noStore = () => () => undefined;
+
 interface CodePaneProps {
   readonly node: TreeNode | null;
   /** Java or smali (S2-09): the tab's. */
@@ -255,6 +265,8 @@ interface CodePaneProps {
   readonly opening: number;
   /** Esc in the pane: the focus goes back to the tree. */
   readonly onLeave: () => void;
+  /** The project's notes (S3-05). */
+  readonly notes: NotesStore | null;
   /** The caret moved (S3-02): cheap, as it is called for every move. */
   readonly onCaret?: () => void;
   /** A jump within the code on screen (S2-03): the history counts it. */
@@ -292,6 +304,8 @@ export interface CodePaneHandle {
   selectedText(): string;
   /** What the menu bar can do in the code now (S2-23). */
   commands(): PaneCommands;
+  /** Whether a note is drawn on the caret's line (S3-05). */
+  noteAtCaret(): boolean;
 }
 
 export type PaneCommands = CodeCommands &
@@ -317,6 +331,7 @@ export function CodePane({
   onCalls,
   opening,
   onLeave,
+  notes: store,
   onCaret,
   onJump,
   history,
@@ -373,6 +388,7 @@ export function CodePane({
         switchRef.current();
       },
       selectedText: () => editor.current?.selectedText() ?? '',
+      noteAtCaret: () => editor.current?.noteAtCaret() ?? false,
       commands: () => {
         // Without text on screen (loading, an image, a card) there is nothing to act on.
         if (!editor.current) return {};
@@ -392,6 +408,43 @@ export function CodePane({
     }),
     [],
   );
+  // The notes on the class on screen (S3-05).
+  const saved = useSyncExternalStore(store?.subscribe ?? noStore, () => store?.snapshot());
+  const shownClass = useMemo(
+    () => (ready ? { classId: ready.result.classId, view: ready.view, doc: ready.doc } : null),
+    [ready],
+  );
+  const placed = useNotePlaces(shownClass, saved?.edits.notes ?? NO_NOTES);
+  // A box outlives its store when the project's file is read again: it writes in the new one.
+  const storeNow = useRef(store);
+  useLayoutEffect(() => {
+    storeNow.current = store;
+  }, [store]);
+  const codeNotes = useMemo<CodeNotes | null>(
+    () =>
+      store && saved && shownClass
+        ? {
+            placed,
+            // A line that cannot be asked about is of its class: what is written has a place.
+            anchorAt: async (position) => {
+              const { classId, view } = shownClass;
+              const asked = window.forja.notes.anchor(nextRequest(), classId, view, position);
+              return (await asked.catch(() => null)) ?? { node: classId, offset: null };
+            },
+            noteOn: (anchor) => noteAt(store.snapshot().edits.notes, anchor),
+            write: (target, text) => (storeNow.current ?? store).write(target, text),
+            remove: (id) => {
+              (storeNow.current ?? store).delete(id);
+            },
+            member: (node) => {
+              store.describe([node]);
+              return memberName(node, saved.names.get(node));
+            },
+          }
+        : null,
+    [store, saved, shownClass, placed],
+  );
+
   // Find in the code (S2-08). It stays open, with its text and options, from class to class.
   const [find, setFind] = useState<{
     readonly open: boolean;
@@ -585,6 +638,7 @@ export function CodePane({
           </p>
         )}
         <CodeView
+            notes={codeNotes}
           ref={editor}
           onCaret={onCaret}
           doc={ready.doc}
@@ -626,6 +680,7 @@ export function CodePane({
     const { doc, reveal } = file;
     body = (
       <CodeView
+            notes={null}
         ref={editor}
         onCaret={onCaret}
         doc={doc}

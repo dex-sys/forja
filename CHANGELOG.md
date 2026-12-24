@@ -6,6 +6,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Notas en el código** (S3-05): `;` sobre una línea, como en IDA (o clic derecho, o el menú Edit), abre una
+  caja ahí mismo; Intro guarda, Mayús+Intro hace otra línea y Esc cancela. La nota se ve al final de su línea,
+  en Java y en smali, atada al símbolo y no al número de línea: sigue en su sitio al cerrar y abrir Forja y
+  cuando jadx escribe el código de otra forma. El panel "Notes" (Ctrl+Mayús+N) las lista por clase, con
+  filtro: Intro salta a la línea, F2 edita y Suprimir borra. Ctrl+Z y Ctrl+Mayús+Z deshacen y rehacen los
+  cambios de notas. Se guardan con el proyecto.
 - **Proyecto** (S3-02): lo que se hace en un APK se guarda solo, y al volver a abrirlo vuelven sus pestañas,
   su orden, Java o smali, el cursor y la pestaña activa. File > "Save project as…" (Ctrl+S la primera vez) lo
   guarda en un `.forja.json` donde se quiera, con su [esquema](docs/forja-project.schema.json), y desde

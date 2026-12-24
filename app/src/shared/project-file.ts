@@ -9,6 +9,8 @@ export const MAX_PROJECT_BYTES = 20 * 1024 * 1024;
 export const MAX_TABS = 200;
 /** Of an id, a name, a path or a version. */
 export const MAX_TEXT = 4096;
+export const MAX_NOTES = 10_000;
+export const MAX_NOTE_TEXT = 4000;
 const MAX_POSITION = 1_000_000_000;
 const MAX_DEPTH = 64;
 
@@ -31,6 +33,25 @@ export interface UiWork {
   readonly tabs: readonly TabWork[];
   /** Index in `tabs`. */
   readonly active: number | null;
+}
+
+/** A note on a symbol, or on an instruction of a method (S3-05). */
+export interface Note {
+  readonly id: string;
+  /** The raw id of a class, a method or a field. */
+  readonly node: string;
+  /** The address of an instruction of the method; absent for the declaration. */
+  readonly offset?: number;
+  readonly text: string;
+  /** ISO 8601, in UTC. */
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** What changed in the notes: those added or edited, whole, and the ids of those deleted. */
+export interface NoteChange {
+  readonly set: readonly Note[];
+  readonly remove: readonly string[];
 }
 
 export interface ProjectInput {
@@ -165,6 +186,114 @@ export function parseUiWork(value: unknown): UiWork | null {
     if (e instanceof Damaged) return null;
     throw e;
   }
+}
+
+const NOTE_FIELDS = ['id', 'node', 'offset', 'text', 'createdAt', 'updatedAt'];
+const UTC_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
+
+function timeOf(v: unknown): string {
+  const time = text(v, 'a time', 1);
+  if (!UTC_TIME.test(time) || Number.isNaN(Date.parse(time))) {
+    throw new Damaged('a time is not one');
+  }
+  return time;
+}
+
+/** The fields this version knows of a note, or `null` if `v` is not one. */
+export function noteOf(v: unknown): Note | null {
+  try {
+    const raw = object(v, 'a note');
+    const body = raw.text;
+    if (typeof body !== 'string' || !body || body.length > MAX_NOTE_TEXT || body.includes('\0')) {
+      return null;
+    }
+    return {
+      id: text(raw.id, 'its id', 1),
+      node: text(raw.node, 'its node', 1),
+      ...(raw.offset !== undefined && { offset: count(raw.offset, 'its offset') }),
+      text: body,
+      createdAt: timeOf(raw.createdAt),
+      updatedAt: timeOf(raw.updatedAt),
+    };
+  } catch (e) {
+    if (e instanceof Damaged) return null;
+    throw e;
+  }
+}
+
+/** The notes of a file, and the entries that are not one: the file keeps those. */
+function readNotes(file: ProjectFile) {
+  const notes: { note: Note; raw: object }[] = [];
+  const unread: unknown[] = [];
+  const ids = new Set<string>();
+  for (const raw of file.notes) {
+    const note = notes.length < MAX_NOTES ? noteOf(raw) : null;
+    if (!note || ids.has(note.id)) unread.push(raw);
+    else {
+      ids.add(note.id);
+      notes.push({ note, raw: raw as object });
+    }
+  }
+  return { notes, unread };
+}
+
+export function notesOf(file: ProjectFile): { notes: Note[]; unread: number } {
+  const { notes, unread } = readNotes(file);
+  return { notes: notes.map((n) => n.note), unread: unread.length };
+}
+
+/** `file` with these notes, each with the fields only the file knows; the unread entries stay. */
+export function withNotes(file: ProjectFile, notes: readonly Note[]): ProjectFile {
+  const { notes: before, unread } = readNotes(file);
+  const raws = new Map(before.map((n) => [n.note.id, n.raw]));
+  const written = notes.map((note) => {
+    const kept: Raw = { ...raws.get(note.id) };
+    delete kept.offset;
+    return ordered({ ...kept, ...note }, NOTE_FIELDS);
+  });
+  return { ...file, notes: [...written, ...unread] };
+}
+
+/** `file` with a change of its notes: those edited stay where they were, new ones go last. */
+export function applyNotes(file: ProjectFile, { set, remove }: NoteChange): ProjectFile {
+  const notes = new Map(notesOf(file).notes.map((n) => [n.id, n]));
+  for (const id of remove) notes.delete(id);
+  for (const note of set) notes.set(note.id, note);
+  return withNotes(file, [...notes.values()]);
+}
+
+const sameAnchor = (a: Note, b: Note) => a.node === b.node && a.offset === b.offset;
+
+/**
+ * `file` with the notes written while it could not be read. Of two on the same place the newer
+ * one stays; no other is lost.
+ */
+export function joinNotes(file: ProjectFile, meanwhile: readonly Note[]): ProjectFile {
+  let notes = notesOf(file).notes;
+  for (const note of meanwhile) {
+    const time = Date.parse(note.updatedAt);
+    if (notes.some((n) => sameAnchor(n, note) && Date.parse(n.updatedAt) > time)) continue;
+    notes = [...notes.filter((n) => !sameAnchor(n, note) && n.id !== note.id), note];
+  }
+  return withNotes(file, notes);
+}
+
+/** The change the renderer sends: the same limits, and nothing else. `null` if it is not one. */
+export function parseNoteChange(value: unknown): NoteChange | null {
+  const only = (o: unknown, fields: readonly string[]) =>
+    isObject(o) && Object.keys(o).every((k) => fields.includes(k));
+  if (!isObject(value) || !only(value, ['set', 'remove'])) return null;
+  const { set, remove } = value;
+  if (!Array.isArray(set) || !Array.isArray(remove)) return null;
+  if (set.length > MAX_NOTES || remove.length > MAX_NOTES) return null;
+  if (!remove.every((id) => typeof id === 'string' && id.length <= MAX_TEXT)) return null;
+  const notes: Note[] = [];
+  for (const raw of set) {
+    const note = only(raw, NOTE_FIELDS) ? noteOf(raw) : null;
+    if (!note) return null;
+    notes.push(note);
+  }
+  return { set: notes, remove: remove as string[] };
 }
 
 function inputOf(v: unknown): ProjectInput {

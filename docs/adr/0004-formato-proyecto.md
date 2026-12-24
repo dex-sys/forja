@@ -60,6 +60,19 @@ tiene su propio formato `.jadx` (JSON con `projectVersion`, `files`, `codeData`,
 - **Proyecto automático** en el perfil y enlace al guardado: ver la [arquitectura](../02-arquitectura.md).
 - Los campos que una versión no conoce **se conservan** al volver a escribir.
 
+### Enmienda (S3-05, 2026-12-24)
+
+- **Una nota** es `{ "id", "node", "offset"?, "text", "createdAt", "updatedAt" }`. `offset` sustituye a
+  `line`: es la posición (en unidades de código dex) de la instrucción dentro del método `node`; sin él, la
+  nota va en la declaración de `node`. Una línea del código decompilado cambia al cambiar jadx o sus
+  opciones; el símbolo y la instrucción, no. Hay una nota por ancla.
+- `id` es un UUID, las fechas son ISO 8601 en UTC y los límites son 10 000 notas de 4 000 caracteres. Las
+  entradas de `notes` que no son una nota válida (o repiten `id`, o pasan del límite) **se conservan** en el
+  fichero y la app dice cuántas son.
+- **Las notas no se entregan a jadx** como `JadxCodeData`: las dibuja la app sobre el código, que no cambia.
+  Así las posiciones del código siguen valiendo y una nota se ve igual en Java y en smali. Lo que dice la
+  decisión sobre `JadxCodeData` queda solo para `renames`.
+
 ## Consecuencias
 
 - (+) El análisis se puede versionar y compartir sin compartir el APK.

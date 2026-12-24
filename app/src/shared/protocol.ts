@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 14 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 15 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -53,6 +53,9 @@ export const Methods = {
   traceExpand: 'trace/expand',
   methodCfg: 'method/cfg',
   classCalls: 'class/calls',
+  noteAnchor: 'note/anchor',
+  notePlaces: 'note/places',
+  nodeDescribe: 'node/describe',
   textCharacters: 'text/characters',
 } as const;
 
@@ -681,4 +684,64 @@ export interface ClassCallsResult {
   readonly left: number;
   /** There were more callers than could be read. */
   readonly partial: boolean;
+}
+
+/** What a note is tied to (S3-05): `note/anchor` answers it for a line. */
+export interface NoteAnchor {
+  /** The raw id of a class, a method or a field. */
+  readonly node: string;
+  /** The address of an instruction of the method, in code units; null for the declaration. */
+  readonly offset: number | null;
+}
+
+export interface NoteAnchorParams {
+  /** The class whose code the position is in. */
+  readonly classId: string;
+  readonly view: 'java' | 'smali';
+  /** Any position of the line, in `class/code` or `class/smali`. */
+  readonly position: number;
+}
+
+export interface NotePlacesParams {
+  readonly classId: string;
+  readonly view: 'java' | 'smali';
+  readonly anchors: readonly NoteAnchor[];
+}
+
+export interface NotePlace {
+  /** The first character of the line that is not a space. */
+  readonly start: number;
+  /** False when the view does not write what the anchor names: this is the nearest it has. */
+  readonly exact: boolean;
+}
+
+/** Answer of `note/places`: one for each anchor, null for one not of the class. */
+export interface NotePlacesResult {
+  readonly places: readonly (NotePlace | null)[];
+}
+
+export interface NodeDescribeParams {
+  readonly ids: readonly string[];
+}
+
+export interface NodeDescription {
+  readonly id: string;
+  /** A `NodeKind`, `method`, `constructor` or `initializer`. */
+  readonly kind: string;
+  readonly name: string;
+  /** The class that declares it, without its package: `Outer.Inner`. */
+  readonly owner: string;
+  /** The top-level class whose code writes it, its name without the package, and the package. */
+  readonly classId: string;
+  readonly top: string;
+  readonly pkg: string;
+  /** A method's or constructor's parameters: `(int, String)`. */
+  readonly params: string | null;
+  /** To sort those of one top-level class as its code declares them. */
+  readonly order: number;
+}
+
+/** Answer of `node/describe`: one for each id, null for one the APK does not have. */
+export interface NodeDescribeResult {
+  readonly nodes: readonly (NodeDescription | null)[];
 }

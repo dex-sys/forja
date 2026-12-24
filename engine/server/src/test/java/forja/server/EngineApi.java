@@ -67,6 +67,17 @@ public interface EngineApi {
     CompletableFuture<forja.protocol.MethodCfgResult> methodCfg(
             forja.protocol.MethodCfgParams params);
 
+    @JsonRequest("note/anchor")
+    CompletableFuture<forja.protocol.NoteAnchor> noteAnchor(forja.protocol.NoteAnchorParams params);
+
+    @JsonRequest("note/places")
+    CompletableFuture<forja.protocol.NotePlacesResult> notePlaces(
+            forja.protocol.NotePlacesParams params);
+
+    @JsonRequest("node/describe")
+    CompletableFuture<forja.protocol.NodeDescribeResult> describe(
+            forja.protocol.NodeDescribeParams params);
+
     @JsonRequest("resource/content")
     CompletableFuture<forja.protocol.ResourceContentResult> resourceContent(
             forja.protocol.ResourceContentParams params);

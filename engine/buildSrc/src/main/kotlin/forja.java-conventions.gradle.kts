@@ -29,7 +29,17 @@ tasks.withType<Jar>().configureEach {
     }
 }
 
+// One module's tests at a time: some measure how long an answer takes (SymbolIndexSpeedTest), and
+// the others would take the processor from them. The rest of the build stays parallel.
+abstract class TestsInTurn : BuildService<BuildServiceParameters.None>
+
+val testsInTurn =
+    gradle.sharedServices.registerIfAbsent("testsInTurn", TestsInTurn::class) {
+        maxParallelUsages = 1
+    }
+
 tasks.withType<Test>().configureEach {
+    usesService(testsInTurn)
     useJUnitPlatform()
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

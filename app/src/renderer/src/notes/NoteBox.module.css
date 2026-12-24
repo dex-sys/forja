@@ -1,0 +1,57 @@
+/* The box of a note (S3-05): an overlay, like a menu (design system). */
+.box {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(440px, calc(100% - var(--space-8)));
+  padding: var(--space-4);
+  background: var(--color-bg-overlay);
+  border: 1px solid var(--color-line-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elevation-overlay);
+}
+.label {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-fg-muted);
+  font-size: var(--size-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.field {
+  box-sizing: content-box;
+  field-sizing: content;
+  min-height: 1lh;
+  max-height: 6lh;
+  padding: var(--space-3) var(--space-4);
+  resize: none;
+  background: var(--color-bg-sunken);
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  color: var(--color-fg-strong);
+  font-family: var(--font-ui);
+  font-size: var(--size-sm);
+  line-height: 1.5;
+}
+.field:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 0;
+}
+.foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.hint {
+  flex: 1;
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.full {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--size-sm);
+}

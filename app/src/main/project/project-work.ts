@@ -6,11 +6,17 @@ import * as fs from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { FileState, ProjectState, WorkAnswer } from '@shared/project';
 import {
+  applyNotes,
   isProjectPath,
+  joinNotes,
   joinUi,
+  mergeUi,
+  notesOf,
+  parseNoteChange,
   parseUiWork,
   PROJECT_SUFFIX,
   serializeProject,
+  type NoteChange,
   type ProjectFile,
   type UiWork,
 } from '@shared/project-file';
@@ -127,11 +133,16 @@ export class ProjectWork {
   async work(): Promise<WorkAnswer | null> {
     await this.#attaching;
     const now = this.#current;
-    return now ? { session: now.session, ui: now.saver.file.ui } : null;
+    return now ? { session: now.session, ui: now.saver.file.ui, ...notesOf(now.saver.file) } : null;
   }
 
   changed(session: number, ui: UiWork): void {
     if (this.#current?.session === session) this.#current.saver.update(ui);
+  }
+
+  notesChanged(session: number, change: NoteChange): void {
+    if (this.#current?.session !== session) return;
+    this.#current.saver.change((file) => applyNotes(file, change));
   }
 
   /** The dialog, a drop, a recent file and the command line: an APK, or a project (RF-41). */
@@ -252,6 +263,8 @@ export class ProjectWork {
       const next = this.#saverFor(now.apk, now.jadx, loaded);
       this.#current = { ...now, saver: next, session: ++this.#sessions, notice: loaded.notice };
       next.update(joined);
+      const { notes } = notesOf(saver.file);
+      if (notes.length) next.change((file) => joinNotes(file, notes));
       this.#emit();
       return;
     }
@@ -316,7 +329,7 @@ export class ProjectWork {
     const saver = this.#saverFor(now.apk, now.jadx, { path, file, stamp });
     this.#current = { ...now, saver, notice };
     // What changed while it was being written.
-    saver.update(old.file.ui);
+    saver.change((f) => ({ ...f, ui: mergeUi(f.ui, old.file.ui), notes: old.file.notes }));
     this.#deps.remember({
       path,
       name: basename(path),
@@ -472,6 +485,16 @@ export function parseWorkArgs(args: readonly unknown[]): [number, UiWork] {
     throw new Error('Expected a session and its work');
   }
   return [session, ui];
+}
+
+/** `project:notes-changed`: the session and what changed. */
+export function parseNotesArgs(args: readonly unknown[]): [number, NoteChange] {
+  const [session, value] = args;
+  const change = args.length === 2 ? parseNoteChange(value) : null;
+  if (typeof session !== 'number' || !Number.isSafeInteger(session) || !change) {
+    throw new Error('Expected a session and a change of its notes');
+  }
+  return [session, change];
 }
 
 /** `project:collected`: the same, or nothing when the window has no work. */

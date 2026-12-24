@@ -14,7 +14,13 @@ import forja.protocol.ClassCodeResult;
 import forja.protocol.ErrorCodes;
 import forja.protocol.MethodCfgParams;
 import forja.protocol.MethodCfgResult;
+import forja.protocol.NodeDescribeParams;
+import forja.protocol.NodeDescribeResult;
 import forja.protocol.NodeIds;
+import forja.protocol.NoteAnchor;
+import forja.protocol.NoteAnchorParams;
+import forja.protocol.NotePlacesParams;
+import forja.protocol.NotePlacesResult;
 import forja.protocol.OpenPhase;
 import forja.protocol.OpenProjectParams;
 import forja.protocol.OpenProjectResult;
@@ -411,6 +417,82 @@ public final class ProjectService {
                 ctx -> withProject(p -> p.methodCfg(id, view, ctx::checkCancelled));
         String title = "Flow of " + id;
         return java
+                ? tasks.submit(title, null, decompilers, task)
+                : tasks.submit(title, null, task);
+    }
+
+    /** The most anchors or ids of one request (S3-05): the notes a project holds. */
+    static final int MAX_NOTES = 10_000;
+
+    /**
+     * What a note written on a line is tied to (S3-05). The Java view may decompile the class, so
+     * it runs with {@code class/code}; the smali does not wait behind them.
+     */
+    @JsonRequest("note/anchor")
+    public CompletableFuture<NoteAnchor> noteAnchor(NoteAnchorParams params) {
+        if (params == null || params.classId() == null || params.position() < 0) {
+            return invalidParams("note/anchor needs a classId and a position.");
+        }
+        String id = params.classId();
+        String view = params.view();
+        if (!isView(view)) return invalidParams("note/anchor needs a view: java or smali.");
+        Tasks.Task<NoteAnchor> task =
+                ctx ->
+                        withProject(p ->
+                                p.noteAnchor(id, view, params.position(), ctx::checkCancelled));
+        return onView(view, "Note on " + id, task);
+    }
+
+    /** Where the code of a class shows what notes are tied to; like {@code note/anchor}. */
+    @JsonRequest("note/places")
+    public CompletableFuture<NotePlacesResult> notePlaces(NotePlacesParams params) {
+        if (params == null || params.classId() == null || params.anchors() == null) {
+            return invalidParams("note/places needs a classId and anchors.");
+        }
+        String id = params.classId();
+        String view = params.view();
+        List<NoteAnchor> anchors = params.anchors();
+        if (!isView(view)) return invalidParams("note/places needs a view: java or smali.");
+        if (anchors.size() > MAX_NOTES
+                || anchors.stream()
+                        .anyMatch(a ->
+                                a == null
+                                        || a.node() == null
+                                        || a.offset() != null && a.offset() < 0)) {
+            return invalidParams("note/places takes at most " + MAX_NOTES + " anchors.");
+        }
+        Tasks.Task<NotePlacesResult> task =
+                ctx ->
+                        withProject(p ->
+                                new NotePlacesResult(
+                                        p.notePlaces(id, view, anchors, ctx::checkCancelled)));
+        return onView(view, "Notes of " + id, task);
+    }
+
+    /** The names of some classes, methods and fields. Nothing is decompiled. */
+    @JsonRequest("node/describe")
+    public CompletableFuture<NodeDescribeResult> describe(NodeDescribeParams params) {
+        if (params == null
+                || params.ids() == null
+                || params.ids().size() > MAX_NOTES
+                || params.ids().stream().anyMatch(java.util.Objects::isNull)) {
+            return invalidParams("node/describe takes at most " + MAX_NOTES + " ids.");
+        }
+        List<String> ids = params.ids();
+        return tasks.submit(
+                "Describe",
+                null,
+                ctx ->
+                        withProject(
+                                p -> new NodeDescribeResult(p.describe(ids, ctx::checkCancelled))));
+    }
+
+    private static boolean isView(String view) {
+        return TracePlaceResult.JAVA.equals(view) || TracePlaceResult.SMALI.equals(view);
+    }
+
+    private <T> CompletableFuture<T> onView(String view, String title, Tasks.Task<T> task) {
+        return TracePlaceResult.JAVA.equals(view)
                 ? tasks.submit(title, null, decompilers, task)
                 : tasks.submit(title, null, task);
     }
