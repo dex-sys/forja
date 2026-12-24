@@ -4,6 +4,7 @@ import jadx.api.JadxArgs;
 import jadx.api.JadxDecompiler;
 import jadx.api.usage.IUsageInfoCache;
 import jadx.api.usage.IUsageInfoData;
+import jadx.api.usage.impl.EmptyUsageInfoCache;
 import jadx.core.dex.nodes.RootNode;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -109,7 +110,7 @@ public final class LoadBench {
         args.setCodeCache(new LruCodeCache(options.codeCacheBudget()));
         args.setShowInconsistentCode(true);
         args.setRenamePrintable(false);
-        var usage = new TimedUsage(args.getUsageInfoCache());
+        var usage = new TimedUsage(new EmptyUsageInfoCache());
         args.setUsageInfoCache(usage);
         try (var jadx = new JadxDecompiler(args)) {
             var start = System.nanoTime();
@@ -150,7 +151,7 @@ public final class LoadBench {
         }
     }
 
-    /** jadx's own usage cache, timing its pass: it asks for the data, computes it and gives it. */
+    /** A usage cache that times jadx's pass: it asks for the data, computes it and gives it. */
     private static final class TimedUsage implements IUsageInfoCache {
         private final IUsageInfoCache own;
         private long start;
