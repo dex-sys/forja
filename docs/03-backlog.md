@@ -195,7 +195,7 @@ con Esc para abrir la siguiente.
 | S2-09 | Vista smali y alternancia Java ↔ smali (RF-30) | E6 | 5 | M | Gramática smali propia; se mantiene el método en foco |
 | S2-10 | Árbol de recursos y visor XML/Manifest (RF-31) | E6 | 5 | M | XML decodificado y resaltado: **AndroidManifest.xml**, **`res/values/*.xml`** (strings.xml, colors, dimens…, que jadx genera desde `resources.arsc`, con sus variantes como `values-es`), layouts y demás XML; vista previa de imágenes; Ctrl+F dentro del fichero; límites de tamaño (RNF-18). *Criterios explícitos por petición del PO del 2026-12-14; la tabla de strings filtrable es S2-11, en el S3. Decisiones del PO del 2026-12-21: nodo «Recursos» al final del árbol, ir a las clases que nombra el Manifest, y ficha con tipo y tamaño para lo que no es texto ni imagen.* |
 | S2-12 | Atajos completos y hoja de atajos (RF-50) | E4 | 3 | M | Ctrl+/; todas las acciones del S1 y S2 |
-| S2-15 | Spike: grafo de flujo desde jadx | E10 | 2 | M | Bloques y regiones de un método; correspondencia con smali y Java; elkjs frente a dagre; ADR-0006 |
+| S2-15 | Spike: grafo de flujo desde jadx | E10 | 2 | M | Bloques y regiones de un método; correspondencia con smali y Java; elkjs frente a dagre; ADR-0007 |
 | S2-16 | Motor: grafo de flujo de un método (RF-54) | E10 | 5 | M | `method/cfg` con bloques smali o Java y aristas tipadas; perezoso, cacheado y cancelable |
 | S2-17 | Vista de grafo de flujo de método (RF-54) | E10 | 8 | M | Estilo IDA con el diseño de Forja; modos smali y Java; zoom, minimapa y teclado; clic → código |
 | S2-18 | Modo clase: llamadas entre métodos (RF-55) | E10 | 5 | S | Métodos de la clase y vecinos plegados; clic → código, doble clic → flujo |
