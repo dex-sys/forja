@@ -279,10 +279,15 @@ ocultar un método que se llama exactamente así (`run`).
 - **Historial:** cambiar de pestaña pasa por el mismo `go()` que los demás saltos, que guarda en
   la pestaña que se deja su cursor y su desplazamiento.
 
-**Renombrar.** `node/rename(nodeId, nombre)` añade un `JadxCodeRename` a `JadxCodeData` y
-llama a `reloadCodeData()`. Después recarga las clases afectadas (la del nodo más las de
-`getUseIn()`) y notifica `code/invalidated` con esos ids para que el renderer refresque las
-pestañas abiertas.
+**Renombrar en la ventana, S3-01.** El orden es siempre motor, fichero y ventana: si la respuesta se pierde, no
+se escribe nada, y al reiniciar todo dice el nombre de antes.
+- `ProjectWork.rename()` pregunta al motor de uno en uno, guarda el nombre en el proyecto y responde con el
+  anterior, las clases que cambian (`changed`) y los demás métodos de la familia.
+- Con `changed`, el código a la vista se pide otra vez sin moverse: el cursor sigue en el mismo símbolo, aunque
+  jadx añada líneas. Las otras pestañas lo piden al volver a ellas. El árbol pide solo las ramas que cambian.
+- Al abrir un proyecto o reiniciar el motor, `renames/set` va antes de que la ventana pida nada. Lo que el motor
+  no acepta sigue en el fichero, y se dice cuántos son.
+- Deshacer comparte pila con las notas y los marcadores, en el orden en que se hicieron.
 
 **Recursos, S2-10.** El árbol termina en un nodo `res:` con los ficheros del APK. `tree/children`
 lo despliega como un paquete, y `resource/content(nodeId)` devuelve lo que guarda un fichero:
