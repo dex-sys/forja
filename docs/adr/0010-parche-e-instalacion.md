@@ -1,0 +1,77 @@
+# ADR-0010 · Parchear un APK con objection e instalarlo con adb
+
+- **Estado:** **Decidido por el equipo** por encargo del PO (2026-12-24). Se implementa en el Sprint 5 y se
+  confirma en su planning
+- **Relacionado:** RF-62, RF-63, RNF-16, RNF-18, R-17, R-18; [ADR-0008](0008-frida-en-forja.md),
+  [ADR-0009](0009-proyecto-con-scripts.md)
+
+## Contexto
+
+Sin root, Frida necesita ir dentro de la app: el *gadget*. El PO pide integrar el parche automático con
+`objection` y la instalación con `adb`.
+
+## Decisión
+
+### 1. Se usa el `objection` del usuario, como programa aparte
+
+Es GPL-3.0: Forja lo ejecuta, pero no lo incluye ni copia su código. Necesita además `apktool`, `aapt`,
+`zipalign` y `apksigner`; antes de empezar se dice cuál falta. Hacer el parche nosotros se descarta: sería
+mantener otro `objection`.
+
+### 2. Sin red y sin tocar nada del usuario
+
+`objection` descarga el gadget y busca actualizaciones por su cuenta. Para que no lo haga:
+
+- El usuario elige una vez el gadget de cada arquitectura (`.so` o `.so.xz`). Si `objection` ya lo tiene
+  descargado, Forja propone ese.
+- Forja le prepara una carpeta propia con ese gadget y le indica siempre la versión y la arquitectura.
+- Las demás herramientas conservan la carpeta personal de verdad, para que sigan funcionando los scripts que
+  el usuario tenga para lanzarlas.
+- Trabaja sobre una **copia** del APK. El original no se toca.
+
+### 3. Forja comprueba el resultado, no se fía del mensaje
+
+En las pruebas, `apktool` falló al reconstruir y `objection` dijo igualmente "Signed the new APK": dejó un
+APK **sin el gadget**. El parche solo se da por bueno si el APK contiene el gadget elegido (SHA-256), su
+configuración y una firma válida. Si no, se dice que ha fallado y se enseña el registro.
+
+### 4. Qué lleva el APK parcheado
+
+- El gadget escucha solo en `127.0.0.1` del móvil. La app arranca con normalidad; "Wait for Forja at start"
+  hace que espere, para engancharla desde el primer momento.
+- "Trust user certificates" es opcional y viene desactivado.
+- **Queda firmado con la clave pública de `objection`** y puede llevar un permiso de internet que no tenía.
+  El diálogo lo dice, y que es solo para pruebas.
+
+### 5. Instalar con `adb`
+
+- Se elige siempre el móvil, aunque solo haya uno, y se ve cuál es antes de instalar.
+- **Forja nunca desinstala por su cuenta.** Si la app ya está con otra firma, Android rechaza la nueva. Forja
+  explica que hay que desinstalarla y que **se borran sus datos en el móvil**, y pide confirmarlo con el
+  nombre de la app y del móvil a la vista.
+- Después ofrece abrir la app y conectarse.
+
+### 6. Fuera del Sprint 5
+
+Las apps repartidas en varios APK (*split*), una clave de firma propia y las apps que detectan el parche. Si
+el APK es parte de un *split*, se dice antes de empezar.
+
+## Lo que se ha probado (2026-12-24, equipo del PO)
+
+Con objection 1.12.5, apktool 3.0.3 y gadget 17.32.1 para `arm64-v8a`, sobre un APK libre de 7,2 MB:
+
+| Prueba | Resultado |
+|---|---|
+| Parchear sin red | Sale bien en 16 s. El APK pasa a 22 MB y lleva el gadget y su configuración |
+| Parchear con red, contando conexiones | Ninguna |
+| Sin tener el gadget de esa arquitectura | Intenta ir a GitHub: Forja lo pide antes de empezar |
+| Un APK que `apktool` no sabe reconstruir | `objection` dice que ha ido bien, y no es verdad |
+
+**Sin probar:** instalarlo y abrirlo en un móvil, porque no había ninguno conectado (S5-01).
+
+## Consecuencias
+
+- (+) Sirve para un móvil sin root, sin salir de Forja y sin red.
+- (−) Depende de cinco programas del usuario y de sus versiones (R-17). La comprobación del resultado evita
+  dar por bueno un parche roto.
+- (−) Algunas apps comprueban su firma y no arrancarán parcheadas (R-18).

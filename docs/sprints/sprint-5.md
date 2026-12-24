@@ -1,0 +1,61 @@
+# Sprint 5: Frida en vivo
+
+> **Sin empezar.** El PO lo pidió el 2026-12-24, *"sí o sí para el siguiente sprint"*, y encargó al equipo
+> tomar las decisiones y documentarlas antes de tocar nada. La planning lo confirma o lo cambia.
+
+**Objetivo:** *"Conecto el móvil, arranco Frida o meto el gadget en la app, y manejo mis scripts sin salir de
+Forja."*
+
+**Milestone:** [Sprint 5](https://github.com/dex-sys/forja/milestone/5) · **Compromiso:** 58 puntos, y
+3 opcionales. Los sprints 3 y 4 se planificaron con 61 y 59.
+
+## Qué se pidió y qué se ha decidido
+
+| Lo que pidió el PO | Decisión | Dónde |
+|---|---|---|
+| Integrar el motor de Frida | Forja usa **el Frida que ya tiene instalado el usuario**, en un proceso aparte | [ADR-0008](../adr/0008-frida-en-forja.md) |
+| Gestionar scripts e interactuar con ellos | Lista, editor, sesión con consola y llamadas a sus funciones. **Ningún script se ejecuta solo** | [ADR-0008](../adr/0008-frida-en-forja.md), S5-05, S5-06 y S5-10 |
+| Rediseñar el fichero del proyecto | **El mismo fichero, y una carpeta al lado** con los scripts. Los proyectos de hoy se abren igual | [ADR-0009](../adr/0009-proyecto-con-scripts.md) |
+| Cómo lanzar el servidor | Gadget si la app lo lleva; si no, el `frida-server` que ya esté en marcha; si no, **lo arranca Forja con un botón**, con root o en un emulador | [ADR-0008](../adr/0008-frida-en-forja.md) |
+| Autoparche con objection | Con el `objection` del usuario, **sin red, sobre una copia**, y comprobando el resultado | [ADR-0010](../adr/0010-parche-e-instalacion.md) |
+| `adb` para instalar el APK parcheado | Se elige el móvil, y **nunca se desinstala nada sin confirmarlo** | [ADR-0010](../adr/0010-parche-e-instalacion.md) |
+| Estado de Frida en el cliente | Ocho estados, cada uno con lo que se puede hacer | [ADR-0008](../adr/0008-frida-en-forja.md) |
+
+## Historias
+
+Los criterios de aceptación de cada una están en su issue.
+
+| Orden | Issue | Historia | Pts | Prio |
+|---|---|---|---|---|
+| 1 | [#147](https://github.com/dex-sys/forja/issues/147) | S5-01 · Frida en un móvil de verdad, y la maqueta del panel | 3 | M |
+| 2 | [#148](https://github.com/dex-sys/forja/issues/148) | S5-02 · El puente con Frida | 8 | M |
+| 3 | [#149](https://github.com/dex-sys/forja/issues/149) | S5-03 · Dispositivos y estado de Frida | 5 | M |
+| 4 | [#150](https://github.com/dex-sys/forja/issues/150) | S5-04 · El proyecto guarda scripts | 5 | M |
+| 5 | [#151](https://github.com/dex-sys/forja/issues/151) | S5-05 · Gestionar scripts de Frida | 8 | M |
+| 6 | [#152](https://github.com/dex-sys/forja/issues/152) | S5-06 · Sesión en vivo | 8 | M |
+| 7 | [#153](https://github.com/dex-sys/forja/issues/153) | S5-07 · Arrancar frida-server | 5 | M |
+| 8 | [#154](https://github.com/dex-sys/forja/issues/154) | S5-08 · Parchear el APK con objection | 8 | M |
+| 9 | [#155](https://github.com/dex-sys/forja/issues/155) | S5-09 · Instalar y abrir con adb | 5 | M |
+| 10 | [#156](https://github.com/dex-sys/forja/issues/156) | S5-10 · Hablar con un script | 3 | M |
+| 11 | [#157](https://github.com/dex-sys/forja/issues/157) | S5-11 · Hooks de una clase o de un rastreo entero | 3 | C |
+| Final | — | Release del sprint, que publica el PO | 1 | M |
+
+**Orden de recorte:** solo S5-11. Lo demás es lo que pidió el PO.
+
+**Primero el móvil.** S5-01 va delante porque nada de esto se ha podido probar en un dispositivo.
+
+## Qué hace falta del PO
+
+1. **Un móvil Android conectado, o un emulador.** Con root para S5-07 y sin root para S5-08; vale uno de cada.
+2. **Confirmar la enmienda a «cero red»** ([ADR-0008, punto 6](../adr/0008-frida-en-forja.md)): Forja lanzaría
+   `adb` y Frida, que usan un puerto local, solo desde el panel de Frida. Sin ella no hay Sprint 5.
+3. **Los ficheros `frida-server` y gadget** de la versión que use, porque Forja no los descarga.
+
+## Definition of Ready
+
+| Punto | Estado |
+|---|---|
+| Criterios comprobables y como mucho 8 puntos por historia | Cumplido |
+| Dependencias | Cumplido: el orden de la tabla las respeta |
+| Maqueta aprobada | **Falta:** es parte de S5-01 |
+| Prioridad del PO | Cumplido para lo que pidió; S5-11 es propuesta del equipo |
