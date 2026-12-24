@@ -75,6 +75,9 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-24 | **Se exporta lo que se ve,** con sus filtros, y el documento lo dice | Exportar siempre el grafo entero: no sería lo que se estaba mirando | `document` en `graph/trace-store.ts` |
 | 2026-12-24 | **Exportar con Ctrl+E,** solo en el grafo | Ctrl+S: hará falta para guardar el proyecto (#28) | Una línea en `shortcuts.ts` |
 | 2026-12-24 | **Los callbacks se siguen, siempre como posibles** | Cortar ahí: en Android casi toda la interfaz pasa por ellos, y el grafo parecería completo | La llamada a `callBack` en `DataTrace.java` |
+| 2026-12-24 | **[ADR-0007](../adr/0007-grafo-de-flujo.md): los bloques del grafo de flujo salen del bytecode** y los coloca un layout propio | Los bloques y regiones de jadx: son API interna y los descarta al acabar. dagre y elkjs: entre 6 y 33 veces más lentos | Cambiar `MethodFlow` en el motor o `graph/flow-layout.ts` |
+| 2026-12-24 | **En la vista Java, un bloque sin Java enseña su smali, marcado** | Esconderlo o unirlo a otro: el grafo diría un flujo que no es el del código | `FlowText` en el motor |
+| 2026-12-24 | **Cifra para un método de 500 bloques:** 1 segundo hasta verlo y ninguna tarea de más de 50 ms | Exigir menos: los cuatro mayores de Binary Eye se colocan en 53 ms o menos | Cambiarla en el ADR-0007 |
 
 ## Seguimiento
 
@@ -87,3 +90,4 @@ tenía, suma 59 puntos y publica la `v1.0.0`.
 | 2026-12-24 | #106 Campos, interfaces y certeza | Hecho | Filtros para ocultar lo posible y las librerías ([captura](screens/sprint-3/s3-17-trace-filters.png)); reflexión, código nativo, arrays y callbacks con su test. 48 tests de contrato. Dos muestras de 20 aristas de Binary Eye contra el smali: en la primera salió una mal (una variable confundida con otro valor de su registro), que se arregló en #105; en la segunda, las 20 bien. |
 | 2026-12-24 | #107 Grafos grandes | Hecho | El grafo crece por trozos hasta 1.500 funciones, se para y se continúa, con minimapa y búsqueda ([límite](screens/sprint-3/s3-18-trace-limit.png), [búsqueda](screens/sprint-3/s3-18-trace-find.png)). Probado en Element, ampliado hasta 2.000: ninguna tarea de más de 50 ms al ampliarlo; el motor llega a 3,6 GB, 2,4 de ellos por abrir el APK. En Element, el primer rastreo tarda 4,4 s y uno llegó a 6,1 s (#114). |
 | 2026-12-24 | #108 Exportar a HTML | Hecho | Un fichero HTML sin red, con el grafo y sus tablas ([en Forja](screens/sprint-3/s3-19-trace-export.png), [el documento](screens/sprint-3/s3-19-trace-document.png)). El e2e lo abre en una ventana aparte: solo pide su propio fichero, y un APK llamado `<img src=x onerror=…>` se lee como texto. 1.500 funciones: 0,6 s y 3,2 MB. Con esto acaba la épica E11 (#103). |
+| 2026-12-24 | #48 Spike del grafo de flujo | Hecho | [ADR-0007](../adr/0007-grafo-de-flujo.md). Prototipo en `jadx-adapter` probado con Binary Eye: smali e instrucciones coinciden en 3.564 de 3.564 métodos, y el método mayor (454 bloques) se coloca en 53 ms. |
