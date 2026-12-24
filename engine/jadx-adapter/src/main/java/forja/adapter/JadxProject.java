@@ -27,6 +27,7 @@ import jadx.api.ICodeInfo;
 import jadx.api.JadxArgs;
 import jadx.api.JadxDecompiler;
 import jadx.api.JavaClass;
+import jadx.api.usage.impl.EmptyUsageInfoCache;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.ProcessState;
@@ -141,6 +142,9 @@ public final class JadxProject implements AutoCloseable {
         args.setShowInconsistentCode(true);
         // Which non-ASCII names are renamed is Forja's choice (S2-21), not jadx's: see the pass.
         args.setRenamePrintable(false);
+        // jadx would keep its usage graph once copied into the nodes, and reads it again only on a
+        // deep reload, which Forja never asks for (seen in the 1.5.6 bytecode).
+        args.setUsageInfoCache(new EmptyUsageInfoCache());
         var jadx = new JadxDecompiler(args);
         jadx.addCustomPass(new OddNamesPass());
         try {
