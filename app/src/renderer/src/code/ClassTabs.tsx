@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type HTMLAttributes,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -322,6 +323,16 @@ export function ClassTabs({
       )}
     </>
   );
+}
+
+/**
+ * The panel of the front tab. It stays mounted as tabs change, and React Aria keeps the id it was
+ * first drawn with, while the front tab points to `…-tabpanel-<its key>`: that id is made here
+ * from the tab's own, which does follow.
+ */
+export function frontPanel(props: HTMLAttributes<HTMLDivElement>) {
+  const tab = props['aria-labelledby'];
+  return <div {...props} id={tab?.replace(/-tab-([^-]*)$/, '-tabpanel-$1') ?? props.id} />;
 }
 
 /** A tab's name for screen readers. */

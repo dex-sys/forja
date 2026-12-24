@@ -1,4 +1,15 @@
-import { code, expect, filterField, id, projectOpen, screen, tabs, test, treeRow } from './helpers';
+import {
+  code,
+  expect,
+  filterField,
+  id,
+  openFromFilter,
+  projectOpen,
+  screen,
+  tabs,
+  test,
+  treeRow,
+} from './helpers';
 
 test('preview, keep, move, close and close others', async ({ launch }) => {
   const { page } = await launch();
@@ -47,4 +58,24 @@ test('preview, keep, move, close and close others', async ({ launch }) => {
   await screen(page, '10-tab-menu');
   await menu.getByRole('menuitem', { name: 'Close others' }).click();
   await names('Greeter');
+});
+
+test('the front tab points to the panel with its code', async ({ launch }) => {
+  const { page } = await launch();
+  await projectOpen(page);
+  const front = page.getByRole('tab', { selected: true });
+  const pointsToItsPanel = async (name: string) => {
+    await expect(front).toHaveAccessibleName(new RegExp(`^${name}`));
+    const panel = page.locator(`[id="${(await front.getAttribute('aria-controls')) ?? ''}"]`);
+    await expect(panel).toHaveRole('tabpanel');
+    await expect(panel).toHaveAccessibleName(new RegExp(`^${name}`));
+    await expect(panel).toContainText(`class ${name}`);
+  };
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  await pointsToItsPanel('Greeter');
+  await page.keyboard.press('Control+Shift+Enter');
+  await openFromFilter(page, 'Report', id('Report'));
+  await pointsToItsPanel('Report');
+  await tabs(page).nth(0).click();
+  await pointsToItsPanel('Greeter');
 });

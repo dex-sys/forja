@@ -36,7 +36,7 @@ import type { ClassCodeResult } from '@shared/protocol';
 import { plainText } from './ui/odd-chars';
 import type { Renamed } from './marks/store';
 import { classNodeOf, memberVisit } from './code/visits';
-import { ClassTabs } from './code/ClassTabs';
+import { ClassTabs, frontPanel } from './code/ClassTabs';
 import { CodePane, type CodePaneHandle } from './code/CodePane';
 import {
   canGoBack,
@@ -1245,6 +1245,7 @@ export function App() {
               <TabPanel
                 id={searching ? SEARCH_TAB : (active?.id ?? 'none')}
                 shouldForceMount
+                render={frontPanel}
                 className={cx(styles.panel)}
               >
                 {/* Behind Search the code is hidden, not removed: it keeps its size and scroll. */}
