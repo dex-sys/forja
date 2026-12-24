@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 18 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 19 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -42,6 +42,7 @@ export const Methods = {
   classSmali: 'class/smali',
   resourceContent: 'resource/content',
   resourceStrings: 'resource/strings',
+  hermesContent: 'hermes/content',
   nodeUsages: 'node/usages',
   nodeUsagesIn: 'node/usagesIn',
   symbolsSearch: 'symbols/search',
@@ -187,6 +188,33 @@ export interface ProjectSummary {
   readonly classCount: number;
   readonly loadMillis: number;
   readonly jadxVersion: string;
+  /** Set for a React Native app (S3-14). */
+  readonly reactNative?: ReactNative | null;
+}
+
+/** What the JavaScript of a React Native APK is. Without a bundle, its fields are absent. */
+export interface ReactNative {
+  /** The node of the bundle. */
+  readonly bundle?: string | null;
+  readonly kind?: 'hermes' | 'javascript' | 'unknown' | null;
+  /** Of the Hermes bytecode. */
+  readonly version?: number | null;
+}
+
+/** A function of a Hermes file: name, params, size and offset; -1 in a number not read. */
+export type HermesFunction = readonly [name: string, params: number, size: number, offset: number];
+export type HermesString = readonly [text: string, identifier: boolean];
+
+/** A slice of a Hermes bytecode file (hermes/content, S3-14). */
+export interface HermesContentResult {
+  readonly version: number;
+  readonly functionCount: number;
+  readonly stringCount: number;
+  readonly functionRows: number;
+  readonly stringRows: number;
+  readonly functions: readonly HermesFunction[];
+  readonly strings: readonly HermesString[];
+  readonly cut: boolean;
 }
 
 export interface TreeNode {
@@ -310,8 +338,8 @@ export interface ResourceContentResult {
   readonly type: ResourceType;
   /** Its bytes; -1 if unknown. For a res/values file made from the table, its characters. */
   readonly size: number;
-  /** Text in the editor, an image, or a card that says what it is. */
-  readonly show: 'text' | 'image' | 'file';
+  /** Text in the editor, an image, Hermes's tables, or a card that says what it is. */
+  readonly show: 'text' | 'image' | 'file' | 'hermes';
   /** Over the limit for its kind: described, not read. */
   readonly tooLarge: boolean;
   readonly language?: 'xml' | 'json' | 'plain' | null;

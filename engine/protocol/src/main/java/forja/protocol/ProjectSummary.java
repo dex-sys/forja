@@ -9,6 +9,7 @@ package forja.protocol;
  * @param classCount top-level classes
  * @param loadMillis time spent opening it, for the progress screen and benchmarks
  * @param jadxVersion version of jadx-core that decompiles it
+ * @param reactNative what its JavaScript is, if it is a React Native app (S3-14); else null
  */
 public record ProjectSummary(
         String name,
@@ -16,4 +17,5 @@ public record ProjectSummary(
         String sha256,
         int classCount,
         long loadMillis,
-        String jadxVersion) {}
+        String jadxVersion,
+        ReactNative reactNative) {}

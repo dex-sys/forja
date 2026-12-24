@@ -18,6 +18,7 @@ import {
   type NoteAnchor,
   type NotePlace,
   type ResourceContentResult,
+  type HermesContentResult,
   type ResourceStringsResult,
   type SearchQuery,
   type SearchTextResult,
@@ -215,6 +216,14 @@ const api = {
         locale,
         from,
       ) as Promise<ResourceStringsResult | null>,
+    /** A slice of the tables of a Hermes file (S3-14). */
+    hermes: (request: number, nodeId: string, from: number): Promise<HermesContentResult | null> =>
+      ipcRenderer.invoke(
+        TableChannels.hermes,
+        request,
+        nodeId,
+        from,
+      ) as Promise<HermesContentResult | null>,
     cancel: (request: number): Promise<void> =>
       ipcRenderer.invoke(TableChannels.cancel, request) as Promise<void>,
   },

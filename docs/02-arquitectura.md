@@ -320,6 +320,18 @@ lista), fichero y línea, y el `nodeId` de su campo en `R` si alguna clase del A
   filtro, selección) vive fuera de la vista, y el filtro va en trozos de 10 ms. Copiar usa el evento `copy`,
   porque la sesión deniega la API del portapapeles.
 
+**React Native y Hermes, S3-14.** Al abrir, `ReactNativeApp` mira los nombres de las entradas y los primeros
+512 bytes del bundle (`assets/index.android.bundle`, o un `.bundle`/`.hbc` de `assets/` que sea Hermes), y
+`project/open` devuelve `reactNative: {bundle, kind, version}`. `resource/content` responde `show: "hermes"`
+para un fichero con el número mágico de Hermes, y `hermes/content(nodeId, from)` da un tramo de 5.000
+funciones y 5.000 cadenas, como filas en listas.
+- **`HermesFile` es Java puro y el fichero es hostil:** cada cuenta y posición se compara con su longitud antes
+  de reservar o leer, sin recursión; no decompila ni desensambla nada. Se guarda el último leído.
+- **Límites:** 64 MB de fichero, 200.000 filas de cada tabla, 10.000 caracteres por cadena, 500 por nombre y 20
+  millones de caracteres en total (cadenas y nombres por separado); la tabla dice si recorta.
+- **En la app** (`table/HermesPane`) comparte la rejilla, los estilos y el filtro en trozos con la tabla de
+  strings; el estado de cada fichero vive fuera de la vista, por proyecto.
+
 **Búsqueda global, S2-07.** `search/names` responde de una vez con los nombres que contienen el
 texto. `search/text(scope, from, to)` busca en un tramo del código o de los recursos:
 - **Por tramos, no por notificaciones.** Los elementos tienen un orden fijo. La respuesta trae lo

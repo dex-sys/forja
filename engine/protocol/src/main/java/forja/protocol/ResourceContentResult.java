@@ -10,8 +10,9 @@ import java.util.List;
  * @param type a {@link ResourceType}
  * @param size its size in the APK, uncompressed, in bytes; for a {@code res/values} file jadx makes
  *     from the table, the length of its text
- * @param show {@code text}, {@code image} or {@code file} (what it is, its size: binaries, and
- *     files over the limits)
+ * @param show {@code text}, {@code image}, {@code hermes} (Hermes bytecode, to be asked for with
+ *     {@code hermes/content}) or {@code file} (what it is, its size: binaries, and files over the
+ *     limits)
  * @param tooLarge whether it is shown as a file because it is over the limit for its kind
  * @param language for text: {@code xml}, {@code json} or {@code plain}; {@code null} otherwise
  * @param code for text, the text; {@code null} otherwise
@@ -38,4 +39,5 @@ public record ResourceContentResult(
     public static final String SHOW_TEXT = "text";
     public static final String SHOW_IMAGE = "image";
     public static final String SHOW_FILE = "file";
+    public static final String SHOW_HERMES = "hermes";
 }

@@ -611,7 +611,7 @@ const Row = memo(
 );
 
 /** Drawn again only for another value, and not each time the list scrolls. */
-const Whole = memo(function Whole({ text }: { readonly text: string }) {
+export const Whole = memo(function Whole({ text }: { readonly text: string }) {
   const part = drawable(text);
   return (
     <>

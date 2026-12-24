@@ -1,0 +1,17 @@
+/* The tables of a Hermes file (S3-14): the columns over the strings table's grid. */
+.strings {
+  grid-template-columns: 80px minmax(0, 1fr) 96px;
+}
+.functions {
+  grid-template-columns: 80px minmax(0, 1fr) 96px 104px 96px;
+}
+.number {
+  color: var(--color-fg-muted);
+  font-family: var(--font-code);
+  font-size: var(--size-xs);
+  font-variant-numeric: tabular-nums;
+}
+.muted {
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}

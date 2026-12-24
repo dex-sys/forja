@@ -283,6 +283,7 @@ herencia y la profundidad automática quedan fuera.*
 | S3-11 | Recuperación completa ante caída del motor (RF-53, RNF-23) | E1 | 2 | M | Matar el motor no pierde trabajo; e2e |
 | S3-12 | Release v1.0.0 | E8 | 1 | M | Notas, capturas y guía de instalación |
 | S3-13 | 🟡 Importar proyecto `.jadx` de jadx-gui (RF-45) | E7 | 5 | C | Renombres y comentarios importados |
+| S3-14 | React Native y Hermes (#96) | E6 | — | S | Avisa de que el APK es React Native y muestra las cadenas y funciones del bytecode Hermes; en dos partes |
 | S2-06 | Paleta de comandos (RF-14) | E4 | 3 | S | Todas las acciones con su atajo *(movida desde el S2 el 2026-12-13)* |
 | S2-11 | Tabla de strings (RF-32) | E6 | 3 | M | Virtualizada; filtro por nombre y valor; copiar *(movida desde el S2 el 2026-12-13)* |
 | S2-13 | Info al pasar el ratón sobre un símbolo (RF-16) | E4 | 3 | C | Firma completa y nombre original *(movida desde el S2 el 2026-12-13)* |
@@ -348,6 +349,22 @@ búsqueda y el texto de Ctrl+F.
 5. Se guardan en el proyecto (10.000 como mucho), sobreviven a reabrir y a "Reload it", y se deshacen con las
    notas.
 6. Los que el APK no tiene van en el último grupo del panel y se conservan.
+
+### S3-14 · Criterios de aceptación
+
+*(PO delegado, 2026-12-24)*. Primera parte:
+
+1. Al abrir una app React Native se dice que su lógica está en el bundle y de qué tipo es (bytecode Hermes N,
+   JavaScript, formato desconocido, o que no hay bundle), con «Open it». Se puede cerrar.
+2. Un fichero Hermes se abre como tabla, «Strings» o «Functions», con filtro y copia. El JavaScript se abre
+   como texto.
+3. Se busca con el filtro de la tabla.
+
+Queda para otra entrega:
+
+- que la búsqueda global encuentre las cadenas y nombres de un fichero Hermes;
+- las marcas en los grafos de llamadas (dónde Java pasa a JavaScript);
+- y fuera de la historia: desensamblar las instrucciones y otros empaquetadores.
 
 ### S3-05 · Criterios de aceptación
 

@@ -108,6 +108,8 @@ import { nextRequest } from './marks/useMarkPlaces';
 import type { NodeDescription } from '@shared/protocol';
 import { PanelSplitter } from './ui/PanelSplitter';
 import { StringsPane, type StringsPaneHandle } from './table/StringsPane';
+import { HermesStore } from './table/hermes-store';
+import { bundlePath, ReactNativeNotice } from './project/ReactNativeNotice';
 import { resourceName } from './table/table-model';
 import { TableStore } from './table/table-store';
 import type { StringRow } from '@shared/protocol';
@@ -203,6 +205,8 @@ function newGraphs(project: string | null) {
     egos: new Map<GraphNode['id'], EgoStore>(),
     // One strings table (S2-11): closed, its state stays for when it is opened again.
     tables: new Map<GraphNode['id'], TableStore>(),
+    // The tables of the Hermes files (S3-14), by their node.
+    hermes: new Map<string, HermesStore>(),
   };
 }
 
@@ -230,6 +234,8 @@ export function App() {
   } | null>(null);
   // The notice about the project's file that was closed, by its session.
   const [noticed, setNoticed] = useState<number | null>(null);
+  // The React Native notice closed (S3-14), by the session it was closed in: once per opening.
+  const [rnNoticed, setRnNoticed] = useState<number | null>(null);
   // Counts the openings that take the focus to the code: the class already on screen still moves it.
   const [openings, setOpenings] = useState(0);
   const tree = useRef<ClassTreeHandle>(null);
@@ -337,6 +343,7 @@ export function App() {
       for (const store of traced.calls.values()) store.close();
       for (const store of traced.egos.values()) store.close();
       for (const store of traced.tables.values()) store.close();
+      for (const store of traced.hermes.values()) store.close();
     },
     [traced],
   );
@@ -348,6 +355,10 @@ export function App() {
     for (const [id, store] of traced.calls) if (!open.has(id)) store.close();
     for (const [id, store] of traced.egos) if (!open.has(id)) store.close();
     for (const [id, store] of traced.tables) if (!open.has(id)) store.close();
+    for (const [id, store] of traced.hermes) {
+      if (open.has(id)) store.resume();
+      else store.close();
+    }
   }, [tabs, traced]);
   // The last code tab in front: its code stays behind a graph.
   const [lastCode, setLastCode] = useState<number | null>(null);
@@ -394,6 +405,7 @@ export function App() {
     for (const [id, store] of traced.calls) if (open.has(id)) store.engineBack();
     for (const [id, store] of traced.egos) if (open.has(id)) store.engineBack();
     for (const [id, store] of traced.tables) if (open.has(id)) store.engineBack();
+    for (const [id, store] of traced.hermes) if (open.has(id)) store.engineBack();
     searchStore.engineBack();
   }, [life, ready, tabs, traced, searchStore]);
   const markNames = marksOf?.store;
@@ -984,6 +996,23 @@ export function App() {
         }
         return { run, view, labels };
       };
+      const reactNative = project.project.reactNative;
+      const hermesOf = (nodeId: string) => {
+        let store = traced.hermes.get(nodeId);
+        if (!store) {
+          store = new HermesStore(window.forja.table, nodeId);
+          traced.hermes.set(nodeId, store);
+        }
+        return store;
+      };
+      const openBundle = (nodeId: string) => {
+        setRnNoticed(projectFile.session);
+        const path = bundlePath(nodeId);
+        const name = path.slice(path.lastIndexOf('/') + 1);
+        go({ node: { id: nodeId, kind: 'file', name, hasChildren: false, type: 'other' }, target: null });
+      };
+      const { classCount } = project.project;
+      const classes = strings.workbench.classes(classCount, formatCount(classCount));
       screen = (
         <Shell
           header={
@@ -991,10 +1020,7 @@ export function App() {
               menu={menuBar}
               file={{
                 name: project.project.name,
-                meta: strings.workbench.classes(
-                  project.project.classCount,
-                  formatCount(project.project.classCount),
-                ),
+                meta: reactNative ? `${classes} · ${strings.hermes.badge}` : classes,
                 project: projectFile.name,
               }}
             />
@@ -1012,6 +1038,17 @@ export function App() {
                     message={projectFile.notice}
                     onDismiss={() => {
                       setNoticed(projectFile.session);
+                    }}
+                  />
+                </div>
+              )}
+              {reactNative && projectFile.session !== rnNoticed && (
+                <div className={styles.notice}>
+                  <ReactNativeNotice
+                    app={reactNative}
+                    onOpen={openBundle}
+                    onDismiss={() => {
+                      setRnNoticed(projectFile.session);
                     }}
                   />
                 </div>
@@ -1110,6 +1147,7 @@ export function App() {
                     onCalls={showCalls}
                     onCallGraph={showCallGraph}
                     onShowTable={showTable}
+                    hermesOf={hermesOf}
                     onJump={(to) => {
                       record(visit(historyHere, codePane.current?.here() ?? null, to));
                     }}

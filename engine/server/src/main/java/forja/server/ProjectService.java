@@ -1,5 +1,6 @@
 package forja.server;
 
+import forja.adapter.HermesFormatException;
 import forja.adapter.InputException;
 import forja.adapter.JadxProject;
 import forja.adapter.NoCodeException;
@@ -12,6 +13,8 @@ import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeParams;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.ErrorCodes;
+import forja.protocol.HermesContentParams;
+import forja.protocol.HermesContentResult;
 import forja.protocol.MethodCallsParams;
 import forja.protocol.MethodCallsResult;
 import forja.protocol.MethodCfgParams;
@@ -76,8 +79,8 @@ import org.slf4j.LoggerFactory;
  * The open project: {@code project/open}, {@code project/close}, {@code tree/children}, {@code
  * tree/filter}, {@code class/code}, {@code class/smali}, {@code class/calls}, {@code method/calls},
  * {@code method/signature}, {@code method/cfg}, {@code resource/content}, {@code resource/strings},
- * {@code node/usages}, {@code node/usagesIn}, {@code symbols/search}, {@code search/names}, {@code
- * search/text} and {@code trace/*}. One project at a time.
+ * {@code hermes/content}, {@code node/usages}, {@code node/usagesIn}, {@code symbols/search},
+ * {@code search/names}, {@code search/text} and {@code trace/*}. One project at a time.
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
@@ -619,6 +622,30 @@ public final class ProjectService {
     }
 
     /**
+     * The functions and strings of a Hermes bytecode file (S3-14), a slice at a time. Nothing is
+     * decompiled: it runs on the shared workers.
+     */
+    @JsonRequest("hermes/content")
+    public CompletableFuture<HermesContentResult> hermes(HermesContentParams params) {
+        if (params == null
+                || params.nodeId() == null
+                || !NodeIds.isResource(params.nodeId())
+                || params.from() < 0) {
+            return invalidParams("hermes/content needs a resource file (res:…) and a row.");
+        }
+        String id = params.nodeId();
+        int from = params.from();
+        CompletableFuture<HermesContentResult> answer =
+                tasks.submit(
+                        "Hermes " + id,
+                        null,
+                        ctx -> withProject(p -> p.hermes(id, from, ctx::checkCancelled)));
+        slow.add(answer);
+        answer.whenComplete((r, e) -> slow.remove(answer));
+        return answer;
+    }
+
+    /**
      * The classes that use a class, a method or a field (S2-04). Quick: jadx knows them from
      * loading, so it runs on the shared workers.
      */
@@ -764,7 +791,8 @@ public final class ProjectService {
                             facts.sha256(),
                             project.classCount(),
                             millis,
-                            JadxProject.jadxVersion());
+                            JadxProject.jadxVersion(),
+                            project.reactNative());
             var result = new OpenProjectResult(summary, project.roots());
             ctx.checkCancelled(); // last chance before answering
             log.info("Opened {}: {} classes in {} ms", facts.name(), project.classCount(), millis);
@@ -821,6 +849,8 @@ public final class ProjectService {
             throw Lifecycle.error(ErrorCodes.NODE_NOT_FOUND, e.getMessage());
         } catch (NoCodeException e) {
             throw Lifecycle.error(ErrorCodes.NO_CODE, e.getMessage());
+        } catch (HermesFormatException e) {
+            throw Lifecycle.error(ErrorCodes.INPUT_UNREADABLE, e.getMessage());
         } catch (UnknownTraceException e) {
             throw Lifecycle.error(ErrorCodes.TRACE_NOT_FOUND, e.getMessage());
         } finally {

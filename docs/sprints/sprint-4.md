@@ -56,6 +56,10 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-24 | **Vuelven como mucho 500 ramas abiertas del árbol,** mostradas de 300 en 300 filas | Sin tope: con 2.000 ramas de Binary Eye la ventana iba a tirones diez segundos | `MAX_EXPANDED` en `shared/project-file.ts` y `RESTORE_ROWS` en `tree-store.ts` |
 | 2026-12-24 | **Desplazarse por el código no guarda por sí solo:** la primera línea a la vista va con el siguiente cambio, o al salir | Guardar a cada desplazamiento: escribiría el fichero sin parar | `useWorkSync.ts` |
 | 2026-12-24 | **Las pestañas de grafos no vuelven todavía** (#141) | Meterlas en #29: hay que decidir qué se guarda de cada una | #141 |
+| 2026-12-24 | **#96 se entrega en dos partes.** Primera: el aviso y las tablas de cadenas y funciones. Quedan para otra la búsqueda global dentro de Hermes y las marcas en los grafos | Esperar a tenerlo todo: la parte que más ayuda ya está, y el resto toca la búsqueda y los grafos | #96 sigue abierto |
+| 2026-12-24 | **El lector de Hermes es nuestro y no lee instrucciones.** Comprueba cada tamaño antes de leer: el fichero es hostil | Usar una herramienta existente: habría que repartir otro programa y confiar en que aguante un fichero malicioso | `HermesFile.java` |
+| 2026-12-24 | **Si la estructura del fichero no cuadra, se dice y no se enseña nada** | Enseñar lo que salga: serían nombres inventados | `HermesFile.java` |
+| 2026-12-24 | **Hasta 64 MB por fichero, 200.000 filas por tabla y 10.000 caracteres por cadena,** y se avisa si se corta | Sin topes: un APK hostil agotaría la memoria | `HermesFile.java` |
 
 ## Seguimiento
 
@@ -70,3 +74,4 @@ La fila de #36 está en el [Sprint 3](sprint-3.md#seguimiento), que es donde se 
 | 2026-12-24 | #37 Recuperación del motor | Hecho | Si el motor se cae, el código, las pestañas, el árbol y las notas siguen en pantalla ([parado](screens/sprint-4/s3-11-engine-stopped.png)), y "Restart engine" reabre el mismo APK sin cambiar de pantalla ([reabriendo](screens/sprint-4/s3-11-engine-reopening.png)). Probado matando el proceso; la falta de memoria, solo con pruebas unitarias. |
 | 2026-12-24 | #90 y #123, mantenimiento | Hecho | En "Go to class or symbol" el texto llega al contraste mínimo ([captura](screens/sprint-4/90-go-to-symbol.png)), y un fichero con una clase ya no dice "1 classes". |
 | 2026-12-24 | #29 Restaurar la sesión | Hecho | Al reabrir un APK vuelven el árbol, con sus ramas, su selección y su filtro, y la línea que se veía en cada pestaña ([captura](screens/sprint-4/s3-03-session.png)). Una clase que ya no está lo dice y se puede cerrar. Las pestañas de grafos quedan en #141. |
+| 2026-12-24 | #96 React Native y Hermes | Primera parte hecha | Al abrir una app React Native se avisa y se ofrece su bundle ([aviso](screens/sprint-4/s3-14-notice.png)). Un fichero Hermes se abre como tabla de cadenas ([captura](screens/sprint-4/s3-14-strings.png)) o de funciones ([captura](screens/sprint-4/s3-14-functions.png)), con filtro y copia. Probado con cuatro versiones del formato (84, 94, 96 y 98), con ficheros nuestros: **falta probarlo con una app de verdad.** |

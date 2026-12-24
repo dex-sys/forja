@@ -57,14 +57,14 @@ export interface TableSnapshot {
 
 const EMPTY: Loaded = { rows: [], status: 'idle', total: null, left: 0, unread: 0, error: null };
 
-const identity = (count: number): Shown => ({
+export const identity = (count: number): Shown => ({
   count,
   at: (position) => position,
   positionOf: (row) => (row >= 0 && row < count ? row : -1),
 });
 
 /** `matches` is in order, and only grows past `count`. */
-const among = (matches: readonly number[], count: number): Shown => ({
+export const among = (matches: readonly number[], count: number): Shown => ({
   count,
   at: (position) => matches[position] ?? -1,
   positionOf: (row) => {
@@ -81,6 +81,9 @@ const among = (matches: readonly number[], count: number): Shown => ({
 
 /** Numbers every request of the table's: what one is cancelled by. */
 let requests = 0;
+
+/** A request's number. The strings and Hermes's tables share the service that cancels by it. */
+export const nextRequest = (): number => ++requests;
 
 export class TableStore {
   readonly #api: TableApi;
@@ -143,7 +146,7 @@ export class TableStore {
   }
 
   async #load(locale: string): Promise<void> {
-    const request = ++requests;
+    const request = nextRequest();
     this.#asking = { request, locale };
     let loaded: Loaded = { ...(this.#cache.get(locale) ?? EMPTY), status: 'loading', error: null };
     this.#put(locale, loaded);

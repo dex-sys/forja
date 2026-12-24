@@ -944,6 +944,54 @@ export const strings = {
     filterFailed: (message: string) => `Could not filter: ${message}`,
     loadFailed: (message: string) => `Could not open this branch of the tree. ${message}`,
   },
+  /** A React Native app (S3-14): the notice, and the tables of a Hermes file. */
+  hermes: {
+    notice: {
+      before: 'This is a React Native app: its logic is in ',
+      after: (kind: string) => ` (${kind}), not in the Java code.`,
+      hermes: (version: number | null) =>
+        version === null ? 'Hermes bytecode' : `Hermes bytecode ${String(version)}`,
+      javascript: 'plain JavaScript',
+      unknown: 'in a format Forja does not know',
+      noBundle: 'This is a React Native app, but no bundle was found in the APK.',
+      open: 'Open it',
+    },
+    /** In the header, after the APK's classes. */
+    badge: 'React Native',
+    region: 'Hermes bytecode',
+    tables: 'Table',
+    strings: 'Strings',
+    stringsHint: 'The strings of the file',
+    functions: 'Functions',
+    functionsHint: 'The functions of the file',
+    filterStrings: 'Filter strings',
+    filterFunctions: 'Filter functions',
+    index: 'Index',
+    text: 'Text',
+    kind: 'Kind',
+    identifier: 'identifier',
+    string: 'string',
+    number: 'Number',
+    name: 'Name',
+    params: 'Parameters',
+    size: 'Size (bytes)',
+    offset: 'Offset',
+    summary: (
+      version: number,
+      functions: number,
+      shownFunctions: string,
+      count: number,
+      shownStrings: string,
+    ) =>
+      `Hermes bytecode ${String(version)} · ${shownFunctions} ${functions === 1 ? 'function' : 'functions'} · ${shownStrings} ${count === 1 ? 'string' : 'strings'}`,
+    loading: 'Reading the file…',
+    none: 'The file has none.',
+    noMatch: (query: string) => `Nothing matches “${query}”.`,
+    cut: 'Some rows are left out or shortened: the tables have limits.',
+    early: 'Nothing copied yet: the file is still being read. Copy again once it is all here.',
+    failed: (error: string) => `The file could not be read: ${error}`,
+    unfinished: 'The file was not all read.',
+  },
   /** A file of the APK that is not text (S2-10): its image, or a card that says what it is. */
   resource: {
     /** Its size in pixels. */

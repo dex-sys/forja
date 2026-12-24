@@ -20,6 +20,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   también de otra clase, y dicen "Bookmark 3 of 12". El panel de notas tiene ahora dos lados, Notes y
   Bookmarks (Ctrl+Mayús+B): Intro salta, F2 le pone nombre y Suprimir borra. Se guardan con el proyecto y
   comparten Ctrl+Z y Ctrl+Mayús+Z con las notas.
+- **React Native y Hermes** (S3-14, primera parte): al abrir una app React Native se avisa de que su lógica
+  está en el bundle y de qué tipo es, con «Open it». El bytecode Hermes (probado con las versiones 84, 94, 96
+  y 98) se abre como dos tablas, cadenas y funciones (nombre, parámetros, tamaño y posición), con filtro y
+  copia; el JavaScript sin compilar, como texto. La búsqueda global aún no mira dentro de Hermes.
 - **Copiar como hook de Frida** (S3-06): Ctrl+Mayús+H sobre un método (o clic derecho, o el menú Edit) copia
   un script `Java.perform` que lo engancha con sus nombres originales y su sobrecarga exacta, también
   constructores, estáticos y clases internas, y registra los argumentos y lo que devuelve. No se ha probado
