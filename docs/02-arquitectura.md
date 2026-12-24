@@ -152,6 +152,22 @@ abajo.
 **Llamadas de una clase, S2-18.** `class/calls(classId)` devuelve las funciones de la clase, las que
 las llaman, las que llaman y las aristas entre ellas. Se explica en «Llamadas de una clase», más abajo.
 
+**Hook de Frida, S3-06.** `method/signature(methodId)` devuelve un método como hay que nombrarlo al
+ejecutarse: clase, nombre y tipos originales (los de `.overload`), si es estático, abstracto, nativo,
+constructor o `<clinit>`, cuántos se llaman igual y si otro toma lo mismo y devuelve otra cosa
+(`sameParams`). Sale de `MethodInfo`, sin decompilar. Protocolo 0.17.
+- **El script lo escribe el renderer** (`code/frida-hook.ts`, puro). Los nombres vienen de un APK que puede ser
+  hostil: todos pasan por una función que los deja como literal de JavaScript en ASCII imprimible, también en
+  el comentario, y los miembros se piden con corchetes.
+- **Con `sameParams`** (por ejemplo, un método puente) `.overload` elegiría el primero: el script busca en
+  `.overloads` el que además devuelve ese tipo. Frida llama `java.lang.Object` a lo que en el código es un
+  tipo genérico (`T extends View`), también en los parámetros de un constructor (`isGeneric`): si no hay uno
+  exacto valen esos nombres, y si quedan varios se enganchan todos y se dice.
+- **Un método que empieza por `$` o se llama `class`** se pide con `$find`: Frida se guarda esos nombres.
+- **Va al portapapeles por el evento `copy`** (`code/copy-text.ts`): la sesión deniega la Clipboard API. Una
+  respuesta que llega tarde, con otra clase en pantalla u otro hook pedido, no copia nada.
+- **Sin probar en un dispositivo:** las pruebas ejecutan el script contra un `Java` falso.
+
 **Llamadas alrededor de un método, S2-19.** `method/calls(shown, open, way, more)` recibe las funciones que
 hay en pantalla y, si `open` es una de ellas, añade hasta `more` (100 como mucho) de las que la llaman
 (`way: callers`) o de las que llama (`callees`). Devuelve primero las de `shown`, en su orden, todas las

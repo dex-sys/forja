@@ -1,11 +1,16 @@
 import type { ProjectState } from '@shared/project';
 import {
+  ErrorCodes,
   Methods,
   type ClassCodeResult,
+  type MethodSignatureResult,
   type ProjectSummary,
   type ResourceContentResult,
 } from '@shared/protocol';
 import { isCancelled, type TreeEngine } from './tree-service';
+
+const isUnknown = (e: unknown) =>
+  typeof e === 'object' && e !== null && 'code' in e && e.code === ErrorCodes.NodeNotFound;
 
 /**
  * Decompiled code (and smali, S2-09) of the open project, for the renderer. Like the tree, it answers for the
@@ -45,6 +50,24 @@ export class CodeService {
    */
   resourceContent(nodeId: string): Promise<ResourceContentResult | null> {
     return this.#code<ResourceContentResult>(Methods.resourceContent, { nodeId });
+  }
+
+  /**
+   * A method as a Frida script names it (S3-06); `'unknown'` if it is not one of the APK, `null`
+   * if the project changed. It is beside the code on screen: neither cancels the other.
+   */
+  async signature(methodId: string): Promise<MethodSignatureResult | 'unknown' | null> {
+    const project = this.#openProject();
+    try {
+      const result = await this.#engine.request<MethodSignatureResult>(Methods.methodSignature, {
+        methodId,
+      });
+      return this.#stillOpen(project) ? result : null;
+    } catch (e) {
+      if (!this.#stillOpen(project)) return null;
+      if (isUnknown(e)) return 'unknown';
+      throw e;
+    }
   }
 
   async #code<T = ClassCodeResult>(

@@ -62,6 +62,7 @@ export const strings = {
     flow: 'Show flow graph',
     calls: 'Show calls in the class',
     callGraph: 'Show call graph',
+    fridaHook: 'Copy as Frida hook',
     filter: 'Filter classes and files',
     nextArea: 'Next area',
     previousArea: 'Previous area',
@@ -199,6 +200,7 @@ export const strings = {
       closeOthers: 'Close the other tabs',
       switchView: 'Switch between Java and smali',
       copy: 'Copy the selection',
+      fridaHook: 'Copy a method as a Frida hook',
       selectAll: 'Select all the code',
       contextMenu: 'Open the actions menu',
       traceMove: 'Next function or block that way',
@@ -345,6 +347,17 @@ export const strings = {
       editNote: 'Edit the note…',
       callGraph: 'Show call graph',
       copy: 'Copy',
+      fridaHook: 'Copy as Frida hook',
+    },
+    /** What "Copy as Frida hook" says (S3-06). */
+    hook: {
+      copied: (name: string) => `Hook of ${name} copied.`,
+      failed: (name: string) => `Could not copy the hook of ${name}. Try again.`,
+      noMethod: 'Put the caret in a method, or on its name, to copy its Frida hook.',
+      outside: (name: string) =>
+        `A Frida hook is made for a method of the APK, and ${name} is not one.`,
+      abstract: (name: string) => `${name} is abstract: it has no body to hook.`,
+      staticInit: 'Frida cannot hook a static initialiser (<clinit>).',
     },
     /** A symbol jadx left out of the code (a synthetic method, say): its class opens instead. */
     notInCode: (name: string) => `${name} is not in the decompiled code. Showing its class.`,

@@ -106,6 +106,7 @@ test('without a project the menus list everything and disable what cannot be don
     File: ['Save project', 'Save project as…', 'Export the trace…', 'Export the image…'],
     Edit: [
       'Copy',
+      'Copy as Frida hook',
       'Select all',
       'Add a note…',
       'Undo the last note change',
@@ -274,7 +275,7 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   // calls can be shown: they need no name under the caret.
   expect(await disabled(page, '36-menu-project')).toEqual({
     File: ['Export the trace…', 'Export the image…'],
-    Edit: ['Copy', 'Undo the last note change', 'Redo the note change'],
+    Edit: ['Copy', 'Copy as Frida hook', 'Undo the last note change', 'Redo the note change'],
     View: ['Close usages panel'],
     Go: [
       'Back',

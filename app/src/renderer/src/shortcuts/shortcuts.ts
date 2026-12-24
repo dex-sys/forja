@@ -89,6 +89,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('undo', 'code', [['Ctrl', 'Z']], WHERE.notTyping),
   entry('redo', 'code', [['Ctrl', 'Shift', 'Z']], WHERE.notTyping),
   entry('copy', 'code', [['Ctrl', 'C']], WHERE.code),
+  entry('fridaHook', 'code', [['Ctrl', 'Shift', 'H']], WHERE.code),
   entry('selectAll', 'code', [['Ctrl', 'A']], WHERE.code),
   entry('contextMenu', 'code', [['Shift', 'F10'], ['Menu']], WHERE.codeAndTabs),
 
@@ -228,10 +229,16 @@ export function filterShortcuts(query: string): readonly Shortcut[] {
     .replace(/(?<=[^\s+])\s*\+\s*(?=\S)/g, ' ')
     .split(/\s+/)
     .filter(Boolean);
+  // Beside Ctrl, Shift or Alt a lone letter is a key: "ctrl f" is not every Ctrl action with a
+  // word in F.
+  const keys = words.some((w) => ['ctrl', 'control', 'shift', 'alt'].includes(w));
   return SHORTCUTS.filter((s) => {
     const text = [s.label, strings.shortcuts.groups[s.group], s.where ?? ''].join(' ').toLowerCase();
     return s.keys.some((combo) =>
-      words.every((w) => textHas(text, w) || combo.some((cap) => capHas(cap, w))),
+      words.every(
+        (w) =>
+          (!(keys && w.length === 1) && textHas(text, w)) || combo.some((cap) => capHas(cap, w)),
+      ),
     );
   });
 }

@@ -335,6 +335,16 @@ Del PO:
 
 Fuera: notas en recursos o en el manifiesto, en los bloques del grafo de flujo y exportarlas.
 
+### S3-06 · Criterios de aceptación
+
+1. "Copy as Frida hook" (Ctrl+Mayús+H, clic derecho o el menú Edit) copia el hook del método nombrado bajo el
+   cursor, o del que lo contiene, en Java y en smali.
+2. El script usa los nombres originales, el `.overload(…)` exacto, `$init` en los constructores y `$` en las
+   clases internas, y registra los argumentos y el valor devuelto.
+3. Ningún nombre del APK puede ejecutar nada en el script.
+4. Un método abstracto, `<clinit>` o de fuera del APK no tiene hook, y se dice por qué.
+5. Probado con fixtures contra un `Java` falso; falta probarlo en un dispositivo.
+
 ---
 
 ## Backlog futuro: épicas "Ambicioso" (no se implementan ahora)

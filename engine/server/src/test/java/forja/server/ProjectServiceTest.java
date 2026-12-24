@@ -18,6 +18,7 @@ import forja.protocol.FlowLine;
 import forja.protocol.InitializeParams;
 import forja.protocol.MethodCallsParams;
 import forja.protocol.MethodCfgParams;
+import forja.protocol.MethodSignatureParams;
 import forja.protocol.NodeDescribeParams;
 import forja.protocol.NodeKind;
 import forja.protocol.NoteAnchor;
@@ -620,6 +621,29 @@ class ProjectServiceTest {
         }
         for (String id : new String[] {"LNope;", "nope", HELLO + "-><init>()V"}) {
             assertThat(errorCode(h.engine.classCalls(new ClassCallsParams(id))))
+                    .as(id)
+                    .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
+        }
+    }
+
+    @Test
+    void servesTheSignatureOfAMethod() throws Exception {
+        String greet = HELLO + "->greet(Ljava/lang/String;)Ljava/lang/String;";
+        var ask = new MethodSignatureParams(greet);
+        assertThat(errorCode(h.engine.methodSignature(ask))).isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+
+        var signature = h.engine.methodSignature(ask).get(30, SECONDS);
+        assertThat(signature.name()).isEqualTo("greet");
+        assertThat(signature.params()).containsExactly("java.lang.String");
+        assertThat(signature.returns()).isEqualTo("java.lang.String");
+
+        for (var params : new MethodSignatureParams[] {null, new MethodSignatureParams(null)}) {
+            assertThat(errorCode(h.engine.methodSignature(params)))
+                    .isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
+        for (String id : new String[] {"nope", "LNope;->a()V", HELLO, HELLO + "->nope()V"}) {
+            assertThat(errorCode(h.engine.methodSignature(new MethodSignatureParams(id))))
                     .as(id)
                     .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
         }

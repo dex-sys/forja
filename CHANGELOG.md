@@ -6,6 +6,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Copiar como hook de Frida** (S3-06): Ctrl+Mayús+H sobre un método (o clic derecho, o el menú Edit) copia
+  un script `Java.perform` que lo engancha con sus nombres originales y su sobrecarga exacta, también
+  constructores, estáticos y clases internas, y registra los argumentos y lo que devuelve. No se ha probado
+  todavía en un dispositivo. Úsalo solo en aplicaciones que tengas permiso para probar.
+- Atajos: en el filtro, una letra suelta junto a Ctrl, Mayús o Alt es una tecla, no una palabra.
 - **Notas en el código** (S3-05): `;` sobre una línea, como en IDA (o clic derecho, o el menú Edit), abre una
   caja ahí mismo; Intro guarda, Mayús+Intro hace otra línea y Esc cancela. La nota se ve al final de su línea,
   en Java y en smali, atada al símbolo y no al número de línea: sigue en su sitio al cerrar y abrir Forja y

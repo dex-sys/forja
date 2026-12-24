@@ -460,6 +460,7 @@ handleFromApp(TreeChannels.children, appUrl, parseNodeIdArgs, (id) => tree.child
 handleFromApp(TreeChannels.filter, appUrl, parseFilterArgs, (query) => tree.filter(query));
 handleFromApp(CodeChannels.classCode, appUrl, parseNodeIdArgs, (id) => code.classCode(id));
 handleFromApp(CodeChannels.classSmali, appUrl, parseNodeIdArgs, (id) => code.classSmali(id));
+handleFromApp(CodeChannels.signature, appUrl, parseNodeIdArgs, (id) => code.signature(id));
 handleFromApp(CodeChannels.resourceContent, appUrl, parseNodeIdArgs, (id) =>
   code.resourceContent(id),
 );

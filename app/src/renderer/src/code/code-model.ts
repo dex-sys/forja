@@ -383,6 +383,24 @@ export function externalCallAt(
   return null;
 }
 
+/** `invoke-virtual {v0, p1}, Ljava/lang/String;->concat(`: what a smali line calls. */
+const SMALI_CALL = /^\s*invoke-\S+ \{[^}]*\}, [^\s"]+?->([^\s("]+)\(/;
+
+/** The same in smali: the name in an `invoke` line, where the code does not annotate it. */
+export function externalSmaliCallAt(
+  code: string,
+  pos: number,
+): { readonly start: number; readonly end: number; readonly name: string } | null {
+  const from = code.lastIndexOf('\n', pos - 1) + 1;
+  const to = code.indexOf('\n', pos);
+  const found = SMALI_CALL.exec(code.slice(from, to < 0 ? undefined : to));
+  const name = found?.[1];
+  if (!found || name === undefined) return null;
+  const end = from + found[0].length - 1;
+  const start = end - name.length;
+  return pos >= start && pos <= end ? { start, end, name } : null;
+}
+
 /** The value to trace at `pos`: `a`'s, or, where the code has no annotation, an external call's. */
 export function traceSymbolOf(
   code: string,

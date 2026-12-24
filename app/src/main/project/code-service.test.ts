@@ -132,4 +132,31 @@ describe('CodeService', () => {
     await expect(service.classCode('Lcom/a/A;')).rejects.toThrow('No APK is open.');
     expect(calls).toHaveLength(0);
   });
+
+  it('asks for a signature without cancelling the code on screen (S3-06)', async () => {
+    const { service, calls, setState } = setup();
+    const code = service.classCode('Lcom/a/A;');
+    const answer = service.signature('Lcom/a/A;->m()V');
+    expect(calls[1]).toMatchObject({
+      method: 'method/signature',
+      params: { methodId: 'Lcom/a/A;->m()V' },
+    });
+    expect(calls[0]?.signal?.aborted).toBe(false);
+    calls[0]?.resolve(CODE);
+    calls[1]?.resolve({ name: 'm' });
+    await expect(code).resolves.toEqual(CODE);
+    await expect(answer).resolves.toEqual({ name: 'm' });
+
+    const unknown = service.signature('La/Out;->m()V');
+    calls[2]?.reject({ code: ErrorCodes.NodeNotFound, message: 'Unknown node' });
+    await expect(unknown).resolves.toBe('unknown');
+    const failed = service.signature('Lcom/a/A;->m()V');
+    calls[3]?.reject(new Error('Internal engine error'));
+    await expect(failed).rejects.toThrow('Internal engine error');
+
+    const late = service.signature('Lcom/a/A;->m()V');
+    setState(openState(summary('b.apk')));
+    calls[4]?.resolve({ name: 'm' });
+    await expect(late).resolves.toBeNull();
+  });
 });

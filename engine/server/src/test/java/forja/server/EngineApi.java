@@ -71,6 +71,10 @@ public interface EngineApi {
     CompletableFuture<forja.protocol.MethodCfgResult> methodCfg(
             forja.protocol.MethodCfgParams params);
 
+    @JsonRequest("method/signature")
+    CompletableFuture<forja.protocol.MethodSignatureResult> methodSignature(
+            forja.protocol.MethodSignatureParams params);
+
     @JsonRequest("note/anchor")
     CompletableFuture<forja.protocol.NoteAnchor> noteAnchor(forja.protocol.NoteAnchorParams params);
 

@@ -74,6 +74,9 @@ public final class Methods {
     /** The calls around the functions of a graph opened by hand (S2-19). */
     public static final String METHOD_CALLS = "method/calls";
 
+    /** A method as a Frida script names it (S3-06). */
+    public static final String METHOD_SIGNATURE = "method/signature";
+
     /** The Unicode names of some characters, to tell the look-alikes apart (S2-21). */
     public static final String TEXT_CHARACTERS = "text/characters";
 

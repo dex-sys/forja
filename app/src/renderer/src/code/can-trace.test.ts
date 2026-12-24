@@ -1,6 +1,6 @@
 import type { AnnotationKind, CodeAnnotation } from '@shared/protocol';
 import { describe, expect, it } from 'vitest';
-import { canTrace, externalCallAt, traceSymbolOf } from './code-model';
+import { canTrace, externalCallAt, externalSmaliCallAt, traceSymbolOf } from './code-model';
 
 const at = (kind: AnnotationKind, nodeId = 'x', declaration = false): CodeAnnotation => [
   4, 8, kind, nodeId, declaration,
@@ -93,5 +93,26 @@ describe('a call with no annotation', () => {
   it('is not looked for where there is an annotation', () => {
     const annotation: CodeAnnotation = [2, 5, 'method', 'La;->run()V', false];
     expect(traceSymbolOf('a.run();', annotation, 'java', 3)).toBeNull();
+  });
+});
+
+describe('the outside call of a smali line', () => {
+  const found = (marked: string) =>
+    externalSmaliCallAt(marked.replace('^', ''), marked.indexOf('^'))?.name ?? null;
+
+  it('takes the name of what an invoke line calls, from its start to its end', () => {
+    const call = 'nop\n    invoke-virtual {v0, p1}, Ljava/lang/String;->';
+    expect(found(`${call}^concat(Ljava/lang/String;)Ljava/lang/String;\n    nop`)).toBe('concat');
+    expect(found(`${call}concat^(Ljava/lang/String;)Ljava/lang/String;`)).toBe('concat');
+    expect(found('invoke-direct/range {v0 .. v7}, La/B;-><in^it>(I)V')).toBe('<init>');
+    expect(found('invoke-virtual {v0}, [I->cl^one()Ljava/lang/Object;')).toBe('clone');
+  });
+
+  it('takes nothing else', () => {
+    expect(found('invoke-virtual {v0}, Ljava/la^ng/String;->trim()V')).toBeNull();
+    expect(found('invoke-virtual {v0}, Ljava/lang/String;->trim()^V')).toBeNull();
+    expect(found('const-string v0, "invoke-virtual {v0}, La;->tr^im()V"')).toBeNull();
+    expect(found('iget-object v0, p0, La;->na^me:I')).toBeNull();
+    expect(found('\n^\n')).toBeNull();
   });
 });
