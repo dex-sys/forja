@@ -56,6 +56,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   sus letras. El SVG no lleva código ni pide nada a la red. Un grafo enorme sale a menor tamaño y lo dice.
 
 ### Corregido
+- El rastreo de un dato y los grafos de llamadas ya no se paran en una función a la que se llama desde una
+  clase interna o una lambda: el compilador pone una función suya en medio (`access$…`) y se perdía (#131).
 - Un menú de la barra abierto justo después de cerrar otro ya no se cierra solo.
 - La ventana ya no se detiene más de 50 ms durante una búsqueda global (#88): el motor cede la CPU a la
   ventana y sus respuestas llevan 1.000 sitios como mucho.

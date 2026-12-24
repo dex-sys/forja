@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * How the functions of a project call each other and share their fields, as a trace asks for it:
  * which functions a call may run, who calls a function, and who writes and reads a field. Read from
- * the bytecode on demand; jadx says which methods to look in (its lists of uses).
+ * the bytecode on demand; {@link UseLists} says which methods to look in.
  *
  * <p>Not thread-safe, but for {@link Hierarchy}, which the traces of a project share.
  */
@@ -220,6 +220,7 @@ final class TraceCode {
 
     private final Hierarchy hierarchy;
     private final OutsideCalls outsideCalls;
+    private final UseLists used;
     private final Bridges bridges = new Bridges(this::of);
     private final Map<MethodNode, MethodCode> codes =
             new LinkedHashMap<>(256, 0.75f, true) {
@@ -232,9 +233,10 @@ final class TraceCode {
     private final Map<MethodNode, Sites> callers = new HashMap<>();
     private final Map<FieldNode, Sites> uses = new HashMap<>();
 
-    TraceCode(Hierarchy hierarchy, OutsideCalls outsideCalls) {
+    TraceCode(Hierarchy hierarchy, OutsideCalls outsideCalls, UseLists used) {
         this.hierarchy = hierarchy;
         this.outsideCalls = outsideCalls;
+        this.used = used;
     }
 
     MethodCode of(MethodNode mth) {
@@ -602,7 +604,7 @@ final class TraceCode {
             Set<MethodNode> all = Usages.overridden(m);
             all.add(m);
             for (MethodNode o : all) {
-                in.addAll(o.getUseIn());
+                in.addAll(used.of(o));
                 in.add(o); // jadx does not list the calls of a method to itself
             }
             // A class under this one may answer with it to an interface of its own.
@@ -640,7 +642,7 @@ final class TraceCode {
             for (ArgType i : c.getInterfaces()) {
                 ClassNode face = classOf(Hierarchy.type(i));
                 MethodNode m = face == null ? null : method(face, shortId, new HashSet<>());
-                if (m != null) out.addAll(m.getUseIn());
+                if (m != null) out.addAll(used.of(m));
             }
         }
         return out;
@@ -670,7 +672,7 @@ final class TraceCode {
                         fld,
                         f ->
                                 find(
-                                        new LinkedHashSet<>(f.getUseIn()),
+                                        new LinkedHashSet<>(used.of(f)),
                                         (code, i) -> {
                                             Insn insn = code.insns.get(i);
                                             if (insn.op != Op.FIELD_GET && insn.op != Op.FIELD_PUT)

@@ -53,6 +53,7 @@ final class Traces {
             new AtomicInteger(ThreadLocalRandom.current().nextInt(1, 1 << 30));
 
     private final RootNode root;
+    private final UseLists used;
     private final Function<ClassNode, ICodeInfo> codeOf;
     private final Function<ClassNode, String> smaliOf;
     private final Function<ClassNode, @Nullable ClassNode> listed;
@@ -68,16 +69,19 @@ final class Traces {
             };
 
     /**
+     * @param used made as the project was opened
      * @param codeOf the Java of a top-level class
      * @param smaliOf its smali
      * @param listed the top-level class of the tree that holds a class, or null
      */
     Traces(
             RootNode root,
+            UseLists used,
             Function<ClassNode, ICodeInfo> codeOf,
             Function<ClassNode, String> smaliOf,
             Function<ClassNode, @Nullable ClassNode> listed) {
         this.root = root;
+        this.used = used;
         this.codeOf = codeOf;
         this.smaliOf = smaliOf;
         this.listed = listed;
@@ -185,7 +189,7 @@ final class Traces {
     private TraceCode code() {
         if (code == null) {
             var hierarchy = new TraceCode.Hierarchy(root);
-            code = new TraceCode(hierarchy, new TraceCode.OutsideCalls(hierarchy));
+            code = new TraceCode(hierarchy, new TraceCode.OutsideCalls(hierarchy), used);
         }
         return code;
     }

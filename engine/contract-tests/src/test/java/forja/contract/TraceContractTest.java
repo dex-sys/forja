@@ -10,6 +10,7 @@ import forja.adapter.JadxProject;
 import forja.adapter.OpenListener;
 import forja.adapter.UnknownNodeException;
 import forja.adapter.UnknownTraceException;
+import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.CodeAnnotation;
 import forja.protocol.NodeKind;
@@ -317,6 +318,52 @@ class TraceContractTest {
                         "> Direct.end -> Direct.middle: return",
                         "> Direct.middle -> Direct.start: return",
                         "> Direct.start -> Direct.last: argument 1");
+    }
+
+    @Test
+    void whatAFunctionReturnsGoesOnThroughTheOneThatWrapsIt() {
+        TraceResult r = field("Accessed", "data:Ljava/lang/String;");
+        assertThat(edges(r))
+                .contains(
+                        "> Accessed.plain -> Accessed.wrapped: return",
+                        "> Accessed.access$getData$p -> Accessed.Inner.kept: return");
+    }
+
+    @Test
+    void whatIsReturnedThroughAFunctionOfTheCompiler() {
+        // Decompiling the class makes jadx forget that access$build calls build, and who calls it.
+        assertThat(code("Accessed").code()).contains("return Accessed.this.build();");
+        TraceResult r = variable("Accessed", "build()Ljava/lang/String;", "str");
+        assertThat(nodes(r))
+                .contains("Accessed.build, the start", "Accessed.access$build")
+                .anyMatch(n -> n.startsWith("Accessed.Inner.built"));
+        assertThat(edges(r))
+                .contains(
+                        "> Accessed.build -> Accessed.access$build: return",
+                        "> Accessed.access$build -> Accessed.Inner.built: return");
+    }
+
+    @Test
+    void theCallsOfAClassHaveTheFunctionsOfTheCompilerToo() {
+        code("Accessed");
+        ClassCallsResult r = project.classCalls(PKG + "Accessed;", NEVER);
+        assertThat(r.edges())
+                .extracting(
+                        e -> r.nodes().get(e.from()).name() + " " + r.nodes().get(e.to()).name())
+                .contains("access$build build", "built access$build", "kept access$getData$p");
+    }
+
+    @Test
+    void whoCallsAFunctionThroughOneOfTheCompiler() {
+        code("Accessed");
+        String build = PKG + "Accessed;->build()Ljava/lang/String;";
+        String access = PKG + "Accessed;->access$build(" + PKG + "Accessed;)Ljava/lang/String;";
+        assertThat(project.methodCalls(List.of(build), build, true, 100, NEVER).nodes())
+                .extracting(n -> n.name())
+                .containsExactly("build", "access$build");
+        assertThat(project.methodCalls(List.of(access), access, true, 100, NEVER).nodes())
+                .extracting(n -> n.name())
+                .containsExactly("access$build", "built");
     }
 
     @Test
