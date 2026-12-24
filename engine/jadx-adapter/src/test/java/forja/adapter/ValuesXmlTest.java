@@ -53,6 +53,14 @@ class ValuesXmlTest {
     }
 
     @Test
+    void manyEscapedCharactersAreReadWhole() {
+        // Java stops at 100,000 entities unless told otherwise.
+        String one = "<string name=\"a\">" + "&lt;&amp;".repeat(50) + "</string>\n";
+        assertThat(read("<resources>\n" + one.repeat(2_000) + "</resources>")).isTrue();
+        assertThat(rows).hasSize(2_000);
+    }
+
+    @Test
     void whatComesBeforeAMistakeIsKept() {
         assertThat(read("<resources>\n<string name=\"a\">x</string>\n<string name=")).isFalse();
         assertThat(rows).containsExactly(tuple("a", "x", 2));

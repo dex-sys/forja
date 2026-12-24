@@ -103,13 +103,34 @@ export function rowMatches(row: StringRow, needle: Needle, where: FilterIn): boo
 
 /** The characters of a value that draw nothing: only those are marked, as in the code. */
 export function unseenSpans(text: string): Span[] {
-  const out: Span[] = [];
+  const out: [number, number][] = [];
   let at = 0;
   for (const char of text) {
-    if (isUnseen(char)) out.push([at, at + char.length]);
-    at += char.length;
+    const end = at + char.length;
+    if (isUnseen(char)) {
+      const last = out.at(-1);
+      if (last?.[1] === at) last[1] = end;
+      else out.push([at, end]);
+    }
+    at = end;
   }
   return out;
+}
+
+/** The panel draws this many hidden characters of a value: each is an element of its own. */
+export const UNSEEN_DRAWN = 500;
+
+/** A value up to where it has too many hidden characters to draw, and how much is left out. */
+export function drawable(text: string): { text: string; left: number } {
+  let unseen = 0;
+  let at = 0;
+  for (const char of text) {
+    if (isUnseen(char) && ++unseen > UNSEEN_DRAWN) {
+      return { text: text.slice(0, at), left: text.length - at };
+    }
+    at += char.length;
+  }
+  return { text, left: 0 };
 }
 
 /** A cell draws this much of a value at most. */

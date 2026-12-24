@@ -322,6 +322,9 @@ export const strings = {
     value: 'Value',
     kind: { plural: 'plural', array: 'array' },
     cut: 'cut',
+    hidden: (n: string) =>
+      `${n} more characters are not drawn here: too many of them are hidden ones. The XML has them.`,
+    early: 'Nothing copied yet: the strings are still being read. Copy again once they are all here.',
     cutNote: 'Cut at 10,000 characters: the XML has it whole.',
     count: (n: number, formatted: string) => `${formatted} ${n === 1 ? 'string' : 'strings'}`,
     shown: (shown: string, total: string) => `${shown} of ${total}`,

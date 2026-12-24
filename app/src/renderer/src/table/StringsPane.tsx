@@ -32,6 +32,7 @@ import {
   COPY_SLICE,
   copyOf,
   copyOfMany,
+  drawable,
   referenceOf,
   resourceName,
   spanOf,
@@ -41,6 +42,7 @@ import {
 } from './table-model';
 import {
   currentOf,
+  isBusy,
   rangeOf,
   selectedRows,
   type TableSnapshot,
@@ -97,6 +99,8 @@ export function StringsPane({
   const input = useRef<HTMLInputElement>(null);
   const detail = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: store.scroll, height: 600 });
+  // Everything was to be copied before everything was here.
+  const [early, setEarly] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; row: number } | null>(null);
   // The row to focus once drawn.
   const toFocus = useRef<number | null>(null);
@@ -207,8 +211,11 @@ export function StringsPane({
   };
   const copy = () => {
     const picked = panelSelection();
-    const rows = selectedRows(store.snapshot());
+    const now = store.snapshot();
+    const rows = selectedRows(now);
+    setEarly(picked === '' && now.all && isBusy(now));
     if (picked !== '') copyText(picked);
+    else if (now.all && isBusy(now)) return;
     else if (rows.length > COPY_SLICE) {
       // The browser lets the page copy for a few seconds after the key: far more than it takes.
       void copyOfMany(rows).then(copyText);
@@ -321,7 +328,8 @@ export function StringsPane({
     loaded.status === 'loading'
       ? strings.table.reading(formatCount(loaded.rows.length), formatCount(total))
       : state.needle
-        ? strings.table.shown(formatCount(shown.count), formatCount(loaded.rows.length))
+        ? strings.table.shown(formatCount(shown.count), formatCount(loaded.rows.length)) +
+          (state.filtering ? '…' : '')
         : strings.table.count(loaded.rows.length, formatCount(loaded.rows.length));
   const empty =
     loaded.status === 'failed'
@@ -398,6 +406,11 @@ export function StringsPane({
       {loaded.unread > 0 && (
         <p className={cx(styles.notice)} role="note">
           {strings.table.unread}
+        </p>
+      )}
+      {early && isBusy(state) && (
+        <p className={cx(styles.notice)} role="alert">
+          {strings.table.early}
         </p>
       )}
       {loaded.status === 'failed' && (
@@ -545,6 +558,10 @@ const Row = memo(
           // The focus coming back must not undo a range.
           if (current !== index && anchor === null && !all) onSelect.select(index);
         }}
+        onMouseDown={(e) => {
+          // Its focus would select the row alone, and lose the range before the click.
+          if (e.shiftKey) e.preventDefault();
+        }}
         onClick={(e) => {
           onSelect.select(index, e.shiftKey);
           e.currentTarget.focus({ preventScroll: true });
@@ -593,13 +610,20 @@ const Row = memo(
     a.tabbable === b.tabbable,
 );
 
-function Whole({ text }: { readonly text: string }) {
+/** Drawn again only for another value, and not each time the list scrolls. */
+const Whole = memo(function Whole({ text }: { readonly text: string }) {
+  const part = drawable(text);
   return (
-    <p className={cx(styles.whole)} dir="auto">
-      <OddName text={text} names={unseenSpans(text)} />
-    </p>
+    <>
+      <p className={cx(styles.whole)} dir="auto">
+        <OddName text={part.text} names={unseenSpans(part.text)} />
+      </p>
+      {part.left > 0 && (
+        <p className={cx(styles.about)}>{strings.table.hidden(formatCount(part.left))}</p>
+      )}
+    </>
   );
-}
+});
 
 /** The selected row's whole value and, for another language, the default one. */
 function Detail({

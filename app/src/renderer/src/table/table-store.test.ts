@@ -4,6 +4,7 @@ import { copyOf } from './table-model';
 import {
   currentOf,
   FILTER_SLICE_MS,
+  isBusy,
   rangeOf,
   selectedRows,
   TableStore,
@@ -119,9 +120,11 @@ describe('the strings table', () => {
     vi.spyOn(performance, 'now').mockImplementation(() => (now += FILTER_SLICE_MS + 1));
     store.setFilter({ text: 's' });
     expect(store.snapshot().filtering).toBe(true);
+    expect(isBusy(store.snapshot())).toBe(true);
     expect(store.snapshot().shown.count).toBe(64);
     for (let i = 0; i < 40; i++) await settle();
     expect(store.snapshot().filtering).toBe(false);
+    expect(isBusy(store.snapshot())).toBe(false);
     expect(store.snapshot().shown.count).toBe(1000);
   });
 

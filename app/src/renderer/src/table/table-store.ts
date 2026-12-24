@@ -312,6 +312,10 @@ export function currentOf({ current, shown }: TableSnapshot): number | null {
   return shown.count > 0 ? shown.at(0) : null;
 }
 
+/** Rows are still to come, from the engine or from the filter. */
+export const isBusy = ({ loaded, filtering }: TableSnapshot): boolean =>
+  filtering || loaded.status === 'loading' || loaded.status === 'idle';
+
 /** The first and last position selected, or null with nothing to select. */
 export function rangeOf(state: TableSnapshot): readonly [number, number] | null {
   const { shown, anchor, all } = state;

@@ -60,8 +60,15 @@ export interface Run {
   readonly unseen: boolean;
 }
 
-const inside = (spans: readonly Span[], from: number, to: number) =>
-  spans.findIndex(([a, b]) => from < b && to > a);
+/** The span a piece is in, or -1; asked for in order, so that a long list is gone through once. */
+function insideOf(spans: readonly Span[]): (from: number, to: number) => number {
+  let i = 0;
+  return (from, to) => {
+    let span = spans[i];
+    while (span && span[1] <= from) span = spans[++i];
+    return span && span[0] < to ? i : -1;
+  };
+}
 
 /**
  * Cuts `text` by code point (surrogate pairs whole) into runs of the same kind: the matches and
@@ -69,11 +76,13 @@ const inside = (spans: readonly Span[], from: number, to: number) =>
  */
 export function runs(text: string, matches: readonly Span[], names: readonly Span[]): Run[] {
   const out: Run[] = [];
+  const match = insideOf(matches);
+  const nameOf = insideOf(names);
   let at = 0;
   for (const char of text) {
     const end = at + char.length;
-    const marked = inside(matches, at, end) >= 0;
-    const name = inside(names, at, end);
+    const marked = match(at, end) >= 0;
+    const name = nameOf(at, end);
     const odd = name >= 0 && (char.codePointAt(0) ?? 0) > 0x7f;
     const unseen = odd && isUnseen(char);
     const last = out.at(-1);

@@ -8,6 +8,7 @@ import {
   COPY_SLICE,
   copyOf,
   copyOfMany,
+  drawable,
   fold,
   LOOK_ALIKES,
   needleOf,
@@ -15,6 +16,7 @@ import {
   rowMatches,
   spanOf,
   tableLocaleOf,
+  UNSEEN_DRAWN,
   unseenSpans,
   type FilterIn,
 } from './table-model';
@@ -106,6 +108,14 @@ describe('what a row draws', () => {
 
   it('marks only what cannot be seen in a value', () => {
     expect(unseenSpans('año \u202E!')).toEqual([[4, 5]]);
+    expect(unseenSpans('\u200b\u200bx\u200b')).toEqual([[0, 2], [3, 4]]);
+  });
+
+  it('does not draw a value past too many hidden characters, and says how much is left', () => {
+    expect(drawable('año')).toEqual({ text: 'año', left: 0 });
+    const some = `a${'\u200b'.repeat(UNSEEN_DRAWN)}b`;
+    expect(drawable(some)).toEqual({ text: some, left: 0 });
+    expect(drawable(`${some}\u200bcd`)).toEqual({ text: some, left: 3 });
   });
 
   it('knows the files of strings and their language', () => {

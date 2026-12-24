@@ -69,6 +69,14 @@ describe('odd characters', () => {
     expect(runs('"é"', [], []).map((r) => r.odd)).toEqual([false]);
   });
 
+  it('goes through a long list of spans once', () => {
+    const many: [number, number][] = Array.from({ length: 50_000 }, (_, i) => [i * 2, i * 2 + 1]);
+    const cut = runs('\u200ba'.repeat(50_000), [], many);
+    expect(cut).toHaveLength(100_000);
+    expect(cut.at(-2)).toMatchObject({ name: 49_999, unseen: true });
+    expect(cut.at(-1)).toMatchObject({ name: -1, unseen: false });
+  });
+
   it('joins matched positions into spans', () => {
     expect(spansOf([4, 0, 1])).toEqual([
       [0, 2],

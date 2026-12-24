@@ -30,6 +30,11 @@ final class ValuesXml {
         XMLInputFactory f = XMLInputFactory.newFactory();
         f.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         f.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        // Java counts each &lt; as an entity and stops at 100,000. Without a DTD there are no
+        // others,
+        // and none of these grows: no limit.
+        f.setProperty("jdk.xml.maxGeneralEntitySizeLimit", "0");
+        f.setProperty("jdk.xml.totalEntitySizeLimit", "0");
         return f;
     }
 

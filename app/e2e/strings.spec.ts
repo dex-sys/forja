@@ -95,6 +95,47 @@ test('ranges and every string are copied as names and values', async ({ launch }
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Control+c');
   await expect.poll(async () => (await clipboard(app)).split('\n').length).toBe(310);
+  // With the mouse.
+  await page.keyboard.press('Home');
+  await row(page, 'greeting').click();
+  await row(page, 'hostile').click({ modifiers: ['Shift'] });
+  await expect(rows(page).and(page.locator('[data-selected]'))).toHaveCount(3);
+  await page.keyboard.press('Control+c');
+  await expect
+    .poll(async () => (await clipboard(app)).split('\n').map((l) => l.split('\t')[0]))
+    .toEqual(['greeting', 'farewell', 'hostile']);
+});
+
+test('nothing is copied as "everything" before everything is read', async ({ launch }) => {
+  const { app, page } = await launch({ from: STRINGS_APK });
+  await projectOpen(page);
+  await app.evaluate(async ({ ipcMain, clipboard: c }) => {
+    await c.writeText('untouched');
+    const handlers = (
+      ipcMain as unknown as {
+        _invokeHandlers: Map<string, (event: unknown, ...args: unknown[]) => unknown>;
+      }
+    )._invokeHandlers;
+    const real = handlers.get('table:strings');
+    if (!real) throw new Error('No handler for table:strings');
+    // Two slices, the second one slow.
+    handlers.set('table:strings', async (event, request, locale, from) => {
+      const all = (await real(event, request, locale, 0)) as { strings: unknown[] };
+      if (from !== 0) await new Promise((r) => setTimeout(r, 1500));
+      return { ...all, strings: from === 0 ? all.strings.slice(0, 5) : all.strings.slice(5) };
+    });
+  });
+  await page.keyboard.press('Control+Shift+L');
+  await expect(focused(page)).toContainText('app_name');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+c');
+  const early = table(page).getByRole('alert');
+  await expect(early).toContainText('Nothing copied yet');
+  expect(await clipboard(app)).toBe('untouched');
+  await expect(count(page)).toHaveText('310 strings');
+  await expect(early).toHaveCount(0);
+  await page.keyboard.press('Control+c');
+  await expect.poll(async () => (await clipboard(app)).split('\n').length).toBe(310);
 });
 
 test('another language is shown beside the default value', async ({ launch }) => {
