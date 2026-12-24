@@ -6,6 +6,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Paleta de comandos** (S2-06): Ctrl+Mayús+P, o View > "Command palette…", con o sin APK. Tiene todas las
+  acciones de la barra de menús, con su menú y sus teclas; se busca por nombre, menú, teclas u otras palabras
+  ("xref", "cfg", "hook") e Intro la ejecuta sobre lo que tenía el foco. Las que ahora no se pueden hacer
+  salen al final, atenuadas y diciendo dónde.
 - **La sesión vuelve entera** (S3-03): al reabrir, el árbol tiene sus ramas abiertas, su selección (a la
   vista) y su filtro, y cada pestaña de código, además del cursor, la primera línea que se veía. Si una clase
   ya no está en el APK, su pestaña lo dice y ofrece cerrarla. Las pestañas de grafos todavía no se guardan.

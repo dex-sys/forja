@@ -420,6 +420,22 @@ Fuera: notas en recursos o en el manifiesto, en los bloques del grafo de flujo y
 
 ---
 
+### S2-06 · Criterios de aceptación
+
+1. Ctrl+Mayús+P, o View > "Command palette…", la abre con o sin APK; las mismas teclas, Esc o un clic fuera la
+   cierran y el foco vuelve donde estaba. Con un diálogo o un menú abierto no hace nada.
+2. Salen todas las acciones de la barra de menús, cada una con su nombre (el mismo que en el menú), su menú y
+   sus teclas.
+3. Se busca por nombre, menú, teclas ("ctrl f") u otras palabras ("xref", "cfg", "hook"). Primero lo que se
+   puede hacer; dentro de eso, lo que empieza por lo escrito.
+4. Lo que ahora no se puede hacer sale al final, desactivado y diciendo dónde se puede.
+5. Intro ejecuta la acción sobre lo que tenía el foco, como desde el menú.
+6. Todo con el teclado y sin violaciones nuevas de axe.
+
+Fuera: símbolos o ficheros recientes en la misma caja, historial de uso y búsqueda difusa.
+
+---
+
 ## Sprint 5: Frida en vivo
 
 Historias, orden y decisiones en [`sprints/sprint-5.md`](sprints/sprint-5.md). Los criterios de aceptación
