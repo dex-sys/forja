@@ -32,6 +32,10 @@ export const strings = {
     missing: 'File not found',
     saveProject: 'Save project',
     saveProjectAs: 'Save project as…',
+    note: 'Add a note…',
+    undo: 'Undo the last note change',
+    redo: 'Redo the note change',
+    notes: 'Notes panel',
     exportTrace: 'Export the trace…',
     exit: 'Exit',
     copy: 'Copy',
@@ -91,6 +95,12 @@ export const strings = {
     actions: {
       open: 'Open an APK or DEX file',
       saveProject: 'Save the project',
+      note: 'Add or edit a note on the line',
+      undo: 'Undo the last note change',
+      redo: 'Redo the note change',
+      notes: 'Show the notes panel',
+      noteEdit: 'Edit the selected note',
+      noteDelete: 'Delete the selected note',
       exportTrace: 'Export the graph as HTML',
       exit: 'Exit Forja',
       cancelOpen: 'Cancel opening',
@@ -175,6 +185,8 @@ export const strings = {
       outsideFields: 'outside text fields',
       lists: 'in lists',
       trees: 'in the tree and results',
+      notes: 'in the notes panel',
+      notTyping: 'anywhere but a text box',
     },
   },
   welcome: {
@@ -268,12 +280,44 @@ export const strings = {
       trace: 'Trace this value',
       flow: 'Show flow graph',
       calls: 'Show calls in the class',
+      addNote: 'Add a note…',
+      editNote: 'Edit the note…',
       copy: 'Copy',
     },
     /** A symbol jadx left out of the code (a synthetic method, say): its class opens instead. */
     notInCode: (name: string) => `${name} is not in the decompiled code. Showing its class.`,
     /** The same, going to the smali (S2-09). */
     notInSmali: (name: string) => `${name} is not in the smali. Showing its class.`,
+  },
+  /** Notes on the code (S3-05). */
+  notes: {
+    box: (member: string) => `Note on ${member}`,
+    hint: 'Enter saves, Shift+Enter a new line, Esc cancels',
+    save: 'Save',
+    delete: 'Delete',
+    note: (text: string) => `Note: ${text}`,
+    nearest: 'On the nearest line this view has.',
+    editLabel: 'Edit the note…',
+    closePanel: 'Close notes panel',
+    region: 'Notes',
+    title: 'Notes',
+    resize: 'Resize the notes panel',
+    list: 'Notes of the project',
+    filter: 'Filter notes',
+    placeholder: 'Text, class or member',
+    empty: 'No notes yet. Press ; on a line of the code to add one.',
+    noMatch: (query: string) => `No note matches “${query}”.`,
+    loading: 'Reading the notes…',
+    count: (n: number) => `${String(n)} ${n === 1 ? 'note' : 'notes'}.`,
+    unread: (n: number) =>
+      n === 1
+        ? '1 entry of the file is not a note; it is kept as it is.'
+        : `${String(n)} entries of the file are not notes; they are kept as they are.`,
+    missing: 'Not in this APK',
+    classItself: (name: string) => `class ${name}`,
+    edit: (member: string) => `Edit the note on ${member}`,
+    remove: (member: string) => `Delete the note on ${member}`,
+    close: 'Close',
   },
   /** The find bar (S2-08): Ctrl+F in the code on screen. */
   find: {

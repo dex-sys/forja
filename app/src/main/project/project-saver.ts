@@ -91,7 +91,12 @@ export class ProjectSaver {
   }
 
   update(ui: UiWork): void {
-    this.#file = { ...this.#file, ui: mergeUi(this.#file.ui, ui) };
+    this.change((file) => ({ ...file, ui: mergeUi(file.ui, ui) }));
+  }
+
+  /** Any change of the user's work. */
+  change(edit: (file: ProjectFile) => ProjectFile): void {
+    this.#file = edit(this.#file);
     if (this.blocked !== undefined) return;
     const { status } = this.#state;
     if (!this.dirty) {

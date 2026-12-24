@@ -149,6 +149,29 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await check('code menu');
   await page.keyboard.press('Escape');
 
+  // A note (S3-05): its box, what it draws on the line, the panel and the box there.
+  await caretIn(editor, 'concat');
+  await editor.press(';');
+  const note = page.getByRole('dialog', { name: /^Note on / });
+  await expect(note.getByRole('textbox')).toBeFocused();
+  await page.keyboard.type('checks the name');
+  await check('note box');
+  await page.keyboard.press('Enter');
+  await expect(codeRegion(page).locator('.cm-note')).toBeVisible();
+  await check('a note on its line');
+  await page.keyboard.press('Control+Shift+N');
+  const notes = page.getByRole('region', { name: 'Notes', exact: true });
+  await expect(notes.locator('[role=row][data-key]').first()).toBeFocused();
+  await check('notes panel');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('F2');
+  await expect(note.getByRole('textbox')).toBeFocused();
+  await check('note box in the panel');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+N');
+  await expect(notes).toBeHidden();
+  await editor.focus();
+
   // The graph of a value (S3-16).
   await caretIn(editor, 'str');
   await editor.press('Control+Shift+t');

@@ -7,11 +7,14 @@ import {
   type RecentFile,
   type WorkAnswer,
 } from '@shared/project';
-import type { UiWork } from '@shared/project-file';
+import type { NoteChange, UiWork } from '@shared/project-file';
 import {
   formatProtocolVersion,
   PROTOCOL_VERSION,
   type ClassCodeResult,
+  type NodeDescription,
+  type NoteAnchor,
+  type NotePlace,
   type ResourceContentResult,
   type SearchQuery,
   type SearchTextResult,
@@ -26,6 +29,7 @@ import {
 } from '@shared/protocol';
 import { CallsChannels, type CallsAnswer } from '@shared/calls';
 import { CodeChannels, type UsagesSearch } from '@shared/code';
+import { NoteChannels } from '@shared/notes';
 import { FlowChannels, type FlowAnswer, type FlowView } from '@shared/flow';
 import { TraceChannels, type TraceAnswer, type TraceExportAnswer } from '@shared/trace';
 import { TreeChannels } from '@shared/tree';
@@ -80,6 +84,8 @@ const api = {
       ipcRenderer.invoke(ProjectChannels.work) as Promise<WorkAnswer | null>,
     workChanged: (session: number, ui: UiWork): Promise<void> =>
       ipcRenderer.invoke(ProjectChannels.workChanged, session, ui) as Promise<void>,
+    notesChanged: (session: number, change: NoteChange): Promise<void> =>
+      ipcRenderer.invoke(ProjectChannels.notesChanged, session, change) as Promise<void>,
     /** The main process asks for the work as it is now; `collected` answers it. */
     onCollect: (listener: () => void): (() => void) =>
       subscribe(ProjectChannels.collect, listener),
@@ -185,6 +191,40 @@ const api = {
       ipcRenderer.invoke(CallsChannels.get, request, classId) as Promise<CallsAnswer | null>,
     cancel: (request: number): Promise<void> =>
       ipcRenderer.invoke(CallsChannels.cancel, request) as Promise<void>,
+  },
+  /** What notes are tied to and where they show (S3-05). `null`: cancelled, or another project. */
+  notes: {
+    anchor: (
+      request: number,
+      classId: string,
+      view: 'java' | 'smali',
+      position: number,
+    ): Promise<NoteAnchor | null> =>
+      ipcRenderer.invoke(
+        NoteChannels.anchor,
+        request,
+        classId,
+        view,
+        position,
+      ) as Promise<NoteAnchor | null>,
+    places: (
+      request: number,
+      classId: string,
+      view: 'java' | 'smali',
+      anchors: readonly NoteAnchor[],
+    ): Promise<readonly (NotePlace | null)[] | null> =>
+      ipcRenderer.invoke(NoteChannels.places, request, classId, view, anchors) as Promise<
+        readonly (NotePlace | null)[] | null
+      >,
+    describe: (
+      request: number,
+      ids: readonly string[],
+    ): Promise<readonly (NodeDescription | null)[] | null> =>
+      ipcRenderer.invoke(NoteChannels.describe, request, ids) as Promise<
+        readonly (NodeDescription | null)[] | null
+      >,
+    cancel: (request: number): Promise<void> =>
+      ipcRenderer.invoke(NoteChannels.cancel, request) as Promise<void>,
   },
   window: {
     state: (): Promise<WindowState | null> =>

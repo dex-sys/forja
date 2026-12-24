@@ -83,6 +83,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('closeOthers', 'tabs', [['Ctrl', 'Shift', 'W']]),
 
   entry('switchView', 'code', [['Ctrl', 'Shift', 'S']]),
+  entry('note', 'code', [[';']], WHERE.code),
+  entry('undo', 'code', [['Ctrl', 'Z']], WHERE.notTyping),
+  entry('redo', 'code', [['Ctrl', 'Shift', 'Z']], WHERE.notTyping),
   entry('copy', 'code', [['Ctrl', 'C']], WHERE.code),
   entry('selectAll', 'code', [['Ctrl', 'A']], WHERE.code),
   entry('contextMenu', 'code', [['Shift', 'F10'], ['Menu']], WHERE.codeAndTabs),
@@ -111,6 +114,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('nextArea', 'areas', [['F6']]),
   entry('previousArea', 'areas', [['Shift', 'F6']]),
   entry('closeUsages', 'areas', [['Shift', 'Esc']]),
+  entry('notes', 'areas', [['Ctrl', 'Shift', 'N']]),
+  entry('noteEdit', 'areas', [['F2']], WHERE.notes),
+  entry('noteDelete', 'areas', [['Delete']], WHERE.notes),
   entry('stepBack', 'areas', [['Esc']], WHERE.stepBack),
   entry('filter', 'areas', [['/']], WHERE.outsideFields),
   entry('rows', 'areas', [['↑'], ['↓']], WHERE.lists),
@@ -163,8 +169,9 @@ export function matchesCombo(e: KeyPress, combo: Combo): boolean {
   if (key === undefined) return false;
   if ((e.ctrlKey || e.metaKey) !== combo.includes('Ctrl')) return false;
   if (e.altKey !== combo.includes('Alt')) return false;
-  // "/" is Shift+7 on a Spanish keyboard: Shift is how it is typed, not part of the shortcut.
-  if (key !== '/' && e.shiftKey !== combo.includes('Shift')) return false;
+  // "/" is Shift+7 and ";" Shift+comma on a Spanish keyboard: Shift is how they are typed, not
+  // part of the shortcut.
+  if (key !== '/' && key !== ';' && e.shiftKey !== combo.includes('Shift')) return false;
   return e.key.toLowerCase() === (EVENT_KEYS[key] ?? key.toLowerCase());
 }
 

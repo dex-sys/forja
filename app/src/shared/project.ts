@@ -1,5 +1,5 @@
 // The open project as the main process sees it, and the recent files: sent to the renderer.
-import type { UiWork } from './project-file';
+import type { Note, UiWork } from './project-file';
 import type { OpenPhaseCode, ProjectSummary, TreeNode } from './protocol';
 
 /** Why an open failed; the renderer picks the title, the message says what happened. */
@@ -69,6 +69,8 @@ export const ProjectChannels = {
   /** The project's work (S3-02): asked for once it is open, sent back as it changes. */
   work: 'project:work',
   workChanged: 'project:work-changed',
+  /** Sent at once, unlike the tabs: a note saved just before quitting is not lost. */
+  notesChanged: 'project:notes-changed',
   /** The main process asks for the work as it is now, before it saves it for good. */
   collect: 'project:collect',
   collected: 'project:collected',
@@ -83,6 +85,9 @@ export const ProjectChannels = {
 export interface WorkAnswer {
   readonly session: number;
   readonly ui: UiWork;
+  readonly notes: readonly Note[];
+  /** Entries of the file's notes that are not one; they stay in the file. */
+  readonly unread: number;
 }
 
 /** The open project's file, as the window shows it. Never a path. */

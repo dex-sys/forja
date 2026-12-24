@@ -61,6 +61,21 @@ renderer solo manda su parte (`ui`: las pestañas de código) y nunca ve una rut
   se rechazan las claves `__proto__`, `constructor` y `prototype`, los campos que no se conocen se conservan,
   y la ruta del APK pasa las mismas comprobaciones que cualquier fichero que se abre.
 
+**Notas, S3-05.** Una nota se ata a `{node, offset}` (ADR-0004), nunca a un número de línea, y jadx no la
+conoce: la dibuja la app.
+- **El motor traduce** (`jadx-adapter/NotePlaces`): `note/anchor` da el ancla de una línea de Java o smali
+  (la sentencia, la declaración o el método que la contiene) y `note/places`, la línea de cada ancla en la
+  vista que se muestra, con `exact: false` si es la más cercana que esa vista tiene. `node/describe` dice el
+  nombre, la clase y el orden de cada nodo, sin decompilar. Protocolo 0.15.
+- **El renderer** edita la lista con funciones puras (`project/edits.ts`: escribir, borrar, deshacer y
+  rehacer, 100 pasos) y manda al main solo lo cambiado (`project:notes-changed`, analizado con los mismos
+  límites que el fichero), con el número de sesión. El main lo pasa a `project-saver` como las pestañas.
+- **En el editor** (`code/note-marks.ts`) cada nota es un widget tras el final de la línea y una marca junto
+  al número; el texto se pone como texto, con los caracteres invisibles y bidi a la vista. Solo se piden las
+  líneas al mostrar una clase, y después las de las notas nuevas.
+- **El panel** (`notes/NotesPanel`) comparte sitio y aspecto con el de usos. Toma las filas por tandas (una
+  por fotograma) para que miles de notas no paren la ventana.
+
 **Miembros en el árbol, S2-20.** `tree/children` de una clase devuelve sus clases internas, sus
 campos y sus métodos, con el `nodeId` de ir a definición (`Lpkg/C;->m(I)V`), y sin decompilar:
 - **Orden del código.** jadx escribe las clases internas y los métodos por su línea de origen, pero

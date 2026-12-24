@@ -1,0 +1,71 @@
+/* The notes panel (S3-05): under the code, as the usages one. */
+.panel {
+  composes: panel from '../code/UsagesPanel.module.css';
+  position: relative;
+}
+.head {
+  composes: head from '../code/UsagesPanel.module.css';
+}
+.title {
+  composes: title from '../code/UsagesPanel.module.css';
+}
+.close {
+  composes: close from '../code/UsagesPanel.module.css';
+}
+.filter {
+  flex: 1;
+  max-width: 320px;
+  margin-right: auto;
+}
+.list {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.tree {
+  composes: tree from '../code/UsagesPanel.module.css';
+}
+.hint {
+  composes: hint from '../code/UsagesPanel.module.css';
+  flex: 1 1 0;
+}
+.member {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--color-fg-strong);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-fg-muted);
+  unicode-bidi: isolate;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rowActions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+.rowButton {
+  composes: close from '../code/UsagesPanel.module.css';
+  height: 20px;
+  width: 20px;
+}
+.foot {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-5);
+  border-top: 1px solid var(--color-line-subtle);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.indent {
+  flex: none;
+  width: 14px;
+}

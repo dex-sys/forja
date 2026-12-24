@@ -87,6 +87,11 @@ import { deepActiveElement } from './ui/focus';
 import { StatusBar } from './StatusBar';
 import { strings } from './strings';
 import { MenuBar, type MenuBarState } from './menu/MenuBar';
+import { NotesPanel } from './notes/NotesPanel';
+import { NotesStore } from './notes/store';
+import { nextRequest } from './notes/useNotePlaces';
+import type { Note } from '@shared/project-file';
+import type { NodeDescription } from '@shared/protocol';
 import { PanelSplitter } from './ui/PanelSplitter';
 import { Welcome } from './welcome/Welcome';
 
@@ -135,6 +140,14 @@ function newSearchStore(): SearchStore {
   });
 }
 
+/** The notes of one project (S3-05): each change goes to the main process at once. */
+function newNotes(session: number, notes: readonly Note[], unread: number): NotesStore {
+  return new NotesStore(notes, unread, {
+    send: (change) => void window.forja.project.notesChanged(session, change),
+    describe: (ids) => window.forja.notes.describe(nextRequest(), ids),
+  });
+}
+
 /** The graphs of one project (S3-16, S2-17), by the id of their tab's node. */
 function newGraphs(project: string | null) {
   return {
@@ -154,6 +167,10 @@ export function App() {
   const [tabs, setTabs] = useState<{ readonly project: string; readonly set: TabSet<CodeTarget> }>();
   // The session whose saved work is in the tabs (S3-02).
   const [restored, setRestored] = useState<number | null>(null);
+  // The notes of that session (S3-05), and whether their panel is on show in place of the
+  // usages one.
+  const [notes, setNotes] = useState<NotesStore | null>(null);
+  const [notesOpen, setNotesOpen] = useState<string | null>(null);
   // The notice about the project's file that was closed, by its session.
   const [noticed, setNoticed] = useState<number | null>(null);
   // Counts the openings that take the focus to the code: the class already on screen still moves it.
@@ -264,6 +281,7 @@ export function App() {
     const set = restore(work.ui);
     const tab = activeTab(set);
     setRestored(work.session);
+    setNotes(newNotes(work.session, work.notes, work.unread));
     setTabs({ project: openProject, set });
     setHistory({
       project: openProject,
@@ -465,6 +483,21 @@ export function App() {
       const openAt = (classId: string, target: CodeTarget) => {
         go({ node: classNodeOf(classId), target });
       };
+      const notesShown = notesOpen === projectKey && notes !== null;
+      const closeNotes = () => {
+        setNotesOpen(null);
+        codePane.current?.focus();
+      };
+      // From a note of the panel to its line: in Java if it is exact there, else in smali.
+      const openNote = async ({ node, offset }: Note, { classId }: NodeDescription) => {
+        const anchors = [{ node, offset: offset ?? null }];
+        const at = async (view: 'java' | 'smali') =>
+          (await window.forja.notes.places(nextRequest(), classId, view, anchors))?.[0] ?? null;
+        const java = await at('java').catch(() => null);
+        const other = java?.exact ? null : await at('smali');
+        const place = other?.exact || !java ? other : java;
+        if (place) openAt(classId, { at: place.start, view: place === java ? 'java' : 'smali' });
+      };
       // A trace (S3-16): a graph tab of its own, which the history can come back to.
       const startTrace = (symbol: TraceSymbol & { readonly classId: string }) => {
         const id = `graph:${String(++traceCount.current)}` as GraphNode['id'];
@@ -569,12 +602,26 @@ export function App() {
           return true;
         },
         closeUsages: () => {
-          if (!usagesHere || covered) return false;
+          if ((!usagesHere && !notesShown) || covered) return false;
           const inPanel = document.activeElement?.closest('[data-usages]') != null;
           setUsages(undefined);
+          setNotesOpen(null);
           if (inPanel) codePane.current?.focus();
           return true;
         },
+        notes: () => {
+          if (covered) return false;
+          // A second time closes it; one panel at a time.
+          if (notesShown) closeNotes();
+          else {
+            setUsages(undefined);
+            setNotesOpen(projectKey);
+          }
+          return true;
+        },
+        // In a field the keys stay the field's.
+        undo: () => !deepActiveElement()?.matches('input, textarea') && !!notes?.undo(),
+        redo: () => !deepActiveElement()?.matches('input, textarea') && !!notes?.redo(),
       };
       travel = (by) => {
         const moved = step(historyHere, codePane.current?.here() ?? null, by);
@@ -618,7 +665,15 @@ export function App() {
           run.java = to('java');
           run.smali = to('smali');
         }
-        if (usagesHere && !covered) run.closeUsages = actions.closeUsages;
+        if ((usagesHere || notesShown) && !covered) run.closeUsages = actions.closeUsages;
+        if (!covered) run.notes = actions.notes;
+        const steps = notes?.snapshot().edits;
+        if (steps?.undo.length) run.undo = () => notes?.undo();
+        if (steps?.redo.length) run.redo = () => notes?.redo();
+        const labels: MenuBarState['labels'] = {
+          ...(notesShown && { closeUsages: strings.notes.closePanel }),
+          ...(!covered && codePane.current?.noteAtCaret() && { note: strings.notes.editLabel }),
+        };
         if (canGoBack(historyHere)) run.back = () => travel?.(-1);
         if (canGoForward(historyHere)) run.forward = () => travel?.(1);
         const tab = (key: TabKey) => () => onTabKey?.(key);
@@ -637,7 +692,7 @@ export function App() {
           if (!active.fixed) run.keepTab = actions.keepTab;
           if (count > 1) run.closeOthers = actions.closeOthers;
         }
-        return { run, view };
+        return { run, view, labels };
       };
       screen = (
         <Shell
@@ -735,9 +790,11 @@ export function App() {
                       if (definition.classId !== null) openAt(definition.classId, definition);
                     }}
                     onFindUsages={(request) => {
+                      setNotesOpen(null);
                       setUsages({ project: projectKey, request });
                     }}
                     opening={openings}
+                    notes={notes}
                     onCaret={caretMoved}
                     onLeave={() => {
                       tree.current?.focus(coded?.node.id);
@@ -846,7 +903,7 @@ export function App() {
                 )}
               </TabPanel>
             </ClassTabs>
-            {usagesHere && (
+            {(usagesHere !== undefined || notesShown) && (
               <div className={styles.below} data-behind={covered || undefined} data-usages>
                 <PanelSplitter
                   orientation="horizontal"
@@ -856,27 +913,41 @@ export function App() {
                   max={USAGES_HEIGHT.max}
                   defaultSize={USAGES_HEIGHT.initial}
                   onSizeChange={setUsagesHeight}
-                  label={strings.usages.resize}
+                  label={notesShown ? strings.notes.resize : strings.usages.resize}
                   controls={USAGES_PANEL_ID}
                 />
                 <div id={USAGES_PANEL_ID} className={styles.usages} style={{ height: usagesHeight }}>
-                  <UsagesPanel
-                    key={projectKey}
-                    request={usagesHere}
-                    onOpen={(classId: string, place: UsagePlace) => {
-                      openAt(classId, { at: place.start });
-                    }}
-                    onLeave={() => {
-                      codePane.current?.focus();
-                    }}
-                    onClose={() => {
-                      setUsages(undefined);
-                      codePane.current?.focus();
-                    }}
-                    onSearchEverywhere={() => {
-                      setUsages({ project: projectKey, request: { ...usagesHere, everywhere: true } });
-                    }}
-                  />
+                  {notesShown ? (
+                    <NotesPanel
+                      key={projectKey}
+                      store={notes}
+                      onOpen={(note, found) => void openNote(note, found)}
+                      onLeave={() => {
+                        codePane.current?.focus();
+                      }}
+                      onClose={closeNotes}
+                    />
+                  ) : (
+                    usagesHere && (
+                      <UsagesPanel
+                        key={projectKey}
+                        request={usagesHere}
+                        onOpen={(classId: string, place: UsagePlace) => {
+                          openAt(classId, { at: place.start });
+                        }}
+                        onLeave={() => {
+                          codePane.current?.focus();
+                        }}
+                        onClose={() => {
+                          setUsages(undefined);
+                          codePane.current?.focus();
+                        }}
+                        onSearchEverywhere={() => {
+                          setUsages({ project: projectKey, request: { ...usagesHere, everywhere: true } });
+                        }}
+                      />
+                    )
+                  )}
                 </div>
               </div>
             )}
@@ -922,6 +993,7 @@ export function App() {
         shortcuts: () => sheet.current?.open(),
         ...shown?.run,
       },
+      ...(shown?.labels && { labels: shown.labels }),
     };
   };
   useLayoutEffect(() => {

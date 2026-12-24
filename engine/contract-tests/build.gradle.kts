@@ -16,7 +16,9 @@ dependencies {
 tasks.test {
     val largeApk = providers.environmentVariable("FORJA_LARGE_APK")
     inputs.property("largeApk", largeApk.orElse(""))
-    if (largeApk.isPresent) maxHeapSize = "4g"
+    // Each class keeps the project it opened, 35 MB with Android's own classes: together they pass
+    // Gradle's 512 MB.
+    maxHeapSize = if (largeApk.isPresent) "4g" else "1g"
 }
 
 // An APK built from the fixtures (S1-12): the release pipeline opens it from the packaged app,

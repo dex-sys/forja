@@ -17,7 +17,11 @@ import forja.protocol.ErrorCodes;
 import forja.protocol.FlowLine;
 import forja.protocol.InitializeParams;
 import forja.protocol.MethodCfgParams;
+import forja.protocol.NodeDescribeParams;
 import forja.protocol.NodeKind;
+import forja.protocol.NoteAnchor;
+import forja.protocol.NoteAnchorParams;
+import forja.protocol.NotePlacesParams;
 import forja.protocol.OpenPhase;
 import forja.protocol.OpenProjectParams;
 import forja.protocol.ProgressParams;
@@ -644,6 +648,61 @@ class ProjectServiceTest {
             assertThat(errorCode(calls)).isEqualTo(ResponseErrorCode.RequestCancelled.getValue());
             task.run();
         }
+    }
+
+    @Test
+    void servesWhatNotesAreTiedTo() throws Exception {
+        String greet = HELLO + "->greet(Ljava/lang/String;)Ljava/lang/String;";
+        var anchors = List.of(new NoteAnchor(greet, null));
+        assertThat(errorCode(h.engine.noteAnchor(new NoteAnchorParams(HELLO, "java", 0))))
+                .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+
+        for (String view : List.of("java", "smali")) {
+            var places =
+                    h.engine
+                            .notePlaces(new NotePlacesParams(HELLO, view, anchors))
+                            .get(30, SECONDS);
+            var place = places.places().getFirst();
+            assertThat(place.exact()).isTrue();
+            var anchor =
+                    h.engine
+                            .noteAnchor(new NoteAnchorParams(HELLO, view, place.start()))
+                            .get(30, SECONDS);
+            assertThat(anchor).isEqualTo(anchors.getFirst());
+        }
+        var nodes =
+                h.engine
+                        .describe(new NodeDescribeParams(List.of(greet, "LNope;")))
+                        .get(30, SECONDS);
+        assertThat(nodes.nodes().get(0).name()).isEqualTo("greet");
+        assertThat(nodes.nodes().get(1)).isNull();
+    }
+
+    @Test
+    void noteRequestsRefuseBadParams() throws Exception {
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+        var tooMany = java.util.Collections.nCopies(10_001, new NoteAnchor(HELLO, null));
+        var negative = List.of(new NoteAnchor(HELLO, -1));
+        for (var future :
+                List.of(
+                        h.engine.noteAnchor(null),
+                        h.engine.noteAnchor(new NoteAnchorParams(null, "java", 0)),
+                        h.engine.noteAnchor(new NoteAnchorParams(HELLO, "xml", 0)),
+                        h.engine.noteAnchor(new NoteAnchorParams(HELLO, "java", -1)),
+                        h.engine.notePlaces(null),
+                        h.engine.notePlaces(new NotePlacesParams(HELLO, "java", null)),
+                        h.engine.notePlaces(new NotePlacesParams(HELLO, "Java", List.of())),
+                        h.engine.notePlaces(new NotePlacesParams(HELLO, "java", tooMany)),
+                        h.engine.notePlaces(new NotePlacesParams(HELLO, "java", negative)),
+                        h.engine.describe(null),
+                        h.engine.describe(new NodeDescribeParams(null)),
+                        h.engine.describe(
+                                new NodeDescribeParams(java.util.Arrays.asList(HELLO, null))))) {
+            assertThat(errorCode(future)).isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
+        assertThat(errorCode(h.engine.noteAnchor(new NoteAnchorParams("LNope;", "java", 0))))
+                .isEqualTo(ErrorCodes.NODE_NOT_FOUND);
     }
 
     @Test

@@ -73,4 +73,13 @@ public final class Methods {
 
     /** The Unicode names of some characters, to tell the look-alikes apart (S2-21). */
     public static final String TEXT_CHARACTERS = "text/characters";
+
+    /** What a note written on a line of the code is tied to (S3-05). */
+    public static final String NOTE_ANCHOR = "note/anchor";
+
+    /** Where the code of a class shows what notes are tied to. */
+    public static final String NOTE_PLACES = "note/places";
+
+    /** The names of some classes, methods and fields, by their ids. */
+    public static final String NODE_DESCRIBE = "node/describe";
 }

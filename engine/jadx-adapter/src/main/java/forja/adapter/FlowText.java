@@ -3,6 +3,7 @@ package forja.adapter;
 import forja.protocol.FlowLine;
 import forja.protocol.TracePlaceResult;
 import jadx.api.ICodeInfo;
+import jadx.api.metadata.ICodeAnnotation;
 import jadx.api.metadata.ICodeNodeRef;
 import jadx.api.metadata.annotations.InsnCodeOffset;
 import jadx.api.metadata.annotations.NodeDeclareRef;
@@ -37,27 +38,39 @@ final class FlowText {
      * there. {@code smali} is the top-level class's, with its inner ones.
      */
     static @Nullable List<SmaliInsn> smali(String smali, String classId, String shortId) {
-        var out = new ArrayList<SmaliInsn>();
-        var labels = new ArrayList<FlowLine>();
         boolean inClass = false;
-        boolean inMethod = false;
-        String skip = null; // the end of the block being skipped
-        boolean invalid = false; // in the comments on an instruction that cannot be written
         String classEnd = " " + written(classId);
         String methodEnd = " " + written(shortId);
         for (int at = 0; at < smali.length(); ) {
             int nl = smali.indexOf('\n', at);
             int end = nl < 0 ? smali.length() : nl;
             String text = smali.substring(at, end).strip();
+            at = end + 1;
+            if (text.startsWith(".class ")) {
+                inClass = text.endsWith(classEnd);
+            } else if (inClass && text.startsWith(".method ") && text.endsWith(methodEnd)) {
+                return body(smali, at);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The instructions of the method whose {@code .method} line ends just before {@code from}, up
+     * to its {@code .end method}; null if it has none.
+     */
+    static @Nullable List<SmaliInsn> body(String smali, int from) {
+        var out = new ArrayList<SmaliInsn>();
+        var labels = new ArrayList<FlowLine>();
+        String skip = null; // the end of the block being skipped
+        boolean invalid = false; // in the comments on an instruction that cannot be written
+        for (int at = from; at < smali.length(); ) {
+            int nl = smali.indexOf('\n', at);
+            int end = nl < 0 ? smali.length() : nl;
+            String text = smali.substring(at, end).strip();
             int start = text.isEmpty() ? at : smali.indexOf(text.charAt(0), at);
             at = end + 1;
-            if (!inMethod) {
-                if (text.startsWith(".class ")) {
-                    inClass = text.endsWith(classEnd);
-                } else {
-                    inMethod = inClass && text.startsWith(".method ") && text.endsWith(methodEnd);
-                }
-            } else if (skip != null) {
+            if (skip != null) {
                 if (text.startsWith(skip)) skip = null;
             } else if (text.equals(".end method")) {
                 return out;
@@ -88,7 +101,7 @@ final class FlowText {
      * The id of a class, or a method's short one, as baksmali writes it: each name with a space of
      * any kind (dex 040 allows them) in backticks.
      */
-    private static String written(String id) {
+    static String written(String id) {
         if (id.chars().noneMatch(FlowText::isSpace)) return id;
         var out = new StringBuilder();
         int at = Math.max(0, id.indexOf('(')); // a class has none
@@ -129,20 +142,44 @@ final class FlowText {
     static Map<Integer, List<FlowLine>> java(
             ICodeInfo info, MethodNode mth, UnaryOperator<MethodNode> real) {
         String code = info.getCodeStr();
-        var marks = new TreeMap<>(info.getCodeMetadata().getAsMap());
-        var declared = new HashMap<MethodNode, Integer>(); // where each method is
-        for (var e : marks.entrySet()) {
-            if (e.getValue() instanceof NodeDeclareRef d && d.getNode() instanceof MethodNode m) {
-                declared.put(m, e.getKey());
-            }
-        }
-        Integer declaration = declaration(declared, mth, real);
         var out = new HashMap<Integer, List<FlowLine>>();
-        if (declaration == null) return out;
+        statements(code, Marks.of(info), mth, real)
+                .forEach((pos, offset) -> {
+                    FlowLine line = line(code, pos);
+                    if (line != null) out.computeIfAbsent(offset, x -> new ArrayList<>()).add(line);
+                });
+        return out;
+    }
+
+    /** What jadx marks in the Java of a class, by place, and where each method is declared. */
+    record Marks(TreeMap<Integer, ICodeAnnotation> all, Map<MethodNode, Integer> declared) {
+
+        /** Sorts them all: once for all the methods of a class. */
+        static Marks of(ICodeInfo info) {
+            var all = new TreeMap<>(info.getCodeMetadata().getAsMap());
+            var declared = new HashMap<MethodNode, Integer>();
+            for (var e : all.entrySet()) {
+                if (e.getValue() instanceof NodeDeclareRef d
+                        && d.getNode() instanceof MethodNode m) {
+                    declared.put(m, e.getKey());
+                }
+            }
+            return new Marks(all, declared);
+        }
+    }
+
+    /**
+     * The places of the Java that jadx marks with an instruction of {@code mth}: the address of
+     * each, by place; none if it does not write the method.
+     */
+    static TreeMap<Integer, Integer> statements(
+            String code, Marks marks, MethodNode mth, UnaryOperator<MethodNode> real) {
+        Integer declaration = declaration(marks.declared, mth, real);
         var offsets = new TreeMap<Integer, Integer>(); // by place
+        if (declaration == null) return offsets;
         int depth = 0; // of what is declared inside: 1 is the method itself
         int end = code.length();
-        for (var e : marks.tailMap(declaration).entrySet()) {
+        for (var e : marks.all.tailMap(declaration).entrySet()) {
             switch (e.getValue()) {
                 case NodeDeclareRef d when hasEnd(d.getNode()) -> depth++;
                 case NodeEnd x -> depth--;
@@ -161,11 +198,7 @@ final class FlowText {
         for (int[] body : lambdas(code, declaration, end)) {
             offsets.subMap(body[0], body[1]).clear();
         }
-        offsets.forEach((pos, offset) -> {
-            FlowLine line = line(code, pos);
-            if (line != null) out.computeIfAbsent(offset, x -> new ArrayList<>()).add(line);
-        });
-        return out;
+        return offsets;
     }
 
     /** jadx may write what a bridge calls in the bridge's place. */
@@ -183,7 +216,7 @@ final class FlowText {
     }
 
     /** jadx closes what has a body: classes and methods, not abstract or native ones. */
-    private static boolean hasEnd(ICodeNodeRef node) {
+    static boolean hasEnd(ICodeNodeRef node) {
         return node instanceof ClassNode
                 || node instanceof MethodNode m
                         && !m.getAccessFlags().isAbstract()

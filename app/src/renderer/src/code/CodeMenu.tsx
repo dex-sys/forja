@@ -15,6 +15,8 @@ export interface CodeMenuState {
   readonly canShowFlow: boolean;
   readonly canShowCalls: boolean;
   readonly canCopy: boolean;
+  /** A note can be written there; `edit` when one is drawn on that line. */
+  readonly note: 'add' | 'edit' | null;
 }
 
 interface CodeMenuProps {
@@ -25,6 +27,7 @@ interface CodeMenuProps {
   readonly onFlow: () => void;
   readonly onCalls: () => void;
   readonly onCopy: () => void;
+  readonly onNote: () => void;
   readonly onClose: () => void;
 }
 
@@ -33,10 +36,12 @@ interface CodeMenuProps {
  * that do not apply where it opened disabled but listed, so they are always where they were.
  * React Aria gives it the menu's keys, and the focus goes back to the code when it closes.
  */
-export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow, onCalls, onCopy, onClose }: CodeMenuProps) {
+export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow, onCalls, onCopy, onNote, onClose }: CodeMenuProps) {
   // The point it opens at: an empty box there, for the popover to place itself against.
   const anchor = useRef<HTMLDivElement>(null);
+  const noteLabel = menu.note === 'edit' ? strings.code.menu.editNote : strings.code.menu.addNote;
   const disabled = [
+    ...(menu.note ? [] : ['note']),
     ...(menu.canGoToDefinition ? [] : ['definition']),
     ...(menu.canFindUsages ? [] : ['usages']),
     ...(menu.canTrace ? [] : ['trace']),
@@ -69,6 +74,7 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
             else if (key === 'flow') onFlow();
             else if (key === 'calls') onCalls();
             else if (key === 'copy') onCopy();
+            else if (key === 'note') onNote();
           }}
         >
           <MenuItem id="definition" textValue={strings.code.menu.goToDefinition} className={cx(styles.item)}>
@@ -90,6 +96,10 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
           <MenuItem id="calls" textValue={strings.code.menu.calls} className={cx(styles.item)}>
             <Text slot="label">{strings.code.menu.calls}</Text>
             <Keyboard className={cx(styles.keys)}>{keysText('calls')}</Keyboard>
+          </MenuItem>
+          <MenuItem id="note" textValue={noteLabel} className={cx(styles.item)}>
+            <Text slot="label">{noteLabel}</Text>
+            <Keyboard className={cx(styles.keys)}>{keysText('note')}</Keyboard>
           </MenuItem>
           <Separator className={cx(styles.separator)} />
           <MenuItem id="copy" textValue={strings.code.menu.copy} className={cx(styles.item)}>

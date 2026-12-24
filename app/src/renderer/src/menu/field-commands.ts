@@ -31,5 +31,17 @@ export function fieldCommands(
       el.focus({ preventScroll: true });
       el.select();
     },
+    // Undo and redo are the field's own too, not the notes'.
+    undo: () => {
+      el.focus({ preventScroll: true });
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- the only way to a field's history
+      document.execCommand('undo');
+    },
+    redo: () => {
+      el.focus({ preventScroll: true });
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- the only way to a field's history
+      document.execCommand('redo');
+    },
+    note: undefined,
   };
 }

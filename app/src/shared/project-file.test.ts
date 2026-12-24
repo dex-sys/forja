@@ -13,6 +13,12 @@ import {
   serializeProject,
   type ProjectFile,
   type TabWork,
+  applyNotes,
+  type Note,
+  noteOf,
+  notesOf,
+  parseNoteChange,
+  withNotes,
 } from './project-file';
 
 const SHA = 'a'.repeat(64);
@@ -191,5 +197,113 @@ describe('docs/forja-project.schema.json', () => {
     for (const [what, value] of bad) expect(valid(value), what).toBe(false);
     expect(valid({ ...full, formatVersion: 2 })).toBe(false);
     expect(valid({ ...full, ui: undefined })).toBe(false);
+  });
+});
+
+const note = {
+  id: '1b4e28ba-2fa1-4d5b-9f0a-000000000001',
+  node: 'La/b;->m(I)V',
+  offset: 4,
+  text: 'checks the signature',
+  createdAt: '2026-12-24T10:00:00.000Z',
+  updatedAt: '2026-12-24T10:00:00.000Z',
+};
+const noted = (...notes: unknown[]): ProjectFile => ({ ...minimal, notes });
+
+describe('the notes of a file', () => {
+  const declared = Object.fromEntries(
+    Object.entries(note).filter(([k]) => k !== 'offset'),
+  ) as unknown as Note;
+  const broken: [string, unknown][] = [
+    ['no object', 'x'],
+    ['no id', { ...note, id: '' }],
+    ['no node', { ...note, node: 7 }],
+    ['a negative offset', { ...note, offset: -1 }],
+    ['no text', { ...note, text: '' }],
+    ['a long text', { ...note, text: 'a'.repeat(4001) }],
+    ['a NUL', { ...note, text: 'a\0' }],
+    ['a local time', { ...note, createdAt: '2026-12-24T10:00:00' }],
+    ['no such time', { ...note, updatedAt: '2026-13-24T10:00:00Z' }],
+  ];
+
+  it('reads the notes and counts what is not one', () => {
+    const file = noted(note, ...broken.map((b) => b[1]), { ...declared, id: 'b' });
+    expect(notesOf(file)).toEqual({ notes: [note, { ...declared, id: 'b' }], unread: broken.length });
+  });
+
+  it.each(broken)('does not take %s for a note', (_what, value) => {
+    expect(noteOf(value)).toBeNull();
+    expect(parseNoteChange({ set: [value], remove: [] })).toBeNull();
+  });
+
+  it('takes a note of 4000 characters, and 10000 notes', () => {
+    expect(noteOf({ ...note, text: 'a'.repeat(4000) })).not.toBeNull();
+    const many = Array.from({ length: 10_001 }, (_x, i) => ({ ...note, id: String(i) }));
+    expect(notesOf(noted(...many))).toMatchObject({ unread: 1 });
+    expect(notesOf(noted(...many)).notes).toHaveLength(10_000);
+  });
+
+  it('keeps one of two with the same id', () => {
+    expect(notesOf(noted(note, { ...note, text: 'other' }))).toEqual({ notes: [note], unread: 1 });
+  });
+
+  it('writes back what only the file knows, and the entries it cannot read', () => {
+    const file = noted({ id: 'n1' }, { ...note, colour: 'red' }, 'junk');
+    const next = applyNotes(file, {
+      set: [
+        { ...declared, text: 'edited' },
+        { ...note, id: 'new' },
+      ],
+      remove: [],
+    });
+    expect(next.notes).toEqual([
+      { ...declared, text: 'edited', colour: 'red' },
+      { ...note, id: 'new' },
+      { id: 'n1' },
+      'junk',
+    ]);
+    expect(applyNotes(next, { set: [], remove: [note.id, 'new'] }).notes).toEqual([
+      { id: 'n1' },
+      'junk',
+    ]);
+    expect(withNotes(file, []).notes).toEqual([{ id: 'n1' }, 'junk']);
+  });
+
+  it('writes the fields of a note in one order, as the schema says them', () => {
+    const file = applyNotes(minimal, {
+      set: [Object.fromEntries(Object.entries(note).reverse()) as unknown as Note],
+      remove: [],
+    });
+    const written = JSON.parse(serializeProject(file)) as { notes: object[] };
+    expect(Object.keys(written.notes[0] ?? {})).toEqual([
+      'id',
+      'node',
+      'offset',
+      'text',
+      'createdAt',
+      'updatedAt',
+    ]);
+    const { definitions } = JSON.parse(
+      readFileSync(new URL('../../../docs/forja-project.schema.json', import.meta.url), 'utf8'),
+    ) as { definitions: { note: object } };
+    const valid = new Ajv().compile(definitions.note);
+    expect(valid(written.notes[0]), JSON.stringify(valid.errors)).toBe(true);
+    for (const [what, value] of broken.filter((b) => !b[0].startsWith('no such'))) {
+      expect(valid(value), what).toBe(false);
+    }
+  });
+
+  it('takes a change only with what it knows', () => {
+    expect(parseNoteChange({ set: [note], remove: ['a'] })).toEqual({ set: [note], remove: ['a'] });
+    for (const bad of [
+      null,
+      { set: [note] },
+      { set: [note], remove: [], more: 1 },
+      { set: [{ ...note, more: 1 }], remove: [] },
+      { set: [], remove: [1] },
+      { set: 'x', remove: [] },
+    ]) {
+      expect(parseNoteChange(bad), JSON.stringify(bad)).toBeNull();
+    }
   });
 });

@@ -270,7 +270,7 @@ mismas interacciones; el diseño se aprueba con una maqueta antes de implementar
 | S3-02 | Proyecto: guardar, abrir y autoguardado (RF-41, ADR-0004) | E7 | 5 | M | Escritura atómica; aviso si cambia el SHA-256; recientes. Detalle abajo |
 | S3-03 | Restauración de sesión: pestañas, posiciones y árbol | E7 | 3 | M | Al reabrir el proyecto todo queda como estaba |
 | S3-04 | Marcadores (RF-42) | E7 | 3 | M | Ctrl+F11 (o similar), panel y saltos por teclado |
-| S3-05 | Notas inline y panel de notas (RF-43) | E7 | 5 | M | Se ven como comentario de jadx en el código; se editan desde el panel |
+| S3-05 | Notas inline y panel de notas (RF-43) | E7 | 5 | M | Se escriben con `;` y se ven en su línea; se editan en el código y en el panel. Detalle abajo |
 | S3-06 | Copiar como hook de Frida (RF-44) | E7 | 5 | M | Nombres raw, `.overload` exacto, `$init`, internas con `$`, estáticos; tests con fixtures |
 | S3-07 | Ajustes (RF-51) | E2 | 3 | S | Fuente, ligaduras, interlineado y opciones de jadx |
 | S3-08 | Endurecimiento del rendimiento | E9 | 5 | M | Benchmark con el corpus; caché en disco; RNF-01, RNF-02, RNF-03 y RNF-07 verificados y documentados. RNF-01 incluye las *long tasks* de 55 a 90 ms medidas en S1-09 al pintar el filtro o desplegar un paquete de unas 1000 clases *(decisión del PO del 2026-12-13)* |
@@ -304,6 +304,31 @@ se replanifica en su planning con la velocidad real)
    tests.
 8. La ruta del APK es relativa cuando se puede (mismo árbol), para mover juntos proyecto y APK.
 9. Ningún dato sale del equipo; los ficheros del perfil son 0600.
+
+### S3-05 · Criterios de aceptación
+
+Del PO:
+
+1. `;` sobre una línea (o el menú contextual, o el menú Edit) abre una caja ahí mismo; Intro guarda, Esc
+   cancela y el foco vuelve al código.
+2. La nota se ve en el código, distinta de los comentarios de jadx, en Java y en smali.
+3. Un panel las lista todas: saltar, editar y borrar.
+4. Sobreviven a cerrar y abrir Forja y a que jadx escriba el código de otra forma: van atadas al símbolo, no
+   a la línea.
+
+*(PO delegado, 2026-12-24)*:
+
+5. Una nota por ancla: `;` en una línea que ya tiene una la edita. Guardarla vacía la borra.
+6. Si la vista no tiene la línea exacta, se dibuja en la más cercana y se dice.
+7. Deshacer y rehacer los cambios de notas (Ctrl+Z, Ctrl+Mayús+Z); en un campo de texto esas teclas siguen
+   siendo del campo.
+8. Una caja con cambios no se cierra con un clic fuera: solo guardar o Esc.
+9. Las de símbolos que este APK no tiene se conservan y el panel las enseña aparte.
+10. El texto de una nota o de un nombre nunca se interpreta, y los caracteres invisibles y bidi se ven.
+11. Nada bloquea la ventana más de 50 ms. Con 1.000 notas en una clase, guardar una o abrir el panel está
+    en el límite: a veces queda una tarea de 55 ms.
+
+Fuera: notas en recursos o en el manifiesto, en los bloques del grafo de flujo y exportarlas.
 
 ---
 

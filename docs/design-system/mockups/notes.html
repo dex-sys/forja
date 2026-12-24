@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forja · Notes on the code (mockup)</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* S3-05: notas en la línea del código, la caja donde se escriben y el panel que las lista. */
+  body { background: var(--color-bg-app); }
+  .frame { display: grid; grid-template-rows: 36px 1fr 240px; height: 100vh; }
+  .tabs { display: flex; align-items: end; padding: 0 12px; border-bottom: 1px solid var(--color-line-default); }
+  .tab { height: 32px; padding: 6px 12px; color: var(--color-fg-strong); background: var(--color-bg-editor); box-shadow: inset 0 2px 0 var(--color-accent); }
+  .m-code { position: relative; padding: 8px 0; background: var(--color-bg-editor); font: var(--code-size)/var(--code-line-height) var(--font-code); color: var(--syntax-text); overflow: hidden; }
+  .m-line { position: relative; white-space: pre; height: var(--code-line-height); }
+  .m-num { display: inline-block; width: 56px; margin-right: 0; padding-right: 12px; text-align: right; color: var(--syntax-line-number); }
+  .m-num.has::before { content: ""; position: absolute; left: var(--space-3); top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent-text); }
+  .k { color: var(--syntax-keyword); } .m { color: var(--syntax-method); } .s { color: var(--syntax-string); } .t { color: var(--syntax-type); } .c { color: var(--syntax-comment); font-style: italic; }
+  .m-note { margin-left: 2ch; padding: 0 var(--space-3); border-radius: var(--radius-xs); background: var(--color-accent-tint); color: var(--color-fg-strong); font: var(--size-sm)/var(--code-line-height) var(--font-ui); white-space: pre; }
+  .m-note svg { width: 11px; height: 11px; margin-right: var(--space-3); vertical-align: -1px; fill: none; stroke: var(--color-accent-text); stroke-width: 1.5; }
+  .m-note.nearest svg { stroke-dasharray: 2.5 1.5; }
+  .m-box { position: absolute; left: 120px; top: 190px; width: 440px; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); background: var(--color-bg-overlay); border: 1px solid var(--color-line-default); border-radius: var(--radius-md); box-shadow: var(--elevation-overlay); font: var(--size-sm)/1.5 var(--font-ui); }
+  .m-box p { margin: 0; color: var(--color-fg-muted); }
+  .m-field { padding: var(--space-3) var(--space-4); background: var(--color-bg-sunken); border: 1px solid var(--color-line-control); border-radius: var(--radius-sm); color: var(--color-fg-strong); white-space: pre-wrap; }
+  .m-row { display: flex; align-items: center; gap: var(--space-3); }
+  .m-hint { flex: 1; font-size: var(--size-xs); }
+  .m-button { padding: 3px 12px; border: 1px solid var(--color-line-control); border-radius: var(--radius-sm); background: var(--color-bg-raised); }
+  .m-panel { display: flex; flex-direction: column; border-top: 1px solid var(--color-line-subtle); }
+  .m-head { display: flex; align-items: center; gap: var(--space-5); height: 30px; padding: 0 var(--space-5); border-bottom: 1px solid var(--color-line-subtle); color: var(--color-fg-muted); }
+  .m-filter { width: 320px; padding: 2px 8px; border: 1px solid var(--color-line-control); border-radius: var(--radius-sm); background: var(--color-bg-sunken); }
+  .m-rows { flex: 1; padding: 4px 0; }
+  .m-item { display: flex; align-items: center; gap: var(--space-3); height: 24px; padding: 0 var(--space-5); }
+  .m-item.leaf { padding-left: 40px; }
+  .m-item.sel { background: var(--color-bg-selected); }
+  .member { font-family: var(--font-code); color: var(--color-fg-strong); }
+  .text { flex: 1; color: var(--color-fg-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .where, .count { color: var(--color-fg-muted); }
+  .count { margin-left: auto; font-size: var(--size-xs); }
+  .m-foot { padding: var(--space-2) var(--space-5); border-top: 1px solid var(--color-line-subtle); color: var(--color-fg-muted); font-size: var(--size-xs); }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="tabs"><div class="tab ident">Greeter</div></div>
+  <div class="m-code">
+    <div class="m-line"><span class="m-num">7</span><span class="k">public class</span> <span class="t">Greeter</span> {</div>
+    <div class="m-line"><span class="m-num">8</span>    <span class="c">/* renamed from: a */</span></div>
+    <div class="m-line"><span class="m-num has">9</span>    <span class="k">public</span> <span class="t">String</span> <span class="m">greet</span>(<span class="t">String</span> name) {<span class="m-note"><svg viewBox="0 0 16 16"><path d="M2.5 2.5h11v7l-4 4h-7z"/><path d="M13.5 9.5h-4v4"/></svg>entry point from the activity</span></div>
+    <div class="m-line"><span class="m-num has">10</span>        <span class="t">String</span> text = <span class="s">"Hello, "</span> + name;<span class="m-note"><svg viewBox="0 0 16 16"><path d="M2.5 2.5h11v7l-4 4h-7z"/><path d="M13.5 9.5h-4v4"/></svg>A long note is cut at one hundred and twenty characters, and the rest of it is read in the tooltip or in t…</span></div>
+    <div class="m-line"><span class="m-num">11</span>        <span class="t">Log</span>.<span class="m">d</span>(TAG, text);</div>
+    <div class="m-line"><span class="m-num has">12</span>        <span class="k">return</span> text;<span class="m-note nearest" title="On the nearest line this view has."><svg viewBox="0 0 16 16"><path d="M2.5 2.5h11v7l-4 4h-7z"/><path d="M13.5 9.5h-4v4"/></svg>written in smali: on the nearest line here</span></div>
+    <div class="m-line"><span class="m-num">13</span>    }</div>
+    <div class="m-line"><span class="m-num">14</span>}</div>
+    <div class="m-box">
+      <p>Note on Greeter.greet</p>
+      <div class="m-field is-focus">checks the name before greeting
+it is never null here</div>
+      <div class="m-row"><p class="m-hint">Enter saves, Shift+Enter a new line, Esc cancels</p><span class="m-button">Delete</span><span class="m-button">Save</span></div>
+    </div>
+  </div>
+  <div class="m-panel">
+    <div class="m-head"><span>Notes</span><span class="m-filter">Text, class or member</span><span style="margin-left:auto">×</span></div>
+    <div class="m-rows">
+      <div class="m-item">▾ <span class="t">◆</span> <span class="ident">Greeter</span> <span class="where ident">com.forja.demo</span><span class="count">2</span></div>
+      <div class="m-item leaf sel"><span class="member">greet(String)</span><span class="text">entry point from the activity</span><span>✎</span><span>🗑</span></div>
+      <div class="m-item leaf"><span class="member">greet(String)</span><span class="text">A long note is cut at one hundred and twenty characters, and the rest of it is read in the tooltip or in the box.</span><span>✎</span><span>🗑</span></div>
+      <div class="m-item">▾ <span class="ident">Not in this APK</span><span class="count">1</span></div>
+      <div class="m-item leaf"><span class="member">Old.check</span><span class="text">from a version of the APK that had it</span><span>✎</span><span>🗑</span></div>
+    </div>
+    <div class="m-foot">3 notes.</div>
+  </div>
+</div>
+</body>
+</html>

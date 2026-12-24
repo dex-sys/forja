@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { selectAll } from '@codemirror/commands';
 import { gotoLine } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
@@ -24,14 +25,77 @@ import {
   type UsageTarget,
   type ClassSymbol,
 } from './code-model';
+import type { Note } from '@shared/project-file';
+import type { NoteAnchor } from '@shared/protocol';
+import { NoteBox } from '../notes/NoteBox';
+import { setNotes, type PlacedNote } from './note-marks';
 import { CodeMenu, type CodeMenuState } from './CodeMenu';
 import styles from './CodeView.module.css';
 import { findMatches, matchAt, matchToward, NO_MATCHES, type FindSpec } from './find';
 
 /** What the menu bar can do with the code as it is now (S2-23): absent is what it cannot. */
 export type CodeCommands = Partial<
-  Record<'copy' | 'selectAll' | 'goToLine' | 'definition' | 'usages' | 'trace' | 'flow' | 'calls', () => void>
+  Record<
+    | 'copy'
+    | 'selectAll'
+    | 'goToLine'
+    | 'definition'
+    | 'usages'
+    | 'trace'
+    | 'flow'
+    | 'calls'
+    | 'note',
+    () => void
+  >
 >;
+
+/** The notes of the code on screen (S3-05); none for a file of the APK. */
+export interface CodeNotes {
+  readonly placed: readonly PlacedNote[];
+  /** What a note on the line of `pos` is tied to; `null` if that cannot be known now. */
+  readonly anchorAt: (pos: number) => Promise<NoteAnchor | null>;
+  readonly noteOn: (anchor: NoteAnchor) => Note | undefined;
+  /** Writes the note `id`, or a new one on `anchor` if there is none. */
+  readonly write: (anchor: NoteAnchor, id: string | undefined, text: string) => void;
+  readonly remove: (id: string) => void;
+  /** How what `node` names is called. */
+  readonly member: (node: string) => string;
+}
+
+/** The box of a note, open on a line. */
+interface OpenBox {
+  /** Where its line starts. */
+  readonly pos: number;
+  readonly anchor: NoteAnchor;
+  readonly note: Note | null;
+  /** As of the class it was opened in: a draft is kept when that one goes. */
+  readonly notes: CodeNotes;
+  /** What was typed before the box was there. */
+  readonly typed: string;
+}
+
+/**
+ * Keeps what is typed while the engine says what a new box is on: it goes in the box, and the
+ * code does not take it as its keys. `end` gives it, or `null` if Esc called the box off.
+ */
+function holdTyping() {
+  let typed: string | null = '';
+  const onKey = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || typed === null) return;
+    if (e.key === 'Escape') typed = null;
+    else if (e.key.length === 1) typed += e.key;
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  window.addEventListener('keydown', onKey, true);
+  return {
+    end: () => {
+      window.removeEventListener('keydown', onKey, true);
+      return typed;
+    },
+  };
+}
 
 export interface CodeViewHandle {
   focus(): void;
@@ -40,6 +104,8 @@ export interface CodeViewHandle {
   spot(): CodeSpot | null;
   /** Select the next (1), previous (-1) or nearest (0, as the text is typed) match (S2-08). */
   findStep(dir: -1 | 0 | 1): void;
+  /** Whether a note is drawn on the caret's line (S3-05). */
+  noteAtCaret(): boolean;
   /** The selected text, for Ctrl+F to start from (S2-08). */
   selectedText(): string;
   /** Whether the selection is a match of `spec`: Ctrl+F then keeps the text it was found by. */
@@ -94,6 +160,7 @@ interface CodeViewProps {
   readonly findOpenStep: -1 | 0 | 1;
   /** How the search goes here: on each new code, search or move of the selection. */
   readonly onFindStatus: (status: FindStatus | null) => void;
+  readonly notes: CodeNotes | null;
   /** The caret moved (S3-02). */
   readonly onCaret?: (() => void) | undefined;
   /** Esc in the code: close the find bar. False if it was not open. */
@@ -119,6 +186,7 @@ export function CodeView({
   onFindStatus,
   onCloseFind,
   onCaret,
+  notes,
   ref,
 }: CodeViewProps) {
   const frame = useRef<HTMLDivElement>(null);
@@ -131,6 +199,7 @@ export function CodeView({
         readonly trace: TraceSymbol | null;
         readonly flow: FlowTarget | null;
         readonly calls: ClassSymbol | null;
+        readonly notePos: number | null;
       })
     | null
   >(null);
@@ -186,6 +255,7 @@ export function CodeView({
     onCaret,
     find,
     findOpenStep,
+    notes,
   });
   useLayoutEffect(() => {
     latest.current = {
@@ -201,8 +271,43 @@ export function CodeView({
       onCaret,
       find,
       findOpenStep,
+      notes,
     };
   });
+
+  // The note being written (S3-05).
+  const [box, setBox] = useState<OpenBox | null>(null);
+  const boxEl = useRef<HTMLDivElement>(null);
+  const writing = useRef<{ box: OpenBox; draft: string } | null>(null);
+  /** A box asked for and not yet there. */
+  const coming = useRef(false);
+  const openBox = (next: OpenBox) => {
+    writing.current = { box: next, draft: (next.note?.text ?? '') + next.typed };
+    setBox(next);
+  };
+  const closeBox = () => {
+    writing.current = null;
+    setBox(null);
+  };
+  const dirty = () => {
+    const now = writing.current;
+    return now !== null && now.draft !== (now.box.note?.text ?? '');
+  };
+  /** Goes with its code: what was written is saved, as nothing says to drop it. */
+  const keepDraft = () => {
+    const now = writing.current;
+    if (now && dirty() && now.draft.trim() !== '') {
+      now.box.notes.write(now.box.anchor, now.box.note?.id, now.draft);
+    }
+    closeBox();
+  };
+  const focusBox = () => {
+    boxEl.current?.querySelector('textarea')?.focus();
+  };
+  const drawnOn = (current: EditorView, pos: number) => {
+    const line = current.state.doc.lineAt(pos);
+    return latest.current.notes?.placed.find((p) => p.start >= line.from && p.start <= line.to);
+  };
   const [marks, setMarks] = useState<FindMarks | null>(null);
   const shownStatus = useRef<FindStatus | null>(null);
   // How the search goes, for the bar (the count) and the marks by the scrollbar.
@@ -264,6 +369,61 @@ export function CodeView({
     calls: (target) => {
       latest.current.onCalls(target);
     },
+    note: (pos) => {
+      const current = view.current;
+      const notes = latest.current.notes;
+      if (!current || !notes) return;
+      if (writing.current) {
+        focusBox();
+        return;
+      }
+      if (coming.current) return;
+      const { doc } = current.state;
+      const line = doc.lineAt(pos);
+      coming.current = true;
+      const held = holdTyping();
+      const asked = notes.anchorAt(line.from).catch(() => null);
+      void asked.then((anchor) => {
+        coming.current = false;
+        const typed = held.end();
+        // Called off, or another code or another box meanwhile.
+        if (typed === null || !anchor || current.state.doc !== doc || writing.current) return;
+        const now = latest.current.notes;
+        if (!now) return;
+        const note = now.noteOn(anchor) ?? drawnOn(current, line.from)?.note ?? null;
+        // At once: the box has the focus before another key can come.
+        flushSync(() => {
+          openBox({
+            pos: line.from,
+            anchor: note ? { node: note.node, offset: note.offset ?? null } : anchor,
+            note,
+            notes: now,
+            typed,
+          });
+        });
+      });
+    },
+    openNote: ({ note, start }) => {
+      const current = view.current;
+      const now = latest.current.notes;
+      if (!current || !now) return;
+      if (writing.current) {
+        focusBox();
+        return;
+      }
+      openBox({
+        pos: current.state.doc.lineAt(start).from,
+        anchor: { node: note.node, offset: note.offset ?? null },
+        note,
+        notes: now,
+        typed: '',
+      });
+    },
+    noteAt: (pos) => {
+      const current = view.current;
+      if (!current || !latest.current.notes) return null;
+      return { drawn: drawnOn(current, pos) !== undefined };
+    },
     closeFind: () => latest.current.onCloseFind(),
     caretMoved: () => {
       latest.current.onCaret?.();
@@ -271,7 +431,7 @@ export function CodeView({
     findMoved: (current) => {
       report(current);
     },
-    openMenu: ({ definition, usages, trace, flow, calls, canCopy, x, y }) => {
+    openMenu: ({ definition, usages, trace, flow, calls, note, canCopy, x, y }) => {
       const box = frame.current?.getBoundingClientRect();
       if (!box) return;
       setMenu({
@@ -288,9 +448,23 @@ export function CodeView({
         canFindUsages: usages !== null,
         canTrace: trace !== null,
         canCopy,
+        note: note ? (note.drawn ? 'edit' : 'add') : null,
+        notePos: note?.pos ?? null,
       });
     },
   });
+
+  // Gone with the code view (every tab closed): the draft stays as a note.
+  const keep = useRef(keepDraft);
+  useLayoutEffect(() => {
+    keep.current = keepDraft;
+  });
+  useEffect(
+    () => () => {
+      keep.current();
+    },
+    [],
+  );
 
   useEffect(() => {
     const current = view.current;
@@ -298,6 +472,7 @@ export function CodeView({
     // A panel the new state closes (the search, say) would take the focus with it.
     const hadFocus = host.current?.contains(document.activeElement) === true;
     setMenu(null);
+    keep.current();
     current.setState(codeState(doc, actions.current));
     // The code may have changed since (decompiled again): stay inside it.
     const length = current.state.doc.length;
@@ -318,6 +493,74 @@ export function CodeView({
     report(current);
     if (hadFocus && !current.hasFocus) current.focus();
   }, [doc, reveal]);
+
+  // The notes, on each new code or change of them (S3-05).
+  const placed = notes?.placed;
+  useEffect(() => {
+    view.current?.dispatch({ effects: setNotes.of(placed ?? []) });
+  }, [doc, reveal, placed]);
+
+  // The box goes under its line, at the caret's column at most, or over it with no room below.
+  useLayoutEffect(() => {
+    const current = view.current;
+    if (!box || !current) return;
+    const put = () => {
+      const el = boxEl.current;
+      const around = frame.current?.getBoundingClientRect();
+      if (!el || !around) return;
+      const pos = Math.min(box.pos, current.state.doc.length);
+      const block = current.lineBlockAt(pos);
+      const top = current.documentTop + block.top - around.top;
+      const line = current.state.doc.lineAt(pos);
+      const head = current.state.selection.main.head;
+      const column =
+        head >= line.from && head <= line.to
+          ? head
+          : line.from + line.text.length - line.text.trimStart().length;
+      const x = (current.coordsAtPos(column)?.left ?? around.left) - around.left;
+      const below = top + block.height + 2;
+      const fits = below + el.offsetHeight <= around.height;
+      const y = fits ? below : top - el.offsetHeight - 2;
+      el.style.left = `${String(Math.max(8, Math.min(x, around.width - el.offsetWidth - 16)))}px`;
+      el.style.top = `${String(Math.max(0, Math.min(y, around.height - el.offsetHeight)))}px`;
+    };
+    put();
+    const scroller = current.scrollDOM;
+    scroller.addEventListener('scroll', put);
+    const sizes = new ResizeObserver(put);
+    if (frame.current) sizes.observe(frame.current);
+    if (boxEl.current) sizes.observe(boxEl.current);
+    return () => {
+      scroller.removeEventListener('scroll', put);
+      sizes.disconnect();
+    };
+  }, [box]);
+
+  // A press elsewhere closes a box with nothing new in it. With something, it stays: a stray
+  // click loses no work, and the code behind it takes nothing.
+  useEffect(() => {
+    if (!box) return;
+    const onPress = (e: PointerEvent) => {
+      const at = e.composedPath()[0];
+      if (!(at instanceof Node) || boxEl.current?.contains(at)) return;
+      if (!dirty()) closeBox();
+      else if (host.current?.contains(e.target as Node)) {
+        e.preventDefault();
+        e.stopPropagation();
+        focusBox();
+      }
+    };
+    window.addEventListener('pointerdown', onPress, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPress, true);
+    };
+  }, [box]);
+
+  const endBox = () => {
+    closeBox();
+    // Where it was: the caret has not moved.
+    view.current?.focus();
+  };
 
   // The search, in this code: on each new text or option (S2-08). As the text is typed, the
   // selection goes to the nearest match, as in any editor; a new class keeps its caret.
@@ -348,6 +591,7 @@ export function CodeView({
         const current = view.current;
         if (!current) return {};
         const { definition, usages, trace, flow, calls } = symbolAtCaret(current, latest.current.doc);
+        const head = current.state.selection.main.head;
         const selected = current.state.selection.ranges.some((r) => !r.empty);
         return {
           selectAll: () => {
@@ -364,6 +608,11 @@ export function CodeView({
               const before = deepActiveElement();
               copySelection(current);
               before?.focus({ preventScroll: true });
+            },
+          }),
+          ...(latest.current.notes && {
+            note: () => {
+              actions.current.note(head);
             },
           }),
           ...(definition && {
@@ -395,6 +644,10 @@ export function CodeView({
       },
       findStep: (dir) => {
         if (view.current) step(view.current, dir);
+      },
+      noteAtCaret: () => {
+        const current = view.current;
+        return !!current && drawnOn(current, current.state.selection.main.head) !== undefined;
       },
       selectedText: () => {
         const current = view.current;
@@ -434,6 +687,27 @@ export function CodeView({
     <div ref={frame} className={cx(styles.frame)}>
       <div ref={host} className={cx(styles.host)} />
       {marks && <ScrollMarks marks={marks} />}
+      {box && (
+        <NoteBox
+          ref={boxEl}
+          key={box.note?.id ?? String(box.pos)}
+          member={(notes ?? box.notes).member(box.anchor.node)}
+          text={(box.note?.text ?? '') + box.typed}
+          isNew={!box.note}
+          onDraft={(draft) => {
+            if (writing.current) writing.current.draft = draft;
+          }}
+          onSave={(text) => {
+            box.notes.write(box.anchor, box.note?.id, text);
+            endBox();
+          }}
+          onDelete={() => {
+            if (box.note) box.notes.remove(box.note.id);
+            endBox();
+          }}
+          onCancel={endBox}
+        />
+      )}
       {menu && (
         <CodeMenu
           menu={menu}
@@ -491,6 +765,15 @@ export function CodeView({
             if (calls) {
               setTimeout(() => {
                 actions.current.calls(calls);
+              }, 0);
+            }
+          }}
+          onNote={() => {
+            setMenu(null);
+            const { notePos } = menu;
+            if (notePos !== null) {
+              setTimeout(() => {
+                actions.current.note(notePos);
               }, 0);
             }
           }}

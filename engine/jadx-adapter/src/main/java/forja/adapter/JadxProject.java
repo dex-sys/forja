@@ -3,7 +3,10 @@ package forja.adapter;
 import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.MethodCfgResult;
+import forja.protocol.NodeDescription;
 import forja.protocol.NodeIds;
+import forja.protocol.NoteAnchor;
+import forja.protocol.NotePlace;
 import forja.protocol.OpenPhase;
 import forja.protocol.ResourceContentResult;
 import forja.protocol.SearchTextResult;
@@ -339,6 +342,62 @@ public final class JadxProject implements AutoCloseable {
     /** The top-level class of the tree whose code and smali hold {@code cls}; null if none does. */
     private @Nullable ClassNode listed(ClassNode cls) {
         return tree.find(Ids.of(cls)) == null ? hidden.get(cls) : cls.getTopParentClass();
+    }
+
+    /**
+     * What a note written on a line of the code of {@code classId} is tied to (S3-05): see {@link
+     * forja.protocol.NoteAnchorParams}. The Java view may decompile the class.
+     *
+     * @param view {@code java} or {@code smali}
+     * @throws UnknownNodeException if the class is not one of the project
+     */
+    public NoteAnchor noteAnchor(
+            String classId, String view, int position, Runnable checkCancelled) {
+        ClassNode top = tree.clazz(classId).getTopParentClass();
+        checkCancelled.run();
+        return view.equals(TracePlaceResult.JAVA)
+                ? NotePlaces.anchorInJava(top, codeInfo(top), position, checkCancelled)
+                : NotePlaces.anchorInSmali(top, smali(top), position, checkCancelled);
+    }
+
+    /**
+     * Where the code of {@code classId} shows each anchor; null for one that is not of its
+     * top-level class. The Java view may decompile the class.
+     *
+     * @throws UnknownNodeException if the class is not one of the project
+     */
+    public List<NotePlace> notePlaces(
+            String classId, String view, List<NoteAnchor> anchors, Runnable checkCancelled) {
+        ClassNode top = tree.clazz(classId).getTopParentClass();
+        checkCancelled.run();
+        return view.equals(TracePlaceResult.JAVA)
+                ? NotePlaces.placesInJava(top, codeInfo(top), anchors, checkCancelled)
+                : NotePlaces.placesInSmali(top, smali(top), anchors, checkCancelled);
+    }
+
+    /**
+     * The names of some classes, methods and fields; null for one the APK does not have. Nothing is
+     * decompiled.
+     */
+    public List<NodeDescription> describe(List<String> ids, Runnable checkCancelled) {
+        var out = new java.util.ArrayList<NodeDescription>(ids.size());
+        var held = new HashMap<ClassNode, List<ClassNode>>(); // by top-level class
+        for (String id : ids) {
+            checkCancelled.run();
+            int arrow = id.indexOf("->");
+            String classId = arrow < 0 ? id : id.substring(0, arrow);
+            ClassNode cls = tree.find(classId);
+            if (cls == null && classId.length() > 2 && NodeIds.isClass(classId)) {
+                cls = jadx.getRoot().resolveRawClass(TraceCode.name(classId));
+            }
+            ClassNode top = cls == null ? null : listed(cls);
+            out.add(
+                    top == null
+                            ? null
+                            : NotePlaces.describe(
+                                    id, cls, top, held.computeIfAbsent(top, NotePlaces::held)));
+        }
+        return out;
     }
 
     /**

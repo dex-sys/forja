@@ -15,6 +15,7 @@ import { formatProtocolVersion, PROTOCOL_VERSION } from '@shared/protocol';
 import { CodeChannels } from '@shared/code';
 import { CallsChannels } from '@shared/calls';
 import { FlowChannels } from '@shared/flow';
+import { NoteChannels } from '@shared/notes';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
 import { TreeChannels } from '@shared/tree';
 import { WindowChannels, type ZoomCommand } from '@shared/window';
@@ -29,6 +30,7 @@ import { ProjectController } from './project/project-controller';
 import { ProjectFiles } from './project/project-files';
 import {
   parseCollectedArgs,
+  parseNotesArgs,
   parseWorkArgs,
   ProjectWork,
   type WorkDialogs,
@@ -51,6 +53,13 @@ import {
   TraceService,
 } from './project/trace-service';
 import { CallsService, parseCallsArgs, parseCallsCancelArgs } from './project/calls-service';
+import {
+  NotesService,
+  parseAnchorArgs,
+  parseDescribeArgs,
+  parseNotesCancelArgs,
+  parsePlacesArgs,
+} from './project/notes-service';
 import { FlowService, parseFlowArgs, parseFlowCancelArgs } from './project/flow-service';
 import { exportTrace, parseTraceExportArgs } from './project/trace-export';
 import { parseUsagesArgs, parseUsagesInArgs, UsagesService } from './project/usages-service';
@@ -124,6 +133,7 @@ const search = new SearchService({ engine, state: () => project.state });
 const trace = new TraceService({ engine, state: () => project.state });
 const flow = new FlowService({ engine, state: () => project.state });
 const calls = new CallsService({ engine, state: () => project.state });
+const notes = new NotesService({ engine, state: () => project.state });
 
 let mainWindow: BrowserWindow | undefined;
 
@@ -372,6 +382,9 @@ handleFromApp(ProjectChannels.work, appUrl, noArgs, () => work.work());
 handleFromApp(ProjectChannels.workChanged, appUrl, parseWorkArgs, (id, ui) => {
   work.changed(id, ui);
 });
+handleFromApp(ProjectChannels.notesChanged, appUrl, parseNotesArgs, (id, change) => {
+  work.notesChanged(id, change);
+});
 handleFromApp(ProjectChannels.collected, appUrl, parseCollectedArgs, (sent) => {
   if (sent) work.changed(...sent);
   collected?.();
@@ -429,6 +442,18 @@ handleFromApp(TraceChannels.export, appUrl, parseTraceExportArgs, saveTrace);
   handleFromApp(FlowChannels.cancel, appUrl, parseFlowCancelArgs, (request) => {
     flow.cancel(request);
   });
+handleFromApp(NoteChannels.anchor, appUrl, parseAnchorArgs, (request, classId, view, position) =>
+  notes.anchor(request, classId, view, position),
+);
+handleFromApp(NoteChannels.places, appUrl, parsePlacesArgs, (request, classId, view, anchors) =>
+  notes.places(request, classId, view, anchors),
+);
+handleFromApp(NoteChannels.describe, appUrl, parseDescribeArgs, (request, ids) =>
+  notes.describe(request, ids),
+);
+handleFromApp(NoteChannels.cancel, appUrl, parseNotesCancelArgs, (request) => {
+  notes.cancel(request);
+});
 handleFromApp(CodeChannels.characters, appUrl, parseCharactersArgs, (points) =>
   characterNames(engine, points),
 );

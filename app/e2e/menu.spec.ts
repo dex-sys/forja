@@ -106,12 +106,15 @@ test('without a project the menus list everything and disable what cannot be don
     Edit: [
       'Copy',
       'Select all',
+      'Add a note…',
+      'Undo the last note change',
+      'Redo the note change',
       'Find in the code',
       'Find next',
       'Find previous',
       'Search the whole APK',
     ],
-    View: ['Java', 'Smali', 'Close usages panel'],
+    View: ['Java', 'Smali', 'Notes panel', 'Close usages panel'],
     Go: [
       'Back',
       'Forward',
@@ -269,7 +272,7 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
   // calls can be shown: they need no name under the caret.
   expect(await disabled(page, '36-menu-project')).toEqual({
     File: ['Export the trace…'],
-    Edit: ['Copy'],
+    Edit: ['Copy', 'Undo the last note change', 'Redo the note change'],
     View: ['Close usages panel'],
     Go: [
       'Back',
