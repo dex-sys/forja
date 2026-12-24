@@ -1,7 +1,12 @@
 // The tables of a Hermes file (S3-14), outside React like the strings table's: coming back to the
 // file finds them as they were.
 import { ENGINE_STOPPED } from '@shared/project';
-import type { HermesContentResult, HermesFunction, HermesString } from '@shared/protocol';
+import type {
+  HermesContentResult,
+  HermesFunction,
+  HermesString,
+  HermesTable,
+} from '@shared/protocol';
 import { ipcErrorMessage } from '../ipc';
 import { needleOf, spanOf, type Needle } from './table-model';
 import { among, FILTER_SLICE_MS, identity, nextRequest, type Shown } from './table-store';
@@ -24,6 +29,8 @@ export interface ListSnapshot {
   readonly current: number | null;
   readonly anchor: number | null;
   readonly all: boolean;
+  /** Changes when a row is to be brought into sight: see `RowList.takeShow`. */
+  readonly shows: number;
 }
 
 /** One of the two tables: its rows, what its filter lets through and what is selected. */
@@ -39,6 +46,10 @@ export class RowList<T> {
   #job = 0;
   #pumping = false;
   #published = 0;
+  /** The row a search asked for, still to arrive. */
+  #wanted: number | null = null;
+  /** The chosen row is still to be brought into sight. */
+  #toShow = false;
   #state: ListSnapshot = {
     filter: '',
     needle: null,
@@ -47,6 +58,7 @@ export class RowList<T> {
     current: null,
     anchor: null,
     all: false,
+    shows: 0,
   };
 
   constructor(textOf: (row: T) => string) {
@@ -79,6 +91,34 @@ export class RowList<T> {
   append(rows: readonly T[]): void {
     for (const row of rows) this.rows.push(row);
     this.#pump();
+    this.#reach();
+  }
+
+  /** Chooses a row and brings it into sight, now or once it arrives; the filter goes. */
+  show(row: number): void {
+    if (this.#state.filter !== '') this.setFilter('');
+    this.#wanted = row;
+    this.#reach();
+  }
+
+  #reach(): void {
+    const row = this.#wanted;
+    if (row === null || row >= this.rows.length) return;
+    this.#wanted = null;
+    this.#toShow = true;
+    this.#set({ current: row, anchor: null, all: false, shows: this.#state.shows + 1 });
+  }
+
+  /** The user has gone on: the row still to arrive is not chosen when it does. */
+  forgetWanted(): void {
+    this.#wanted = null;
+  }
+
+  /** Whether the chosen row is to be brought into sight: told once. */
+  takeShow(): boolean {
+    const show = this.#toShow;
+    this.#toShow = false;
+    return show;
   }
 
   clear(): void {
@@ -88,6 +128,7 @@ export class RowList<T> {
   }
 
   setFilter(filter: string): void {
+    this.#wanted = null;
     this.#scroll = 0;
     this.#set({ filter, needle: needleOf(filter), anchor: null, all: false });
     this.#restart();
@@ -183,7 +224,7 @@ export interface HermesSnapshot {
   readonly error: string | null;
   /** What the file says of itself; null until the first answer. */
   readonly head: Omit<HermesContentResult, 'functions' | 'strings'> | null;
-  readonly tab: 'strings' | 'functions';
+  readonly tab: HermesTable;
 }
 
 export class HermesStore {
@@ -216,6 +257,12 @@ export class HermesStore {
 
   setTab(tab: HermesSnapshot['tab']): void {
     this.#set({ tab });
+  }
+
+  /** A row of a table, chosen and in sight: where a search found something. */
+  show(table: HermesTable, row: number): void {
+    this.setTab(table);
+    this[table].show(row);
   }
 
   /** Reads what is still to be read; also after an answer dropped by opening an APK again. */

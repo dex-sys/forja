@@ -2,6 +2,8 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import type { UsagePlace } from '@shared/protocol';
+import { formatCount } from '../format';
+import { strings } from '../strings';
 import { cx } from '../ui/cx';
 import { OddName } from '../ui/OddName';
 import { Twisty, twistyButtonClass } from '../ui/TreeRow';
@@ -69,6 +71,10 @@ export function GroupContent({
   );
 }
 
+/** Where a result is: its line, or its row in a table of a Hermes file. */
+export const rowName = ({ table, line }: UsagePlace) =>
+  table ? strings.hermes.row[table](formatCount(line)) : strings.usages.line(line);
+
 /** A result in a line: its number, then the line with the match marked. */
 export function PlaceContent({
   level,
@@ -79,7 +85,9 @@ export function PlaceContent({
 }) {
   return (
     <ResultRow level={level}>
-      <span className={cx(styles.line)}>{place.line}</span>
+      <span className={cx(styles.line, place.table && styles.row)}>
+        {place.table ? rowName(place) : place.line}
+      </span>
       <span className={cx(styles.text)}>
         <OddName
           text={place.text}

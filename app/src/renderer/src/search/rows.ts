@@ -1,6 +1,13 @@
 // The results as a flat list of rows (S2-07): only what is under open rows, so a list of any size
 // costs what it shows; and what each key does in it.
-import type { SearchGroup, SymbolHit, TextScope, TreeNode, UsagePlace } from '@shared/protocol';
+import type {
+  HermesTable,
+  SearchGroup,
+  SymbolHit,
+  TextScope,
+  TreeNode,
+  UsagePlace,
+} from '@shared/protocol';
 import type { CodeTarget } from '../code/code-model';
 import { definitionOfHit } from '../code/symbol-search';
 import { classNodeOf } from '../code/visits';
@@ -97,7 +104,8 @@ export function rowsOf(
       const setsize = places.length + (more > 0 ? 1 : 0);
       const under = { level: 3, parent: key, setsize, open: null };
       places.forEach((place, j) => {
-        const lineId = `${key}@${String(place.start)}`;
+        const at = place.table ? `${place.table}:${String(place.line)}` : String(place.start);
+        const lineId = `${key}@${at}`;
         rows.push({ ...under, type: 'place', id: lineId, posinset: j + 1, node, place });
       });
       if (more > 0) {
@@ -117,10 +125,25 @@ export function rowsOf(
   return rows;
 }
 
+/** A row of a Hermes file's tables (S3-14). */
+export interface TableRow {
+  readonly table: HermesTable;
+  readonly index: number;
+}
+
+/** Opens a result; `row`: in the tables of a Hermes file, which have no text to have a target in. */
+export type SearchOpen = (
+  node: TreeNode,
+  target: CodeTarget | null,
+  row: TableRow | undefined,
+) => void;
+
 /** Where a row leads; null for a row that only holds others. */
-export function destinationOf(
-  row: Row,
-): { readonly node: TreeNode; readonly target: CodeTarget | null } | null {
+export function destinationOf(row: Row): {
+  readonly node: TreeNode;
+  readonly target: CodeTarget | null;
+  readonly row?: TableRow;
+} | null {
   switch (row.type) {
     case 'name': {
       const { hit } = row;
@@ -130,7 +153,8 @@ export function destinationOf(
         : { node: classNodeOf(hit.classId), target: definitionOfHit(hit) };
     }
     case 'place': {
-      const { text, from, to, start } = row.place;
+      const { text, from, to, start, table, line } = row.place;
+      if (table) return { node: { ...row.node }, target: null, row: { table, index: line } };
       // A new node object each time: the code pane asks again, the cache answers.
       return { node: { ...row.node }, target: { at: start, expect: { text, from, to } } };
     }
