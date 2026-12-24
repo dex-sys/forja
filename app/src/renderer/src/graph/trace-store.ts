@@ -4,6 +4,7 @@ import type { TracePlaceResult, TracePoint } from '@shared/protocol';
 import type { TraceAnswer, TraceSlice } from '@shared/trace';
 import { ipcErrorMessage } from '../ipc';
 import { ALL, sameFilter, type Filter } from './filter';
+import type { About } from './export';
 import type { Box, Drawing } from './model';
 import { keepAt, type View } from './view-math';
 
@@ -15,8 +16,11 @@ export interface TraceApi {
   place(point: TracePoint): Promise<TracePlaceResult | null>;
 }
 
-/** Makes the drawing of a slice's `graph`. */
-export type Drawer = (graph: string, filter: Filter) => Promise<Drawing>;
+/** Makes, of a slice's `graph`, what is drawn and the document it is exported to. */
+export interface Drawer {
+  readonly draw: (graph: string, filter: Filter) => Promise<Drawing>;
+  readonly document: (graph: string, filter: Filter, about: About) => Promise<string>;
+}
 
 /** What to trace: see TraceStartParams. */
 export interface TraceOrigin {
@@ -221,6 +225,14 @@ export class TraceStore {
     }
   }
 
+  /** The HTML document of the graph as it is now (S3-19); null if there is none yet. */
+  async document(about: Omit<About, 'status'>): Promise<string | null> {
+    const newest = this.#result ?? this.#drawn;
+    if (!newest) return null;
+    const { status, filter } = this.#state;
+    return this.#drawer.document(newest.answer.graph, filter, { ...about, status });
+  }
+
   /** What is to be drawn next: the newest of what there is, unless it already was. */
   #next() {
     const newest = this.#result ?? this.#drawn;
@@ -241,7 +253,7 @@ export class TraceStore {
     for (let next = this.#next(); next; next = this.#next()) {
       this.#drawn = next;
       try {
-        const drawing = await this.#drawer(next.answer.graph, next.filter);
+        const drawing = await this.#drawer.draw(next.answer.graph, next.filter);
         // Another filter was asked for meanwhile: this one is not shown.
         if (sameFilter(next.filter, this.#state.filter)) this.#show(drawing, next.of);
       } catch (e) {

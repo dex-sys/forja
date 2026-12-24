@@ -1,6 +1,8 @@
 // For the tests: a trace written by hand.
 import type { TraceEdge, TraceNode, TraceResult } from '@shared/protocol';
 import type { TraceSlice } from '@shared/trace';
+import { exportHtml } from './export';
+import type { Filter } from './filter';
 import { buildDrawing } from './model';
 import type { Drawer } from './trace-store';
 
@@ -45,5 +47,10 @@ export const slice = (of: TraceResult): TraceSlice => ({
 });
 
 /** What the worker does, without the worker. */
-export const draw: Drawer = (graph, filter) =>
-  Promise.resolve(buildDrawing(JSON.parse(graph) as TraceResult, filter));
+export const drawer: Drawer = {
+  draw: (graph, filter) => Promise.resolve(drawn(graph, filter)),
+  document: (graph, filter, about) => Promise.resolve(exportHtml(drawn(graph, filter), about)),
+};
+
+const drawn = (graph: string, filter: Filter) =>
+  buildDrawing(JSON.parse(graph) as TraceResult, filter);

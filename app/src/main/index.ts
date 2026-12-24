@@ -4,7 +4,7 @@ import { app, BrowserWindow, dialog, Menu, session } from 'electron';
 import { IpcChannels } from '@shared/engine-status';
 import { ProjectChannels } from '@shared/project';
 import { CodeChannels } from '@shared/code';
-import { TraceChannels } from '@shared/trace';
+import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
 import { TreeChannels } from '@shared/tree';
 import { WindowChannels, type ZoomCommand } from '@shared/window';
 import { APP_ENTRY } from './app-files';
@@ -32,6 +32,7 @@ import {
   parseTraceStartArgs,
   TraceService,
 } from './project/trace-service';
+import { exportTrace, parseTraceExportArgs } from './project/trace-export';
 import { parseUsagesArgs, parseUsagesInArgs, UsagesService } from './project/usages-service';
 import { parseFilterArgs, parseNodeIdArgs, TreeService } from './project/tree-service';
 import { NO_SANDBOX_MESSAGE, NO_SANDBOX_TITLE, refusesToRun } from './sandbox';
@@ -128,6 +129,17 @@ async function openWithDialog(): Promise<void> {
     });
     const [path] = filePaths;
     if (!canceled && path) void project.open(path);
+  } finally {
+    dialogOpen = false;
+  }
+}
+
+async function saveTrace(html: string, name: string): Promise<TraceExportAnswer> {
+  const win = mainWindow;
+  if (!win || dialogOpen) return 'cancelled';
+  dialogOpen = true;
+  try {
+    return await exportTrace((options) => dialog.showSaveDialog(win, options), html, name);
   } finally {
     dialogOpen = false;
   }
@@ -251,6 +263,7 @@ handleFromApp(TraceChannels.expand, appUrl, parseTraceExpandArgs, (id, nodeId, m
 );
 handleFromApp(TraceChannels.close, appUrl, parseTraceArgs, (id) => trace.close(id));
 handleFromApp(TraceChannels.place, appUrl, parseTracePlaceArgs, (point) => trace.place(point));
+handleFromApp(TraceChannels.export, appUrl, parseTraceExportArgs, saveTrace);
 handleFromApp(CodeChannels.characters, appUrl, parseCharactersArgs, (points) =>
   characterNames(engine, points),
 );

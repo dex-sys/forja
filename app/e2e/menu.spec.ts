@@ -102,7 +102,7 @@ test('without a project the menus list everything and disable what cannot be don
 }) => {
   const { page } = await launch({ open: false });
   expect(await disabled(page, '30-menu-empty')).toEqual({
-    File: [],
+    File: ['Export the trace…'],
     Edit: [
       'Copy',
       'Select all',
@@ -265,7 +265,7 @@ test('each menu acts on what had the focus, and gives it back', async ({ launch 
 
   // One class just opened: nothing selected, nothing under the caret, nowhere to go back to.
   expect(await disabled(page, '36-menu-project')).toEqual({
-    File: [],
+    File: ['Export the trace…'],
     Edit: ['Copy'],
     View: ['Close usages panel'],
     Go: ['Back', 'Forward', 'Definition', 'Find usages', 'Trace this value'],

@@ -8,6 +8,7 @@ import {
   type TracePoint,
   type TraceResult,
 } from '@shared/protocol';
+import { formatCount } from '../format';
 import { strings } from '../strings';
 import { codeLabel, isUnseen } from '../ui/odd-chars';
 import { columnsOf } from './columns';
@@ -119,6 +120,20 @@ export function fullName(node: TraceNode): string {
 export function isCut({ why }: TraceCut): boolean {
   const ends = ['noCallers', 'outsideCaller', 'neverWritten', 'noImplementation'];
   return !ends.includes(why);
+}
+
+/** The ways that were not followed, but for the limit's: `limitText` says those. */
+export const cutPaths = (boxes: readonly Box[]): number =>
+  boxes.reduce(
+    (n, { node }) => n + node.cuts.filter((c) => isCut(c) && c.why !== 'limit').length,
+    0,
+  );
+
+/** What the limit left out, in words. */
+export function limitText({ limit, left, reached, room }: Limited): string {
+  if (!room) return strings.trace.atMost(formatCount(TRACE_MAX), formatCount(left));
+  if (reached) return strings.trace.atLimit(formatCount(limit), formatCount(left));
+  return strings.trace.notShown(left, formatCount(left));
 }
 
 export function cutText({ why, count }: TraceCut): string {

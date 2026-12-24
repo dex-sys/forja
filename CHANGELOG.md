@@ -18,6 +18,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   funciones y dice cuántas quedan fuera: "Show 100 more" (Mayús+E) añade más, hasta 1.500, y "Follow it" (E)
   sigue solo por la función elegida. Un minimapa enseña qué parte se ve y la mueve, Ctrl+F busca una función
   o una clase del grafo, y Mayús+flechas lo desplazan.
+- **Exportar un rastreo** (S3-19): Ctrl+E, el botón del grafo o File > "Export the trace…" lo guardan en un
+  fichero HTML que se abre en cualquier navegador, sin red. Lleva el grafo tal como se ve, con zoom, y dos
+  tablas con sus funciones y sus pasos. Dice de qué APK es (nombre y SHA-256) y si el rastreo está completo.
 
 ### Corregido
 - Un menú de la barra abierto justo después de cerrar otro ya no se cierra solo.

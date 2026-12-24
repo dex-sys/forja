@@ -1,7 +1,7 @@
 import type { TracePlaceResult, TraceResult } from '@shared/protocol';
 import type { TraceAnswer } from '@shared/trace';
 import { describe, expect, it, vi } from 'vitest';
-import { draw, edge, node, result, slice } from './fixtures';
+import { drawer, edge, node, result, slice } from './fixtures';
 import { TraceStore, type TraceApi } from './trace-store';
 
 interface Call<R> {
@@ -10,7 +10,7 @@ interface Call<R> {
 }
 
 /** The trace calls, answered by hand. */
-function fake(drawer = draw) {
+function fake(draw = drawer.draw) {
   const asked: Call<TraceAnswer | null>[] = [];
   const places: Call<TracePlaceResult | null>[] = [];
   const closed: number[] = [];
@@ -35,7 +35,7 @@ function fake(drawer = draw) {
     },
     place: () => answer(places),
   };
-  const store = new TraceStore({ classId: 'La;', nodeId: 'n', start: 3 }, api, drawer);
+  const store = new TraceStore({ classId: 'La;', nodeId: 'n', start: 3 }, api, { ...drawer, draw });
   return { store, asked, places, closed, calls };
 }
 
@@ -172,6 +172,31 @@ describe('the trace store', () => {
     expect(broken.store.snapshot()).toMatchObject({ status: 'failed', error: 'boom' });
   });
 
+  it('exports the newest graph with the filter on, and says how the trace ended', async () => {
+    const about = {
+      name: 'x',
+      project: { name: 'a.apk', sha256: 'ab', jadxVersion: '1' },
+      forjaVersion: '2',
+      date: new Date(0),
+    };
+    const run = fake();
+    void run.store.run();
+    expect(await run.store.document(about)).toBeNull();
+    await reply(run, 0, first);
+    expect(await run.store.document(about)).toContain('Exported while still tracing');
+    await reply(run, 1, whole);
+    const all = await run.store.document(about);
+    expect(all).toContain('The trace had finished.');
+    expect(all).toContain('2. A.a');
+    run.store.setFilter({ direction: 'from' });
+    const from = await run.store.document(about);
+    expect(from).toContain('Comes from');
+    expect(from).not.toContain('2. A.a');
+    // Its tab closed and came back: the drawing is still there to export.
+    run.store.close();
+    expect(await run.store.document(about)).toContain('The trace had finished.');
+  });
+
   it('gives only the last place asked for', async () => {
     const run = fake();
     const placed = vi.fn();
@@ -198,7 +223,7 @@ describe('the trace store', () => {
           drawn.push({
             count: (JSON.parse(graph) as TraceResult).nodes.length,
             end: async () => {
-              resolve(await draw(graph, filter));
+              resolve(await drawer.draw(graph, filter));
               await settle();
             },
           });
