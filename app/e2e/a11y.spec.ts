@@ -260,7 +260,8 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   // The strings table (S2-11), with a language beside its default, its menu and its usages.
   await answerOpenDialog(app, STRINGS_APK);
   await page.keyboard.press('Control+o');
-  await expect(treeRow(page, 'Lcom/forja/strings/Screen;').or(filterField(page))).toBeVisible();
+  // The one before is still on screen until this one opens.
+  await expect(page.getByRole('banner')).toContainText('forja-strings.apk');
   await projectOpen(page);
   await page.keyboard.press('Control+Shift+L');
   const table = page.getByRole('region', { name: 'Strings table' });
