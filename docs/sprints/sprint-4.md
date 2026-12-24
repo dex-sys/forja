@@ -53,6 +53,9 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-24 | **Como mucho 10.000 marcadores por proyecto,** con nombres de 200 caracteres | Sin límite: el fichero viene de fuera y podría traer millones | `shared/project-file.ts` |
 | 2026-12-24 | **Si el motor se cae, el usuario lo reinicia; Forja no lo hace sola** | Reinicio automático: un APK que tumba el motor lo haría caer una y otra vez | `ProjectController.recover` |
 | 2026-12-24 | **Con el motor parado se leen las 30 últimas clases vistas** | Guardar todas: gastaría memoria justo cuando puede faltar | `code/useClassCode.ts` |
+| 2026-12-24 | **Vuelven como mucho 500 ramas abiertas del árbol,** mostradas de 300 en 300 filas | Sin tope: con 2.000 ramas de Binary Eye la ventana iba a tirones diez segundos | `MAX_EXPANDED` en `shared/project-file.ts` y `RESTORE_ROWS` en `tree-store.ts` |
+| 2026-12-24 | **Desplazarse por el código no guarda por sí solo:** la primera línea a la vista va con el siguiente cambio, o al salir | Guardar a cada desplazamiento: escribiría el fichero sin parar | `useWorkSync.ts` |
+| 2026-12-24 | **Las pestañas de grafos no vuelven todavía** (#141) | Meterlas en #29: hay que decidir qué se guarda de cada una | #141 |
 
 ## Seguimiento
 
@@ -66,3 +69,4 @@ La fila de #36 está en el [Sprint 3](sprint-3.md#seguimiento), que es donde se 
 | 2026-12-24 | #30 Marcadores | Hecho | Ctrl+F11 marca la línea y Alt+AvPág / Alt+RePág las recorren; se listan junto a las notas (Ctrl+Mayús+B) y se guardan en el proyecto ([código](screens/sprint-4/s3-04-bookmarks.png), [panel](screens/sprint-4/s3-04-bookmarks-panel.png)). Con 1.000 marcadores y el panel abierto, saltar al siguiente dejó alguna tarea de 50 a 59 ms. |
 | 2026-12-24 | #37 Recuperación del motor | Hecho | Si el motor se cae, el código, las pestañas, el árbol y las notas siguen en pantalla ([parado](screens/sprint-4/s3-11-engine-stopped.png)), y "Restart engine" reabre el mismo APK sin cambiar de pantalla ([reabriendo](screens/sprint-4/s3-11-engine-reopening.png)). Probado matando el proceso; la falta de memoria, solo con pruebas unitarias. |
 | 2026-12-24 | #90 y #123, mantenimiento | Hecho | En "Go to class or symbol" el texto llega al contraste mínimo ([captura](screens/sprint-4/90-go-to-symbol.png)), y un fichero con una clase ya no dice "1 classes". |
+| 2026-12-24 | #29 Restaurar la sesión | Hecho | Al reabrir un APK vuelven el árbol, con sus ramas, su selección y su filtro, y la línea que se veía en cada pestaña ([captura](screens/sprint-4/s3-03-session.png)). Una clase que ya no está lo dice y se puede cerrar. Las pestañas de grafos quedan en #141. |
