@@ -11,8 +11,10 @@ import {
   moveTab,
   noTabs,
   openTab,
+  retitled,
   switchView,
   tabOf,
+  type GraphNode,
   type TabSet,
 } from './tabs';
 
@@ -243,5 +245,21 @@ describe('twinHint', () => {
     expect(twinHint('res:res/values-es/strings.xml')).toBe('values-es');
     expect(twinHint('res:lib/x86/libfoo.so')).toBe('x86');
     expect(twinHint('res:AndroidManifest.xml')).toBe('');
+  });
+
+  it('a graph takes the new name of what it is of, and nothing else changes (#163)', () => {
+    const graph: GraphNode = {
+      id: 'graph:1',
+      kind: 'graph',
+      what: 'calls',
+      name: 'A',
+      hasChildren: false,
+    };
+    const set = openTab(openTab(empty, A, 1), graph, null);
+    const next = retitled(set, new Map([['graph:1', 'Z'], [A.id, 'No']]));
+    expect(next.tabs.map((t) => [t.name, t.node.name])).toEqual([['A', 'A'], ['Z', 'Z']]);
+    expect(next.active).toBe(set.active);
+    expect(next.tabs[0]).toBe(set.tabs[0]);
+    expect(retitled(next, new Map([['graph:1', 'Z']]))).toBe(next);
   });
 });

@@ -11,17 +11,21 @@ interface Call<R> {
 }
 
 /** The trace calls, answered by hand. */
-function fake(draw = drawer.draw) {
+function fake(draw = drawer.draw, nodeId = 'n') {
   const asked: Call<TraceAnswer | null>[] = [];
   const places: Call<TracePlaceResult | null>[] = [];
   const closed: number[] = [];
   const calls: unknown[][] = [];
+  const starts = { n: 0 };
   const answer = <R>(list: Call<R>[]) =>
     new Promise<R>((resolve, reject) => {
       list.push({ resolve, reject });
     });
   const api: TraceApi = {
-    start: () => answer(asked),
+    start: () => {
+      starts.n++;
+      return answer(asked);
+    },
     more: (trace) => {
       calls.push(['more', trace]);
       return answer(asked);
@@ -36,8 +40,8 @@ function fake(draw = drawer.draw) {
     },
     place: () => answer(places),
   };
-  const store = new TraceStore({ classId: 'La;', nodeId: 'n', start: 3 }, api, { ...drawer, draw });
-  return { store, asked, places, closed, calls };
+  const store = new TraceStore({ classId: 'La;', nodeId, start: 3 }, api, { ...drawer, draw });
+  return { store, asked, places, closed, calls, starts };
 }
 
 const origin = node('o', { origin: true });
@@ -402,5 +406,85 @@ describe('the trace store', () => {
     run.store.setFind({ text: 'x' });
     run.store.setFind({ open: false });
     expect(run.store.snapshot().find).toEqual({ open: false, text: 'x' });
+  });
+
+  describe('after a rename (#163)', () => {
+    const HERE = new Set(['La;']);
+    const renamed = result([origin, { ...node('a'), name: 'b' }], [edge(0, 1)]);
+    const traced = async (nodeId = 'n') => {
+      const run = fake(drawer.draw, nodeId);
+      void run.store.run();
+      await reply(run, 0, whole);
+      return run;
+    };
+
+    it('says so, and draws the same trace with the new names', async () => {
+      const run = await traced();
+      expect(run.store.snapshot().oldNames).toBe(false);
+      run.store.select(node('a').id);
+      run.store.setView({ x: 1, y: 2, scale: 2 });
+      run.store.renamed(HERE);
+      expect(run.store.snapshot()).toMatchObject({ oldNames: true, redraw: 'names' });
+      expect(boxes(run.store)).toEqual(['o', 'a']);
+      void run.store.redraw();
+      expect(run.calls).toEqual([['more', 1]]);
+      await reply(run, 1, renamed);
+      expect(boxes(run.store)).toEqual(['o', 'b']);
+      expect(run.store.snapshot()).toMatchObject({
+        status: 'done',
+        oldNames: false,
+        selected: node('a').id,
+        view: { scale: 2 },
+      });
+      expect(run.starts.n).toBe(1);
+    });
+
+    it('an answer asked for before the rename does not have the new names', async () => {
+      const run = fake();
+      void run.store.run();
+      run.store.renamed(HERE);
+      await reply(run, 0, whole);
+      expect(run.store.snapshot()).toMatchObject({ status: 'done', oldNames: true });
+    });
+
+    it('never traces again from a place of a code that is no more', async () => {
+      const run = await traced();
+      run.store.renamed(HERE);
+      run.store.close();
+      expect(run.store.snapshot().redraw).toBeNull();
+      void run.store.redraw();
+      void run.store.run();
+      void run.store.resume();
+      await settle();
+      expect(run.starts.n).toBe(1);
+      expect(run.store.snapshot().status).toBe('lost');
+      expect(boxes(run.store)).toEqual(['o', 'a']);
+    });
+
+    it('nor when the engine is back', async () => {
+      const run = fake();
+      void run.store.run();
+      run.asked[0]?.reject(new Error(ENGINE_STOPPED));
+      await settle();
+      run.store.renamed(HERE);
+      run.store.engineLost();
+      run.store.engineBack();
+      expect(run.starts.n).toBe(1);
+      expect(run.store.snapshot()).toMatchObject({ status: 'lost', redraw: null });
+    });
+
+    it.each([
+      ['a field', 'La;->f:I', HERE],
+      ['a value of another class', 'n', new Set(['Lb;'])],
+    ])('traces again %s', async (_what, nodeId, tops) => {
+      const run = await traced(nodeId);
+      run.store.renamed(tops);
+      run.store.close();
+      expect(run.store.snapshot().redraw).toBe('trace');
+      void run.store.redraw();
+      expect(run.starts.n).toBe(2);
+      await reply(run, 1, renamed);
+      expect(run.store.snapshot()).toMatchObject({ status: 'done', oldNames: false });
+    });
   });
 });

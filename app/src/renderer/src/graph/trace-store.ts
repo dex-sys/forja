@@ -3,6 +3,7 @@
 import { ENGINE_STOPPED } from '@shared/project';
 import type { TracePlaceResult, TracePoint } from '@shared/protocol';
 import type { TraceAnswer, TraceSlice } from '@shared/trace';
+import { isIn } from '../code/code-model';
 import { ipcErrorMessage } from '../ipc';
 import { ALL, sameFilter, type Filter } from './filter';
 import type { About } from './export';
@@ -30,6 +31,13 @@ export interface TraceOrigin {
   readonly start: number;
 }
 
+/**
+ * A field is found by its name in the bytecode; anything else, by its place in the Java, which a
+ * rename moves: tracing it again there could follow another value.
+ */
+const isField = ({ nodeId }: TraceOrigin): boolean =>
+  nodeId !== undefined && nodeId.includes('->') && !nodeId.includes('(');
+
 export type TraceStatus = 'tracing' | 'done' | 'stopped' | 'notFound' | 'lost' | 'failed';
 
 export interface TraceSnapshot {
@@ -47,6 +55,13 @@ export interface TraceSnapshot {
   readonly fitted: boolean;
   /** Find in the graph (S3-18): it comes back with the tab. */
   readonly find: { readonly open: boolean; readonly text: string };
+  /** A name changed after what is drawn was asked for (#163). */
+  readonly oldNames: boolean;
+  /**
+   * How `redraw` would bring the new names: from the trace the engine holds, or tracing again.
+   * Null if neither can be: the value is not where it was in the code.
+   */
+  readonly redraw: 'names' | 'trace' | null;
 }
 
 export class TraceStore {
@@ -73,6 +88,10 @@ export class TraceStore {
   #shown = 0;
   /** A drawing is being made: there is never more than one. */
   #drawing = false;
+  /** How many renames it has been told of. */
+  #renames = 0;
+  /** The place it starts in is of a code that is no more. */
+  #moved = false;
   #state: TraceSnapshot = {
     status: 'tracing',
     error: null,
@@ -82,6 +101,8 @@ export class TraceStore {
     view: null,
     fitted: true,
     find: { open: false, text: '' },
+    oldNames: false,
+    redraw: 'trace',
   };
 
   constructor(origin: TraceOrigin, api: TraceApi, drawer: Drawer) {
@@ -100,12 +121,18 @@ export class TraceStore {
   readonly snapshot = (): TraceSnapshot => this.#state;
 
   #set(change: Partial<TraceSnapshot>): void {
-    this.#state = { ...this.#state, ...change };
+    const redraw = this.#trace !== null ? 'names' : this.#moved ? null : 'trace';
+    this.#state = { ...this.#state, ...change, redraw };
     for (const listener of this.#listeners) listener();
   }
 
-  /** Traces from the start; again, if asked. */
+  /** Traces from the start; again, if asked. Never from a place that is not the value's now. */
   run(): Promise<void> {
+    if (this.#moved) {
+      if (this.#trace !== null) return this.redraw();
+      this.#set({ status: 'lost', error: null });
+      return Promise.resolve();
+    }
     this.#release();
     this.#result = null;
     this.#traces++;
@@ -118,6 +145,22 @@ export class TraceStore {
     if (this.#state.status !== 'stopped') return Promise.resolve();
     const trace = this.#trace;
     return trace === null ? this.run() : this.#follow(() => this.#api.more(trace));
+  }
+
+  /** A name changed, and with it the code of the classes `tops`. What is drawn stays. */
+  renamed(tops: ReadonlySet<string>): void {
+    this.#renames++;
+    if (!isField(this.#origin) && isIn(this.#origin.classId, tops)) this.#moved = true;
+    this.#set({ oldNames: true });
+  }
+
+  /** The same graph with the names of now; made again if the engine no longer holds it. */
+  redraw(): Promise<void> {
+    const trace = this.#trace;
+    if (trace === null) return this.run();
+    // The selected box keeps its place as the others change size.
+    this.#set({ fitted: false });
+    return this.#follow(() => this.#api.more(trace));
   }
 
   /** Follows what the limit left out, from one node or from all (null). */
@@ -139,6 +182,7 @@ export class TraceStore {
     const run = ++this.#run;
     this.#set({ status: 'tracing', error: null });
     let status: TraceStatus = 'stopped';
+    let renames = this.#renames;
     try {
       let answer = await ask();
       for (;;) {
@@ -157,12 +201,14 @@ export class TraceStore {
         }
         this.#trace = answer.trace;
         this.#result = { answer, of: this.#traces };
+        if (renames === this.#renames) this.#set({ oldNames: false });
         if (answer.done) {
           status = 'done';
           break;
         }
         // The next slice does not wait for the drawing.
         void this.#draw();
+        renames = this.#renames;
         answer = await this.#api.more(answer.trace);
       }
     } catch (e) {
@@ -187,6 +233,7 @@ export class TraceStore {
   close(): void {
     this.stop();
     this.#release();
+    this.#set({});
   }
 
   /**
@@ -201,6 +248,7 @@ export class TraceStore {
     const waiting = status === 'tracing' || (status === 'failed' && error === ENGINE_STOPPED);
     if (drawing && (waiting || status === 'stopped')) this.#set({ status: 'lost', error: null });
     else if (status === 'tracing') this.#set({ status: 'failed', error: ENGINE_STOPPED });
+    else this.#set({});
   }
 
   /** The engine is back: a trace that was waiting for it, with nothing drawn, is made. */

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeNode } from '@shared/protocol';
+import type { GraphNode } from './tabs';
 import {
   canGoBack,
   canGoForward,
   emptyHistory,
   HISTORY_LIMIT,
+  retitledVisits,
   step,
   visit,
   type History,
@@ -79,5 +81,19 @@ describe('history', () => {
     expect(h.visits).toHaveLength(HISTORY_LIMIT);
     expect(h.visits[0]?.target).toBe(5);
     expect(h.index).toBe(HISTORY_LIMIT - 1);
+  });
+
+  it('goes back to a graph with its new name (#163)', () => {
+    const graph: GraphNode = {
+      id: 'graph:1',
+      kind: 'graph',
+      what: 'calls',
+      name: 'A',
+      hasChildren: false,
+    };
+    const there = visit(visit(emptyHistory as History<number>, null, { node: graph, target: null }), null, at(B, 1));
+    const back = step(retitledVisits(there, new Map([['graph:1', 'Z'], [B.id, 'No']])), at(B, 2), -1);
+    expect(back?.to.node).toEqual({ ...graph, name: 'Z' });
+    expect(back?.history.visits[1]?.node.name).toBe('B');
   });
 });

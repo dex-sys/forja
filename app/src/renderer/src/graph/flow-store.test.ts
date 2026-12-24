@@ -187,4 +187,25 @@ describe('the store of a flow graph', () => {
     expect(store.snapshot().drawing).toBeNull();
     expect(store.snapshot().status).not.toBe('loading');
   });
+
+  it('asks again in the view on screen, though the other failed before (#163)', async () => {
+    const { store, asked } = setup();
+    void store.load();
+    asked[0]?.answer();
+    await settle();
+    void store.show('smali');
+    asked[1]?.answer(new Error('no smali'));
+    await settle();
+    expect(store.snapshot()).toMatchObject({ status: 'failed', view: 'java' });
+    store.renamed(new Set(['Lb;']));
+    store.refresh();
+    expect(asked).toHaveLength(2);
+    store.select('8');
+    store.renamed(new Set(['La;']));
+    store.refresh();
+    expect(asked[2]?.view).toBe('java');
+    asked[2]?.answer();
+    await settle();
+    expect(store.snapshot()).toMatchObject({ status: 'done', view: 'java', selected: '8' });
+  });
 });
