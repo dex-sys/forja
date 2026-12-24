@@ -6,6 +6,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Marcadores** (S3-04): Ctrl+F11 sobre una línea (o un clic a la izquierda de su número, el clic derecho o el
+  menú Edit) pone o quita un marcador, en Java y en smali. Alt+AvPág y Alt+RePág van al siguiente y al anterior,
+  también de otra clase, y dicen "Bookmark 3 of 12". El panel de notas tiene ahora dos lados, Notes y
+  Bookmarks (Ctrl+Mayús+B): Intro salta, F2 le pone nombre y Suprimir borra. Se guardan con el proyecto y
+  comparten Ctrl+Z y Ctrl+Mayús+Z con las notas.
 - **Copiar como hook de Frida** (S3-06): Ctrl+Mayús+H sobre un método (o clic derecho, o el menú Edit) copia
   un script `Java.perform` que lo engancha con sus nombres originales y su sobrecarga exacta, también
   constructores, estáticos y clases internas, y registra los argumentos y lo que devuelve. No se ha probado

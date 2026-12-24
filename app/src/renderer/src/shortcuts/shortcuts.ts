@@ -64,6 +64,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('forward', 'navigate', [['Alt', '→'], ['Mouse forward']]),
   entry('goToLine', 'navigate', [['Ctrl', 'Alt', 'G']], WHERE.code),
   entry('codeEnds', 'navigate', [['Ctrl', 'Home'], ['Ctrl', 'End']], WHERE.code),
+  entry('nextBookmark', 'navigate', [['Alt', 'PgDn']]),
+  entry('previousBookmark', 'navigate', [['Alt', 'PgUp']]),
 
   entry('search', 'search', [['Ctrl', 'Shift', 'F']]),
   entry('runSearch', 'search', [['Enter']], WHERE.search),
@@ -87,6 +89,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
 
   entry('switchView', 'code', [['Ctrl', 'Shift', 'S']]),
   entry('note', 'code', [[';']], WHERE.code),
+  entry('bookmark', 'code', [['Ctrl', 'F11']], WHERE.code),
   entry('undo', 'code', [['Ctrl', 'Z']], WHERE.notTyping),
   entry('redo', 'code', [['Ctrl', 'Shift', 'Z']], WHERE.notTyping),
   entry('copy', 'code', [['Ctrl', 'C']], WHERE.codeAndTable),
@@ -124,8 +127,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('previousArea', 'areas', [['Shift', 'F6']]),
   entry('closeUsages', 'areas', [['Shift', 'Esc']]),
   entry('notes', 'areas', [['Ctrl', 'Shift', 'N']]),
-  entry('noteEdit', 'areas', [['F2']], WHERE.notes),
-  entry('noteDelete', 'areas', [['Delete']], WHERE.notes),
+  entry('bookmarks', 'areas', [['Ctrl', 'Shift', 'B']]),
+  entry('markEdit', 'areas', [['F2']], WHERE.marks),
+  entry('markDelete', 'areas', [['Delete']], WHERE.marks),
   entry('stepBack', 'areas', [['Esc']], WHERE.stepBack),
   entry('filter', 'areas', [['/']], WHERE.outsideFields),
   entry('rows', 'areas', [['↑'], ['↓']], WHERE.lists),

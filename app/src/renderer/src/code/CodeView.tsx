@@ -29,10 +29,10 @@ import {
 } from './code-model';
 import type { Note } from '@shared/project-file';
 import type { NoteAnchor } from '@shared/protocol';
-import { onSaveDrafts } from '../notes/drafts';
-import { NoteBox } from '../notes/NoteBox';
-import type { NoteTarget } from '../notes/store';
-import { setNotes, type PlacedNote } from './note-marks';
+import { onSaveDrafts } from '../marks/drafts';
+import { NoteBox } from '../marks/NoteBox';
+import type { NoteTarget } from '../marks/store';
+import { setBookmarks, setNotes, type PlacedBookmark, type PlacedNote } from './code-marks';
 import { CodeMenu, type CodeMenuState } from './CodeMenu';
 import styles from './CodeView.module.css';
 import { findMatches, matchAt, matchToward, NO_MATCHES, type FindSpec } from './find';
@@ -50,14 +50,21 @@ export type CodeCommands = Partial<
     | 'calls'
     | 'callGraph'
     | 'fridaHook'
-    | 'note',
+    | 'note'
+    | 'bookmark',
     () => void
   >
 >;
 
-/** The notes of the code on screen (S3-05); none for a file of the APK. */
+/** The notes and bookmarks of the code on screen (S3-05, S3-04); none for a file of the APK. */
 export interface CodeNotes {
   readonly placed: readonly PlacedNote[];
+  readonly bookmarks: readonly PlacedBookmark[];
+  /**
+   * Takes off the bookmark `drawn` on the line of `pos`, or puts one there, or takes off the one
+   * on what that line is.
+   */
+  readonly toggleBookmark: (pos: number, drawn: readonly PlacedBookmark[]) => void;
   /** What a note on the line of `pos` is tied to; its class if that cannot be known now. */
   readonly anchorAt: (pos: number) => Promise<NoteAnchor>;
   readonly noteOn: (anchor: NoteAnchor) => Note | undefined;
@@ -121,6 +128,8 @@ export interface CodeViewHandle {
   findStep(dir: -1 | 0 | 1): void;
   /** Whether a note is drawn on the caret's line (S3-05). */
   noteAtCaret(): boolean;
+  /** Whether a bookmark is drawn on the caret's line (S3-04). */
+  bookmarkAtCaret(): boolean;
   /** The selected text, for Ctrl+F to start from (S2-08). */
   selectedText(): string;
   /** Whether the selection is a match of `spec`: Ctrl+F then keeps the text it was found by. */
@@ -224,6 +233,7 @@ export function CodeView({
         readonly flow: FlowTarget | null;
         readonly calls: ClassSymbol | null;
         readonly notePos: number | null;
+        readonly bookmarkPos: number | null;
         readonly callGraph: MethodSymbol | null;
         readonly fridaHook: MethodSymbol | null;
       })
@@ -337,6 +347,13 @@ export function CodeView({
   const drawnOn = (current: EditorView, pos: number) => {
     const line = current.state.doc.lineAt(pos);
     return latest.current.notes?.placed.find((p) => p.start >= line.from && p.start <= line.to);
+  };
+  // The bookmarks of that very line. One only shown there, for want of its own line in this view,
+  // is not the line's: a press puts another one.
+  const flagsOn = (current: EditorView, pos: number): readonly PlacedBookmark[] => {
+    const line = current.state.doc.lineAt(pos);
+    const all = latest.current.notes?.bookmarks ?? [];
+    return all.filter((p) => p.exact && p.start >= line.from && p.start <= line.to);
   };
   const [marks, setMarks] = useState<FindMarks | null>(null);
   const shownStatus = useRef<FindStatus | null>(null);
@@ -459,6 +476,17 @@ export function CodeView({
       if (!current || !latest.current.notes) return null;
       return { drawn: drawnOn(current, pos) !== undefined };
     },
+    bookmark: (pos) => {
+      const current = view.current;
+      const notes = latest.current.notes;
+      if (!current || !notes) return;
+      notes.toggleBookmark(current.state.doc.lineAt(pos).from, flagsOn(current, pos));
+    },
+    bookmarkAt: (pos) => {
+      const current = view.current;
+      if (!current || !latest.current.notes) return null;
+      return { drawn: flagsOn(current, pos).length > 0 };
+    },
     callGraph: (target) => {
       latest.current.onCallGraph(target);
     },
@@ -472,7 +500,7 @@ export function CodeView({
     findMoved: (current) => {
       report(current);
     },
-    openMenu: ({ definition, usages, trace, flow, calls, callGraph, fridaHook, note, canCopy, x, y }) => {
+    openMenu: ({ definition, usages, trace, flow, calls, callGraph, fridaHook, note, bookmark, canCopy, x, y }) => {
       const box = frame.current?.getBoundingClientRect();
       if (!box) return;
       setMenu({
@@ -495,6 +523,8 @@ export function CodeView({
         canCopy,
         note: note ? (note.drawn ? 'edit' : 'add') : null,
         notePos: note?.pos ?? null,
+        bookmark: bookmark ? (bookmark.drawn ? 'remove' : 'add') : null,
+        bookmarkPos: bookmark?.pos ?? null,
       });
     },
   });
@@ -539,11 +569,15 @@ export function CodeView({
     if (hadFocus && !current.hasFocus) current.focus();
   }, [doc, reveal]);
 
-  // The notes, on each new code or change of them (S3-05).
+  // The notes and bookmarks, on each new code or change of them (S3-05, S3-04).
   const placed = notes?.placed;
   useEffect(() => {
     view.current?.dispatch({ effects: setNotes.of(placed ?? []) });
   }, [doc, reveal, placed]);
+  const bookmarked = notes?.bookmarks;
+  useEffect(() => {
+    view.current?.dispatch({ effects: setBookmarks.of(bookmarked ?? []) });
+  }, [doc, reveal, bookmarked]);
 
   // The box goes under its line, at the caret's column at most, or over it with no room below.
   useLayoutEffect(() => {
@@ -670,6 +704,9 @@ export function CodeView({
             note: () => {
               actions.current.note(head);
             },
+            bookmark: () => {
+              actions.current.bookmark(head);
+            },
           }),
           ...(definition && {
             definition: () => {
@@ -714,6 +751,10 @@ export function CodeView({
       noteAtCaret: () => {
         const current = view.current;
         return !!current && drawnOn(current, current.state.selection.main.head) !== undefined;
+      },
+      bookmarkAtCaret: () => {
+        const current = view.current;
+        return !!current && flagsOn(current, current.state.selection.main.head).length > 0;
       },
       selectedText: () => {
         const current = view.current;
@@ -848,6 +889,17 @@ export function CodeView({
             if (notePos !== null) {
               setTimeout(() => {
                 actions.current.note(notePos);
+              }, 0);
+            }
+          }}
+          onBookmark={() => {
+            setMenu(null);
+            const { bookmarkPos } = menu;
+            if (bookmarkPos !== null) {
+              setTimeout(() => {
+                // It opens nothing: the focus is the code's again.
+                view.current?.focus();
+                actions.current.bookmark(bookmarkPos);
               }, 0);
             }
           }}

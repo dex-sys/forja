@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { TabPanel } from 'react-aria-components';
 import type { TracePlaceResult, UsagePlace } from '@shared/protocol';
 import type { OpenFailure } from '@shared/project';
@@ -91,10 +98,10 @@ import { deepActiveElement } from './ui/focus';
 import { StatusBar } from './StatusBar';
 import { strings } from './strings';
 import { MenuBar, type MenuBarState } from './menu/MenuBar';
-import { NotesPanel } from './notes/NotesPanel';
-import { NotesStore } from './notes/store';
-import { nextRequest } from './notes/useNotePlaces';
-import type { Note } from '@shared/project-file';
+import { MarksPanel, type MarksSide } from './marks/MarksPanel';
+import { listMarks, stepFrom, type BookmarkCursor, type Mark } from './marks/list';
+import { MarksStore, type MarksWork } from './marks/store';
+import { nextRequest } from './marks/useMarkPlaces';
 import type { NodeDescription } from '@shared/protocol';
 import { PanelSplitter } from './ui/PanelSplitter';
 import { StringsPane, type StringsPaneHandle } from './table/StringsPane';
@@ -140,6 +147,23 @@ function useHistoryKeys(travel: { readonly current: ((by: -1 | 1) => void) | nul
 }
 
 
+const noStore = () => () => undefined;
+
+/** What was said of the bookmarks, while they stay as they were; alone to follow their changes. */
+function BookmarkSaid({
+  store,
+  said,
+}: {
+  readonly store: MarksStore | undefined;
+  readonly said: { readonly text: string; readonly of: object } | null;
+}) {
+  const bookmarks = useSyncExternalStore(
+    store?.subscribe ?? noStore,
+    () => store?.snapshot().edits.bookmarks,
+  );
+  return said !== null && said.of === bookmarks ? said.text : null;
+}
+
 /** A search over the app's own calls, for one project (S2-07). */
 function newSearchStore(): SearchStore {
   return new SearchStore({
@@ -150,12 +174,20 @@ function newSearchStore(): SearchStore {
   });
 }
 
-/** The notes of one project (S3-05): each change goes to the main process at once. */
-function newNotes(session: number, notes: readonly Note[], unread: number): NotesStore {
-  return new NotesStore(notes, unread, {
-    send: (change) => void window.forja.project.notesChanged(session, change),
+/** The notes and bookmarks of one project (S3-05, S3-04): each change goes to main at once. */
+function newMarks(session: number, work: MarksWork): MarksStore {
+  return new MarksStore(work, {
+    send: (change) => void window.forja.project.marksChanged(session, change),
     describe: (ids) => window.forja.notes.describe(nextRequest(), ids),
   });
+}
+
+/** The bookmarks the APK has, in the order of the panel; empty while their names are unknown. */
+function inPanelOrder(store: MarksStore) {
+  const { edits, names } = store.snapshot();
+  return listMarks(edits.bookmarks, names, '', () => '')
+    .groups.flatMap((g) => g.rows)
+    .flatMap(({ mark, found }) => (found ? [{ mark, found }] : []));
 }
 
 /** The graphs of one project (S3-16, S2-17), by the id of their tab's node. */
@@ -180,10 +212,19 @@ export function App() {
   const [tabs, setTabs] = useState<{ readonly project: string; readonly set: TabSet<CodeTarget> }>();
   // The session whose saved work is in the tabs (S3-02).
   const [restored, setRestored] = useState<number | null>(null);
-  // The notes of that session (S3-05), and whether their panel is on show in place of the
-  // usages one.
-  const [notesOf, setNotes] = useState<{ readonly project: string; readonly store: NotesStore }>();
-  const [notesOpen, setNotesOpen] = useState<string | null>(null);
+  // The notes and bookmarks of that session (S3-05, S3-04), and which of the two their panel
+  // shows, when it is on show in place of the usages one.
+  const [marksOf, setMarks] = useState<{ readonly project: string; readonly store: MarksStore }>();
+  const [marksOpen, setMarksOpen] = useState<{
+    readonly project: string;
+    readonly side: MarksSide;
+  } | null>(null);
+  // The bookmark Alt+PageDown went to last, and what it said of it, while they stay as they were.
+  const cursor = useRef<(BookmarkCursor & { readonly project: string }) | null>(null);
+  const [bookmarkSaid, setBookmarkSaid] = useState<{
+    readonly text: string;
+    readonly of: object;
+  } | null>(null);
   // The notice about the project's file that was closed, by its session.
   const [noticed, setNoticed] = useState<number | null>(null);
   // Counts the openings that take the focus to the code: the class already on screen still moves it.
@@ -202,11 +243,12 @@ export function App() {
   let travel: ((by: -1 | 1) => void) | null = null;
   // Go to class or symbol (S2-05), mounted with the open project.
   const goTo = useRef<GoToSymbolHandle>(null);
-  // Where a note of the panel lands (S3-05): how to go, from the last render, and where the user is.
+  // Where a note or a bookmark lands (S3-05, S3-04): how to go, from the last render, and where
+  // the user is.
   interface Landing { readonly place: string; readonly go: (to: Visit<CodeTarget>) => void }
   const landingRef = useRef<Landing | null>(null);
   let landing: Landing | null = null;
-  const noteTurn = useRef(0);
+  const markTurn = useRef(0);
   const tabKeyRef = useRef<((key: TabKey) => boolean) | null>(null);
   let onTabKey: ((key: TabKey) => boolean) | null = null;
   // What the other shortcuts do with the project on screen (none without one).
@@ -310,10 +352,7 @@ export function App() {
     const set = restore(work.ui);
     const tab = activeTab(set);
     setRestored(work.session);
-    setNotes({
-      project: openProject,
-      store: newNotes(work.session, work.notes, work.unread),
-    });
+    setMarks({ project: openProject, store: newMarks(work.session, work) });
     setTabs({ project: openProject, set });
     setHistory({
       project: openProject,
@@ -334,6 +373,7 @@ export function App() {
   const statusBar = (
     <StatusBar
       engine={engine}
+      said={<BookmarkSaid store={marksOf?.store} said={bookmarkSaid} />}
       jadxVersion={project.kind === 'open' ? project.project.jadxVersion : undefined}
       onShortcuts={() => sheet.current?.open()}
       unsaved={
@@ -369,7 +409,7 @@ export function App() {
       const active = activeTab(tabsHere);
       const usagesHere = usages?.project === projectKey ? usages.request : undefined;
       const historyHere = history?.project === projectKey ? history.history : emptyHistory;
-      const notes = notesOf?.project === projectKey ? notesOf.store : null;
+      const marks = marksOf?.project === projectKey ? marksOf.store : null;
       // `active` stays the class under the Search tab: its code stays mounted behind it.
       const searchHere = searchTab?.project === projectKey ? searchTab : CLOSED_SEARCH;
       const searching = isSearchInFront(searchHere, tabsHere.tabs.length);
@@ -528,18 +568,37 @@ export function App() {
           target,
         });
       };
-      const notesShown = notesOpen === projectKey && notes !== null;
-      const closeNotes = () => {
-        setNotesOpen(null);
+      const panelShown = marksOpen?.project === projectKey && marks ? marksOpen.side : null;
+      const showPanel = (side: MarksSide) => {
+        setUsages(undefined);
+        setMarksOpen({ project: projectKey, side });
+      };
+      const closePanel = () => {
+        setMarksOpen(null);
         codePane.current?.focus();
       };
-      // From a note of the panel to its line: in Java if it is exact there, else in smali.
-      // Where the user is once the engine has answered, and another note asked for meanwhile, are
+      /** Its shortcut: a second time closes it; one panel at a time. */
+      const togglePanel = (side: MarksSide) => {
+        if (covered) return false;
+        if (panelShown === side) closePanel();
+        else showPanel(side);
+        return true;
+      };
+      // From a note or a bookmark to its line: in Java if it is exact there, else in smali.
+      // Where the user is once the engine has answered, and another one asked for meanwhile, are
       // of a later render: if either changed, there is nowhere to take them.
-      const place = `${String(active?.id)} ${String(historyHere.index)}/${String(historyHere.visits.length)} ${String(searching)}`;
+      const place = `${projectKey} ${String(restored)} ${String(active?.id)} ${String(historyHere.index)}/${String(historyHere.visits.length)} ${String(searching)}`;
       landing = { place, go };
-      const openNote = async ({ node, offset }: Note, { classId }: NodeDescription) => {
-        const turn = ++noteTurn.current;
+      /** The `go` to use for what was asked at `turn`, unless the user is elsewhere by now. */
+      const still = (turn: number) => {
+        const now = landingRef.current;
+        return turn === markTurn.current && now?.place === place ? now.go : null;
+      };
+      const openMark = async (
+        { node, offset }: Mark,
+        { classId }: NodeDescription,
+        turn = ++markTurn.current,
+      ) => {
         const anchors = [{ node, offset: offset ?? null }];
         const at = async (view: 'java' | 'smali') => {
           const asked = window.forja.notes.places(nextRequest(), classId, view, anchors);
@@ -547,15 +606,65 @@ export function App() {
         };
         const java = await at('java');
         const smali = java?.exact ? null : await at('smali');
-        const now = landingRef.current;
-        if (turn !== noteTurn.current || now?.place !== place) return;
+        const jump = still(turn);
+        if (!jump) return;
         const view = smali?.exact || !java ? 'smali' : 'java';
         const start = (view === 'java' ? java : smali)?.start;
         // With neither, its class says what is wrong with it.
-        now.go({
+        jump({
           node: classNodeOf(classId),
           target: start === undefined ? null : { at: start, view },
         });
+      };
+      const sayOfBookmarks = (store: MarksStore, text: string) => {
+        setBookmarkSaid({ text, of: store.snapshot().edits.bookmarks });
+      };
+      // Alt+PageDown and Alt+PageUp (S3-04): through them all, in the order of the panel.
+      const stepBookmark = async (store: MarksStore, by: -1 | 1) => {
+        const turn = ++markTurn.current;
+        const nodes = () => store.snapshot().edits.bookmarks.map((b) => b.node);
+        if (nodes().length === 0) {
+          sayOfBookmarks(store, strings.bookmarks.none);
+          return;
+        }
+        // Their order needs their names, which the panel may never have asked for.
+        if (store.snapshot().failed) store.retry();
+        await store.describe(nodes());
+        if (!still(turn)) return;
+        const order = inPanelOrder(store);
+        if (order.length === 0) {
+          const { names } = store.snapshot();
+          const unnamed = nodes().some((n) => !names.has(n));
+          sayOfBookmarks(store, unnamed ? strings.bookmarks.failed : strings.bookmarks.nowhere);
+          return;
+        }
+        const last = cursor.current?.project === projectKey ? cursor.current : null;
+        const at = stepFrom(
+          order.map((r) => r.mark.id),
+          last,
+          by,
+        );
+        const next = order[at];
+        if (!next) return;
+        cursor.current = { project: projectKey, id: next.mark.id, at };
+        sayOfBookmarks(
+          store,
+          strings.bookmarks.at(formatCount(at + 1), formatCount(order.length)),
+        );
+        await openMark(next.mark, next.found, turn);
+      };
+      const toBookmark = (by: -1 | 1) => {
+        if (!marks) return false;
+        void stepBookmark(marks, by);
+        return true;
+      };
+      /** From the panel: a bookmark gone to there is where the keys go on from. */
+      const openFromPanel = (mark: Mark, found: NodeDescription) => {
+        if (marks && !('text' in mark)) {
+          const at = inPanelOrder(marks).findIndex((r) => r.mark.id === mark.id);
+          cursor.current = { project: projectKey, id: mark.id, at };
+        }
+        void openMark(mark, found);
       };
       // A trace (S3-16): a graph tab of its own, which the history can come back to.
       const startTrace = (symbol: TraceSymbol & { readonly classId: string }) => {
@@ -651,7 +760,7 @@ export function App() {
       };
       const findStringUsages = (row: StringRow) => {
         if (!row.field) return;
-        setNotesOpen(null);
+        setMarksOpen(null);
         setUsages({
           project: projectKey,
           request: {
@@ -715,28 +824,22 @@ export function App() {
           return true;
         },
         closeUsages: () => {
-          // Notes hidden under the strings table are not what is closed.
-          if ((!usagesHere && (!notesShown || covered)) || panelCovered) return false;
+          // Notes and bookmarks hidden under the strings table are not what is closed.
+          if ((!usagesHere && (!panelShown || covered)) || panelCovered) return false;
           const inPanel = document.activeElement?.closest('[data-usages]') != null;
           setUsages(undefined);
-          setNotesOpen(null);
+          setMarksOpen(null);
           if (inPanel) (table ? tablePane : codePane).current?.focus();
           return true;
         },
-        notes: () => {
-          if (covered) return false;
-          // A second time closes it; one panel at a time.
-          if (notesShown) closeNotes();
-          else {
-            setUsages(undefined);
-            setNotesOpen(projectKey);
-          }
-          return true;
-        },
-        // In a field the keys stay the field's, and over the code a graph's: a note is not undone
+        notes: () => togglePanel('notes'),
+        bookmarks: () => togglePanel('bookmarks'),
+        nextBookmark: () => toBookmark(1),
+        previousBookmark: () => toBookmark(-1),
+        // In a field the keys stay the field's, and over the code a graph's: nothing is undone
         // out of sight.
-        undo: () => canUndo() && !!notes?.undo(),
-        redo: () => canUndo() && !!notes?.redo(),
+        undo: () => canUndo() && !!marks?.undo(),
+        redo: () => canUndo() && !!marks?.redo(),
       };
       travel = (by) => {
         const moved = step(historyHere, codePane.current?.here() ?? null, by);
@@ -788,14 +891,28 @@ export function App() {
           run.java = to('java');
           run.smali = to('smali');
         }
-        if ((usagesHere || (notesShown && !covered)) && !panelCovered) run.closeUsages = actions.closeUsages;
-        if (!covered) run.notes = actions.notes;
-        const steps = notes?.snapshot().edits;
-        if (!covered && steps?.undo.length) run.undo = () => notes?.undo();
-        if (!covered && steps?.redo.length) run.redo = () => notes?.redo();
+        if ((usagesHere || (panelShown && !covered)) && !panelCovered) run.closeUsages = actions.closeUsages;
+        if (!covered) {
+          run.notes = actions.notes;
+          run.bookmarks = actions.bookmarks;
+        }
+        const steps = marks?.snapshot().edits;
+        if (steps?.bookmarks.length) {
+          run.nextBookmark = actions.nextBookmark;
+          run.previousBookmark = actions.previousBookmark;
+        }
+        if (!covered && steps?.undo.length) run.undo = () => marks?.undo();
+        if (!covered && steps?.redo.length) run.redo = () => marks?.redo();
+        // Which of the two the next step is of.
+        const undoes = steps?.undo.at(-1)?.kind;
+        const redoes = steps?.redo.at(-1)?.kind;
         const labels: MenuBarState['labels'] = {
-          ...(notesShown && { closeUsages: strings.notes.closePanel }),
+          ...(panelShown && { closeUsages: strings[panelShown].closePanel }),
           ...(!covered && codePane.current?.noteAtCaret() && { note: strings.notes.editLabel }),
+          ...(!covered &&
+            codePane.current?.bookmarkAtCaret() && { bookmark: strings.bookmarks.editLabel }),
+          ...(undoes && { undo: strings.marks.undo[undoes] }),
+          ...(redoes && { redo: strings.marks.redo[redoes] }),
         };
         if (canGoBack(historyHere)) run.back = () => travel?.(-1);
         if (canGoForward(historyHere)) run.forward = () => travel?.(1);
@@ -913,11 +1030,11 @@ export function App() {
                       if (definition.classId !== null) openAt(definition.classId, definition);
                     }}
                     onFindUsages={(request) => {
-                      setNotesOpen(null);
+                      setMarksOpen(null);
                       setUsages({ project: projectKey, request });
                     }}
                     opening={openings}
-                    notes={notes}
+                    notes={marks}
                     onCaret={caretMoved}
                     onLeave={() => {
                       tree.current?.focus(coded?.node.id);
@@ -1043,7 +1160,7 @@ export function App() {
                     data-behind={searching || undefined}
                     // Over the code alone: the usages panel stays under it.
                     style={
-                      usagesHere && !notesShown ? { bottom: usagesHeight + SPLITTER } : undefined
+                      usagesHere && !panelShown ? { bottom: usagesHeight + SPLITTER } : undefined
                     }
                   >
                     <StringsPane
@@ -1083,11 +1200,11 @@ export function App() {
                 )}
               </TabPanel>
             </ClassTabs>
-            {(usagesHere !== undefined || notesShown) && (
+            {(usagesHere !== undefined || panelShown) && (
               <div
                 className={styles.below}
-                // The notes are of the code: hidden with it.
-                data-behind={panelCovered || (covered && notesShown) || undefined}
+                // Notes and bookmarks are of the code: hidden with it.
+                data-behind={panelCovered || (covered && panelShown !== null) || undefined}
                 data-usages
               >
                 <PanelSplitter
@@ -1098,19 +1215,21 @@ export function App() {
                   max={USAGES_HEIGHT.max}
                   defaultSize={USAGES_HEIGHT.initial}
                   onSizeChange={setUsagesHeight}
-                  label={notesShown ? strings.notes.resize : strings.usages.resize}
+                  label={panelShown ? strings[panelShown].resize : strings.usages.resize}
                   controls={USAGES_PANEL_ID}
                 />
                 <div id={USAGES_PANEL_ID} className={styles.usages} style={{ height: usagesHeight }}>
-                  {notesShown ? (
-                    <NotesPanel
+                  {marks && panelShown ? (
+                    <MarksPanel
                       key={projectKey}
-                      store={notes}
-                      onOpen={(note, found) => void openNote(note, found)}
+                      store={marks}
+                      side={panelShown}
+                      onSide={showPanel}
+                      onOpen={openFromPanel}
                       onLeave={() => {
                         codePane.current?.focus();
                       }}
-                      onClose={closeNotes}
+                      onClose={closePanel}
                     />
                   ) : (
                     usagesHere && (

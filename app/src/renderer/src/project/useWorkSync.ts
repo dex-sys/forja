@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { CodeTarget } from '../code/code-model';
 import type { Visit } from '../code/history';
 import type { TabSet } from '../code/tabs';
-import { saveDrafts } from '../notes/drafts';
+import { saveDrafts } from '../marks/drafts';
 import { workOf } from './work';
 
 export const TABS_DELAY_MS = 300;

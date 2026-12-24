@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SHOWN, shownText, written } from './note-marks';
+import { MAX_SHOWN, shownText, written } from './code-marks';
 
 describe('a note on its line', () => {
   it('shows its first line', () => {

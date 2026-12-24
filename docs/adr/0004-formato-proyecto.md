@@ -73,6 +73,12 @@ tiene su propio formato `.jadx` (JSON con `projectVersion`, `files`, `codeData`,
   Así las posiciones del código siguen valiendo y una nota se ve igual en Java y en smali. Lo que dice la
   decisión sobre `JadxCodeData` queda solo para `renames`.
 
+### Enmienda (S3-04, 2026-12-24)
+
+- **Un marcador** es `{ "id", "node", "offset"?, "name"?, "createdAt" }`: una nota sin texto, atada igual.
+  `name` sustituye a `label`, es opcional y tiene 200 caracteres como mucho; el límite son 10 000
+  marcadores. Uno por ancla. Las entradas de `bookmarks` que no lo son **se conservan**, como las de `notes`.
+
 ## Consecuencias
 
 - (+) El análisis se puede versionar y compartir sin compartir el APK.

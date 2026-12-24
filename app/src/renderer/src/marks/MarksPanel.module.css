@@ -1,13 +1,10 @@
-/* The notes panel (S3-05): under the code, as the usages one. */
+/* The notes and bookmarks panel (S3-05, S3-04): under the code, as the usages one. */
 .panel {
   composes: panel from '../code/UsagesPanel.module.css';
   position: relative;
 }
 .head {
   composes: head from '../code/UsagesPanel.module.css';
-}
-.title {
-  composes: title from '../code/UsagesPanel.module.css';
 }
 .close {
   composes: close from '../code/UsagesPanel.module.css';

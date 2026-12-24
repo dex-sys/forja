@@ -1,0 +1,134 @@
+import { describe, expect, it, vi } from 'vitest';
+import { MAX_BOOKMARKS, MAX_NOTES, type Bookmark, type Note } from '@shared/project-file';
+import type { NodeDescription } from '@shared/protocol';
+import { MarksStore, type MarksApi } from './store';
+
+const now = '2026-12-24T10:00:00.000Z';
+const note = (id: string, node: string, text: string): Note => ({
+  id,
+  node,
+  text,
+  createdAt: now,
+  updatedAt: now,
+});
+const found = { kind: 'class', name: 'A' } as NodeDescription;
+
+function storeOf(
+  notes: readonly Note[],
+  describe: MarksApi['describe'] = () => Promise.resolve(null),
+  bookmarks: readonly Bookmark[] = [],
+) {
+  const send = vi.fn();
+  const work = { notes, bookmarks, unread: 0, unreadBookmarks: 0 };
+  return { send, store: new MarksStore(work, { send, describe }) };
+}
+const textsOf = (store: MarksStore) => store.snapshot().edits.notes.map((n) => n.text);
+
+describe('writing', () => {
+  it('writes a note anew when the file read meanwhile does not have it', () => {
+    const { store, send } = storeOf([]);
+    expect(store.write(note('gone', 'La;', 'old'), 'new')).toBe(true);
+    expect(textsOf(store)).toEqual(['new']);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the text of a note that came to its place meanwhile', () => {
+    const { store } = storeOf([note('theirs', 'La;', 'theirs')]);
+    expect(store.write({ node: 'La;', offset: null }, 'mine')).toBe(true);
+    expect(textsOf(store)).toEqual(['theirs\nmine']);
+    expect(store.write({ node: 'La;', offset: null }, ' ')).toBe(true);
+    expect(textsOf(store)).toEqual(['theirs\nmine']);
+  });
+
+  it('says when there is no room, and sends nothing', () => {
+    const { store, send } = storeOf(
+      Array.from({ length: MAX_NOTES }, (_, i) => note(String(i), 'La;', 'x')),
+    );
+    expect(store.write({ node: 'Lb;', offset: null }, 'one more')).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(store.write({ id: '3', node: 'La;' }, 'changed')).toBe(true);
+    expect(store.write({ node: 'Lb;', offset: null }, '')).toBe(true);
+  });
+});
+
+describe('the names', () => {
+  it('says when they fail, does not insist, and asks again when told to', async () => {
+    const ask = vi
+      .fn<MarksApi['describe']>()
+      .mockRejectedValueOnce(new Error('no engine'))
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue([found]);
+    const { store } = storeOf([], ask);
+    void store.describe(['La;']);
+    await vi.waitFor(() => {
+      expect(store.snapshot().failed).toBe(true);
+    });
+    void store.describe(['La;']);
+    expect(ask).toHaveBeenCalledOnce();
+    store.retry();
+    expect(store.snapshot().failed).toBe(false);
+    await vi.waitFor(() => {
+      expect(store.snapshot().failed).toBe(true);
+    });
+    store.retry();
+    await vi.waitFor(() => {
+      expect(store.snapshot().names.get('La;')).toBe(found);
+    });
+    expect(store.snapshot().failed).toBe(false);
+  });
+});
+
+describe('bookmarks', () => {
+  const bookmark = (id: string, node: string): Bookmark => ({ id, node, createdAt: now });
+  const anchor = { node: 'La;', offset: null };
+
+  it('puts one and takes it off again, telling the file each time', () => {
+    const { store, send } = storeOf([]);
+    expect(store.toggleBookmark(anchor)).toBe('added');
+    expect(store.snapshot().edits.bookmarks).toHaveLength(1);
+    expect(store.toggleBookmark(anchor)).toBe('removed');
+    expect(store.snapshot().edits.bookmarks).toEqual([]);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('says when there is no room, and still takes one off', () => {
+    const many = Array.from({ length: MAX_BOOKMARKS }, (_, i) =>
+      bookmark(String(i), `L${String(i)};`),
+    );
+    const { store, send } = storeOf([], undefined, many);
+    expect(store.toggleBookmark(anchor)).toBe('full');
+    expect(send).not.toHaveBeenCalled();
+    expect(store.nameBookmark(bookmark('gone', 'La;'), 'x')).toBe(false);
+    expect(store.toggleBookmark({ node: 'L3;', offset: null })).toBe('removed');
+  });
+
+  it('puts anew, with its name, one that went while it was being named', () => {
+    const { store } = storeOf([]);
+    expect(store.nameBookmark(bookmark('gone', 'La;'), 'the key')).toBe(true);
+    expect(store.snapshot().edits.bookmarks).toMatchObject([{ node: 'La;', name: 'the key' }]);
+    expect(store.nameBookmark(bookmark('gone', 'Lb;'), ' ')).toBe(true);
+    expect(store.snapshot().edits.bookmarks).toHaveLength(1);
+  });
+
+  it('keeps the line seen in Java over the one seen in smali', () => {
+    const { store } = storeOf([]);
+    const line = () => store.snapshot().lines.get('La;@');
+    store.see(new Map([['La;@', { text: '.method', view: 'smali' }]]));
+    expect(line()?.text).toBe('.method');
+    store.see(new Map([['La;@', { text: 'void m() {', view: 'java' }]]));
+    store.see(new Map([['La;@', { text: '.method', view: 'smali' }]]));
+    expect(line()?.text).toBe('void m() {');
+  });
+});
+
+describe('many names', () => {
+  it('are asked in requests the engine takes, and waited for by all who ask', async () => {
+    const ids = Array.from({ length: 10_001 }, (_, i) => `L${String(i)};`);
+    const ask = vi.fn<MarksApi['describe']>((some) => Promise.resolve(some.map(() => found)));
+    const { store } = storeOf([], ask);
+    void store.describe(ids);
+    await store.describe(ids);
+    expect(ask.mock.calls.map(([some]) => some.length)).toEqual([10_000, 1]);
+    expect(store.snapshot().names.size).toBe(10_001);
+  });
+});
