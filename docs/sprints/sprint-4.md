@@ -3,8 +3,9 @@
 ## Planning (2026-12-24)
 
 > La hizo el equipo como **PO delegado**, por encargo del PO en la madrugada del 24: *"Si terminas sprint 3
-> haz lo mismo que hemos hecho con el 4"*. Está sin revisar por el PO. La revisión y la retro del Sprint 3
-> siguen pendientes, y el Sprint 3 no está cerrado.
+> haz lo mismo que hemos hecho con el 4"*. No la ha revisado, pero ese
+> mismo día aceptó el Sprint 3 y pidió seguir con este, empezando por renombrar (#27), y publicar una versión
+> intermedia, la 0.3.0.
 
 **Objetivo:** *"Forja se instala, guarda mi trabajo aunque algo falle, y me deja nombrar, marcar y sacar lo
 que encuentro."*
@@ -74,4 +75,4 @@ La fila de #36 está en el [Sprint 3](sprint-3.md#seguimiento), que es donde se 
 | 2026-12-24 | #37 Recuperación del motor | Hecho | Si el motor se cae, el código, las pestañas, el árbol y las notas siguen en pantalla ([parado](screens/sprint-4/s3-11-engine-stopped.png)), y "Restart engine" reabre el mismo APK sin cambiar de pantalla ([reabriendo](screens/sprint-4/s3-11-engine-reopening.png)). Probado matando el proceso; la falta de memoria, solo con pruebas unitarias. |
 | 2026-12-24 | #90 y #123, mantenimiento | Hecho | En "Go to class or symbol" el texto llega al contraste mínimo ([captura](screens/sprint-4/90-go-to-symbol.png)), y un fichero con una clase ya no dice "1 classes". |
 | 2026-12-24 | #29 Restaurar la sesión | Hecho | Al reabrir un APK vuelven el árbol, con sus ramas, su selección y su filtro, y la línea que se veía en cada pestaña ([captura](screens/sprint-4/s3-03-session.png)). Una clase que ya no está lo dice y se puede cerrar. Las pestañas de grafos quedan en #141. |
-| 2026-12-24 | #96 React Native y Hermes | Primera parte hecha | Al abrir una app React Native se avisa y se ofrece su bundle ([aviso](screens/sprint-4/s3-14-notice.png)). Un fichero Hermes se abre como tabla de cadenas ([captura](screens/sprint-4/s3-14-strings.png)) o de funciones ([captura](screens/sprint-4/s3-14-functions.png)), con filtro y copia. Probado con cuatro versiones del formato (84, 94, 96 y 98), con ficheros nuestros: **falta probarlo con una app de verdad.** |
+| 2026-12-24 | #96 React Native y Hermes | Primera parte hecha | Al abrir una app React Native se avisa y se ofrece su bundle ([aviso](screens/sprint-4/s3-14-notice.png)). Un fichero Hermes se abre como tabla de cadenas ([captura](screens/sprint-4/s3-14-strings.png)) o de funciones ([captura](screens/sprint-4/s3-14-functions.png)), con filtro y copia. Probado con cuatro versiones del formato (84, 94, 96 y 98), con ficheros nuestros, y después en local con una app real (versión 98, 5.025 funciones): bien, con una pausa de 169 ms al abrir el bundle. |

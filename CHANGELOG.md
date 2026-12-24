@@ -5,6 +5,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-12-24
+
+Tercera versión (Sprint 3 y parte del 4): rastrear un dato por las funciones que recorre, ver el flujo y las
+llamadas en grafos, y guardar el análisis con notas, marcadores y sesión. Es una versión intermedia antes de
+la 1.0.0.
+
 ### Añadido
 - **La sesión vuelve entera** (S3-03): al reabrir, el árbol tiene sus ramas abiertas, su selección (a la
   vista) y su filtro, y cada pestaña de código, además del cursor, la primera línea que se veía. Si una clase
