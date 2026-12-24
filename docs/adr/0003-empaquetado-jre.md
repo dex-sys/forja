@@ -65,3 +65,17 @@ desarrollo está OpenJDK 25.
 - **Comprobación en CI:** el AppImage abre un APK en un contenedor Debian 13 sin Java y dentro
   de `unshare -rn`, con nftables contando cualquier intento de conexión
   (`app/scripts/release/`).
+
+## Formatos de paquete (S3-09, 2026-12-24)
+
+- **AppImage** (electron-builder) y **.deb** (`app/scripts/deb.mjs`, con `dpkg-deb`). Los dos salen
+  de la misma carpeta `release/linux-unpacked`, con el mismo motor y el mismo JRE.
+- **No se usa el destino `deb` de electron-builder:** descarga fpm de GitHub al compilar y su
+  `postinst` deja `chrome-sandbox` SUID root. El nuestro no descarga nada y no instala nada SUID.
+- **AppArmor:** el perfil que permite `userns` se copia a `/etc/apparmor.d/forja` en el `postinst`,
+  solo si existe `abi/4.0`, y se borra al desinstalar. No va como *conffile* en `/etc`: AppArmor 3
+  (Debian 12, Ubuntu 22.04) no entiende la sintaxis y un perfil que no entiende hace fallar su servicio.
+- **Dependencias:** la lista de `Depends` se saca a mano de las entradas `NEEDED` de los binarios
+  (`app/scripts/deb-control.mjs`). Hay que repasarla al subir de versión Electron o el JDK; la CI
+  instala el paquete en un Debian 13 limpio.
+

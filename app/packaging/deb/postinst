@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+# The profile is copied here, not shipped in /etc: AppArmor 3 (Debian 12, Ubuntu 22.04) cannot
+# parse it, and a profile it cannot parse makes its service fail. It needs no profile anyway.
+if [ "$1" = configure ] && [ -e /etc/apparmor.d/abi/4.0 ]; then
+  install -m 644 /usr/share/forja/apparmor-profile /etc/apparmor.d/forja
+  if [ "$(cat /sys/module/apparmor/parameters/enabled 2> /dev/null)" = Y ] &&
+    command -v apparmor_parser > /dev/null; then
+    apparmor_parser -r -T -W /etc/apparmor.d/forja ||
+      echo "forja: the AppArmor profile could not be loaded now; it will be at the next boot" >&2
+  fi
+fi

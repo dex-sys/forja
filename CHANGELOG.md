@@ -17,6 +17,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   dirección del proyecto como texto. Su pestaña Licences enseña, sin red, la licencia de cada componente que
   se distribuye, con un filtro. La de Chromium no se muestra: se dice qué fichero es y se abre su carpeta. La
   compilación falla si un paquete npm trae una licencia no permitida o una biblioteca no trae su texto.
+- **Paquete .deb** (S3-09): `sudo apt install ./forja_…_amd64.deb` instala Forja en `/opt/Forja` con su entrada
+  de menú, su icono y la orden `forja`, y "Abrir con" la ofrece para los `.apk` sin hacerla predeterminada. En
+  Ubuntu 23.10 y posteriores trae el perfil de AppArmor que necesita el *sandbox* de Chromium. Cada release lo
+  comprobará en un Debian 13 sin Java y sin red, igual que el AppImage.
 - **Proyecto** (S3-02): lo que se hace en un APK se guarda solo, y al volver a abrirlo vuelven sus pestañas,
   su orden, Java o smali, el cursor y la pestaña activa. File > "Save project as…" (Ctrl+S la primera vez) lo
   guarda en un `.forja.json` donde se quiera, con su [esquema](docs/forja-project.schema.json), y desde

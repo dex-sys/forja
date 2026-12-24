@@ -58,6 +58,11 @@ describe('file on the command line', () => {
     expect(fileFromArgv(['forja', '/abs/app.apk'], true, '/re')).toBe('/abs/app.apk');
   });
 
+  it('takes a path with spaces, accents and % as it is, as %f of the menu entry gives it', () => {
+    const path = '/re/my apps/señal 100% %f.apk';
+    expect(fileFromArgv(['forja', path], true, '/elsewhere')).toBe(path);
+  });
+
   it('skips options, and takes anything after --', () => {
     expect(fileFromArgv(['forja', '--ozone-platform=wayland', 'a.apk'], true, '/re')).toBe('/re/a.apk');
     expect(fileFromArgv(['forja', '--no-sandbox'], true, '/re')).toBeNull();

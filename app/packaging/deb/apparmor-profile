@@ -1,0 +1,10 @@
+# Forja runs APK code viewers inside Chromium's sandbox, which needs unprivileged user
+# namespaces. Ubuntu 23.10 and later only allow them to programs with a profile like this one.
+# Local changes go in /etc/apparmor.d/local/forja: this file is rewritten on every upgrade.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile forja /opt/Forja/forja flags=(unconfined) {
+  userns,
+  include if exists <local/forja>
+}
