@@ -72,7 +72,7 @@ Con objection 1.12.5, apktool 3.0.3 y gadget 17.32.1 para `arm64-v8a`, sobre un 
 
 ## Consecuencias
 
-- (+) Sirve para un móvil sin root, sin salir de Forja y sin red.
+- (+) Sirve para un móvil sin root, sin salir de Forja.
 - (−) Depende de cinco programas del usuario y de sus versiones (R-17). La comprobación del resultado evita
   dar por bueno un parche roto.
 - (−) Algunas apps comprueban su firma y no arrancarán parcheadas (R-18).
