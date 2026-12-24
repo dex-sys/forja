@@ -38,6 +38,8 @@ export interface Loaded {
   readonly notice?: string;
   /** Why nothing may be written at `path`. */
   readonly blocked?: string;
+  /** Its APK is another, or elsewhere, and the user said so: the file is to say it too. */
+  readonly unwritten?: boolean;
 }
 
 export type Opened =
@@ -257,9 +259,10 @@ export class ProjectFiles {
   }
 
   /**
-   * Removes the profile's projects with nothing made by the user, but the ones used last, and the
-   * links to files that are gone, and what a write cut in the middle left. Before anything is
-   * written there. Nothing outside the profile is ever touched.
+   * Removes the profile's projects with nothing made by the user, but the ones used last, and
+   * what a write cut in the middle left. Before anything is written there. Links stay, also those
+   * to nowhere: a drive may only be away, and `load` says so. Nothing outside the profile is ever
+   * touched.
    */
   async prune(): Promise<void> {
     const names = await fs.readdir(this.dir).catch(() => []);
@@ -271,13 +274,8 @@ export class ProjectFiles {
       const info = await fs.lstat(path).catch(() => null);
       if (!info?.isFile()) continue;
       const found = await read(path);
-      if (found.kind === 'link') {
-        if ((await read(found.to)).kind === 'none') await fs.rm(path, { force: true });
-      } else if (found.kind === 'project' && 'file' in found.parsed) {
-        if (!hasUserWork(found.parsed.file)) {
-          unused.push({ path, used: info.mtimeMs });
-        }
-      }
+      if (found.kind !== 'project' || !('file' in found.parsed)) continue;
+      if (!hasUserWork(found.parsed.file)) unused.push({ path, used: info.mtimeMs });
     }
     unused.sort((a, b) => b.used - a.used);
     for (const { path } of unused.slice(KEPT_UNUSED)) await fs.rm(path, { force: true });

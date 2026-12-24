@@ -146,7 +146,7 @@ describe('ProjectFiles', () => {
     expect(await files.open(join(dir, 'folder.forja.json'))).toMatchObject({ ok: false });
   });
 
-  it('prunes only unused projects with nothing of the user, and links to nowhere', async () => {
+  it('prunes only unused projects with nothing of the user', async () => {
     const name = (n: number) => `${String(n).padStart(64, '0')}.forja.json`;
     for (let n = 0; n < KEPT_UNUSED + 3; n++) {
       const path = join(files.dir, name(n));
@@ -161,6 +161,8 @@ describe('ProjectFiles', () => {
       'broken.forja.json': '{',
       'x.forja.json.damaged': '{',
       'live.forja.json': JSON.stringify({ format: 'forja-link', path: join(dir, 'p.forja.json') }),
+      // Its drive may only be away: opening the APK says that it is not there.
+      'away.forja.json': JSON.stringify({ format: 'forja-link', path: '/media/x/p.forja.json' }),
     };
     for (const [file, content] of Object.entries(keep)) {
       await writeFile(join(files.dir, file), content);
@@ -169,8 +171,6 @@ describe('ProjectFiles', () => {
     const outside = join(dir, 'p.forja.json');
     await writeFile(outside, serializeProject(project()));
     await utimes(outside, old, old);
-    await files.writeLink(OTHER, join(dir, 'gone.forja.json'), true);
-
     await files.prune();
     expect(await listed()).toEqual(
       [

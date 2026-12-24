@@ -7,6 +7,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { FileState, ProjectState, WorkAnswer } from '@shared/project';
 import {
   isProjectPath,
+  joinUi,
   parseUiWork,
   PROJECT_SUFFIX,
   serializeProject,
@@ -160,9 +161,7 @@ export class ProjectWork {
       return;
     }
     let { apkPath } = opened;
-    let asked = false;
     if (await gone(apkPath)) {
-      asked = true;
       const found = await dialogs.locate(apkPath);
       if (found === null || turn !== this.#turn) return;
       apkPath = found;
@@ -179,14 +178,15 @@ export class ProjectWork {
       controller.refuse(name, `Cannot read ${check.name}.`);
       return;
     }
-    if (sha256 !== opened.file.inputs[0].sha256) {
-      asked = true;
-      if (!(await dialogs.confirmChanged())) return;
-    }
-    // The project on screen may have changed while the user answered.
-    if (asked && !(await this.settle('Open anyway'))) return;
-    if (turn !== this.#turn) return;
-    this.#pending = { apkPath, loaded: { path, file: opened.file, stamp: opened.stamp } };
+    const changed = sha256 !== opened.file.inputs[0].sha256;
+    if (changed && !(await dialogs.confirmChanged())) return;
+    // The project on screen may have changed while the APK was read, or the user answered.
+    if (!(await this.settle('Open anyway')) || turn !== this.#turn) return;
+    const unwritten = changed || apkPath !== opened.apkPath;
+    this.#pending = {
+      apkPath,
+      loaded: { path, file: opened.file, stamp: opened.stamp, unwritten },
+    };
     await controller.open(apkPath, path);
   }
 
@@ -197,9 +197,12 @@ export class ProjectWork {
   async settle(choice: GiveUp): Promise<boolean> {
     await this.#attaching;
     await this.#asking;
-    if (!this.#current) return true;
+    const before = this.#current;
+    if (!before) return true;
     await this.#deps.collect();
     const now = this.#current;
+    // Another file began to open meanwhile, and took it off the screen.
+    if (!now) return true;
     this.#settling = true;
     try {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -244,9 +247,11 @@ export class ProjectWork {
     if (saver.blocked !== undefined) {
       const loaded = await this.#deps.files.load(now.apk);
       if (this.#current !== now || loaded.blocked !== undefined) return;
+      // What could not be read, with what was opened meanwhile, for the window to take again.
+      const joined = saver.dirty ? joinUi(loaded.file.ui, saver.file.ui) : loaded.file.ui;
       const next = this.#saverFor(now.apk, now.jadx, loaded);
-      this.#current = { ...now, saver: next, notice: loaded.notice };
-      next.update(saver.file.ui);
+      this.#current = { ...now, saver: next, session: ++this.#sessions, notice: loaded.notice };
+      next.update(joined);
       this.#emit();
       return;
     }
@@ -272,8 +277,9 @@ export class ProjectWork {
       path = isProjectPath(chosen)
         ? resolve(chosen)
         : `${resolve(chosen).replace(/\.json$/i, '')}${PROJECT_SUFFIX}`;
-      // The dialog asked about replacing the name the user typed, not this one.
-      if (path !== resolve(chosen) && path !== proposed && existsSync(path)) {
+      // The dialog asked about replacing the name the user typed, not this one: proposed whole,
+      // it will.
+      if (path !== resolve(chosen) && existsSync(path)) {
         proposed = path;
       } else if (files.isOwn(path)) {
         await dialogs.failed('Choose a folder outside Forja’s own.');
@@ -340,7 +346,9 @@ export class ProjectWork {
 
   #detach(): void {
     if (!this.#current) return;
-    void this.#current.saver.stop();
+    const { saver } = this.#current;
+    // What came after it was settled.
+    void saver.flush().then(() => saver.stop());
     this.#current = undefined;
     this.#emit();
   }
@@ -397,6 +405,7 @@ export class ProjectWork {
       file: loaded.file,
       stamp: loaded.stamp,
       blocked: loaded.blocked,
+      unwritten: loaded.unwritten,
       newMode: own ? 0o600 : 0o666,
       prepare: (file) => this.#prepare(apk, jadx, loaded.path, file),
       write: async (path, text, options) => {
@@ -434,12 +443,15 @@ export class ProjectWork {
       await dialogs.failed(opened.message);
       return false;
     }
+    const changed = opened.file.inputs[0].sha256 !== now.apk.sha256;
+    if (changed && !(await dialogs.confirmChanged())) return false;
     if (this.#current !== now) return false;
     void now.saver.stop();
     const saver = this.#saverFor(now.apk, now.jadx, {
       path: now.saver.path,
       file: opened.file,
       stamp: opened.stamp,
+      unwritten: changed,
     });
     // A new session: the window takes the work again, and what it had on the way is dropped.
     this.#current = { ...now, saver, session: ++this.#sessions, notice: undefined };

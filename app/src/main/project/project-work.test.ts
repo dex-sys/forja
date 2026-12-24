@@ -75,11 +75,15 @@ describe('ProjectWork', () => {
     const states: FileState[] = [];
     const recents: RecentEntry[] = [];
     let onCollect: () => unknown = () => undefined;
+    let onCheck: () => unknown = () => undefined;
     const work = new ProjectWork({
       files,
       controller,
       dialogs,
-      checkFile: checkOpenable,
+      checkFile: (path) => {
+        onCheck();
+        return checkOpenable(path);
+      },
       collect: () => {
         onCollect();
         return Promise.resolve();
@@ -98,6 +102,9 @@ describe('ProjectWork', () => {
       set,
       collects: (f: () => void) => {
         onCollect = f;
+      },
+      checks: (f: () => void) => {
+        onCheck = f;
       },
     };
   }
@@ -218,17 +225,21 @@ describe('ProjectWork', () => {
     await work.openPath(path);
     expect(dialogs.confirmChanged).toHaveBeenCalled();
     expect(opened).toEqual([]);
+    expect(await readFile(path, 'utf8')).toBe(bytes);
     dialogs.confirmChanged.mockResolvedValue(true);
     await work.openPath(path);
     expect(opened).toEqual([apk]);
     const { session: id, ui: kept } = await session(work);
     expect(kept).toEqual(ui(7));
     expect(await work.settle('Quit anyway')).toBe(true);
-    // Nothing was changed yet: the file keeps the old hash.
-    expect(await readFile(path, 'utf8')).toBe(bytes);
-    work.changed(id, ui(8));
-    await work.settle('Quit anyway');
+    // The answer is kept with nothing else changed, and not asked for again.
     expect((await onDisk(path)).inputs[0].sha256).toBe(await sha256Of(apk));
+    expect((await onDisk(path)).ui).toEqual(ui(7));
+    work.changed(id, ui(8));
+    dialogs.confirmChanged.mockClear();
+    await work.openPath(path);
+    expect(dialogs.confirmChanged).not.toHaveBeenCalled();
+    expect((await session(work)).ui).toEqual(ui(8));
   });
 
   it('asks where the APK is, and checks what it is told like any file', async () => {
@@ -250,8 +261,7 @@ describe('ProjectWork', () => {
     await work.openPath(path);
     expect(opened).toEqual([moved]);
     expect(dialogs.confirmChanged).not.toHaveBeenCalled();
-    const { session: id } = await session(work);
-    work.changed(id, ui(8));
+    await session(work);
     await work.settle('Quit anyway');
     expect((await onDisk(path)).inputs[0].path).toBe('moved/a.apk');
   });
@@ -264,6 +274,102 @@ describe('ProjectWork', () => {
     expect(refused).toEqual(['bad.forja.json: This project is damaged: it is not complete JSON.']);
     expect(opened).toEqual([]);
     expect(await readFile(path, 'utf8')).toBe('{');
+  });
+
+  it('never replaces a file nobody was asked about when it completes the name', async () => {
+    const { work, dialogs } = setup();
+    await work.openPath(apk);
+    // A project of someone else, with the very name that is proposed.
+    const theirs = await saved({ ui: ui(50) }, join(dir, 'a.forja.json'));
+    dialogs.saveAs.mockResolvedValueOnce(join(dir, 'a')).mockResolvedValueOnce(null);
+    await work.save();
+    expect(dialogs.saveAs.mock.calls).toEqual([[theirs], [theirs]]);
+    expect((await onDisk(theirs)).ui).toEqual(ui(50));
+    // The whole name: the dialog itself asked about it.
+    dialogs.saveAs.mockResolvedValueOnce(theirs);
+    await work.save();
+    expect((await onDisk(theirs)).ui.tabs).toEqual([]);
+  });
+
+  it('brings back, on trying again, the work that could not be read', async () => {
+    for (const meanwhile of [null, ui(9), { tabs: [{ ...ui(1).tabs[0], node: 'Lb;' }], active: 0 } as UiWork]) {
+      const { work, states } = setup();
+      await mkdir(files.dir, { recursive: true });
+      await saved({ inputs: [{ path: apk, sha256: sha, size: 3 }], notes: [{ id: '1' }] }, auto());
+      await chmod(auto(), 0o000);
+      await work.openPath(apk);
+      const first = await session(work);
+      expect(states.at(-1)?.status).toBe('failed');
+      if (meanwhile) work.changed(first.session, meanwhile);
+      await chmod(auto(), 0o600);
+      await work.retry();
+      const again = await session(work);
+      // Another session: the window takes the tabs again.
+      expect(again.session).not.toBe(first.session);
+      const tabs = again.ui.tabs.map((t) => [t.node, t.line]);
+      if (!meanwhile) expect(tabs).toEqual([['La;', 7]]);
+      else if (meanwhile.tabs[0]?.node === 'La;') expect(tabs).toEqual([['La;', 9]]);
+      else expect(tabs).toEqual([['La;', 7], ['Lb;', 1]]);
+      expect(again.ui.active).toBe(again.ui.tabs.length - 1);
+      expect(await work.settle('Quit anyway')).toBe(true);
+      expect((await onDisk(auto())).ui).toEqual(again.ui);
+      expect((await onDisk(auto())).notes).toEqual([{ id: '1' }]);
+    }
+  });
+
+  it('keeps what changes while a project is being opened', async () => {
+    const { work, checks, set } = setup();
+    await work.openPath(apk);
+    const { session: id } = await session(work);
+    const other = join(dir, 'b.apk');
+    await writeFile(other, 'two');
+    const theirs = await saved({ inputs: [{ path: 'b.apk', sha256: await sha256Of(other), size: 3 }] });
+    // Its APK is being read: the window is still there to be used.
+    checks(() => {
+      work.changed(id, ui(9));
+    });
+    await work.openPath(theirs);
+    expect((await session(work)).ui).toEqual(ui(7));
+    expect((await onDisk(auto())).ui).toEqual(ui(9));
+
+    // And up to the very moment the other one starts to open.
+    checks(() => undefined);
+    work.changed((await session(work)).session, ui(8));
+    set({ kind: 'opening', path: apk, name: '', phase: null, startedAt: 0, cancelling: false });
+    await vi.waitFor(async () => {
+      expect((await onDisk(theirs)).ui).toEqual(ui(8));
+    });
+  });
+
+  it('opens a second file asked for while the first is on its way', async () => {
+    const { work, collects, set, opened } = setup();
+    await work.openPath(apk);
+    await session(work);
+    const other = join(dir, 'b.apk');
+    await writeFile(other, 'two');
+    collects(() => {
+      set({ kind: 'opening', path: apk, name: '', phase: null, startedAt: 0, cancelling: false });
+    });
+    await work.openPath(other);
+    expect(opened).toEqual([apk, other]);
+  });
+
+  it('warns before taking a changed file that is now of another APK', async () => {
+    const { work, dialogs } = setup();
+    const path = await saved();
+    await work.openPath(path);
+    const first = await session(work);
+    const theirs = { ui: ui(100), inputs: [{ path: 'a.apk', sha256: 'd'.repeat(64), size: 4 }] } as const;
+    await saved(theirs);
+    work.changed(first.session, ui(8));
+    dialogs.conflict.mockResolvedValue('reload');
+    expect(await work.settle('Quit anyway')).toBe(false);
+    expect(dialogs.confirmChanged).toHaveBeenCalledTimes(1);
+    expect((await session(work)).session).toBe(first.session);
+    expect((await onDisk(path)).inputs[0].sha256).toBe('d'.repeat(64));
+    dialogs.confirmChanged.mockResolvedValue(true);
+    await work.retry();
+    expect((await session(work)).ui).toEqual(ui(100));
   });
 
   it('takes from the window only a session and its work', () => {

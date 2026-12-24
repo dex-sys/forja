@@ -37,6 +37,8 @@ export interface SaverOptions {
   readonly onState: (state: SaverState) => void;
   /** Why nothing may be written there. */
   readonly blocked?: string | undefined;
+  /** What `prepare` puts in is news to the file: it is written with no other change. */
+  readonly unwritten?: boolean | undefined;
   readonly write?: typeof writeAtomic;
   readonly now?: () => number;
 }
@@ -68,6 +70,11 @@ export class ProjectSaver {
     this.#stamp = options.stamp;
     this.#written = workOf(options.file);
     if (options.blocked !== undefined) this.#state = { status: 'failed', reason: options.blocked };
+    else if (options.unwritten) {
+      this.#written = '';
+      this.#state = { status: 'pending' };
+      this.#schedule();
+    }
   }
 
   get state(): SaverState {

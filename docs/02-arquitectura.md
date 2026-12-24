@@ -46,9 +46,10 @@ a una coincidencia, con los mismos nodos que `tree/children` (S1-09).
 renderer solo manda su parte (`ui`: las pestañas de código) y nunca ve una ruta.
 - **Uno por APK en el perfil**, `userData/projects/<sha256>.forja.json` (0600), que se escribe con el primer
   cambio. "Save project as…" lo lleva donde diga el usuario y deja en el perfil un enlace
-  (`{"format":"forja-link","path":…}`). Al arrancar se borran los enlaces a ficheros que ya no están y los
+  (`{"format":"forja-link","path":…}`). Al arrancar se borran los
   proyectos del perfil sin nada del usuario (renombres, notas, marcadores), salvo los 20 usados por última
-  vez. Nada fuera del perfil se borra.
+  vez. Los enlaces se quedan aunque su fichero no esté (puede ser un disco sin montar): al abrir el APK se
+  dice. Nada fuera del perfil se borra.
 - **`project/project-work`** decide qué pasa al abrir, guardar y salir; **`project-files`** lee y escribe
   los ficheros; **`project-saver`** escribe 2 s después del último cambio (10 s como mucho desde el primero),
   de uno en uno y nunca sobre lo que otro cambió (fecha y tamaño); **`atomic-write`** (temporal, `fsync`,

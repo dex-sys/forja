@@ -284,6 +284,18 @@ export function newProject(input: ProjectInput, createdWith: CreatedWith): Proje
   };
 }
 
+/** `now`, with the tabs of `kept` that it does not have before its own. */
+export function joinUi(kept: UiWork, now: UiWork): UiWork {
+  const open = new Set(now.tabs.map((t) => t.node));
+  const room = Math.max(0, MAX_TABS - now.tabs.length);
+  const before = kept.tabs.filter((t) => !open.has(t.node)).slice(0, room);
+  return {
+    ...kept,
+    tabs: [...before, ...now.tabs],
+    active: now.active === null ? null : now.active + before.length,
+  };
+}
+
 /** `next` from the renderer, over what the file had: the fields only the file knows stay. */
 export function mergeUi(old: UiWork, next: UiWork): UiWork {
   const before = new Map(old.tabs.map((t) => [t.node, t]));
