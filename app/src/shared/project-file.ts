@@ -559,7 +559,27 @@ function inputOf(v: unknown): ProjectInput {
   return { ...raw, path: text(raw.path, 'its path', 1), sha256, size: count(raw.size, 'its size') };
 }
 
-/** Of its marks, twice what is read: those that are not one stay in the file. */
+/**
+ * The most entries in the list of a kind of mark. Forja reads `max` and keeps the rest, so there is
+ * room for twice as many that are not one, however many are added.
+ */
+const entries = (max: number): number => 3 * max;
+
+/** Why `file` is more than Forja would open again, or null: it is not to be written. */
+export function tooMuch(file: ProjectFile): string | null {
+  const most = { renames: MAX_RENAMES, notes: MAX_NOTES, bookmarks: MAX_BOOKMARKS };
+  for (const [kind, max] of Object.entries(most) as [keyof typeof most, number][]) {
+    if (file[kind].length > entries(max)) return `It would have too many ${kind}.`;
+  }
+  try {
+    checkTree(file);
+    return null;
+  } catch (e) {
+    if (e instanceof Damaged) return 'It would have too many values.';
+    throw e;
+  }
+}
+
 function fileOf(raw: Raw): ProjectFile {
   const [first, ...others] = list(raw.inputs, 'inputs');
   if (first === undefined) throw new Damaged('it names no APK');
@@ -575,9 +595,9 @@ function fileOf(raw: Raw): ProjectFile {
       protocol: text(made.protocol ?? '', 'createdWith.protocol'),
     },
     inputs: [inputOf(first), ...others],
-    renames: list(raw.renames ?? [], 'renames', 2 * MAX_RENAMES),
-    notes: list(raw.notes ?? [], 'notes', 2 * MAX_NOTES),
-    bookmarks: list(raw.bookmarks ?? [], 'bookmarks', 2 * MAX_BOOKMARKS),
+    renames: list(raw.renames ?? [], 'renames', entries(MAX_RENAMES)),
+    notes: list(raw.notes ?? [], 'notes', entries(MAX_NOTES)),
+    bookmarks: list(raw.bookmarks ?? [], 'bookmarks', entries(MAX_BOOKMARKS)),
     ui: uiOf(raw.ui ?? { tabs: [], active: null }),
   };
 }

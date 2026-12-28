@@ -69,9 +69,9 @@ tiene su propio formato `.jadx` (JSON con `projectVersion`, `files`, `codeData`,
 - `id` es un UUID, las fechas son ISO 8601 en UTC y los límites son 10 000 notas de 4 000 caracteres. Las
   entradas de `notes` que no son una nota válida (o repiten `id`, o pasan del límite) **se conservan** en el
   fichero y la app dice cuántas son.
-- **Con más de 20 000 entradas en `renames`, `notes` o `bookmarks`, o más de un millón de valores en total, el
-  fichero se rechaza** como dañado (#190). Es el doble de lo que se lee: sobra para conservar lo que no se entiende, y
-  un fichero hecho a propósito no para la ventana.
+- **Con más de 30 000 entradas en `renames`, `notes` o `bookmarks`, o más de un millón de valores en total, el
+  fichero se rechaza** como dañado (#190). Forja lee 10 000 de cada y conserva las demás. No escribe lo que después no
+  abriría: dice que no puede guardar, y por qué.
 - **Las notas no se entregan a jadx** como `JadxCodeData`: las dibuja la app sobre el código, que no cambia.
   Así las posiciones del código siguen valiendo y una nota se ve igual en Java y en smali. Lo que dice la
   decisión sobre `JadxCodeData` queda solo para `renames`.

@@ -114,6 +114,16 @@ public final class ArscBuilder {
         return table.array();
     }
 
+    /** Two tables with the same values as one: the packages of both, and the pool of the first. */
+    public static byte[] joined(byte[] first, byte[] second) {
+        ByteBuffer other = ByteBuffer.wrap(second).order(ByteOrder.LITTLE_ENDIAN);
+        int pack = 12 + other.getInt(12 + 4); // past the header and the pool of values
+        ByteBuffer table = chunk(0x0002, 12, first.length + second.length - pack);
+        table.putInt(2).put(first, 12, first.length - 12);
+        table.put(second, pack, second.length - pack);
+        return table.array();
+    }
+
     /** The values of one type in one language. */
     private byte[] type(int id, String locale, int count, int firstKey, Map<Integer, Value> of) {
         var entries = new ByteArrayOutputStream();

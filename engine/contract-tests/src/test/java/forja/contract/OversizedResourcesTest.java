@@ -62,6 +62,35 @@ class OversizedResourcesTest {
         }
     }
 
+    /** The names add up to more than fits, though each is within its own limit. */
+    @Test
+    void aTableWhoseNamesTogetherAreTooLongDoesNotStopTheOpening() throws Exception {
+        var builder = new ArscBuilder().stringType("t".repeat(4_000));
+        for (int i = 0; i < 60_000; i++) builder.string("", "s" + i, "v");
+        try (var p = open(Map.of("resources.arsc", builder.build("com.forja.fixtures")))) {
+            assertThat(p.resourceContent("res:resources.arsc").tooLarge()).isTrue();
+            searchesTheCode(p);
+        }
+    }
+
+    /** jadx keeps the last name of an id, and a second package can give it a longer one. */
+    @Test
+    void aSecondPackageWithTheSameIdsCountsToo() throws Exception {
+        var small = new ArscBuilder();
+        var large = new ArscBuilder().stringType("t".repeat(4_000));
+        for (int i = 0; i < 60_000; i++) {
+            small.string("", "s" + i, "v");
+            large.string("", "s" + i, "v");
+        }
+        byte[] table =
+                ArscBuilder.joined(
+                        small.build("com.forja.fixtures"), large.build("com.forja.fixtures"));
+        try (var p = open(Map.of("resources.arsc", table))) {
+            assertThat(p.resourceContent("res:resources.arsc").tooLarge()).isTrue();
+            searchesTheCode(p);
+        }
+    }
+
     /** jadx joins it to the name of each of its values before the project is open. */
     @Test
     void aTableWithAVeryLongTypeNameDoesNotStopTheOpening() throws Exception {
@@ -135,7 +164,7 @@ class OversizedResourcesTest {
     void aTypeNamedWithSlashesIsOneFile() throws Exception {
         byte[] table =
                 new ArscBuilder()
-                        .stringType("a/".repeat(100_000) + "a")
+                        .stringType("a/".repeat(2_000) + "a")
                         .string("", "hello", "Hello")
                         .build("com.forja.fixtures");
         try (var p = open(Map.of("resources.arsc", table))) {

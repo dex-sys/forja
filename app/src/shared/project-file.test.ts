@@ -25,6 +25,7 @@ import {
   type Bookmark,
   type Note,
   noteOf,
+  tooMuch,
   notesOf,
   parseMarkChange,
   withNotes,
@@ -68,9 +69,9 @@ const withUi = (ui: unknown) => ({ ...full, ui });
 const withInput = (change: object) => ({ ...full, inputs: [{ ...full.inputs[0], ...change }] });
 
 const bad: readonly [string, unknown][] = [
-  ['more notes than it could have', { ...full, notes: Array(20_001).fill(0) }],
-  ['more bookmarks than it could have', { ...full, bookmarks: Array(20_001).fill(0) }],
-  ['more renames than it could have', { ...full, renames: Array(20_001).fill(0) }],
+  ['more notes than it could have', { ...full, notes: Array(30_001).fill(0) }],
+  ['more bookmarks than it could have', { ...full, bookmarks: Array(30_001).fill(0) }],
+  ['more renames than it could have', { ...full, renames: Array(30_001).fill(0) }],
   ['no inputs', { ...full, inputs: [] }],
   ['inputs that are not a list', { ...full, inputs: {} }],
   ['a SHA-256 that is not one', withInput({ sha256: 'A'.repeat(64) })],
@@ -264,6 +265,19 @@ describe('the notes of a file', () => {
       Array(11).fill(Array(100_000).fill(0)),
     ];
     for (const other of lists) expect(refusal(JSON.stringify({ ...full, other }))).toBe('damaged');
+  });
+
+  it('opens again what it adds to a file full of what is not a mark', () => {
+    const junk = Array(20_000).fill(0);
+    const file = fileOf(JSON.stringify({ ...full, notes: junk, renames: junk }));
+    const more = applyRename(withNotes(file, [note]), 'La;', [], 'b', '1.5.6').file;
+    expect(tooMuch(more)).toBeNull();
+    expect(notesOf(fileOf(serializeProject(more)))).toEqual({ notes: [note], unread: 20_000 });
+  });
+
+  it('says when there would be more than it opens', () => {
+    expect(tooMuch({ ...full, notes: Array(30_001).fill(0) })).toContain('notes');
+    expect(tooMuch({ ...full, other: Array(1_000_001).fill(0) })).toContain('values');
   });
 
   it('keeps what is not a note up to twice the notes there can be', () => {

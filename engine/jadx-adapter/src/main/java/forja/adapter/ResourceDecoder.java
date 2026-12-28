@@ -22,6 +22,7 @@ import jadx.core.xmlgen.entry.ResourceEntry;
 import jadx.core.xmlgen.entry.ValuesParser;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,12 @@ final class ResourceDecoder {
 
     /** The most characters of a table's text: a part of the memory, and never more than this. */
     private static final long MAX_TABLE = 64L << 20;
+
+    /**
+     * The most characters of the name of a type or a resource. jadx compares, joins and hashes it
+     * once for each value of the table, so a long one takes hours though it is there only once.
+     */
+    private static final int MAX_NAME = 4_096;
 
     /** What the thread may still write; null when it is not decoding a resource. */
     private static final ThreadLocal<@Nullable Budget> BUDGET = new ThreadLocal<>();
@@ -194,7 +201,8 @@ final class ResourceDecoder {
 
         @Override
         protected BinaryXMLStrings parseStringPoolNoSize(long start, long end) throws IOException {
-            return new Strings(super.parseStringPoolNoSize(start, end), new Budget(limit));
+            var strings = super.parseStringPoolNoSize(start, end);
+            return new Strings(strings, new Budget(limit), Integer.MAX_VALUE);
         }
     }
 
@@ -226,11 +234,14 @@ final class ResourceDecoder {
         public void decode(InputStream in) throws IOException {
             super.decode(in);
             var names = new Budget(limit);
-            var ids = new HashSet<Integer>(); // one name each, in however many languages
+            // One name for each id, in however many languages; of several, the longest counts.
+            var longest = new HashMap<Integer, Integer>();
             for (ResourceEntry e : getResStorage().getResources()) {
-                if (ids.add(e.getId())) {
-                    names.take(1L + e.getTypeName().length() + e.getKeyName().length());
-                }
+                int length = 1 + e.getTypeName().length() + e.getKeyName().length();
+                int before = longest.getOrDefault(e.getId(), 0);
+                if (length <= before) continue;
+                names.take(length - before);
+                longest.put(e.getId(), length);
             }
         }
     }
@@ -239,14 +250,29 @@ final class ResourceDecoder {
     private static class Table extends ResTableBinaryParser {
         private final Budget budget;
 
+        /** Reading a package's pools, of the names of types and resources; not the values'. */
+        private boolean names;
+
         Table(RootNode root, long limit) {
             super(root);
             this.budget = new Budget(limit);
         }
 
+        /** jadx calls this one for the pools of a package only. */
+        @Override
+        protected BinaryXMLStrings parseStringPool() throws IOException {
+            names = true;
+            try {
+                return super.parseStringPool();
+            } finally {
+                names = false;
+            }
+        }
+
         @Override
         protected BinaryXMLStrings parseStringPoolNoSize(long start, long end) throws IOException {
-            return new Strings(super.parseStringPoolNoSize(start, end), budget);
+            int longest = names ? MAX_NAME : Integer.MAX_VALUE;
+            return new Strings(super.parseStringPoolNoSize(start, end), budget, longest);
         }
     }
 
@@ -257,16 +283,19 @@ final class ResourceDecoder {
     private static final class Strings extends BinaryXMLStrings {
         private final BinaryXMLStrings pool;
         private final Budget budget;
+        private final int longest;
         private final Set<Integer> read = new HashSet<>();
 
-        Strings(BinaryXMLStrings pool, Budget budget) {
+        Strings(BinaryXMLStrings pool, Budget budget, int longest) {
             this.pool = pool;
             this.budget = budget;
+            this.longest = longest;
         }
 
         @Override
         public String get(int id) {
             String s = pool.get(id);
+            if (s.length() > longest) throw new TooLargeException();
             if (read.add(id)) budget.take(s.length());
             return s;
         }
