@@ -17,6 +17,7 @@ import forja.protocol.CodeAnnotation;
 import forja.protocol.ErrorCodes;
 import forja.protocol.FlowLine;
 import forja.protocol.InitializeParams;
+import forja.protocol.JadxOptions;
 import forja.protocol.MethodCallsParams;
 import forja.protocol.MethodCfgParams;
 import forja.protocol.MethodSignatureParams;
@@ -434,6 +435,26 @@ class ProjectServiceTest {
 
         assertThat(errorCode(h.engine.open(new OpenProjectParams("relative.apk", null))))
                 .isEqualTo(ErrorCodes.INVALID_PARAMS);
+    }
+
+    @Test
+    void opensWithTheJadxOptionsAsked() throws Exception {
+        Path small = tmp.resolve("a.smali");
+        Files.writeString(small, ".class public La/b/a;\n.super Ljava/lang/Object;\n");
+        var deobfuscate = new JadxOptions(true, "warn", true);
+        for (JadxOptions options : new JadxOptions[] {null, JadxOptions.DEFAULTS, deobfuscate}) {
+            var open = new OpenProjectParams(small.toString(), null, options);
+            h.engine.open(open).get(30, SECONDS);
+            String code =
+                    h.engine.classCode(new ClassCodeParams("La/b/a;")).get(30, SECONDS).code();
+            assertThat(code.contains("class a ")).isEqualTo(options != deobfuscate);
+        }
+        for (String level : new String[] {null, "", "INFO", "none", "user_only"}) {
+            var open =
+                    new OpenProjectParams(
+                            small.toString(), null, new JadxOptions(false, level, true));
+            assertThat(errorCode(h.engine.open(open))).isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
     }
 
     @Test

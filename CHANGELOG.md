@@ -6,6 +6,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Ajustes** (S3-07): Ctrl+coma, o File > "Settings…". Tamaño, interlineado y ligaduras del código; de jadx, desofuscar
+  nombres, cuánto cuenta de su trabajo en el código y si enseña el que no pudo decompilar bien; y la memoria del motor.
+  Lo de jadx y la memoria valen al abrir un APK: "Reopen now" vuelve a abrir el que tienes con tus notas, nombres y
+  pestañas. Por defecto, todo sigue como estaba.
 - **Importar de jadx-gui** (S3-13): File > "Import from jadx-gui…" trae los nombres y comentarios de un proyecto `.jadx`
   al APK abierto. Antes dice qué entra y qué no, con el motivo, y deja copiar la lista. Lo que ya habías escrito se queda
   como está.
@@ -36,6 +40,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   partes, de 150 en 150 (S3-08).
 
 ### Corregido
+- En el manifiesto, las clases internas y las renombradas también llevan a su código (#184).
+- Si el motor se queda sin memoria al abrir un APK, Forja lo dice.
 - Fin y los saltos a una fila lejana del árbol ya funcionan siempre: en algunos paquetes de unas 260 clases la tecla no
   hacía nada (#34).
 - Un APK con recursos dañados o hechos a propósito ya no puede parar ni colgar el motor al filtrar el árbol, buscar

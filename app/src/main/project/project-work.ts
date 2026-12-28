@@ -281,6 +281,47 @@ export class ProjectWork {
     await this.#deps.controller.open(path);
   }
 
+  /** Opens the project on screen again (S3-07): the settings of now apply when an APK is opened. */
+  async reopen(): Promise<void> {
+    this.#opens++;
+    try {
+      await this.#reopen();
+    } finally {
+      if (--this.#opens === 0) await this.#resend();
+    }
+  }
+
+  async #reopen(): Promise<void> {
+    await this.#attaching;
+    const { state } = this.#deps.controller;
+    if (state.kind !== 'open') return;
+    const turn = ++this.#turn;
+    const same = (await sha256Of(state.path).catch(() => null)) === state.project.sha256;
+    if (turn !== this.#turn) return;
+    if (!same) {
+      await this.#openWhatThereIs(state, turn);
+      return;
+    }
+    if (!(await this.settle('Open anyway')) || turn !== this.#turn) return;
+    const now = this.#current;
+    if (!now) {
+      // Its project file could not be loaded.
+      this.#pending = undefined;
+      await this.#deps.controller.open(state.path);
+      return;
+    }
+    const { path, file, stamp, blocked } = now.saver;
+    const loaded = {
+      path,
+      file,
+      stamp,
+      ...(blocked !== undefined && { blocked }),
+      // It may not have been read yet.
+      ...(now.notice !== undefined && { notice: now.notice }),
+    };
+    await this.#openAgain(now, loaded, now.saver);
+  }
+
   /** "Restart engine" with a project on screen (S3-11): in place, unless its APK is another now. */
   async recover(): Promise<void> {
     await this.#attaching;
@@ -308,14 +349,19 @@ export class ProjectWork {
       },
     );
     if (same || turn !== this.#turn || this.#current !== now) return;
-    // Gone, or changed: what opening it says then (#28).
+    await this.#openWhatThereIs(state, ++this.#turn);
+  }
+
+  /** The APK of the open project is gone, or is another: what opening it says then (#28). */
+  async #openWhatThereIs(state: OpenState, turn: number): Promise<void> {
+    const now = this.#current;
     if (now && !this.#deps.files.isOwn(now.saver.path)) {
-      await this.#openProject(now.saver.path, ++this.#turn);
+      await this.#openProject(now.saver.path, turn);
       return;
     }
     // Without a project file (it could not be loaded) there is still the APK.
     const { sha256, sizeBytes: size } = state.project;
-    await this.#reopenOwn(now?.apk ?? { path: state.path, sha256, size }, ++this.#turn);
+    await this.#reopenOwn(now?.apk ?? { path: state.path, sha256, size }, turn);
   }
 
   /** The APK of a project of the profile, which is not where it was or is not what it was. */

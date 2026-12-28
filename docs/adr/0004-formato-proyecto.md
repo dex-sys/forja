@@ -103,6 +103,12 @@ tiene su propio formato `.jadx` (JSON con `projectVersion`, `files`, `codeData`,
   registro entra como `#arg:n`; las demás variables, como `#var:` con la versión de jadx abierta.
 - Del `.jadx` solo se leen `files` (los nombres, para avisar si es de otro APK) y `codeData`.
 
+### Enmienda (S3-07, 2026-12-28)
+
+- **Las opciones de jadx no van en el proyecto:** son de cada ordenador, en sus Ajustes. Quien reciba un
+  `.forja.json` puede ver otros nombres generados, pero las notas, los marcadores y los nombres del usuario caen en el
+  mismo sitio con cualquier opción.
+
 ### Ampliación (Sprint 5, decidida el 2026-12-24)
 
 El [ADR-0009](0009-proyecto-con-scripts.md) añade una carpeta al lado del fichero para los scripts de Frida, y

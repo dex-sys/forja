@@ -942,6 +942,95 @@ describe('ProjectWork', () => {
     expect(next.notes.map((n) => n.text)).toEqual(['theirs', 'more']);
   });
 
+  describe('reopening for the settings of now (S3-07)', () => {
+    it('opens the same APK with all the work, also what came last', async () => {
+      const t = setup();
+      await t.work.openPath(apk);
+      const before = await session(t.work);
+      t.work.changed(before.session, ui(4));
+      // The window sends what it has on the screen when it is asked.
+      t.collects(() => {
+        t.work.changed(before.session, ui(5));
+      });
+      // And one more change gets in just before the APK opens.
+      t.reopens(() => {
+        t.work.changed(before.session, ui(6));
+      });
+      await t.work.reopen();
+      expect(t.opened).toEqual([apk, apk]);
+      const after = await session(t.work);
+      expect(after.session).not.toBe(before.session);
+      expect(after.ui).toEqual(ui(6));
+      await t.work.settle('Quit anyway');
+      expect((await onDisk(auto())).ui).toEqual(ui(6));
+    });
+
+    it('goes on in the project file the user saved', async () => {
+      const t = setup();
+      const path = await saved({ ui: ui(3) });
+      await t.work.openPath(path);
+      await t.work.reopen();
+      expect(t.opened).toEqual([apk, apk]);
+      expect((await session(t.work)).ui).toEqual(ui(3));
+      expect(t.work.fileState.name).toBe(basename(path));
+    });
+
+    it('opens nothing if the work cannot be saved and the user says no', async () => {
+      const t = setup();
+      await t.work.openPath(apk);
+      const before = await session(t.work);
+      await mkdir(files.dir, { recursive: true });
+      t.work.changed(before.session, ui(4));
+      await chmod(files.dir, 0o500);
+      await t.work.reopen();
+      expect(t.dialogs.giveUp).toHaveBeenCalledOnce();
+      expect(t.opened).toEqual([apk]);
+      // With a yes it opens, and the work is still here to be saved.
+      t.dialogs.giveUp.mockResolvedValue(true);
+      await t.work.reopen();
+      expect(t.opened).toEqual([apk, apk]);
+      expect((await session(t.work)).ui).toEqual(ui(4));
+      await chmod(files.dir, 0o700);
+      await t.work.retry();
+      expect((await onDisk(auto())).ui).toEqual(ui(4));
+    });
+
+    it('writes nothing over a project file it could not read', async () => {
+      const t = setup();
+      await mkdir(files.dir, { recursive: true });
+      await saved({ formatVersion: 99 }, auto());
+      const text = await readFile(auto(), 'utf8');
+      await t.work.openPath(apk);
+      await t.work.reopen();
+      expect(t.opened).toEqual([apk, apk]);
+      t.work.changed((await session(t.work)).session, ui(4));
+      await t.work.settle('Quit anyway');
+      expect(t.work.fileState.status).toBe('failed');
+      expect(await readFile(auto(), 'utf8')).toBe(text);
+    });
+
+    it('says again what there was to say of the project file', async () => {
+      const t = setup();
+      await mkdir(files.dir, { recursive: true });
+      await writeFile(auto(), '{');
+      await t.work.openPath(apk);
+      const { notice } = (await session(t.work), t.work.fileState);
+      expect(notice).toContain('damaged');
+      await t.work.reopen();
+      await session(t.work);
+      expect(t.work.fileState.notice).toBe(notice);
+    });
+
+    it('asks first when the APK is another now', async () => {
+      const t = setup();
+      await t.work.openPath(apk);
+      await writeFile(apk, 'changed');
+      await t.work.reopen();
+      expect(t.dialogs.confirmChanged).toHaveBeenCalledOnce();
+      expect(t.opened).toEqual([apk]);
+    });
+  });
+
   describe('restarting the engine under a project (S3-11)', () => {
     type Setup = ReturnType<typeof setup>;
 

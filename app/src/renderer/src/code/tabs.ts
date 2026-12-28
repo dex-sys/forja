@@ -267,6 +267,15 @@ export function renamed<T extends object>(
   return { ...set, tabs };
 }
 
+/** The tabs of the classes in `names`, by their id, with the names they have now (S3-07). */
+export function classesNamed<T>(set: TabSet<T>, names: ReadonlyMap<string, string>): TabSet<T> {
+  const tabs = set.tabs.map((t) => {
+    const name = isCodeNode(t.node) ? names.get(t.classId) : undefined;
+    return name === undefined || name === t.name ? t : { ...t, name };
+  });
+  return tabs.some((t, i) => t !== set.tabs[i]) ? { ...set, tabs } : set;
+}
+
 /** The tabs of the graphs in `names`, by the id of their node, with their new names (#163). */
 export function retitled<T>(set: TabSet<T>, names: ReadonlyMap<string, string>): TabSet<T> {
   const tabs = set.tabs.map((t) => {

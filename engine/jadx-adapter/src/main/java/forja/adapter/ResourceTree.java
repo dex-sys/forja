@@ -28,8 +28,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -104,13 +104,17 @@ final class ResourceTree {
             Set<String> tooLarge) {}
 
     private final JadxDecompiler jadx;
-    private final Predicate<String> isClass;
+    private final Supplier<UnaryOperator<String>> manifestNames;
     private final ResourceDecoder decoder;
     private volatile @Nullable Built built;
 
-    ResourceTree(JadxDecompiler jadx, Predicate<String> isClass) {
+    /**
+     * @param manifestNames gives, for the names of now, what {@link ManifestAnnotations#of} asks
+     *     for
+     */
+    ResourceTree(JadxDecompiler jadx, Supplier<UnaryOperator<String>> manifestNames) {
         this.jadx = jadx;
-        this.isClass = isClass;
+        this.manifestNames = manifestNames;
         this.decoder = new ResourceDecoder(jadx);
     }
 
@@ -382,7 +386,7 @@ final class ResourceTree {
         if (code.length() > TEXT_LIMIT) return described(nodeId, e.type, code.length(), true);
         List<CodeAnnotation> annotations =
                 e.type.equals(ResourceType.MANIFEST)
-                        ? ManifestAnnotations.of(code, isClass)
+                        ? ManifestAnnotations.of(code, manifestNames.get())
                         : List.of();
         return text(nodeId, e.type, size, "xml", code, annotations);
     }

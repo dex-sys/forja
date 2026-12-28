@@ -70,6 +70,8 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-24 | **Sin caché en disco por ahora,** aunque la historia la pedía | Hacerla ya: el PO decidió «nada en disco» el 2026-12-22, y dejar en el equipo el código de un APK confidencial es decisión suya | [rendimiento](../rendimiento.md) |
 | 2026-12-24 | **#34 se entrega en dos partes.** Primera: medir y ahorrar memoria en el motor. Segunda: las pausas del árbol | Esperar a tenerlo todo: los 300 MB de Element ya sirven, y el árbol toca lo mismo que renombrar | #34 sigue abierto |
 | 2026-12-28 | **Partes de 150 filas,** y si el usuario elige otra fila mientras llegan, manda su elección | 300 filas: pausas algo mayores en Binary Eye. Un árbol propio: es rehacer el teclado y la accesibilidad | `tree-store.ts`, `ClassTree.tsx` |
+| 2026-12-28 | **Cambiar una opción de jadx no reabre el APK por sí solo:** lo dice y ofrece un botón | Reabrir al momento: se perderían las búsquedas, los grafos y lo que se puede deshacer sin haberlo pedido | `SettingsDialog.tsx`, `ProjectWork.reopen` |
+| 2026-12-28 | **Desofuscar no toca los paquetes** | Como jadx (`p000a`): el árbol diría una cosa y el código otra | `Deobfuscation.java` |
 
 ## Seguimiento
 
@@ -98,3 +100,4 @@ La fila de #36 está en el [Sprint 3](sprint-3.md#seguimiento), que es donde se 
 | 2026-12-28 | #26 Resumen del APK | Hecho | Una pestaña con lo que dice el manifiesto y los componentes exportados, cada uno enlazado a su clase ([captura](screens/sprint-4/s2-14-summary.png)). En Binary Eye, Element y NewPipe cuenta los mismos exportados (10, 12 y 9) y permisos (12, 34 y 11) que `aapt2`. |
 | 2026-12-28 | #25 Información de un símbolo | Hecho | Con el ratón sobre un nombre, o con I, sale su firma ([método](screens/sprint-4/s2-13-method.png)), la línea que declara una variable ([parámetro](screens/sprint-4/s2-13-parameter.png)) y el nombre del APK si es otro ([renombrado](screens/sprint-4/s2-13-renamed.png)). |
 | 2026-12-28 | #39 Importar de jadx-gui | Hecho | Los nombres y comentarios de un `.jadx` entran en el proyecto abierto, tras decir qué entra y qué no ([captura](screens/sprint-4/s3-13-imported.png)). El formato se ha comparado con las clases de jadx 1.5.6, que coloca los mismos comentarios en las mismas líneas; falta probarlo con un fichero guardado por la propia jadx-gui. |
+| 2026-12-28 | #33 Ajustes | Hecho | Ctrl+coma abre los Ajustes: el texto del código, tres opciones de jadx y la memoria del motor ([diálogo](screens/sprint-4/s3-07-settings.png)). "Reopen now" vuelve a abrir el APK con ellas y con el trabajo del usuario en su sitio ([desofuscado](screens/sprint-4/s3-07-deobfuscated.png)). |

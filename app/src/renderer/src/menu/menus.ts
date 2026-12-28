@@ -41,6 +41,8 @@ export const MENUS: readonly MenuSpec[] = [
       item('exportTrace'),
       item('exportImage'),
       'separator',
+      item('settings'),
+      'separator',
       item('exit'),
     ],
   },

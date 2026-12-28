@@ -3,6 +3,7 @@ package forja.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import forja.protocol.CodeAnnotation;
+import forja.protocol.NodeIds;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,13 @@ class ManifestAnnotationsTest {
                     "Lcom/a/Main$Alias;");
 
     private static List<String> named(String code) {
-        List<CodeAnnotation> out = ManifestAnnotations.of(code, PROJECT::contains);
+        List<CodeAnnotation> out =
+                ManifestAnnotations.of(
+                        code,
+                        name -> {
+                            String id = NodeIds.ofClass(name);
+                            return PROJECT.contains(id) ? id : null;
+                        });
         return out.stream()
                 .map(a -> code.substring(a.start(), a.end()) + " " + a.nodeId())
                 .toList();

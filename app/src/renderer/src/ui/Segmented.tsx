@@ -8,8 +8,8 @@ import { Tooltip, TooltipTrigger } from './Tooltip';
 export interface SegmentedOption<K extends string> {
   readonly id: K;
   readonly label: string;
-  /** What the tooltip says it does: `Show smali`. */
-  readonly hint: string;
+  /** What the tooltip says it does: `Show smali`. None where the label says it all. */
+  readonly hint?: string;
 }
 
 interface SegmentedProps<K extends string> {
@@ -46,17 +46,23 @@ export function Segmented<K extends string>({
       }}
       className={cx(styles.group)}
     >
-      {options.map((o) => (
-        <TooltipTrigger key={o.id}>
-          <ToggleButton id={o.id} className={cx(styles.option)}>
+      {options.map((o) => {
+        const button = (
+          <ToggleButton key={o.id} id={o.id} className={cx(styles.option)}>
             {o.label}
           </ToggleButton>
-          <Tooltip>
-            {o.hint}
-            {shortcut && <Shortcut keys={shortcut} />}
-          </Tooltip>
-        </TooltipTrigger>
-      ))}
+        );
+        if (o.hint === undefined) return button;
+        return (
+          <TooltipTrigger key={o.id}>
+            {button}
+            <Tooltip>
+              {o.hint}
+              {shortcut && <Shortcut keys={shortcut} />}
+            </Tooltip>
+          </TooltipTrigger>
+        );
+      })}
     </ToggleButtonGroup>
   );
 }

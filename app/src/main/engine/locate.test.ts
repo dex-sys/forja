@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EngineUnavailableError } from './engine-process';
-import { engineCommand, type LocateOptions } from './locate';
+import { automaticMb, engineCommand, heapMb, memoryChoices, type LocateOptions } from './locate';
 
 const GB = 2 ** 30;
 
@@ -21,7 +21,7 @@ const base = (root: string): LocateOptions => ({
   appPath: join(root, 'app'),
   resourcesPath: '/unused',
   env: {},
-  totalMemoryBytes: 16 * GB,
+  heapMb: 4096,
 });
 
 describe('engineCommand', () => {
@@ -46,10 +46,25 @@ describe('engineCommand', () => {
     expect(args).toContain('-XX:+DisplayVMOutputToStderr');
   });
 
-  it('caps the heap at min(50 % of RAM, 4 GB)', () => {
+  it('gives the engine the heap it is told', () => {
     const root = devTree();
     expect(engineCommand(base(root)).args).toContain('-Xmx4096m');
-    expect(engineCommand({ ...base(root), totalMemoryBytes: 6 * GB }).args).toContain('-Xmx3072m');
+    expect(engineCommand({ ...base(root), heapMb: 6144 }).args).toContain('-Xmx6144m');
+  });
+
+  it('by itself, caps the heap at min(50 % of RAM, 4 GB)', () => {
+    expect(automaticMb(16 * GB)).toBe(4096);
+    expect(automaticMb(6 * GB)).toBe(3072);
+    expect(heapMb(null, 6 * GB)).toBe(3072);
+  });
+
+  it('takes the memory chosen in Settings, up to 75 % of RAM (S3-07)', () => {
+    expect(memoryChoices(16 * GB)).toEqual([1, 2, 4, 6, 8, 12]);
+    expect(memoryChoices(8 * GB)).toEqual([1, 2, 4, 6]);
+    expect(memoryChoices(64 * GB)).toEqual([1, 2, 4, 6, 8, 12, 16]);
+    expect(heapMb(6, 16 * GB)).toBe(6144);
+    // From a file of a larger computer: as if not chosen.
+    expect(heapMb(16, 8 * GB)).toBe(4096);
   });
 
   it('honours FORJA_JAVA, then JAVA_HOME', () => {

@@ -1,11 +1,10 @@
 package forja.adapter;
 
 import forja.protocol.CodeAnnotation;
-import forja.protocol.NodeIds;
 import forja.protocol.NodeKind;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,10 +34,11 @@ final class ManifestAnnotations {
 
     /**
      * @param code the Manifest's text
-     * @param isClass whether a class id ({@code Lcom/a/Main;}) is a class of the project
+     * @param classId the id of the class of the project that the Manifest calls {@code com.a.Main};
+     *     null if there is none
      * @return the class names that lead somewhere, sorted by start
      */
-    static List<CodeAnnotation> of(String code, Predicate<String> isClass) {
+    static List<CodeAnnotation> of(String code, UnaryOperator<String> classId) {
         String packageName = packageName(code);
         var out = new ArrayList<CodeAnnotation>();
         Matcher element = ELEMENT.matcher(code);
@@ -46,14 +46,14 @@ final class ManifestAnnotations {
             Matcher attribute = ATTRIBUTE.matcher(code).region(element.start(2), element.end(2));
             while (attribute.find()) {
                 String value = attribute.group(2);
-                String classId = NodeIds.ofClass(qualified(value, packageName));
-                if (!value.isEmpty() && isClass.test(classId)) {
+                String id = value.isEmpty() ? null : classId.apply(qualified(value, packageName));
+                if (id != null) {
                     out.add(
                             new CodeAnnotation(
                                     attribute.start(2),
                                     attribute.end(2),
                                     NodeKind.CLASS,
-                                    classId,
+                                    id,
                                     false));
                 }
             }

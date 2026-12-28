@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 24 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 25 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -183,6 +183,21 @@ export interface OpenProjectParams {
   /** Absolute path of the APK, DEX, JAR or AAR. */
   readonly path: string;
   readonly progressToken?: string;
+  /** Without them, those of `JadxOptions.DEFAULTS` in the engine. */
+  readonly options?: JadxOptions;
+}
+
+/** What jadx says of its own work in the code, each with those before it. */
+export const COMMENTS_LEVELS = ['error', 'warn', 'info', 'debug'] as const;
+export type CommentsLevel = (typeof COMMENTS_LEVELS)[number];
+
+/** How jadx decompiles a project (S3-07): chosen in Settings, used when it opens. */
+export interface JadxOptions {
+  /** Names of their own for short or repeated ones; never for packages. */
+  readonly deobfuscation: boolean;
+  readonly commentsLevel: CommentsLevel;
+  /** jadx's best attempt at the methods it could not fully decompile. */
+  readonly showInconsistentCode: boolean;
 }
 
 export interface ProjectSummary {

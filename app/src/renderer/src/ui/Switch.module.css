@@ -1,0 +1,31 @@
+/* On or off (S3-07): a track of the controls' colours, and a knob that says which by its side. */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border: 1px solid var(--color-line-control);
+  border-radius: 10px;
+  background: var(--color-bg-sunken);
+  cursor: pointer;
+}
+.knob {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-fg-muted);
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.switch[data-selected] {
+  background: var(--color-bg-selected);
+}
+.switch[data-selected] .knob {
+  background: var(--color-fg-strong);
+  transform: translateX(14px);
+}
+.switch[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}

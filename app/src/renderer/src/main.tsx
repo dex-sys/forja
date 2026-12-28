@@ -5,6 +5,7 @@ import 'virtual:forja/tokens.css';
 import './ui/fonts.css';
 import './styles/base.css';
 import { App } from './App';
+import { applyCodeText } from './ui/code-text';
 import { ignoreHeldEscape } from './ui/held-escape';
 import { OddTip } from './ui/OddTip';
 
@@ -22,7 +23,7 @@ const root = document.getElementById('root');
 if (!root) throw new Error('Missing the #root container');
 // React Aria announces selections and formats numbers in the system language unless told
 // otherwise: the UI is in English (RNF-09b), so what a screen reader hears must be too.
-createRoot(root).render(
+const page = (
   <StrictMode>
     <I18nProvider locale="en-US">
       {Specimen ? (
@@ -36,5 +37,16 @@ createRoot(root).render(
         </>
       )}
     </I18nProvider>
-  </StrictMode>,
+  </StrictMode>
 );
+
+// The size of the code first (S3-07): the editor is drawn once, at its size.
+void window.forja.settings
+  .get()
+  .then(({ settings }) => {
+    applyCodeText(settings.code);
+  })
+  .catch(() => undefined)
+  .then(() => {
+    createRoot(root).render(page);
+  });

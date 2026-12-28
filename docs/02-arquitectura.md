@@ -574,6 +574,29 @@ devuelve el foco, espera dos frames y **vuelve a leer el estado** antes de ejecu
 o Trace encuentran el cursor, los diálogos se abren (con la paleta delante no se abrirían) y lo que ya no se
 puede hacer no se hace. Un comando nuevo en `MENUS` aparece solo.
 
+### Ajustes (S3-07)
+
+Un solo `userData/settings.json` (0600) para toda la app: son de este ordenador, no del proyecto.
+`shared/settings.ts` dice qué hay, los valores por defecto y qué se acepta: un valor malo vuelve al suyo sin
+arrastrar a los demás. `main/settings.ts` lo lee una vez, antes de arrancar el motor (64 KB como mucho y solo un
+fichero normal; si algo falla, los valores por defecto), y lo escribe entero en cada cambio con `atomic-write`.
+Si no se puede escribir, el cambio vale hasta cerrar Forja y el diálogo dice por qué.
+- **Texto del código:** `ui/code-text.ts` cambia `--code-size` y `--code-line-height` en la raíz y avisa a los
+  editores para que midan otra vez. `main.tsx` lo aplica antes de pintar.
+- **Opciones de jadx:** `project/open` las lleva en `options` (protocolo 0.25); sin ellas, el motor usa las de siempre.
+  El estado del proyecto abierto guarda las suyas: «Restart engine» manda esas y no las de ahora, porque el código en
+  pantalla sigue ahí. También forman parte de `projectKeyOf`, así que con otras la ventana no reutiliza búsquedas ni
+  grafos.
+- **Desofuscación:** la de jadx con las longitudes de su línea de comandos (3 y 64), menos los paquetes
+  (`Deobfuscation`): el árbol enseña los del APK. Los identificadores no cambian con ninguna opción, así que las notas y
+  los nombres del usuario siguen en su sitio (`JadxOptionsContractTest`).
+- **El `.jobf` de al lado del APK no se lee nunca.** jadx lo haría al desofuscar, y es tan poco de fiar como el APK.
+- **Memoria del motor:** automática (la de RNF-07) o de 1 a 16 GB, hasta el 75 % de la RAM. Cambiarla no toca el
+  motor que tiene un APK abierto: al abrir el siguiente, `ProjectController` para el motor si se arrancó con otra
+  memoria, y «Restart engine» usa la nueva.
+- **"Reopen now"** (`ProjectWork.reopen`): guarda, y abre otra vez el mismo APK con el trabajo tal como está. Si el APK
+  ya no es el mismo, pregunta como al abrirlo.
+
 ## 3. Identificadores estables
 
 Los `nodeId` se construyen con los **nombres originales (raw)** de jadx: clase
