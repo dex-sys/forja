@@ -11,6 +11,8 @@ package forja.protocol;
  * @param pkg that class's package
  * @param params a method's parameter types, {@code (int, String)}
  * @param order its place among those of its top-level class, as they are declared
+ * @param signature its declaration on one line, for a person to read: modifiers, types without
+ *     their package and the class of a member (S2-13)
  */
 public record NodeDescription(
         String id,
@@ -21,4 +23,5 @@ public record NodeDescription(
         String top,
         String pkg,
         String params,
-        int order) {}
+        int order,
+        String signature) {}

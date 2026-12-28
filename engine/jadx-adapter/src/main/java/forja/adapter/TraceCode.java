@@ -230,6 +230,7 @@ final class TraceCode {
                 }
             };
     private final Map<String, Targets> answers = new HashMap<>();
+    private final Map<String, Set<ClassNode>> under = new HashMap<>();
     private final Map<MethodNode, Sites> callers = new HashMap<>();
     private final Map<FieldNode, Sites> uses = new HashMap<>();
 
@@ -246,6 +247,11 @@ final class TraceCode {
     @Nullable
     ClassNode classOf(String type) {
         return hierarchy.classes.get(type);
+    }
+
+    /** Every class of the project under {@code type}, which may be outside it. */
+    Set<ClassNode> under(String type) {
+        return under.computeIfAbsent(type, hierarchy::under);
     }
 
     // --- Calls -----------------------------------------------------------------------------------

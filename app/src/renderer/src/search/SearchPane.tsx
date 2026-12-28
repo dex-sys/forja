@@ -10,14 +10,13 @@ import {
 } from 'react';
 import { ToggleButton } from 'react-aria-components';
 import { MAX_SEARCH_QUERY } from '@shared/code';
-import type { TreeNode } from '@shared/protocol';
-import type { CodeTarget } from '../code/code-model';
 import { FIND_KEYS, FIND_OPTION_KEYS, Option } from '../code/FindBar';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
 import { TextField } from '../ui/TextField';
 import { isRunnable, type Flag, type SearchScopes } from './options';
+import type { SearchOpen } from './rows';
 import styles from './SearchPane.module.css';
 import { SearchResults, type SearchResultsHandle } from './SearchResults';
 import { progressOf, statusOf } from './status';
@@ -41,13 +40,13 @@ const SCOPES: readonly (keyof SearchScopes)[] = ['names', 'code', 'resources'];
 interface SearchPaneProps {
   readonly store: SearchStore;
   readonly focusRequest: SearchFocus;
-  readonly onOpen: (node: TreeNode, target: CodeTarget | null) => void;
+  readonly onOpen: SearchOpen;
   /** Esc outside the results: the focus goes to the tree. */
   readonly onLeave: () => void;
 }
 
 export function SearchPane({ store, focusRequest, onOpen, onLeave }: SearchPaneProps) {
-  const { query, options, run, expansion, firstCode } = useSyncExternalStore(
+  const { query, options, run, expansion, firstCode, oldNames } = useSyncExternalStore(
     store.subscribe,
     store.snapshot,
   );
@@ -204,6 +203,23 @@ export function SearchPane({ store, focusRequest, onOpen, onLeave }: SearchPaneP
         )}
       </div>
       {running && firstCode && <p className={cx(styles.note)}>{strings.search.firstCode}</p>}
+      {/* Always there: what comes into a status is read out, one that comes with its text is not. */}
+      <div role="status">
+        {oldNames && run !== null && !running && (
+          <div className={cx(styles.note, styles.old)}>
+            <span>{strings.search.oldNames}</span>
+            <Button
+              onPress={() => {
+                // The button goes away with the notice.
+                input.current?.focus();
+                store.again();
+              }}
+            >
+              {strings.search.again}
+            </Button>
+          </div>
+        )}
+      </div>
       {hasResults ? (
         <SearchResults
           ref={results}

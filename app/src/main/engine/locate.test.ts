@@ -88,6 +88,17 @@ describe('engineCommand', () => {
     expect(engineCommand({ ...packaged, env: { FORJA_JAVA: '/x/java' } }).command).toBe('/x/java');
   });
 
+  it('starts the engine in a UTF-8 locale, whatever the system has', () => {
+    const root = devTree();
+    for (const env of [{}, { LANG: 'es_ES.UTF-8' }, { LANG: 'es_ES.UTF-8', LC_ALL: 'POSIX' }]) {
+      expect(engineCommand({ ...base(root), env: { HOME: '/h', ...env } }).env).toEqual({
+        HOME: '/h',
+        ...env,
+        LC_ALL: 'C.UTF-8',
+      });
+    }
+  });
+
   it('explains how to build the engine when it is missing', () => {
     const root = mkdtempSync(join(tmpdir(), 'forja-empty-'));
     expect(() => engineCommand(base(root))).toThrow(EngineUnavailableError);

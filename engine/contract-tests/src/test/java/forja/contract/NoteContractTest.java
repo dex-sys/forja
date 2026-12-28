@@ -25,6 +25,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * What a note on a line is tied to, and where the code shows it again (S3-05): exact answers on
@@ -300,6 +301,83 @@ class NoteContractTest {
         // In the order they are declared, the inner classes after the top one.
         assertThat(found.get(1).order()).isGreaterThan(found.get(4).order());
         assertThat(found.get(2).order()).isGreaterThan(found.get(1).order());
+    }
+
+    private static String signature(String id) {
+        return project.describe(List.of(id), NEVER).getFirst().signature();
+    }
+
+    @Test
+    void theSignatureSaysTheDeclarationOnOneLine() {
+        assertThat(signature(NOTES)).isEqualTo("public class Notes implements Comparable");
+        assertThat(signature(INNER)).isEqualTo("public class Notes.Inner");
+        assertThat(signature("Lcom/forja/cfg/Abstract;"))
+                .isEqualTo("public abstract class Abstract");
+        assertThat(signature("Lcom/forja/trace/Port;")).isEqualTo("public interface Port");
+        String level = "Lcom/forja/fixtures/Config$Level;";
+        assertThat(signature(level))
+                .doesNotContain("final", "extends")
+                .endsWith("enum Config.Level");
+
+        assertThat(signature(RUN)).isEqualTo("public void Notes.run(int)");
+        assertThat(signature(LOG)).isEqualTo("public static void Notes.log(String)");
+        assertThat(signature("Lcom/forja/trace/Port;->send(Ljava/lang/String;)V"))
+                .isEqualTo("public abstract void Port.send(String)");
+        assertThat(signature(INNER + "-><init>()V")).isEqualTo("public Notes.Inner()");
+        assertThat(signature(level + "-><clinit>()V")).isEqualTo("static {}");
+        assertThat(signature("Lcom/forja/cfg/Flow;->data(I)[I"))
+                .isEqualTo("public static int[] Flow.data(int)");
+
+        assertThat(signature(INNER + "->total:J")).isEqualTo("private long Notes.Inner.total");
+        assertThat(signature(NOTES + "->NAME:Ljava/lang/String;"))
+                .isEqualTo("public static final String Notes.NAME");
+        assertThat(signature(level + "->$VALUES:[" + level))
+                .isEqualTo("private static final Config.Level[] Config.Level.$VALUES");
+    }
+
+    @Test
+    void typesNestedWithoutEndDoNotLeaveTheOthersWithoutTheirNames(@TempDir Path tmp)
+            throws Exception {
+        int depth = 300; // with thousands jadx gives up and leaves the plain type
+        String type = "Ljava/util/List<".repeat(depth) + "Ljava/lang/String;" + ">;".repeat(depth);
+        Path deep =
+                Files.writeString(
+                        tmp.resolve("Deep.smali"),
+                        """
+                        .class public abstract enum La/Deep;
+                        .super Ljava/lang/Enum;
+                        .field public list:Ljava/util/List;
+                            .annotation system Ldalvik/annotation/Signature;
+                                value = { "%s" }
+                            .end annotation
+                        .end field
+                        .field public plain:I
+                        """
+                                .formatted(type));
+        try (var opened =
+                JadxProject.open(
+                        List.of(deep), JadxProject.Options.defaults(), OpenListener.NONE)) {
+            var found =
+                    opened.describe(
+                            List.of(
+                                    "La/Deep;->list:Ljava/util/List;",
+                                    "La/Deep;->plain:I",
+                                    "La/Deep;"),
+                            NEVER);
+            System.err.println(
+                    "DEEP "
+                            + found.get(0).signature().length()
+                            + " "
+                            + found.get(0)
+                                    .signature()
+                                    .substring(0, Math.min(120, found.get(0).signature().length()))
+                            + " | "
+                            + found.get(2).signature());
+            assertThat(found.get(0).signature()).startsWith("public List").endsWith(" Deep.list");
+            assertThat(found.get(0).signature().length()).isLessThan(100);
+            assertThat(found.get(1).signature()).isEqualTo("public int Deep.plain");
+            assertThat(found.get(2).signature()).doesNotContain("abstract");
+        }
     }
 
     // --- Every line ------------------------------------------------------------------------------

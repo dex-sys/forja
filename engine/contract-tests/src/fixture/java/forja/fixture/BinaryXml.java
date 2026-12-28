@@ -17,15 +17,29 @@ import org.xml.sax.SAXException;
 
 /**
  * Compiles a small XML file to Android's binary XML, so that the fixture APK holds what a real one
- * does without aapt2. Only what the fixtures use: elements and string attributes, at most in the
- * android namespace.
+ * does without aapt2. Only what the fixtures use: elements and string attributes. One in a
+ * namespace has the framework's id of its name, whatever the namespace.
  */
-final class BinaryXml {
+public final class BinaryXml {
     private static final String ANDROID = "http://schemas.android.com/apk/res/android";
 
     /** The framework's ids of the attributes the fixtures name. */
     private static final Map<String, Integer> IDS =
-            Map.of("name", 0x01010003, "orientation", 0x010100c4, "text", 0x0101014f);
+            Map.ofEntries(
+                    Map.entry("name", 0x01010003),
+                    Map.entry("permission", 0x01010006),
+                    Map.entry("debuggable", 0x0101000f),
+                    Map.entry("exported", 0x01010010),
+                    Map.entry("orientation", 0x010100c4),
+                    Map.entry("text", 0x0101014f),
+                    Map.entry("targetActivity", 0x01010202),
+                    Map.entry("minSdkVersion", 0x0101020c),
+                    Map.entry("versionCode", 0x0101021b),
+                    Map.entry("versionName", 0x0101021c),
+                    Map.entry("targetSdkVersion", 0x01010270),
+                    Map.entry("maxSdkVersion", 0x01010271),
+                    Map.entry("allowBackup", 0x01010280),
+                    Map.entry("usesCleartextTraffic", 0x010104ec));
 
     private static final int NONE = -1;
 
@@ -34,7 +48,8 @@ final class BinaryXml {
 
     private BinaryXml() {}
 
-    static byte[] compile(Path xml) throws IOException, ParserConfigurationException, SAXException {
+    public static byte[] compile(Path xml)
+            throws IOException, ParserConfigurationException, SAXException {
         var factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);
         Element root = factory.newDocumentBuilder().parse(xml.toFile()).getDocumentElement();
@@ -50,15 +65,52 @@ final class BinaryXml {
         return out.assemble(mapped);
     }
 
+    /** A root with {@code times} elements, each naming the same string: small whatever it says. */
+    public static byte[] repeating(String root, String value, int times) {
+        var out = new BinaryXml();
+        int at = out.string(value);
+        int name = out.string("item");
+        int attribute = out.string("value");
+        int top = out.string(root);
+        out.node(0x0102, NONE, top, 20 | 20 << 16, 0, 0);
+        for (int i = 0; i < times; i++) {
+            out.node(0x0102, NONE, name, 20 | 20 << 16, 1, 0, NONE, attribute, at, 0x03000008, at);
+            out.node(0x0103, NONE, name);
+        }
+        out.node(0x0103, NONE, top);
+        return out.assemble(0);
+    }
+
+    /**
+     * A root with a namespace for each of {@code places} of the pool, all of them the same string.
+     */
+    public static byte[] pooling(String root, String value, int places) {
+        var out = new BinaryXml();
+        int top = out.string(root);
+        out.strings.add(value);
+        for (int i = 0; i < places; i++) out.node(0x0100, top, 1 + i);
+        out.node(0x0102, NONE, top, 20 | 20 << 16, 0, 0);
+        out.node(0x0103, NONE, top);
+        out.places = places;
+        return out.assemble(0);
+    }
+
+    /** How many places of the pool have its last string. */
+    private int places = 1;
+
     private void collectIds(Element element) {
         var attributes = element.getAttributes();
         for (int i = 0; i < attributes.getLength(); i++) {
             var a = attributes.item(i);
-            if (ANDROID.equals(a.getNamespaceURI())) string(a.getLocalName());
+            if (known(a)) string(a.getLocalName());
         }
         for (Node n = element.getFirstChild(); n != null; n = n.getNextSibling()) {
             if (n instanceof Element child) collectIds(child);
         }
+    }
+
+    private static boolean known(Node a) {
+        return a.getNamespaceURI() != null && !a.getNodeName().startsWith("xmlns");
     }
 
     private int string(String s) {
@@ -91,10 +143,10 @@ final class BinaryXml {
         b.putShort((short) 20).putShort((short) 20).putShort((short) attributes.size());
         b.putShort((short) 0).putShort((short) 0).putShort((short) 0);
         for (Node a : attributes) {
-            boolean android = ANDROID.equals(a.getNamespaceURI());
+            boolean known = known(a);
             int value = string(a.getNodeValue());
-            b.putInt(android ? string(ANDROID) : NONE);
-            b.putInt(string(android ? a.getLocalName() : a.getNodeName()));
+            b.putInt(known ? string(a.getNamespaceURI()) : NONE);
+            b.putInt(string(known ? a.getLocalName() : a.getNodeName()));
             // The raw value, then the typed one: a string.
             b.putInt(value).putShort((short) 8).put((byte) 0).put((byte) 3).putInt(value);
         }
@@ -110,15 +162,18 @@ final class BinaryXml {
         var offsets = new ArrayList<Integer>();
         for (String s : strings) {
             offsets.add(data.size());
-            ByteBuffer b = buffer(4 + 2 * s.length());
-            b.putShort((short) s.length()).put(s.getBytes(StandardCharsets.UTF_16LE));
+            int length = s.length();
+            ByteBuffer b = buffer((length > 0x7fff ? 6 : 4) + 2 * length); // with its final NUL
+            if (length > 0x7fff) b.putShort((short) (0x8000 | length >> 16));
+            b.putShort((short) length).put(s.getBytes(StandardCharsets.UTF_16LE));
             data.writeBytes(b.array());
         }
+        for (int i = 1; i < places; i++) offsets.add(offsets.getLast());
         while (data.size() % 4 != 0) data.write(0);
-        int start = 28 + 4 * strings.size();
+        int start = 28 + 4 * offsets.size();
         ByteBuffer pool = buffer(start + data.size());
         pool.putShort((short) 0x0001).putShort((short) 28).putInt(pool.capacity());
-        pool.putInt(strings.size()).putInt(0).putInt(0).putInt(start).putInt(0);
+        pool.putInt(offsets.size()).putInt(0).putInt(0).putInt(start).putInt(0);
         offsets.forEach(pool::putInt);
         pool.put(data.toByteArray());
         ByteBuffer map = buffer(8 + 4 * mapped);

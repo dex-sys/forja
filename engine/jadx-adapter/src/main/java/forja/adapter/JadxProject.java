@@ -1,5 +1,6 @@
 package forja.adapter;
 
+import forja.protocol.ApkSummaryResult;
 import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.HermesContentResult;
@@ -100,6 +101,7 @@ public final class JadxProject implements AutoCloseable {
 
     private final Traces traces;
     private final Renames renames;
+    private final LoadMarks marks;
     private final ReentrantLock renaming = new ReentrantLock(); // one rename at a time
     private final Flows flows;
     private final Map<ClassNode, ClassNode> hidden; // as they are when it opens; see hidden()
@@ -115,7 +117,8 @@ public final class JadxProject implements AutoCloseable {
         this.resources = new ResourceTree(jadx, id -> tree.find(id) != null);
         this.strings = new StringsTable(jadx, resources, tree);
         this.gate = new DecompileGate(sweepEvery, this::unloadProcessed);
-        this.search = new ProjectSearch(tree, resources, cache, gate);
+        this.marks = new LoadMarks(jadx.getRoot());
+        this.search = new ProjectSearch(tree, resources, cache, gate, marks, this::searchedHermes);
         this.hidden = hidden(tree);
         var uses = new UseLists(jadx.getRoot());
         this.renames = new Renames(jadx.getRoot(), tree, uses, names, this::listed);
@@ -152,6 +155,7 @@ public final class JadxProject implements AutoCloseable {
         // jadx would keep its usage graph once copied into the nodes, and reads it again only on a
         // deep reload, which Forja never asks for (seen in the 1.5.6 bytecode).
         args.setUsageInfoCache(new EmptyUsageInfoCache());
+        ResourceDecoder.install(args);
         var jadx = new JadxDecompiler(args);
         jadx.addCustomPass(new OddNamesPass());
         var names = new UserNames();
@@ -247,6 +251,41 @@ public final class JadxProject implements AutoCloseable {
         return strings.strings(locale, from, checkCancelled);
     }
 
+    /** What the Manifest says of the APK (S2-14). */
+    public ApkSummaryResult summary(Runnable checkCancelled) {
+        // jadx writes the names of a binary Manifest with the classes' aliases, "." before an inner
+        // one; of a targetActivity it leaves the original.
+        var byAlias = new HashMap<String, ClassNode>();
+        // Both with the same names: behind the gate, no rename comes between them.
+        ResourceTree.Manifest manifest =
+                gate.reading(() -> {
+                    tree.forEachClass(
+                            c -> byAlias.putIfAbsent(c.getClassInfo().getAliasFullName(), c));
+                    return resources.manifest();
+                });
+        if (manifest.text() == null) return ApkSummaryResult.without(manifest.why());
+        checkCancelled.run();
+        var classes =
+                new ApkSummary.Classes() {
+                    @Override
+                    public ApkSummary.Found named(String name) {
+                        ClassNode cls = byAlias.get(name);
+                        return cls == null ? raw(name) : found(cls);
+                    }
+
+                    @Override
+                    public ApkSummary.Found raw(String name) {
+                        ClassNode cls = tree.find(NodeIds.ofClass(name));
+                        return cls == null ? null : found(cls);
+                    }
+
+                    private ApkSummary.Found found(ClassNode cls) {
+                        return new ApkSummary.Found(cls.getRawName(), Ids.of(cls));
+                    }
+                };
+        return ApkSummary.read(manifest.text(), classes, checkCancelled);
+    }
+
     /** What the APK's JavaScript is, if it is a React Native one (S3-14); else null. */
     public @Nullable ReactNative reactNative() {
         return ReactNativeApp.detect(jadx, resources);
@@ -291,6 +330,15 @@ public final class JadxProject implements AutoCloseable {
 
     private volatile @Nullable Parsed lastHermes;
 
+    /** For a search: it does not take the place of the file whose table is being read. */
+    private HermesFile searchedHermes(String nodeId, Runnable checkCancelled) {
+        Parsed kept = lastHermes;
+        if (kept != null && kept.nodeId.equals(nodeId)) return kept.file;
+        HermesFile file = resources.hermesFile(nodeId, checkCancelled);
+        if (kept == null) lastHermes = new Parsed(nodeId, file);
+        return file;
+    }
+
     /**
      * Decompiles a class (or takes it from the cache). An inner class is answered with its
      * top-level class, where its declaration is among the annotations.
@@ -310,7 +358,7 @@ public final class JadxProject implements AutoCloseable {
     private ICodeInfo codeInfo(ClassNode top) {
         return gate.reading(() -> {
             boolean fresh = !cache.contains(top.getRawName());
-            ICodeInfo info = top.getCode();
+            ICodeInfo info = marks.code(top);
             if (fresh) gate.decompiled();
             return info;
         });
@@ -777,7 +825,7 @@ public final class JadxProject implements AutoCloseable {
                                 search.clear();
                                 flows.clear();
                                 unloadProcessed();
-                                renames.unloadInlined(tree.topLevel());
+                                renames.unloadInlined(tree.topLevel(), marks);
                                 apply(done);
                                 return new RenamesSetResult(done.notDone());
                             });
@@ -799,9 +847,9 @@ public final class JadxProject implements AutoCloseable {
         for (ClassNode top : tops) {
             cache.remove(top.getRawName());
             search.forget(top.getRawName());
-            if (top.getState() == ProcessState.PROCESS_COMPLETE) top.unload();
+            if (top.getState() == ProcessState.PROCESS_COMPLETE) marks.unload(top);
         }
-        renames.unloadInlined(tops);
+        renames.unloadInlined(tops, marks);
         flows.clear();
     }
 
@@ -819,7 +867,7 @@ public final class JadxProject implements AutoCloseable {
      */
     private void unloadProcessed() {
         for (ClassNode cls : tree.topLevel()) {
-            if (cls.getState() == ProcessState.PROCESS_COMPLETE) cls.unload();
+            if (cls.getState() == ProcessState.PROCESS_COMPLETE) marks.unload(cls);
         }
     }
 

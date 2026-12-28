@@ -23,7 +23,9 @@ final class EngineHarness implements AutoCloseable {
     final BlockingQueue<Integer> exitCodes = new LinkedBlockingQueue<>();
     final EngineApi engine;
 
-    private final ExecutorService workers = Main.newWorkerPool();
+    /** The shared workers: a test may keep them busy. */
+    final ExecutorService workers = Main.newWorkerPool();
+
     private final Future<Void> serverListening;
     private final Future<Void> clientListening;
     private final RemoteEndpoint toEngine;

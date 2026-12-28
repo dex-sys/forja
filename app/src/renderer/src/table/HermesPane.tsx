@@ -196,7 +196,7 @@ function Grid<T>({
   viewRef,
   ref,
 }: GridProps<T>) {
-  const { filter, needle, shown, filtering, all } = useSyncExternalStore(
+  const { filter, needle, shown, filtering, all, shows } = useSyncExternalStore(
     list.subscribe,
     list.snapshot,
   );
@@ -266,6 +266,7 @@ function Grid<T>({
     }
     const index = shown.at(at);
     toFocus.current = index;
+    list.forgetWanted();
     list.select(index, extend);
     measure();
     requestAnimationFrame(focusDrawn);
@@ -275,7 +276,7 @@ function Grid<T>({
     focusDrawn();
     requestAnimationFrame(focusDrawn);
   };
-  const focusRows = () => {
+  const bringToSight = () => {
     if (current === null) return;
     const el = scroller.current;
     const top = shown.positionOf(current) * ROW_HEIGHT;
@@ -283,6 +284,10 @@ function Grid<T>({
       el.scrollTop = Math.max(0, top - el.clientHeight / 2);
     }
     measure();
+  };
+  const focusRows = () => {
+    if (current === null) return;
+    bringToSight();
     focusRow();
   };
   // The box held the focus while there was no row to take it.
@@ -292,6 +297,16 @@ function Grid<T>({
   useLayoutEffect(() => {
     if (listed) onRows();
   }, [listed]);
+
+  // The row a search found. Only a focus in the pane goes to it: it may arrive late.
+  const onShow = useEffectEvent(() => {
+    if (current === null || !scroller.current || !list.takeShow()) return;
+    bringToSight();
+    if (box.current?.contains(document.activeElement)) focusRow();
+  });
+  useLayoutEffect(() => {
+    if (listed) onShow();
+  }, [listed, shows]);
 
   const focusFilter = () => {
     input.current?.focus();
@@ -555,6 +570,7 @@ function Grid<T>({
                         if (e.shiftKey) e.preventDefault();
                       }}
                       onClick={(e) => {
+                        list.forgetWanted();
                         list.select(index, e.shiftKey);
                         e.currentTarget.focus({ preventScroll: true });
                       }}

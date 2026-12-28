@@ -81,6 +81,7 @@ export const strings = {
     closeOthers: 'Close others',
     shortcuts: 'Keyboard shortcuts',
     stringsTable: 'Strings table',
+    summary: 'APK summary',
     about: 'About Forja',
     palette: 'Command palette…',
   },
@@ -106,6 +107,7 @@ export const strings = {
       rename: 'name alias',
       stringsTable: 'resources',
       settings: 'preferences options font size ligatures memory',
+      summary: 'manifest permissions exported components package version sdk',
     } as Partial<Record<string, string>>,
   },
   /** Settings (S3-07): Ctrl+, and the File menu. */
@@ -208,6 +210,7 @@ export const strings = {
       previousBookmark: 'Previous bookmark',
       undo: 'Undo the last note, bookmark or rename',
       redo: 'Redo the note, bookmark or rename',
+      symbolInfo: 'Show information about the symbol',
       rename: 'Rename the symbol at the caret',
       renameInTree: 'Rename the selected class',
       notes: 'Show the notes panel',
@@ -453,6 +456,14 @@ export const strings = {
     closeTab: 'Close',
     /** CodeMirror's go to line (Ctrl+Alt+G), by the phrases it asks for. */
     phrases: { 'Go to line': 'Go to line', go: 'Go', close: 'Close' },
+    /** The tip of a symbol (S2-13). */
+    symbol: {
+      inApk: (name: string) => `In the APK: ${name}`,
+      declaredOn: (line: number) => `Declared on line ${String(line)}`,
+      noSignature: 'Signature not available',
+      noDeclaration: 'Its declaration is not in this code',
+      none: 'No class, method, field or variable of the APK here',
+    },
     /** The context menu of the code (S2-02). */
     menu: {
       label: 'Code actions',
@@ -677,6 +688,8 @@ export const strings = {
     stopped: 'Stopped.',
     capped: (n: string) => `Stopped at ${n} results. Narrow the query to see the rest.`,
     failedItems: (n: string) => `${n} could not be searched.`,
+    partialItems: (n: number, count: string) =>
+      `${count} Hermes ${n === 1 ? 'file was' : 'files were'} searched only in part.`,
     failed: (error: string) => `The search failed: ${error}`,
     intro: 'Search the names, the code and the resources of this APK.',
     introHint: 'Type what to look for and press Enter.',
@@ -684,6 +697,8 @@ export const strings = {
       'Check the spelling, turn off Match case or Whole word, or search in more places.',
     moreInClass: (n: string) => `${n} more in this class`,
     moreInFile: (n: string) => `${n} more in this file`,
+    oldNames: 'Names have changed since this search',
+    again: 'Search again',
   },
   /** The trace of a value (S3-16): the graph in a tab. */
   trace: {
@@ -727,6 +742,10 @@ export const strings = {
     notFound: 'This value could not be found in the bytecode.',
     notFoundHint: 'Try another place where the code uses it.',
     failed: (error: string) => `The trace failed: ${error}`,
+    /** A rename after it was traced (#163). */
+    oldNames: 'Names have changed since this trace.',
+    newNames: 'Show the new names',
+    moved: 'Trace the value again from the code.',
     placeFailed: (error: string) => `Could not show it in the code: ${error}`,
     noOthers: {
       both: 'No other function was found that this value comes from or goes to.',
@@ -869,6 +888,8 @@ export const strings = {
       outsideCaller: 'Android or a library calls it',
       shared: 'one of many that a call may run',
       cut: 'has calls not shown',
+      fromJavaScript: 'JavaScript may call it',
+      toJavaScript: 'It calls JavaScript',
       many: (n: number) => `${String(n)} implementations`,
     },
     functions: (n: number, count: string) => `${count} ${n === 1 ? 'function' : 'functions'}.`,
@@ -1035,6 +1056,81 @@ export const strings = {
     filterFailed: (message: string) => `Could not filter: ${message}`,
     loadFailed: (message: string) => `Could not open this branch of the tree. ${message}`,
   },
+  /** What the Manifest says of the APK (S2-14). */
+  summary: {
+    /** On its tab. */
+    tab: 'Summary',
+    spokenTab: () => 'APK summary',
+    region: 'APK summary',
+    reading: 'Reading the manifest…',
+    without: {
+      none: 'This file has no Android manifest.',
+      tooLarge: 'The manifest is too large to read here.',
+      unreadable: 'The manifest could not be decoded.',
+    },
+    partial: 'The manifest is damaged: what comes after is missing here.',
+    odd: 'Some attributes are not in Android’s namespace, which no usual tool does. They count here: Android finds them by their number.',
+    /** Of a damaged manifest: it may be in the rest. */
+    notFound: 'Not in the part that could be read',
+    failed: (error: string) => `The summary could not be read: ${error}`,
+    unfinished: 'The summary was not all read.',
+    again: 'Try again',
+    app: 'App',
+    package: 'Package',
+    versionName: 'Version name',
+    versionCode: 'Version code',
+    minSdk: 'Minimum SDK',
+    targetSdk: 'Target SDK',
+    notDeclared: 'Not declared',
+    settings: 'Settings',
+    debuggable: 'Debuggable',
+    allowBackup: 'Allows backup',
+    cleartext: 'Cleartext traffic',
+    yes: 'yes',
+    no: 'no',
+    declared: (value: string) => `${value} (declared)`,
+    byDefault: (value: string, target: number) => `${value} (default for target ${String(target)})`,
+    byDefaultAny: (value: string) => `${value} (default)`,
+    byDefaultNewest: (value: string) => `${value} (default for the newest Android)`,
+    dependsOn: (reference: string) => `Depends on ${reference}`,
+    networkConfig: (file: string) =>
+      `Set by ${file}, which Android 7 and later follow instead.`,
+    components: 'Exported components',
+    noComponents: 'No exported components.',
+    kinds: {
+      activity: 'activity',
+      'activity-alias': 'activity alias',
+      service: 'service',
+      receiver: 'receiver',
+      provider: 'provider',
+    },
+    noName: '(no name)',
+    absent: 'not in this APK',
+    opens: 'Opens',
+    opensNothing: 'It names no activity to open.',
+    why: {
+      declared: 'Exported: declared',
+      filter: 'Exported: has an intent filter',
+      filterFrom31: 'Has an intent filter and does not declare it: Android 12 and later refuse to install it.',
+      oldProvider: 'Exported: provider with target 16 or lower',
+    },
+    exportedByTarget: 'Exported only if the target is 16 or lower, which is in the part that is missing',
+    exportedDependsOn: (reference: string) => `Exported: depends on ${reference}`,
+    permission: (name: string) => `Permission: ${name}`,
+    noPermission: 'No permission required',
+    toRead: (name: string) => `Permission to read: ${name}`,
+    toWrite: (name: string) => `Permission to write: ${name}`,
+    noneToRead: 'No permission required to read',
+    noneToWrite: 'No permission required to write',
+    disabled: 'Disabled',
+    enabled: (reference: string) => `Enabled: depends on ${reference}`,
+    permissions: 'Permissions',
+    noPermissions: 'Asks for no permissions.',
+    minSdkOf: (sdk: string) => `From SDK ${sdk}`,
+    maxSdk: (sdk: string) => `Up to SDK ${sdk}`,
+    more: (left: string) => `Show more (${left} left)`,
+    left: (n: string) => `${n} more are not shown: the summary has a limit.`,
+  },
   /** A React Native app (S3-14): the notice, and the tables of a Hermes file. */
   hermes: {
     notice: {
@@ -1082,6 +1178,8 @@ export const strings = {
     early: 'Nothing copied yet: the file is still being read. Copy again once it is all here.',
     failed: (error: string) => `The file could not be read: ${error}`,
     unfinished: 'The file was not all read.',
+    /** A result of the search: a row of one of the tables. */
+    row: { strings: (n: string) => `String ${n}`, functions: (n: string) => `Function ${n}` },
   },
   /** A file of the APK that is not text (S2-10): its image, or a card that says what it is. */
   resource: {

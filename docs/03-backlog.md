@@ -324,6 +324,24 @@ se replanifica en su planning con la velocidad real)
 Fuera: las pestañas de grafos (issue aparte), los paneles, el historial de Atrás/Adelante, los resultados de
 búsqueda y el texto de Ctrl+F.
 
+### S2-14 · Criterios de aceptación
+
+1. View > "APK summary", o la paleta, abre una pestaña "Summary", una por proyecto, con el paquete, la versión y los SDK.
+2. Dice si la app se puede depurar, si permite copias y si puede usar HTTP sin cifrar, y si lo declara o es lo que
+   Android hace por defecto para su target.
+3. Lista los permisos que pide y los componentes que otras apps pueden alcanzar: por qué, y qué permiso exigen. Los que
+   dependen de un recurso (`@bool/…`) salen, y lo dicen.
+4. Cada componente abre su clase, también si es interna o está renombrada, y al volver el foco está donde estaba. Si la
+   clase no está en el APK, lo dice y no hay enlace. Los nombres son los originales, los que usa `adb`.
+5. Sin manifiesto, ilegible, demasiado grande o dañado: lo dice, y del dañado enseña lo que hay antes del fallo, sin
+   inventar el resto. Si hay atributos fuera del espacio de nombres de Android, cuentan y lo avisa.
+6. Los textos del APK se pintan como texto, con sus caracteres raros marcados y cortados a 500. Hasta 2.000 permisos y
+   2.000 componentes; si hay más, dice cuántos.
+7. Se hace con el teclado y sin violaciones nuevas de axe.
+
+Fuera: la firma, los valores de `@string` y `@bool`, el contenido de la configuración de red, los componentes no
+exportados y recuperar la pestaña al reabrir el proyecto.
+
 ### S2-11 · Criterios de aceptación
 
 *(PO delegado, 2026-12-24)*
@@ -361,11 +379,14 @@ búsqueda y el texto de Ctrl+F.
    como texto.
 3. Se busca con el filtro de la tabla.
 
-Queda para otra entrega:
+Segunda parte:
 
-- que la búsqueda global encuentre las cadenas y nombres de un fichero Hermes;
-- las marcas en los grafos de llamadas (dónde Java pasa a JavaScript);
-- y fuera de la historia: desensamblar las instrucciones y otros empaquetadores.
+4. «Search the APK», con «Resources», encuentra las cadenas y los nombres de función de un fichero Hermes; un
+   resultado abre su tabla en esa fila, elegida y a la vista.
+5. Los grafos de llamadas de una clase y de un método marcan dónde Java pasa a JavaScript: «JavaScript may call
+   it» en un método con `@ReactMethod` e «It calls JavaScript» en el que llama a JavaScript.
+
+Fuera de la historia: desensamblar las instrucciones y otros empaquetadores.
 
 ### S3-05 · Criterios de aceptación
 
@@ -431,6 +452,23 @@ Fuera: notas en recursos o en el manifiesto, en los bloques del grafo de flujo y
 4. Un `settings.json` roto da los valores por defecto. Si un cambio no se puede guardar, se dice.
 5. **Pendiente:** desofuscación, nivel de comentarios y mostrar código inconsistente, con "Reopen now".
 6. Todo con el teclado y sin violaciones nuevas de axe.
+
+### S2-13 · Criterios de aceptación
+
+1. Con el ratón medio segundo sobre un nombre del código, en Java o en smali, sale una ventanita. De una clase, un
+   método o un campo enseña su firma; de un parámetro o una variable, la línea que lo declara y su número.
+2. Si la app enseña otro nombre para el miembro, su clase o su paquete (por jadx o por el usuario), añade el del
+   APK. De una variable no: la app no guarda su nombre anterior.
+3. `I` la abre en el cursor y la lee un lector de pantalla. La cierran `I`, mover el cursor o salir del código. Donde
+   no hay símbolo lo dice.
+4. Se queda mientras el ratón está en el nombre o en ella. Esc la cierra esté donde esté el foco, y solo a ella: la
+   barra de buscar sigue abierta.
+5. No sale con el botón pulsado, ni sobre lo seleccionado, ni sobre un paquete o una llamada de fuera del APK.
+6. Los nombres se pintan como texto, con los caracteres que no se ven escritos por su código, y se cortan a 500.
+7. Si el motor no responde enseña el nombre; si falla, además el del APK, y dice que no hay firma.
+8. Sin violaciones nuevas de axe.
+
+Fuera: `throws`, Javadoc, enlaces o copiar en la ventanita, y los ficheros de recursos.
 
 ### S2-06 · Criterios de aceptación
 

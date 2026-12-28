@@ -5,10 +5,10 @@ import { classIdName, type CodeViewKind } from './code-model';
 
 /**
  * A tab beside the classes that is not a node of the tree: a graph (of a traced value, S3-16, a
- * method's flow, S2-17, or calls, S2-18) or the strings table (S2-11).
+ * method's flow, S2-17, or calls, S2-18) the strings table (S2-11) or the APK's summary (S2-14).
  */
 export interface GraphNode {
-  readonly what: 'trace' | 'flow' | 'calls' | 'ego' | 'table';
+  readonly what: 'trace' | 'flow' | 'calls' | 'ego' | 'table' | 'summary';
   readonly id: `graph:${number}`;
   readonly kind: 'graph';
   /** The value's or the method's name, as the code writes it: from the APK. */
@@ -265,6 +265,16 @@ export function renamed<T extends object>(
     return { ...t, target, ...(t.classId === node && { name }) };
   });
   return { ...set, tabs };
+}
+
+/** The tabs of the graphs in `names`, by the id of their node, with their new names (#163). */
+export function retitled<T>(set: TabSet<T>, names: ReadonlyMap<string, string>): TabSet<T> {
+  const tabs = set.tabs.map((t) => {
+    const name = names.get(t.node.id);
+    if (isCodeNode(t.node) || name === undefined || name === t.name) return t;
+    return { ...t, name, node: { ...t.node, name } };
+  });
+  return tabs.some((t, i) => t !== set.tabs[i]) ? { ...set, tabs } : set;
 }
 
 /**

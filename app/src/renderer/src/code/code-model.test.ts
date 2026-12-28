@@ -14,6 +14,7 @@ import {
   enclosingSmali,
   indentLevels,
   jadxWarnings,
+  methodAt,
   semanticMarks,
   smaliClassPath,
   viewOfTarget,
@@ -484,5 +485,27 @@ describe('resolvePlace', () => {
   it('else keeps the offset, inside the code', () => {
     expect(resolvePlace('abc', 2, place)).toBe(2);
     expect(resolvePlace('abc', 99, place)).toBe(3);
+  });
+});
+
+/** As jadx writes an annotated package: a line break first. The walks up it never ended (#169). */
+describe('a package-info', () => {
+  const code = '\n@Marked\npackage com.a;\n';
+  const at = code.indexOf('com.a');
+  const annotations: CodeAnnotation[] = [[at, at + 5, 'class', 'Lcom/a/package-info;', true]];
+
+  it('holds no method, wherever the caret is', () => {
+    for (let pos = 0; pos <= code.length; pos++) {
+      expect(methodAt(code, annotations, pos, 'java')).toBeNull();
+      expect(methodAt(code, annotations, pos, 'smali')).toBeNull();
+    }
+  });
+
+  it('is what the lines from its declaration on are in', () => {
+    for (let pos = 0; pos < at - 'package '.length; pos++) {
+      expect(enclosingJava(code, annotations, pos)).toBeNull();
+      expect(enclosingSmali(code, annotations, pos)).toBeNull();
+    }
+    expect(enclosingJava(code, annotations, at)).toEqual(annotations[0]);
   });
 });

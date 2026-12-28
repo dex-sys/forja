@@ -10,6 +10,7 @@ import { Shortcut } from '../ui/Kbd';
 import { Tooltip, TooltipTrigger } from '../ui/Tooltip';
 import type { FindStatus } from './CodeView';
 import type { FindSpec } from './find';
+import { symbolTipShown } from './symbol-tip';
 import styles from './FindBar.module.css';
 
 /** The keys of the find bar (S2-08), for its tooltips and the pane that answers them. */
@@ -129,6 +130,8 @@ export function FindBar({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
       if (!(e.target instanceof Node) || !bar.current?.contains(e.target)) return;
+      // The tip of a symbol goes first (S2-13), and it listens here too, after the bar.
+      if (symbolTipShown()) return;
       e.preventDefault();
       e.stopPropagation();
       close.current();

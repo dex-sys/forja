@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 20 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 23 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -42,6 +42,7 @@ export const Methods = {
   classSmali: 'class/smali',
   resourceContent: 'resource/content',
   resourceStrings: 'resource/strings',
+  apkSummary: 'apk/summary',
   hermesContent: 'hermes/content',
   nodeUsages: 'node/usages',
   nodeUsagesIn: 'node/usagesIn',
@@ -205,6 +206,7 @@ export interface ReactNative {
 
 /** A function of a Hermes file: name, params, size and offset; -1 in a number not read. */
 export type HermesFunction = readonly [name: string, params: number, size: number, offset: number];
+export type HermesTable = 'strings' | 'functions';
 export type HermesString = readonly [text: string, identifier: boolean];
 
 /** A slice of a Hermes bytecode file (hermes/content, S3-14). */
@@ -391,6 +393,71 @@ export interface ResourceStringsResult {
   readonly unread: number;
 }
 
+/** A yes or no of the application in the Manifest: `value` is `true`, `false` or a reference. */
+export interface SummarySetting {
+  readonly value: string;
+  /** Written in the Manifest, or Android's default for the target. */
+  readonly declared: boolean;
+}
+
+export interface SummaryPermission {
+  readonly name: string;
+  /** The first Android version it is asked for in. */
+  readonly minSdk?: string | null;
+  /** The last Android version it is asked for in. */
+  readonly maxSdk?: string | null;
+}
+
+/** A component other apps can reach, or that may be. */
+export interface SummaryComponent {
+  readonly kind: 'activity' | 'activity-alias' | 'service' | 'receiver' | 'provider';
+  /** With the class's original name: empty if it has none. */
+  readonly name: string;
+  /** The class it runs (an alias, its target's); absent if it is not in the APK. */
+  readonly classId?: string | null;
+  /** Of an alias, the activity it opens: empty if it names none. */
+  readonly target?: string | null;
+  readonly why: 'declared' | 'filter' | 'oldProvider' | 'unknown';
+  /** The attribute as written. */
+  readonly exported?: string | null;
+  readonly permission?: string | null;
+  /** Of a provider, when reading and writing do not ask for the same. */
+  readonly readPermission?: string | null;
+  readonly writePermission?: string | null;
+  /** The attribute as written, unless it is `true`. */
+  readonly enabled?: string | null;
+}
+
+/** `apk/summary` (S2-14): what the Manifest says of the APK. */
+export interface ApkSummaryResult {
+  /** Only `ok` and `partial` (broken XML: what comes before) have more. */
+  readonly status: 'ok' | 'partial' | 'none' | 'tooLarge' | 'unreadable';
+  readonly packageName?: string | null;
+  readonly versionName?: string | null;
+  readonly versionCode?: string | null;
+  readonly minSdk?: string | null;
+  readonly targetSdk?: string | null;
+  /**
+   * The API level the defaults are for; NEWEST_TARGET if it is the name of a version, and 0 if the
+   * Manifest is damaged before it comes: then the settings may be missing too.
+   */
+  readonly target: number;
+  readonly debuggable?: SummarySetting | null;
+  readonly allowBackup?: SummarySetting | null;
+  readonly cleartext?: SummarySetting | null;
+  readonly networkSecurityConfig?: string | null;
+  /** An attribute is out of Android's namespace: it counts, but no usual tool writes it so. */
+  readonly odd: boolean;
+  readonly permissions: readonly SummaryPermission[];
+  readonly components: readonly SummaryComponent[];
+  /** How many more the limit left out. */
+  readonly permissionsLeft: number;
+  readonly componentsLeft: number;
+}
+
+/** ApkSummary.NEWEST in the engine. */
+export const NEWEST_TARGET = 10_000;
+
 /** Result of node/usages: the top-level classes whose code may use the symbol (S2-04). */
 export interface UsagesResult {
   readonly classes: readonly TreeNode[];
@@ -407,7 +474,7 @@ export interface UsagePlace {
   /** Offsets of the name in the code of class/code for the same class. */
   readonly start: number;
   readonly end: number;
-  /** From 1. */
+  /** From 1; with `table`, the row's index in it, from 0. */
   readonly line: number;
   /** The line without its indentation (cut around the name if very long). */
   readonly text: string;
@@ -416,6 +483,8 @@ export interface UsagePlace {
   readonly to: number;
   /** In a line of Java, the names with non-ASCII characters in `text` (S2-21). */
   readonly oddNames?: readonly TextRange[];
+  /** In a Hermes file (S3-14), the table the match is in: `start` and `end` are in its text. */
+  readonly table?: HermesTable;
 }
 
 /** Result of node/usagesIn: where the symbol is used in one top-level class. */
@@ -480,7 +549,10 @@ export interface SearchGroup {
   /** Its place in the scope's order. */
   readonly index: number;
   readonly node: TreeNode;
-  /** At most 100, offsets in the text of class/code or resource/content. */
+  /**
+   * At most 100, offsets in the text of class/code or resource/content; in a Hermes file, rows of
+   * its tables.
+   */
   readonly places: readonly UsagePlace[];
   /** All its matches, counted up to 10,000. */
   readonly count: number;
@@ -494,6 +566,8 @@ export interface SearchTextResult {
   readonly total: number;
   /** Items of this answer that could not be searched. */
   readonly failed: number;
+  /** Hermes files of this answer searched only in part: too large to read whole, or too slow. */
+  readonly partial: number;
 }
 
 /** The Unicode name of a character (`text/characters`, S2-21); `UNASSIGNED` for none. */
@@ -707,7 +781,10 @@ export type CallNodeNote =
   /** A call may run it that no edge says: it is one of too many functions that answer it. */
   | 'shared'
   /** It has calls whose other end the size limit left out. */
-  | 'cut';
+  | 'cut'
+  /** In a React Native app (S3-14): JavaScript may call it, and it calls JavaScript. */
+  | 'fromJavaScript'
+  | 'toJavaScript';
 
 export interface CallNode {
   readonly id: string;
@@ -811,6 +888,8 @@ export interface NodeDescription {
   readonly params: string | null;
   /** To sort those of one top-level class as its code declares them. */
   readonly order: number;
+  /** Its declaration on one line, types without their package (S2-13). */
+  readonly signature: string;
 }
 
 /** Answer of `node/describe`: one for each id, null for one the APK does not have. */
