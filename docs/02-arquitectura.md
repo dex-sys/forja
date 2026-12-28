@@ -292,7 +292,16 @@ se escribe nada, y al reiniciar todo dice el nombre de antes.
   jadx añada líneas. Las otras pestañas lo piden al volver a ellas. El árbol pide solo las ramas que cambian.
 - Al abrir un proyecto o reiniciar el motor, `renames/set` va antes de que la ventana pida nada. Lo que el motor
   no acepta sigue en el fichero, y se dice cuántos son.
-- Deshacer comparte pila con las notas y los marcadores, en el orden en que se hicieron.
+- Deshacer comparte pila con las notas y los marcadores, en el orden en que se hicieron. Con un grafo o la
+  búsqueda delante, Ctrl+Z desde el árbol deshace solo un cambio de nombre: lo demás no se vería.
+- **Lo que ya estaba abierto (#163)** no necesita nada nuevo del motor:
+  - Los grafos de llamadas y de flujo se marcan como viejos con cualquier cambio de nombre y se piden otra vez al
+    estar delante, sin mover lo desplegado, el zoom ni la selección. `changed` no basta para saber cuáles: solo
+    cuenta el código que el motor conserva. Los títulos se piden con `node/describe`.
+  - La búsqueda y el rastreo dicen que sus nombres son de antes y ofrecen renovarlos.
+  - **Un rastreo no se repite desde un sitio del código que ha cambiado:** podría seguir otro valor. Si el motor
+    aún lo tiene, se redibuja; si no, hay que rastrear otra vez desde el código. Un campo sí, porque se busca por
+    su identificador.
 
 **Recursos, S2-10.** El árbol termina en un nodo `res:` con los ficheros del APK. `tree/children`
 lo despliega como un paquete, y `resource/content(nodeId)` devuelve lo que guarda un fichero:
