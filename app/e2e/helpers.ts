@@ -57,6 +57,8 @@ interface Launch {
   readonly home?: string;
   /** Another file for the command line in place of the APK, such as a project. */
   readonly file?: string;
+  /** Variables of the environment to change; an empty one counts as unset for the locale. */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 export interface Forja {
@@ -74,7 +76,7 @@ interface Running extends Forja {
 
 async function start(
   dir: string,
-  { open = true, from = FIXTURE, home = join(dir, 'home'), file }: Launch,
+  { open = true, from = FIXTURE, home = join(dir, 'home'), file, env }: Launch,
 ) {
   mkdirSync(home, { recursive: true });
   const apk = join(home, basename(from));
@@ -97,6 +99,7 @@ async function start(
       // Kept between launches: a new one makes fontconfig index every font each time (13 s).
       XDG_CACHE_HOME: CACHE,
       XDG_DATA_HOME: join(home, '.local', 'share'),
+      ...env,
     },
   });
   const problems: string[] = [];
