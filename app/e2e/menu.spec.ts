@@ -103,7 +103,13 @@ test('without a project the menus list everything and disable what cannot be don
 }) => {
   const { page } = await launch({ open: false });
   expect(await disabled(page, '30-menu-empty')).toEqual({
-    File: ['Save project', 'Save project as…', 'Export the trace…', 'Export the image…'],
+    File: [
+      'Save project',
+      'Save project as…',
+      'Import from jadx-gui…',
+      'Export the trace…',
+      'Export the image…',
+    ],
     Edit: [
       'Copy',
       'Copy as Frida hook',

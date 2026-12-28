@@ -96,6 +96,13 @@ tiene su propio formato `.jadx` (JSON con `projectVersion`, `files`, `codeData`,
 - No se traducen a `JadxCodeData` de una pieza: al abrir el APK el motor los recibe todos con `renames/set`,
   antes de que la ventana tenga nada. `formatVersion` sigue en 1.
 
+### Enmienda (S3-13, 2026-12-28)
+
+- **Importar un `.jadx`** solo añade entradas a `notes` y `renames`; el formato no cambia. Los nombres importados van
+  detrás de los del usuario: si dos chocan, el motor devuelve el último. Un parámetro que jadx-gui guarda por su
+  registro entra como `#arg:n`; las demás variables, como `#var:` con la versión de jadx abierta.
+- Del `.jadx` solo se leen `files` (los nombres, para avisar si es de otro APK) y `codeData`.
+
 ### Ampliación (Sprint 5, decidida el 2026-12-24)
 
 El [ADR-0009](0009-proyecto-con-scripts.md) añade una carpeta al lado del fichero para los scripts de Frida, y
