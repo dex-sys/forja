@@ -1449,7 +1449,8 @@ export function App() {
                       key={searched.project}
                       store={searchStore}
                       focusRequest={searchFocus}
-                      onOpen={(node, target) => {
+                      onOpen={(node, target, row) => {
+                        if (row) hermesOf(node.id).show(row.table, row.index);
                         go({ node, target });
                       }}
                       onLeave={() => {

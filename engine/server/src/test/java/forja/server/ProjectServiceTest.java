@@ -493,7 +493,7 @@ class ProjectServiceTest {
                 h.engine
                         .searchText(text("greet", SearchTextParams.RESOURCES, 0, 1))
                         .get(30, SECONDS);
-        assertThat(none).isEqualTo(new SearchTextResult(List.of(), 0, 0, 0));
+        assertThat(none).isEqualTo(new SearchTextResult(List.of(), 0, 0, 0, 0));
         // Spaces are searched, not stripped.
         assertThat(
                         h.engine

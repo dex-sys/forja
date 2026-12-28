@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
@@ -46,27 +47,42 @@ final class ProjectSearch {
     private final LruCodeCache cache;
     private final DecompileGate gate;
     private final LoadMarks marks;
+    private final BiFunction<String, Runnable, HermesFile> hermes;
     private final CodeTexts texts = new CodeTexts();
 
     private volatile @Nullable List<ClassNode> order;
     private volatile @Nullable Map<ClassNode, Integer> ranks;
     private volatile @Nullable List<TreeNode> files;
 
+    /**
+     * @param hermes reads a Hermes file by its node (S3-14); throws {@link HermesFormatException}
+     */
     ProjectSearch(
             PackageTree tree,
             ResourceTree resources,
             LruCodeCache cache,
             DecompileGate gate,
-            LoadMarks marks) {
+            LoadMarks marks,
+            BiFunction<String, Runnable, HermesFile> hermes) {
         this.tree = tree;
         this.resources = resources;
         this.cache = cache;
         this.gate = gate;
         this.marks = marks;
+        this.hermes = hermes;
     }
 
-    /** One item's text, and the node shown for it; a null text is a file that is not text. */
-    private record Item(TreeNode node, @Nullable String text, boolean failed, boolean java) {}
+    /**
+     * One item's text, and the node shown for it; a null text is a file that is not text.
+     *
+     * @param hermes the tables it has in place of a text
+     */
+    private record Item(
+            TreeNode node,
+            @Nullable String text,
+            @Nullable HermesFile hermes,
+            boolean failed,
+            boolean java) {}
 
     SearchTextResult code(TextMatcher matcher, int from, int to, Runnable checkCancelled) {
         List<ClassNode> classes = order();
@@ -78,7 +94,7 @@ final class ProjectSearch {
                 i -> {
                     ClassNode cls = classes.get(i);
                     String code = codeOf(cls, checkCancelled);
-                    return new Item(tree.classNode(cls), code, code == null, true);
+                    return new Item(tree.classNode(cls), code, null, code == null, true);
                 },
                 checkCancelled);
     }
@@ -93,7 +109,8 @@ final class ProjectSearch {
                 i -> {
                     TreeNode node = nodes.get(i);
                     var file = resources.searchable(node.id());
-                    return new Item(node, file.code(), file.failed(), false);
+                    var tables = file.hermes() ? hermes.apply(node.id(), checkCancelled) : null;
+                    return new Item(node, file.code(), tables, file.failed(), false);
                 },
                 checkCancelled);
     }
@@ -106,10 +123,11 @@ final class ProjectSearch {
             IntFunction<Item> read,
             Runnable checkCancelled) {
         int end = Math.min(to, total);
-        if (from >= end) return new SearchTextResult(List.of(), total, total, 0);
+        if (from >= end) return new SearchTextResult(List.of(), total, total, 0, 0);
         long start = System.nanoTime();
         var groups = new ArrayList<SearchGroup>();
         int failed = 0;
+        int partial = 0;
         int places = 0;
         int i = from;
         do {
@@ -117,12 +135,16 @@ final class ProjectSearch {
             try {
                 Item item = read.apply(i);
                 if (item.failed()) failed++;
-                if (item.text() != null) {
-                    SearchGroup group = match(matcher, i, item, checkCancelled);
-                    if (group != null) {
-                        groups.add(group);
-                        places += group.places().size();
-                    }
+                SearchGroup group = null;
+                if (item.text() != null) group = match(matcher, i, item, checkCancelled);
+                else if (item.hermes() != null) {
+                    var found = rows(matcher, i, item, checkCancelled);
+                    if (found.partial()) partial++;
+                    group = found.group();
+                }
+                if (group != null) {
+                    groups.add(group);
+                    places += group.places().size();
                 }
             } catch (CancellationException e) {
                 throw e;
@@ -132,7 +154,7 @@ final class ProjectSearch {
             }
             i++;
         } while (i < end && places < MAX_SLICE_PLACES && System.nanoTime() - start < SLICE_NANOS);
-        return new SearchTextResult(groups, i, total, failed);
+        return new SearchTextResult(groups, i, total, failed, partial);
     }
 
     private static @Nullable SearchGroup match(
@@ -147,6 +169,60 @@ final class ProjectSearch {
                         .map(r -> Usages.place(text, lineStarts, r[0], r[1], oddNames))
                         .toList();
         return new SearchGroup(index, item.node(), places, found.count());
+    }
+
+    /**
+     * @param partial something of the file was not searched: it was cut when it was read, or the
+     *     time ended
+     */
+    private record Rows(@Nullable SearchGroup group, boolean partial) {}
+
+    /**
+     * The rows of a Hermes file that match, each once: its strings, then its functions, both among
+     * the places however many the other has.
+     */
+    private static Rows rows(TextMatcher matcher, int index, Item item, Runnable checkCancelled) {
+        var strings = item.hermes().strings();
+        var functions = item.hermes().functions();
+        IntFunction<String> text = i -> strings.get(i).text();
+        IntFunction<String> name = i -> functions.get(i).name();
+        long end = matcher.deadline();
+        var inStrings = matcher.rows(strings.size(), text, MAX_PLACES, end, checkCancelled);
+        var inFunctions = matcher.rows(functions.size(), name, MAX_PLACES, end, checkCancelled);
+        boolean partial = item.hermes().cut() || inStrings.partial() || inFunctions.partial();
+        int count = Math.min(inStrings.count() + inFunctions.count(), TextMatcher.MAX_COUNT);
+        if (count == 0) return new Rows(null, partial);
+        int functionRows = inFunctions.rows().size();
+        int stringRows =
+                Math.min(
+                        inStrings.rows().size(),
+                        MAX_PLACES - Math.min(functionRows, MAX_PLACES / 2));
+        var places = new ArrayList<UsagePlace>();
+        for (int i = 0; i < stringRows; i++) {
+            places.add(row(inStrings, i, text, UsagePlace.STRINGS));
+        }
+        for (int i = 0; i < functionRows && places.size() < MAX_PLACES; i++) {
+            places.add(row(inFunctions, i, name, UsagePlace.FUNCTIONS));
+        }
+        return new Rows(new SearchGroup(index, item.node(), places, count), partial);
+    }
+
+    /** The {@code i}th row found, with the line of its text the match is in. */
+    private static UsagePlace row(
+            TextMatcher.RowMatches found, int i, IntFunction<String> textOf, String table) {
+        int row = found.rows().get(i);
+        int[] range = found.ranges().get(i);
+        String text = textOf.apply(row);
+        var place = Usages.place(text, Usages.lineStarts(text), range[0], range[1], null);
+        return new UsagePlace(
+                place.start(),
+                place.end(),
+                row,
+                place.text(),
+                place.from(),
+                place.to(),
+                null,
+                table);
     }
 
     /**

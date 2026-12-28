@@ -64,7 +64,7 @@ describe('SearchService', () => {
       params: { ...QUERY, scope: 'code', from: 256, to: 512 },
     });
     calls[0]?.resolve({ hits: [], more: false });
-    calls[1]?.resolve({ groups: [], next: 512, total: 900, failed: 0 });
+    calls[1]?.resolve({ groups: [], next: 512, total: 900, failed: 0, partial: 0 });
     await expect(names).resolves.toEqual({ hits: [], more: false });
     await expect(text).resolves.toMatchObject({ next: 512 });
   });
@@ -106,7 +106,7 @@ describe('SearchService', () => {
     const search = service.start(QUERY);
     const places = Array.from({ length: 100 }, () => ({}));
     const groups = Array.from({ length: 99 }, (_, index) => ({ index, places }));
-    const answer = (more: unknown[]) => ({ groups: more, next: 256, total: 900, failed: 0 });
+    const answer = (more: unknown[]) => ({ groups: more, next: 256, total: 900, failed: 0, partial: 0 });
     const first = service.text(search, 'code', 0, 256);
     calls[0]?.resolve(answer(groups));
     expect((await first)?.groups).toHaveLength(99);

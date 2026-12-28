@@ -117,7 +117,7 @@ public final class JadxProject implements AutoCloseable {
         this.strings = new StringsTable(jadx, resources, tree);
         this.gate = new DecompileGate(sweepEvery, this::unloadProcessed);
         this.marks = new LoadMarks(jadx.getRoot());
-        this.search = new ProjectSearch(tree, resources, cache, gate, marks);
+        this.search = new ProjectSearch(tree, resources, cache, gate, marks, this::searchedHermes);
         this.hidden = hidden(tree);
         var uses = new UseLists(jadx.getRoot());
         this.renames = new Renames(jadx.getRoot(), tree, uses, names, this::listed);
@@ -293,6 +293,15 @@ public final class JadxProject implements AutoCloseable {
     private record Parsed(String nodeId, HermesFile file) {}
 
     private volatile @Nullable Parsed lastHermes;
+
+    /** For a search: it does not take the place of the file whose table is being read. */
+    private HermesFile searchedHermes(String nodeId, Runnable checkCancelled) {
+        Parsed kept = lastHermes;
+        if (kept != null && kept.nodeId.equals(nodeId)) return kept.file;
+        HermesFile file = resources.hermesFile(nodeId, checkCancelled);
+        if (kept == null) lastHermes = new Parsed(nodeId, file);
+        return file;
+    }
 
     /**
      * Decompiles a class (or takes it from the cache). An inner class is answered with its

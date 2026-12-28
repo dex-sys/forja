@@ -228,7 +228,7 @@ final class ResourceTree {
     /** The files that may hold text, for a search (S2-07): the Manifest first, then by path. */
     List<TreeNode> textFiles() {
         return built().files.values().stream()
-                .filter(e -> SEARCHED.contains(e.type))
+                .filter(e -> SEARCHED.contains(e.type) || isBundle(e))
                 .sorted(
                         Comparator.comparing((Entry e) -> !e.path.equals(MANIFEST))
                                 .thenComparing(e -> e.path, BY_NAME))
@@ -236,8 +236,18 @@ final class ResourceTree {
                 .toList();
     }
 
-    /** What a search reads of a file: its text, if it has one, and whether it failed. */
-    record Searchable(@Nullable String code, boolean failed) {}
+    /** JavaScript as React Native packs it (S3-14), by its name: Hermes bytecode or text. */
+    private static boolean isBundle(Entry e) {
+        return e.type.equals(ResourceType.OTHER)
+                && (e.path.endsWith(".bundle") || e.path.endsWith(".hbc"));
+    }
+
+    /**
+     * What a search reads of a file: its text, if it has one, and whether it failed.
+     *
+     * @param hermes it has no text but the tables of {@link #hermesFile}
+     */
+    record Searchable(@Nullable String code, boolean failed, boolean hermes) {}
 
     /**
      * A file's text for a search (S2-07). It failed if it is too large, or if jadx could not decode
@@ -246,10 +256,17 @@ final class ResourceTree {
     Searchable searchable(String nodeId) {
         Entry e = built().files.get(NodeIds.resourcePath(nodeId));
         if (e == null) throw new UnknownNodeException(nodeId);
-        if (e.type.equals(ResourceType.TABLE) && e.text == null) return new Searchable(null, true);
+        if (e.type.equals(ResourceType.TABLE) && e.text == null) {
+            return new Searchable(null, true, false);
+        }
         ResourceContentResult r = content(nodeId);
-        if (r.code() != null && isDecodeError(e, r.code())) return new Searchable(null, true);
-        return new Searchable(r.code(), r.tooLarge());
+        if (r.code() != null && isDecodeError(e, r.code())) {
+            return new Searchable(null, true, false);
+        }
+        boolean hermes = ResourceContentResult.SHOW_HERMES.equals(r.show());
+        // Unity's packages end in .bundle too: a large one that is not text was not to be searched.
+        boolean failed = r.tooLarge() && !(isBundle(e) && isBinary(e.file));
+        return new Searchable(r.code(), failed, hermes);
     }
 
     /** What jadx writes in place of a binary XML it could not decode. */
@@ -477,6 +494,16 @@ final class ResourceTree {
         } catch (Exception e) {
             return false; // read whole next, which says why it cannot be
         }
+    }
+
+    private static boolean isBinary(ResourceFile file) {
+        try {
+            byte[] head = ResourcesLoader.decodeStream(file, (size, in) -> in.readNBytes(SNIFF));
+            for (byte b : head) if (b == 0) return true;
+        } catch (Exception e) {
+            // Not known: it counts as one that could not be searched.
+        }
+        return false;
     }
 
     /**

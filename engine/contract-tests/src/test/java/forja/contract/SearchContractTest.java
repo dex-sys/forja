@@ -110,7 +110,7 @@ class SearchContractTest {
             groups.addAll(r.groups());
             failed += r.failed();
         } while (from < r.total());
-        return new SearchTextResult(groups, r.next(), r.total(), failed);
+        return new SearchTextResult(groups, r.next(), r.total(), failed, 0);
     }
 
     /** The whole of a scope, asked for as the app does: {@code slice} items, then from next. */
@@ -146,7 +146,7 @@ class SearchContractTest {
 
         int total = project.classCount();
         var past = project.searchText(regex(ANY_CLASS), false, total, total + 5, () -> {});
-        assertThat(past).isEqualTo(new SearchTextResult(List.of(), total, total, 0));
+        assertThat(past).isEqualTo(new SearchTextResult(List.of(), total, total, 0, 0));
         var last = project.searchText(regex(ANY_CLASS), false, total - 1, total + 5, () -> {});
         assertThat(last.next()).isEqualTo(total);
         assertThat(last.groups()).hasSize(1);
