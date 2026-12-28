@@ -23,7 +23,7 @@ import { SEARCH_TAB, type TabKeyId } from '../search/tab-order';
 import { keysText } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { cx, iconProps } from '../ui/cx';
-import { deepActiveElement } from '../ui/focus';
+import { deepActiveElement, focusBack } from '../ui/focus';
 import { hasOdd, oddCodePoints } from '../ui/odd-chars';
 import { OddName, OddTag } from '../ui/OddName';
 import menuStyles from './CodeMenu.module.css';
@@ -166,7 +166,7 @@ export function ClassTabs({
   const giveFocusBack = () => {
     const from = menuFrom.current;
     requestAnimationFrame(() => {
-      if (from?.isConnected) from.focus({ preventScroll: true });
+      if (from?.isConnected) focusBack(from);
       else if (!deepActiveElement()) {
         list.current?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus();
       }

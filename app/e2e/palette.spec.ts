@@ -3,6 +3,7 @@
 import type { Page } from '@playwright/test';
 import {
   caretIn,
+  caretLine,
   code,
   expect,
   filterField,
@@ -52,6 +53,9 @@ test('runs a command on what had the focus', async ({ launch }) => {
   await expect(filterField(page)).toBeFocused();
   await run(page, 'select all', 'Select all, Edit');
   await expect(filterField(page)).toBeFocused();
+  // It runs two frames after the box goes: until then there is nothing to copy.
+  await expect(filterField(page)).toHaveJSProperty('selectionEnd', 4);
+  await expect(filterField(page)).toHaveJSProperty('selectionStart', 0);
   await run(page, 'copy', 'Copy, Edit');
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Gree');
 
@@ -114,6 +118,44 @@ test('runs a command on what had the focus', async ({ launch }) => {
   await expect(goTo).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(goTo).toBeHidden();
+});
+
+test('gives the focus back with the caret where it was, from the menu bar too', async ({ launch }) => {
+  const { page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  const editor = code(page, 'Greeter.java');
+  await expect(editor).toContainText('class Greeter');
+  await caretIn(editor, 'greet');
+  await expect(caretLine(page)).toHaveText('11');
+
+  // As on a slow machine: the editor is not told that the selection went to the palette. The caret
+  // it last saw is then the right one, and it leaves there what the browser puts on focus.
+  await editor.evaluate((el) => {
+    let away = false;
+    el.addEventListener('blur', () => (away = true));
+    el.addEventListener('focus', () => (away = false));
+    const deaf = (e: Event) => {
+      if (away) e.stopImmediatePropagation();
+    };
+    window.addEventListener('selectionchange', deaf, true);
+  });
+  // By the menu bar too, whose titles leave the text selection in the code. A few rounds: without
+  // the fix, one in five comes out right.
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press('F10');
+    await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeFocused();
+    await page.keyboard.press('Control+Shift+P');
+    await expect(palette(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(palette(page)).toBeHidden();
+    await expect(editor).toBeFocused();
+    // Down and up again: from where it was, not from the first line.
+    await page.keyboard.press('ArrowDown');
+    await expect(caretLine(page)).toHaveText('12', { timeout: 2_000 });
+    await page.keyboard.press('ArrowUp');
+    await expect(caretLine(page)).toHaveText('11');
+  }
 });
 
 test('lists, searches and closes, giving the focus back', async ({ launch }) => {
