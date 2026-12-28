@@ -6,6 +6,7 @@ import { ROWS_AT_ONCE, SummaryStore, type SummaryApi } from './summary-store';
 const SUMMARY: ApkSummaryResult = {
   status: 'ok',
   target: 34,
+  odd: false,
   permissions: [],
   components: [],
   permissionsLeft: 0,

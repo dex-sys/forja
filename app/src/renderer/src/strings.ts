@@ -1046,6 +1046,9 @@ export const strings = {
       unreadable: 'The manifest could not be decoded.',
     },
     partial: 'The manifest is damaged: what comes after is missing here.',
+    odd: 'Some attributes are not in Android’s namespace, which no usual tool does. They count here: Android finds them by their number.',
+    /** Of a damaged manifest: it may be in the rest. */
+    notFound: 'Not in the part that could be read',
     failed: (error: string) => `The summary could not be read: ${error}`,
     unfinished: 'The summary was not all read.',
     again: 'Try again',
@@ -1064,6 +1067,7 @@ export const strings = {
     no: 'no',
     declared: (value: string) => `${value} (declared)`,
     byDefault: (value: string, target: number) => `${value} (default for target ${String(target)})`,
+    byDefaultAny: (value: string) => `${value} (default)`,
     byDefaultNewest: (value: string) => `${value} (default for the newest Android)`,
     dependsOn: (reference: string) => `Depends on ${reference}`,
     networkConfig: (file: string) =>
@@ -1087,6 +1091,7 @@ export const strings = {
       filterFrom31: 'Has an intent filter and does not declare it: Android 12 and later refuse to install it.',
       oldProvider: 'Exported: provider with target 16 or lower',
     },
+    exportedByTarget: 'Exported only if the target is 16 or lower, which is in the part that is missing',
     exportedDependsOn: (reference: string) => `Exported: depends on ${reference}`,
     permission: (name: string) => `Permission: ${name}`,
     noPermission: 'No permission required',
@@ -1098,6 +1103,7 @@ export const strings = {
     enabled: (reference: string) => `Enabled: depends on ${reference}`,
     permissions: 'Permissions',
     noPermissions: 'Asks for no permissions.',
+    minSdkOf: (sdk: string) => `From SDK ${sdk}`,
     maxSdk: (sdk: string) => `Up to SDK ${sdk}`,
     more: (left: string) => `Show more (${left} left)`,
     left: (n: string) => `${n} more are not shown: the summary has a limit.`,

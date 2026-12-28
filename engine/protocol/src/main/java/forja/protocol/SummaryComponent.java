@@ -36,6 +36,9 @@ public record SummaryComponent(
     /** A provider that says nothing, in an APK for Android 4.1 or earlier. */
     public static final String OLD_PROVIDER = "oldProvider";
 
-    /** The attribute is a reference: it depends on the device. */
+    /**
+     * The attribute is a reference, so it depends on the device; or, without it, a provider's
+     * target is not known.
+     */
     public static final String UNKNOWN = "unknown";
 }

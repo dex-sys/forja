@@ -8,9 +8,12 @@ import java.util.List;
  *
  * @param status one of the constants below; without a Manifest to read, the rest is empty
  * @param packageName, versionName, versionCode, minSdk, targetSdk as written; {@code null} if not
- * @param target the API level the defaults are for: the target, or the minimum, or 1
- * @param cleartext whether it may use HTTP without TLS
+ * @param target the API level the defaults are for: the target, or the minimum, or 1; 0 if the
+ *     Manifest is damaged before it comes
+ * @param debuggable, allowBackup {@code null} if the Manifest is damaged before they come
+ * @param cleartext whether it may use HTTP without TLS; {@code null} likewise
  * @param networkSecurityConfig the file that rules it from Android 7; {@code null} without one
+ * @param odd an attribute is out of Android's namespace: it counts, but no usual tool writes it so
  * @param components the exported ones and those that cannot be told; at most 2,000
  * @param permissionsLeft how many more there are than the limit lets in
  */
@@ -26,6 +29,7 @@ public record ApkSummaryResult(
         SummarySetting allowBackup,
         SummarySetting cleartext,
         String networkSecurityConfig,
+        boolean odd,
         List<SummaryPermission> permissions,
         List<SummaryComponent> components,
         int permissionsLeft,
@@ -45,7 +49,7 @@ public record ApkSummaryResult(
     /** Without a Manifest to read. */
     public static ApkSummaryResult without(String status) {
         return new ApkSummaryResult(
-                status, null, null, null, null, null, 1, null, null, null, null, List.of(),
+                status, null, null, null, null, null, 1, null, null, null, null, false, List.of(),
                 List.of(), 0, 0);
     }
 }

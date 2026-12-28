@@ -15,8 +15,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * What the Manifest says of the APK (S2-14), with Android's own defaults where it says nothing. The
- * APK is hostile: only an element in its place counts, its attributes by their namespace and not by
- * their prefix, and lists and texts have a limit.
+ * APK is hostile: only an element in its place counts, an attribute out of Android's namespace
+ * counts and is told of, and lists and texts have a limit.
  */
 final class ApkSummary {
 
@@ -65,6 +65,8 @@ final class ApkSummary {
     private final Runnable checkCancelled;
 
     private boolean manifest;
+    private boolean sdks;
+    private boolean odd;
     private String packageName = "";
     private @Nullable String declaredPackage;
     private @Nullable String versionName;
@@ -91,9 +93,11 @@ final class ApkSummary {
         String legal = ValuesXml.legal(xml);
         var s = new ApkSummary(classes, checkCancelled);
         // The SDKs first: the default of a provider before them depends on the target.
-        s.walk(legal, true, 0);
-        int target = level(s.targetSdk, level(s.minSdk, 1));
-        boolean whole = s.walk(legal, false, target);
+        boolean whole = s.walk(legal, true, 0);
+        // Damaged before they come, nobody knows them: no default is made up.
+        int target = !whole && !s.sdks ? 0 : level(s.targetSdk, level(s.minSdk, 1));
+        s.walk(legal, false, target);
+        boolean known = whole || s.application;
         if (!s.manifest) return ApkSummaryResult.without(ApkSummaryResult.UNREADABLE);
         return new ApkSummaryResult(
                 whole ? ApkSummaryResult.OK : ApkSummaryResult.PARTIAL,
@@ -103,10 +107,13 @@ final class ApkSummary {
                 cut(s.minSdk),
                 cut(s.targetSdk),
                 target,
-                setting(s.debuggable, false),
-                setting(s.allowBackup, true),
-                setting(s.cleartext, target <= 27),
+                known ? setting(s.debuggable, false) : null,
+                known ? setting(s.allowBackup, true) : null,
+                known && (target > 0 || s.cleartext != null)
+                        ? setting(s.cleartext, target <= 27)
+                        : null,
                 cut(s.networkConfig),
+                s.odd,
                 s.permissions,
                 s.components,
                 s.permissionsLeft,
@@ -114,13 +121,13 @@ final class ApkSummary {
     }
 
     /** Goes through the XML; false if it is broken: what comes before the mistake is kept. */
-    private boolean walk(String xml, boolean sdks, int target) {
+    private boolean walk(String xml, boolean onlySdks, int target) {
+        Open open = null;
         try {
             XMLStreamReader in = ValuesXml.FACTORY.createXMLStreamReader(new StringReader(xml));
             int depth = 0;
             boolean inManifest = false;
             boolean inApplication = false;
-            Open open = null;
             int events = 0;
             while (in.hasNext()) {
                 if ((events++ & 1023) == 0) checkCancelled.run();
@@ -140,10 +147,11 @@ final class ApkSummary {
                 String tag = in.getLocalName();
                 if (depth == 1) {
                     inManifest = tag.equals("manifest");
-                    if (inManifest && !sdks) manifest(in);
+                    if (inManifest && !onlySdks) manifest(in);
                 } else if (depth == 2 && inManifest) {
-                    if (sdks) {
+                    if (onlySdks) {
                         if (tag.equals("uses-sdk")) {
+                            sdks = true;
                             minSdk = android(in, "minSdkVersion");
                             targetSdk = android(in, "targetSdkVersion");
                         }
@@ -152,7 +160,7 @@ final class ApkSummary {
                         inApplication = true;
                         application(in);
                     } else if (PERMISSIONS.contains(tag)) {
-                        permission(in);
+                        permission(in, tag);
                     }
                 } else if (depth == 3 && inApplication && COMPONENTS.contains(tag)) {
                     open = component(in, tag);
@@ -162,6 +170,8 @@ final class ApkSummary {
             }
             return true;
         } catch (XMLStreamException e) {
+            // Its start was read: what it says there counts.
+            if (open != null) close(open, target);
             return false;
         }
     }
@@ -182,17 +192,18 @@ final class ApkSummary {
         appPermission = android(in, "permission");
     }
 
-    private void permission(XMLStreamReader in) {
+    private void permission(XMLStreamReader in, String tag) {
         String name = android(in, "name");
         if (name == null) return;
         if (permissions.size() >= MAX_ROWS) {
             permissionsLeft++;
             return;
         }
-        permissions.add(new SummaryPermission(cut(name), cut(android(in, "maxSdkVersion"))));
+        String from = tag.equals("uses-permission") ? null : "23";
+        permissions.add(new SummaryPermission(cut(name), from, cut(android(in, "maxSdkVersion"))));
     }
 
-    private static Open component(XMLStreamReader in, String kind) {
+    private Open component(XMLStreamReader in, String kind) {
         var c = new Open();
         c.kind = kind;
         String name = android(in, "name");
@@ -221,7 +232,10 @@ final class ApkSummary {
         Found runs = own;
         String opens = null;
         if (c.kind.equals(ALIAS)) {
-            opens = c.target == null ? "" : ManifestAnnotations.qualified(c.target, packageName);
+            opens =
+                    blank(c.target) == null
+                            ? ""
+                            : ManifestAnnotations.qualified(c.target, packageName);
             runs = classes.raw(opens);
         }
         // An alias does not take the application's permission; one that is empty asks for none.
@@ -240,14 +254,17 @@ final class ApkSummary {
                         same ? cut(read) : null,
                         same ? null : cut(read),
                         same ? null : cut(write),
-                        "true".equals(c.enabled) ? null : cut(c.enabled)));
+                        Boolean.TRUE.equals(bool(c.enabled)) ? null : literal(c.enabled)));
     }
 
     /** Why other apps can reach it, or may; null if they cannot. */
     private static @Nullable String why(Open c, int target) {
-        if ("true".equals(c.exported)) return SummaryComponent.DECLARED;
-        if ("false".equals(c.exported)) return null;
-        if (c.exported != null) return SummaryComponent.UNKNOWN;
+        if (c.exported != null) {
+            Boolean exported = bool(c.exported);
+            if (exported == null) return SummaryComponent.UNKNOWN;
+            return exported ? SummaryComponent.DECLARED : null;
+        }
+        if (c.kind.equals(PROVIDER) && target == 0) return SummaryComponent.UNKNOWN;
         if (c.kind.equals(PROVIDER)) return target <= 16 ? SummaryComponent.OLD_PROVIDER : null;
         return c.filter ? SummaryComponent.FILTER : null;
     }
@@ -255,7 +272,28 @@ final class ApkSummary {
     private static SummarySetting setting(@Nullable String value, boolean byDefault) {
         return value == null
                 ? new SummarySetting(String.valueOf(byDefault), false)
-                : new SummarySetting(cut(value), true);
+                : new SummarySetting(literal(value), true);
+    }
+
+    /**
+     * A yes or no as Android reads it: any number but 0 is a yes, and so is TRUE. {@code null} if
+     * it cannot be told: a reference to a resource.
+     */
+    private static @Nullable Boolean bool(@Nullable String value) {
+        if (value == null) return null;
+        if (value.equals("true") || value.equals("TRUE")) return true;
+        if (value.equals("false") || value.equals("FALSE")) return false;
+        try {
+            return Long.decode(value) != 0;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** {@code true} or {@code false} if it is known, else as written. */
+    private static @Nullable String literal(@Nullable String value) {
+        Boolean known = bool(value);
+        return known == null ? cut(value) : known.toString();
     }
 
     private static int level(@Nullable String sdk, int without) {
@@ -271,8 +309,20 @@ final class ApkSummary {
         return permission == null || permission.isEmpty() ? null : permission;
     }
 
-    private static @Nullable String android(XMLStreamReader in, String name) {
-        return attribute(in, ANDROID, name);
+    /**
+     * Android finds these attributes by their id, whatever their namespace, and jadx names them by
+     * it too: one out of its namespace counts as well, or an APK could hide what it exports.
+     */
+    private @Nullable String android(XMLStreamReader in, String name) {
+        String usual = null;
+        String other = null;
+        for (int i = 0; i < in.getAttributeCount(); i++) {
+            if (!name.equals(in.getAttributeLocalName(i))) continue;
+            if (ANDROID.equals(in.getAttributeNamespace(i))) usual = in.getAttributeValue(i);
+            else other = in.getAttributeValue(i);
+        }
+        if (other != null) odd = true;
+        return usual != null ? usual : other;
     }
 
     private static @Nullable String attribute(XMLStreamReader in, String namespace, String name) {

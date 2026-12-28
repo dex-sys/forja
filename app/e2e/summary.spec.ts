@@ -105,6 +105,5 @@ async function openAgain(page: Page) {
   await page.keyboard.press('Control+Shift+P');
   await page.keyboard.type('summary');
   await page.keyboard.press('Enter');
-  await expect(region(page)).toBeVisible();
-  await expect(region(page).locator(':focus')).toHaveCount(1);
+  await expect(region(page)).toBeFocused();
 }

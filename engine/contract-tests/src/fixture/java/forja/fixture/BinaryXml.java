@@ -17,8 +17,8 @@ import org.xml.sax.SAXException;
 
 /**
  * Compiles a small XML file to Android's binary XML, so that the fixture APK holds what a real one
- * does without aapt2. Only what the fixtures use: elements and string attributes, at most in the
- * android namespace.
+ * does without aapt2. Only what the fixtures use: elements and string attributes. One in a
+ * namespace has the framework's id of its name, whatever the namespace.
  */
 public final class BinaryXml {
     private static final String ANDROID = "http://schemas.android.com/apk/res/android";
@@ -102,11 +102,15 @@ public final class BinaryXml {
         var attributes = element.getAttributes();
         for (int i = 0; i < attributes.getLength(); i++) {
             var a = attributes.item(i);
-            if (ANDROID.equals(a.getNamespaceURI())) string(a.getLocalName());
+            if (known(a)) string(a.getLocalName());
         }
         for (Node n = element.getFirstChild(); n != null; n = n.getNextSibling()) {
             if (n instanceof Element child) collectIds(child);
         }
+    }
+
+    private static boolean known(Node a) {
+        return a.getNamespaceURI() != null && !a.getNodeName().startsWith("xmlns");
     }
 
     private int string(String s) {
@@ -139,10 +143,10 @@ public final class BinaryXml {
         b.putShort((short) 20).putShort((short) 20).putShort((short) attributes.size());
         b.putShort((short) 0).putShort((short) 0).putShort((short) 0);
         for (Node a : attributes) {
-            boolean android = ANDROID.equals(a.getNamespaceURI());
+            boolean known = known(a);
             int value = string(a.getNodeValue());
-            b.putInt(android ? string(ANDROID) : NONE);
-            b.putInt(string(android ? a.getLocalName() : a.getNodeName()));
+            b.putInt(known ? string(a.getNamespaceURI()) : NONE);
+            b.putInt(string(known ? a.getLocalName() : a.getNodeName()));
             // The raw value, then the typed one: a string.
             b.putInt(value).putShort((short) 8).put((byte) 0).put((byte) 3).putInt(value);
         }

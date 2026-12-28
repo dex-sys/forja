@@ -402,6 +402,8 @@ export interface SummarySetting {
 
 export interface SummaryPermission {
   readonly name: string;
+  /** The first Android version it is asked for in. */
+  readonly minSdk?: string | null;
   /** The last Android version it is asked for in. */
   readonly maxSdk?: string | null;
 }
@@ -435,12 +437,17 @@ export interface ApkSummaryResult {
   readonly versionCode?: string | null;
   readonly minSdk?: string | null;
   readonly targetSdk?: string | null;
-  /** The API level the defaults are for; NEWEST_TARGET if it is the name of a version. */
+  /**
+   * The API level the defaults are for; NEWEST_TARGET if it is the name of a version, and 0 if the
+   * Manifest is damaged before it comes: then the settings may be missing too.
+   */
   readonly target: number;
   readonly debuggable?: SummarySetting | null;
   readonly allowBackup?: SummarySetting | null;
   readonly cleartext?: SummarySetting | null;
   readonly networkSecurityConfig?: string | null;
+  /** An attribute is out of Android's namespace: it counts, but no usual tool writes it so. */
+  readonly odd: boolean;
   readonly permissions: readonly SummaryPermission[];
   readonly components: readonly SummaryComponent[];
   /** How many more the limit left out. */

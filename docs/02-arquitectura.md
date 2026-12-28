@@ -368,8 +368,9 @@ lista), fichero y línea, y el `nodeId` de su campo en `R` si alguna clase del A
 **Resumen del APK, S2-14.** `apk/summary`, sin parámetros, lee el manifiesto que jadx decodifica y no decompila nada.
 Protocolo 0.23.
 - **`ApkSummary` es Java puro y el manifiesto es hostil:** StAX sin DTD ni entidades externas, solo cuenta un elemento
-  en su sitio, los atributos se buscan por su espacio de nombres y no por el prefijo, y hay límites (2.000 filas por
-  lista, 500 caracteres por texto).
+  en su sitio y hay límites (2.000 filas por lista, 500 caracteres por texto). Android encuentra los atributos por su
+  número: uno con otro espacio de nombres cuenta igual, y `odd` hace que la app lo avise.
+- **Un manifiesto dañado no se completa con valores por defecto:** lo que no se llegó a leer va a `null`, y `target` a 0.
 - **Exportado:** manda `android:exported`. Sin él, lo está si tiene un filtro propio; un proveedor, solo con target 16 o
   menor. Son las reglas de Android; los tres APK del corpus dan lo mismo que `aapt2`.
 - **Los nombres:** en un manifiesto binario jadx escribe el alias de la clase, con un punto antes de una interna. El

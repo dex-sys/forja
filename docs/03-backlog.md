@@ -333,7 +333,8 @@ búsqueda y el texto de Ctrl+F.
    dependen de un recurso (`@bool/…`) salen, y lo dicen.
 4. Cada componente abre su clase, también si es interna o está renombrada, y al volver el foco está donde estaba. Si la
    clase no está en el APK, lo dice y no hay enlace. Los nombres son los originales, los que usa `adb`.
-5. Sin manifiesto, ilegible, demasiado grande o dañado: lo dice, y del dañado enseña lo que hay antes del fallo.
+5. Sin manifiesto, ilegible, demasiado grande o dañado: lo dice, y del dañado enseña lo que hay antes del fallo, sin
+   inventar el resto. Si hay atributos fuera del espacio de nombres de Android, cuentan y lo avisa.
 6. Los textos del APK se pintan como texto, con sus caracteres raros marcados y cortados a 500. Hasta 2.000 permisos y
    2.000 componentes; si hay más, dice cuántos.
 7. Se hace con el teclado y sin violaciones nuevas de axe.

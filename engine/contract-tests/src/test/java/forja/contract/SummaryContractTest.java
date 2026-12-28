@@ -8,6 +8,7 @@ import forja.adapter.OpenListener;
 import forja.fixture.FixtureApk;
 import forja.protocol.ApkSummaryResult;
 import forja.protocol.SummaryComponent;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
@@ -94,6 +95,33 @@ class SummaryContractTest {
                                     null,
                                     null,
                                     SummaryComponent.DECLARED));
+        }
+    }
+
+    /** The ids are Android's and the namespace is not: Android would export it all the same. */
+    @Test
+    void aStrangeNamespaceHidesNothing(@TempDir Path dir) throws Exception {
+        Path res = Files.createDirectory(dir.resolve("res"));
+        Files.writeString(
+                res.resolve("AndroidManifest.xml"),
+                """
+                <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+                    xmlns:odd="urn:forja:odd" package="com.forja.summary">
+                  <application odd:debuggable="true">
+                    <activity android:name=".MainActivity" odd:exported="true"/>
+                  </application>
+                </manifest>
+                """);
+        Path odd = dir.resolve("odd.apk");
+        FixtureApk.main(new String[] {odd.toString(), res.toString(), "src/fixture/summary-smali"});
+        try (JadxProject project =
+                JadxProject.open(List.of(odd), JadxProject.Options.defaults(), OpenListener.NONE)) {
+            ApkSummaryResult s = project.summary(() -> {});
+            assertThat(s.odd()).isTrue();
+            assertThat(s.debuggable().value()).isEqualTo("true");
+            assertThat(s.components())
+                    .extracting("classId")
+                    .containsExactly(PACKAGE + "MainActivity;");
         }
     }
 

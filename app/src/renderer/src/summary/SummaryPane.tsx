@@ -55,17 +55,28 @@ export function SummaryPane({
   const onFocusAsked = useEffectEvent(() => {
     const el = region.current;
     if (!el) return;
+    const back = store.opened;
+    store.keepOpened(null);
     el.scrollTop = store.scroll;
     // Back from a class: to the button it was opened with.
     const opened =
-      store.opened === null
+      back === null
         ? null
-        : el.querySelector<HTMLElement>(`[data-component="${String(store.opened)}"]`);
+        : el.querySelector<HTMLElement>(`[data-component="${String(back)}"]`);
     (opened ?? el).focus({ preventScroll: true });
   });
   useLayoutEffect(() => {
     if (!behind) onFocusAsked();
   }, [focusRequest, behind]);
+
+  // "Show more" and "Try again" may go when pressed: the focus stays in the pane.
+  const pressed = useRef(false);
+  useLayoutEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    const el = region.current;
+    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+  }, [status, drawn]);
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.nativeEvent.defaultPrevented) return;
@@ -101,6 +112,7 @@ export function SummaryPane({
             <span>{error === null ? s.unfinished : s.failed(error)}</span>
             <Button
               onPress={() => {
+                pressed.current = true;
                 store.retry();
               }}
             >
@@ -118,6 +130,11 @@ export function SummaryPane({
                 {s.partial}
               </p>
             )}
+            {summary.odd && (
+              <p className={cx(styles.notice)} role="note">
+                {s.odd}
+              </p>
+            )}
             <App summary={summary} />
             <Settings summary={summary} />
             <List
@@ -125,8 +142,9 @@ export function SummaryPane({
               total={summary.components.length}
               left={summary.componentsLeft}
               drawn={drawn.components}
-              none={s.noComponents}
+              none={summary.status === 'partial' ? s.notFound : s.noComponents}
               onMore={() => {
+                pressed.current = true;
                 store.more('components');
               }}
             >
@@ -148,8 +166,9 @@ export function SummaryPane({
               total={summary.permissions.length}
               left={summary.permissionsLeft}
               drawn={drawn.permissions}
-              none={s.noPermissions}
+              none={summary.status === 'partial' ? s.notFound : s.noPermissions}
               onMore={() => {
+                pressed.current = true;
                 store.more('permissions');
               }}
             >
@@ -158,6 +177,9 @@ export function SummaryPane({
                   <span className={cx(styles.name)}>
                     <OddName text={p.name} />
                   </span>
+                  {p.minSdk != null && (
+                    <span className={cx(styles.fact)}>{s.minSdkOf(p.minSdk)}</span>
+                  )}
                   {p.maxSdk != null && (
                     <span className={cx(styles.fact)}>
                       <NamedIn sentence={s.maxSdk(p.maxSdk)} name={p.maxSdk} />
@@ -197,7 +219,9 @@ function App({ summary }: { readonly summary: ApkSummaryResult }) {
         {facts.map(([name, value]) => (
           <Fact key={name} name={name}>
             {value == null ? (
-              <span className={cx(styles.absent)}>{s.notDeclared}</span>
+              <span className={cx(styles.absent)}>
+                {summary.status === 'partial' ? s.notFound : s.notDeclared}
+              </span>
             ) : (
               <span className={cx(styles.value)}>
                 <OddName text={value} />
@@ -213,12 +237,13 @@ function App({ summary }: { readonly summary: ApkSummaryResult }) {
 function Settings({ summary }: { readonly summary: ApkSummaryResult }) {
   const { target, networkSecurityConfig: config } = summary;
   const say = (setting: SummarySetting | null | undefined): ReactNode => {
-    if (!setting) return s.notDeclared;
+    if (!setting) return s.notFound;
     const { value, declared } = setting;
     const said = value === 'true' ? s.yes : value === 'false' ? s.no : null;
     // A reference to a resource: its value depends on the device.
     if (said === null) return <NamedIn sentence={s.dependsOn(value)} name={value} />;
     if (declared) return s.declared(said);
+    if (target === 0) return s.byDefaultAny(said);
     return target >= NEWEST_TARGET ? s.byDefaultNewest(said) : s.byDefault(said, target);
   };
   return (
@@ -345,7 +370,9 @@ function Component({
         </span>
       )}
       <span className={cx(styles.fact)}>
-        {c.why === 'unknown' ? (
+        {c.why === 'unknown' && c.exported == null ? (
+          s.exportedByTarget
+        ) : c.why === 'unknown' ? (
           <NamedIn sentence={s.exportedDependsOn(c.exported ?? '')} name={c.exported ?? ''} />
         ) : c.why === 'filter' && target >= 31 ? (
           s.why.filterFrom31

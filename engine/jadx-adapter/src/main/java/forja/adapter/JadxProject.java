@@ -253,13 +253,18 @@ public final class JadxProject implements AutoCloseable {
 
     /** What the Manifest says of the APK (S2-14). */
     public ApkSummaryResult summary(Runnable checkCancelled) {
-        ResourceTree.Manifest manifest = resources.manifest();
-        if (manifest.text() == null) return ApkSummaryResult.without(manifest.why());
-        checkCancelled.run();
         // jadx writes the names of a binary Manifest with the classes' aliases, "." before an inner
         // one; of a targetActivity it leaves the original.
         var byAlias = new HashMap<String, ClassNode>();
-        tree.forEachClass(c -> byAlias.putIfAbsent(c.getClassInfo().getAliasFullName(), c));
+        // Both with the same names: behind the gate, no rename comes between them.
+        ResourceTree.Manifest manifest =
+                gate.reading(() -> {
+                    tree.forEachClass(
+                            c -> byAlias.putIfAbsent(c.getClassInfo().getAliasFullName(), c));
+                    return resources.manifest();
+                });
+        if (manifest.text() == null) return ApkSummaryResult.without(manifest.why());
+        checkCancelled.run();
         var classes =
                 new ApkSummary.Classes() {
                     @Override

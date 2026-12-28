@@ -139,19 +139,17 @@ class ApkSummaryTest {
     }
 
     @Test
-    void attributesCountByNamespaceAndElementsByPlace() {
+    void prefixesDoNotMatterAndElementsCountByPlace() {
         ApkSummaryResult s =
                 read(
                         """
                         <manifest xmlns:a="http://schemas.android.com/apk/res/android"
-                            xmlns:android="urn:fake" package="a">
+                            package="a">
                           <x><uses-permission a:name="deep"/></x>
                           <uses-permission a:name="yes"/>
-                          <uses-permission android:name="fake"/>
                           <activity a:name=".Out" a:exported="true"/>
                           <application a:debuggable="true">
                             <activity a:name=".A" a:exported="true"/>
-                            <activity a:name=".B" exported="true" android:exported="true"/>
                             <x><activity a:name=".C" a:exported="true"/></x>
                           </application>
                           <application a:debuggable="false">
@@ -161,8 +159,108 @@ class ApkSummaryTest {
                         """);
         assertThat(s.status()).isEqualTo(ApkSummaryResult.OK);
         assertThat(s.debuggable().value()).isEqualTo("true");
+        assertThat(s.odd()).isFalse();
         assertThat(s.permissions()).extracting(SummaryPermission::name).containsExactly("yes");
         assertThat(s.components()).extracting(SummaryComponent::name).containsExactly("a.A");
+    }
+
+    /** Android goes by the attribute's id: another namespace must not hide what is exported. */
+    @Test
+    void anAttributeOutOfItsNamespaceCountsAndIsTold() {
+        ApkSummaryResult s =
+                read(
+                        """
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+                            xmlns:ns1="urn:fake" package="a">
+                          <application ns1:debuggable="true">
+                            <activity android:name=".A" ns1:exported="true"/>
+                            <activity android:name=".B" exported="true"/>
+                            <activity android:name=".C" ns1:exported="true" android:exported="false"/>
+                          </application>
+                        </manifest>
+                        """);
+        assertThat(s.odd()).isTrue();
+        assertThat(s.debuggable().value()).isEqualTo("true");
+        assertThat(s.components()).extracting(SummaryComponent::name).containsExactly("a.A", "a.B");
+    }
+
+    @Test
+    void yesAndNoAreReadAsAndroidDoes() {
+        ApkSummaryResult s =
+                manifest(
+                        "",
+                        "android:debuggable='1' android:allowBackup='0x0'",
+                        """
+                        <activity android:name=".One" android:exported="1"/>
+                        <activity android:name=".Minus" android:exported="-1" android:enabled="0"/>
+                        <activity android:name=".Upper" android:exported="TRUE" android:enabled="1"/>
+                        <activity android:name=".Zero" android:exported="0"><intent-filter/></activity>
+                        <activity android:name=".Ref" android:exported="?attr/x"/>
+                        """);
+        assertThat(s.debuggable().value()).isEqualTo("true");
+        assertThat(s.allowBackup().value()).isEqualTo("false");
+        assertThat(s.components())
+                .extracting(
+                        SummaryComponent::name, SummaryComponent::why, SummaryComponent::enabled)
+                .containsExactly(
+                        tuple("a.One", SummaryComponent.DECLARED, null),
+                        tuple("a.Minus", SummaryComponent.DECLARED, "false"),
+                        tuple("a.Upper", SummaryComponent.DECLARED, null),
+                        tuple("a.Ref", SummaryComponent.UNKNOWN, null));
+    }
+
+    @Test
+    void aPermissionOfAndroid6OnSaysSo() {
+        assertThat(
+                        manifest(
+                                        "<uses-permission android:name='a'/>"
+                                                + "<uses-permission-sdk-23 android:name='b'/>",
+                                        "",
+                                        "")
+                                .permissions())
+                .extracting(SummaryPermission::name, SummaryPermission::minSdk)
+                .containsExactly(tuple("a", null), tuple("b", "23"));
+    }
+
+    @Test
+    void anAliasWithAnEmptyTargetOpensNothing() {
+        assertThat(
+                        manifest(
+                                        "",
+                                        "",
+                                        "<activity-alias android:name='.X' android:exported='true'"
+                                                + " android:targetActivity=''/>")
+                                .components())
+                .extracting(SummaryComponent::target)
+                .containsExactly("");
+    }
+
+    @Test
+    void aBrokenManifestMakesNothingUp() {
+        // Before the application: nothing of it is known, nor the target.
+        ApkSummaryResult early =
+                read("<manifest %s package='a'><uses-permission <".formatted(ANDROID));
+        assertThat(early.status()).isEqualTo(ApkSummaryResult.PARTIAL);
+        assertThat(early.target()).isZero();
+        assertThat(early.debuggable()).isNull();
+        assertThat(early.allowBackup()).isNull();
+        assertThat(early.cleartext()).isNull();
+
+        // Inside a component, before the SDKs: its start counts.
+        ApkSummaryResult late =
+                read(
+                        ("<manifest %s package='a'><application>"
+                                        + "<provider android:name='.P'/>"
+                                        + "<activity android:name='.A' android:exported='true'>"
+                                        + "<intent-filter><broken <")
+                                .formatted(ANDROID));
+        assertThat(late.debuggable().value()).isEqualTo("false");
+        assertThat(late.cleartext()).isNull();
+        assertThat(late.components())
+                .extracting(SummaryComponent::name, SummaryComponent::why)
+                .containsExactly(
+                        tuple("a.P", SummaryComponent.UNKNOWN),
+                        tuple("a.A", SummaryComponent.DECLARED));
     }
 
     @Test

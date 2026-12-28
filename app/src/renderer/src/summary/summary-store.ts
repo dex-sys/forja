@@ -58,12 +58,12 @@ export class SummaryStore {
     this.#scroll = top;
   }
 
-  /** The component whose class was opened last, by its index. */
+  /** The component whose class was just opened, by its index: the focus comes back to it once. */
   get opened(): number | null {
     return this.#opened;
   }
 
-  keepOpened(index: number): void {
+  keepOpened(index: number | null): void {
     this.#opened = index;
   }
 
