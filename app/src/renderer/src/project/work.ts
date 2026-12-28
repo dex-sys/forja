@@ -1,6 +1,7 @@
 // The part of the work the window makes (S3-02): the code tabs, as the project file keeps them,
 // and back.
 import {
+  isText,
   MAX_TABS,
   MAX_TEXT,
   TAB_KINDS,
@@ -35,7 +36,8 @@ export function workOf(set: TabSet<CodeTarget>, here: Visit<CodeTarget> | null):
     const { node } = tab;
     if (!isCodeNode(node)) continue;
     const kind = TAB_KINDS.find((k) => k === node.kind);
-    if (!kind || tab.classId.length > MAX_TEXT) continue;
+    // One the file would not take costs that tab, not the work of all.
+    if (!kind || !isText(tab.classId)) continue;
     // To the right first, as closing does.
     const away = i >= at ? i - at : at - i + 0.5;
     if (at >= 0 && away < distance) {
@@ -47,7 +49,7 @@ export function workOf(set: TabSet<CodeTarget>, here: Visit<CodeTarget> | null):
     tabs.push({
       node: tab.classId,
       kind,
-      name: tab.name.slice(0, MAX_TEXT),
+      name: tab.name.replaceAll('\0', '').slice(0, MAX_TEXT),
       view: tab.view,
       fixed: tab.fixed,
       ...place,

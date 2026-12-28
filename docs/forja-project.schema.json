@@ -79,6 +79,7 @@
     },
     "renames": {
       "type": "array",
+      "maxItems": 30000,
       "description": "Each entry is a rename (definitions/rename), one for each node, 10000 at most. Forja does not apply one that is not, and writes it back as it was.",
       "items": {
         "anyOf": [
@@ -91,6 +92,7 @@
     },
     "notes": {
       "type": "array",
+      "maxItems": 30000,
       "description": "Each entry is a note (definitions/note). Forja does not show one that is not, and writes it back as it was.",
       "items": {
         "anyOf": [
@@ -103,6 +105,7 @@
     },
     "bookmarks": {
       "type": "array",
+      "maxItems": 30000,
       "description": "Each entry is a bookmark (definitions/bookmark). Forja does not show one that is not, and writes it back as it was.",
       "items": {
         "anyOf": [

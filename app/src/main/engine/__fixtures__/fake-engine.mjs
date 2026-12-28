@@ -1,5 +1,5 @@
 // Fake engine for the EngineProcess tests: speaks the engine's JSON-RPC over stdio.
-// Flags: --protocol=X.Y, --mismatch, --hang-on-shutdown, --die-on-start, --old-java, --silent
+// Flags: --protocol=X.Y, --mismatch, --hang-on-shutdown, --die-on-start, --old-java, --silent, --odd-log
 import rpc from 'vscode-jsonrpc/node';
 
 const flags = new Set(process.argv.slice(2));
@@ -41,6 +41,7 @@ connection.onRequest('shutdown', () => {
 });
 connection.onNotification('exit', () => process.exit(shutdownRequested ? 0 : 1));
 connection.onRequest('test/crash', () => {
+  if (flags.has('--odd-log')) process.stderr.write('entry \u001b]0;pwn\u0007\u001b[2J\u202e\tend\n');
   process.stderr.write('about to crash\n');
   setTimeout(() => process.exit(3), 10);
   return null;

@@ -5,6 +5,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,10 @@ public final class ArscBuilder {
     /** By type: the names, in order, and what each language holds for them. */
     private final List<List<String>> names =
             List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+
+    /** Where each name is in its list. */
+    private final List<Map<String, Integer>> entries =
+            List.of(new HashMap<>(), new HashMap<>(), new HashMap<>());
 
     private final List<Map<String, Map<Integer, Value>>> values =
             List.of(new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>());
@@ -70,11 +75,15 @@ public final class ArscBuilder {
     }
 
     private ArscBuilder put(int type, String locale, String name, Value value) {
-        int entry = names.get(type).indexOf(name);
-        if (entry < 0) {
-            entry = names.get(type).size();
-            names.get(type).add(name);
-        }
+        List<String> all = names.get(type);
+        int entry =
+                entries.get(type)
+                        .computeIfAbsent(
+                                name,
+                                n -> {
+                                    all.add(n);
+                                    return all.size() - 1;
+                                });
         values.get(type).computeIfAbsent(locale, l -> new LinkedHashMap<>()).put(entry, value);
         return this;
     }
@@ -111,6 +120,16 @@ public final class ArscBuilder {
         pack.put(typeNames).put(keyNames).put(chunks.toByteArray());
         ByteBuffer table = chunk(0x0002, 12, 12 + global.length + pack.capacity());
         table.putInt(1).put(global).put(pack.array());
+        return table.array();
+    }
+
+    /** Two tables with the same values as one: the packages of both, and the pool of the first. */
+    public static byte[] joined(byte[] first, byte[] second) {
+        ByteBuffer other = ByteBuffer.wrap(second).order(ByteOrder.LITTLE_ENDIAN);
+        int pack = 12 + other.getInt(12 + 4); // past the header and the pool of values
+        ByteBuffer table = chunk(0x0002, 12, first.length + second.length - pack);
+        table.putInt(2).put(first, 12, first.length - 12);
+        table.put(second, pack, second.length - pack);
         return table.array();
     }
 

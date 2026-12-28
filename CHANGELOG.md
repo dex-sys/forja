@@ -5,6 +5,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Corregido
+- Un APK o un proyecto dañados o hechos a propósito tienen menos por donde molestar (#190): un nombre enorme en la tabla
+  de recursos ya no impide abrir el APK, un proyecto con millones de entradas se rechaza en vez de parar la ventana, lo
+  que el motor escribe en la terminal va sin caracteres de control, y una pestaña de nombre imposible ya no evita que se
+  guarden las demás.
+
 ## [0.4.0] - 2026-12-28
 
 Cuarta versión (resto del Sprint 4): renombrar, importar de jadx-gui, los ajustes, el resumen del APK y la paleta de

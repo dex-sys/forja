@@ -7,10 +7,12 @@ import jadx.api.JadxDecompiler;
 import jadx.api.ResourceFile;
 import jadx.api.ResourcesLoader;
 import jadx.api.impl.AnnotatedCodeWriter;
+import jadx.api.plugins.resources.IResTableParserProvider;
 import jadx.core.dex.nodes.RootNode;
 import jadx.core.utils.exceptions.JadxException;
 import jadx.core.xmlgen.BinaryXMLParser;
 import jadx.core.xmlgen.BinaryXMLStrings;
+import jadx.core.xmlgen.IResTableParser;
 import jadx.core.xmlgen.ResContainer;
 import jadx.core.xmlgen.ResTableBinaryParser;
 import jadx.core.xmlgen.ResXmlGen;
@@ -19,7 +21,10 @@ import jadx.core.xmlgen.XmlGenUtils;
 import jadx.core.xmlgen.entry.ResourceEntry;
 import jadx.core.xmlgen.entry.ValuesParser;
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -43,6 +48,12 @@ final class ResourceDecoder {
 
     /** The most characters of a table's text: a part of the memory, and never more than this. */
     private static final long MAX_TABLE = 64L << 20;
+
+    /**
+     * The most characters of the name of a type or a resource. jadx compares, joins and hashes it
+     * once for each value of the table, so a long one takes hours though it is there only once.
+     */
+    private static final int MAX_NAME = 4_096;
 
     /** What the thread may still write; null when it is not decoding a resource. */
     private static final ThreadLocal<@Nullable Budget> BUDGET = new ThreadLocal<>();
@@ -75,9 +86,33 @@ final class ResourceDecoder {
         });
     }
 
+    /**
+     * To be called before loading: jadx reads the table then too, for the names of the constants,
+     * and joins the name of the type to each. With a table past the limit it goes on without them.
+     */
+    static void limitLoading(JadxDecompiler jadx) {
+        providers(jadx.getResourcesLoader()).add(0, new Loading());
+    }
+
+    /** The first that takes a file reads it, and jadx's, which takes them all, is put first. */
+    @SuppressWarnings("unchecked")
+    private static List<IResTableParserProvider> providers(ResourcesLoader loader) {
+        try {
+            var field = ResourcesLoader.class.getDeclaredField("resTableParserProviders");
+            field.setAccessible(true);
+            return (List<IResTableParserProvider>) field.get(loader);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("This jadx keeps its table parsers elsewhere", e);
+        }
+    }
+
     /** For all the tables of a project: an APK can have many. */
     static Budget forTables() {
-        return new Budget(Math.min(MAX_TABLE, Runtime.getRuntime().maxMemory() / 16));
+        return new Budget(tableLimit());
+    }
+
+    private static long tableLimit() {
+        return Math.min(MAX_TABLE, Runtime.getRuntime().maxMemory() / 16);
     }
 
     /**
@@ -166,22 +201,78 @@ final class ResourceDecoder {
 
         @Override
         protected BinaryXMLStrings parseStringPoolNoSize(long start, long end) throws IOException {
-            return new Strings(super.parseStringPoolNoSize(start, end), new Budget(limit));
+            var strings = super.parseStringPoolNoSize(start, end);
+            return new Strings(strings, new Budget(limit), Integer.MAX_VALUE);
+        }
+    }
+
+    /** Gives jadx our parser for the table it reads while loading. */
+    private static final class Loading implements IResTableParserProvider {
+        private @Nullable RootNode root;
+
+        @Override
+        public void init(RootNode root) {
+            this.root = root;
+        }
+
+        @Override
+        public @Nullable IResTableParser getParser(ResourceFile file) {
+            return file.getOriginalName().endsWith(".arsc") ? new Named(root, tableLimit()) : null;
+        }
+    }
+
+    /** A table whose names, {@code type/name}, are within the limit too. */
+    private static final class Named extends Table {
+        private final long limit;
+
+        Named(RootNode root, long limit) {
+            super(root, limit);
+            this.limit = limit;
+        }
+
+        @Override
+        public void decode(InputStream in) throws IOException {
+            super.decode(in);
+            var names = new Budget(limit);
+            // One name for each id, in however many languages; of several, the longest counts.
+            var longest = new HashMap<Integer, Integer>();
+            for (ResourceEntry e : getResStorage().getResources()) {
+                int length = 1 + e.getTypeName().length() + e.getKeyName().length();
+                int before = longest.getOrDefault(e.getId(), 0);
+                if (length <= before) continue;
+                names.take(length - before);
+                longest.put(e.getId(), length);
+            }
         }
     }
 
     /** jadx's parser of tables, the strings of its pools counted as they are read. */
-    private static final class Table extends ResTableBinaryParser {
+    private static class Table extends ResTableBinaryParser {
         private final Budget budget;
+
+        /** Reading a package's pools, of the names of types and resources; not the values'. */
+        private boolean names;
 
         Table(RootNode root, long limit) {
             super(root);
             this.budget = new Budget(limit);
         }
 
+        /** jadx calls this one for the pools of a package only. */
+        @Override
+        protected BinaryXMLStrings parseStringPool() throws IOException {
+            names = true;
+            try {
+                return super.parseStringPool();
+            } finally {
+                names = false;
+            }
+        }
+
         @Override
         protected BinaryXMLStrings parseStringPoolNoSize(long start, long end) throws IOException {
-            return new Strings(super.parseStringPoolNoSize(start, end), budget);
+            int longest = names ? MAX_NAME : Integer.MAX_VALUE;
+            return new Strings(super.parseStringPoolNoSize(start, end), budget, longest);
         }
     }
 
@@ -192,16 +283,19 @@ final class ResourceDecoder {
     private static final class Strings extends BinaryXMLStrings {
         private final BinaryXMLStrings pool;
         private final Budget budget;
+        private final int longest;
         private final Set<Integer> read = new HashSet<>();
 
-        Strings(BinaryXMLStrings pool, Budget budget) {
+        Strings(BinaryXMLStrings pool, Budget budget, int longest) {
             this.pool = pool;
             this.budget = budget;
+            this.longest = longest;
         }
 
         @Override
         public String get(int id) {
             String s = pool.get(id);
+            if (s.length() > longest) throw new TooLargeException();
             if (read.add(id)) budget.take(s.length());
             return s;
         }

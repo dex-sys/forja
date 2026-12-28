@@ -210,6 +210,7 @@ public final class JadxProject implements AutoCloseable {
         args.setUsageInfoCache(new EmptyUsageInfoCache());
         ResourceDecoder.install(args);
         var jadx = new JadxDecompiler(args);
+        ResourceDecoder.limitLoading(jadx);
         jadx.addCustomPass(new OddNamesPass());
         var names = new UserNames();
         jadx.addCustomPass(new UserNamesPass(names));

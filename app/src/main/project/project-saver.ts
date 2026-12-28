@@ -6,6 +6,7 @@ import {
   mergeUi,
   orderedUi,
   serializeProject,
+  tooMuch,
   type ProjectFile,
   type UiWork,
 } from '@shared/project-file';
@@ -196,6 +197,11 @@ export class ProjectSaver {
       if (this.#state.status !== 'failed') this.#set({ status: 'saving' });
       const file = this.#options.prepare(this.#file);
       const work = workOf(file);
+      const problem = tooMuch(file);
+      if (problem !== null) {
+        this.#set({ status: 'failed', reason: problem });
+        return;
+      }
       const text = serializeProject(file);
       if (Buffer.byteLength(text) > MAX_PROJECT_BYTES) {
         this.#set({ status: 'failed', reason: 'It would be larger than 20 MB.' });

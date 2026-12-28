@@ -522,6 +522,14 @@ están en las issues #147 a #157.
 
 ---
 
+## Sin sprint: aprobadas por el PO
+
+| Issue | Historia | Épica | Pts | Prio |
+|---|---|---|---|---|
+| #204 | Superficie de ataque del APK en el resumen, al estilo de drozer (RF-65), pedida el 2026-12-28 | E6 | 8 | S (propuesta) |
+
+---
+
 ## Backlog futuro: épicas "Ambicioso" (no se implementan ahora)
 
 | Épica | Qué sería | Viabilidad | Riesgos y dependencias |

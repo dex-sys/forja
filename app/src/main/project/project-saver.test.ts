@@ -153,6 +153,14 @@ describe('ProjectSaver', () => {
     expect(await lineOnDisk()).toBe(2);
   });
 
+  it('writes nothing that it would not open again, and says so', async () => {
+    const s = saver({ file: { ...file, notes: Array(30_001).fill(0) } });
+    s.update(ui(1));
+    expect(await s.flush()).toBe(false);
+    expect(s.state).toEqual({ status: 'failed', reason: 'It would have too many notes.' });
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('writes nothing where it was told not to', async () => {
     const s = saver({ blocked: 'No.' });
     s.update(ui(1));
