@@ -20,7 +20,7 @@ import org.xml.sax.SAXException;
  * does without aapt2. Only what the fixtures use: elements and string attributes, at most in the
  * android namespace.
  */
-final class BinaryXml {
+public final class BinaryXml {
     private static final String ANDROID = "http://schemas.android.com/apk/res/android";
 
     /** The framework's ids of the attributes the fixtures name. */
@@ -34,7 +34,8 @@ final class BinaryXml {
 
     private BinaryXml() {}
 
-    static byte[] compile(Path xml) throws IOException, ParserConfigurationException, SAXException {
+    public static byte[] compile(Path xml)
+            throws IOException, ParserConfigurationException, SAXException {
         var factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);
         Element root = factory.newDocumentBuilder().parse(xml.toFile()).getDocumentElement();
@@ -48,6 +49,22 @@ final class BinaryXml {
         out.element(root);
         out.node(0x0101, prefix, uri);
         return out.assemble(mapped);
+    }
+
+    /** A root with {@code times} elements, each naming the same string: small whatever it says. */
+    public static byte[] repeating(String root, String value, int times) {
+        var out = new BinaryXml();
+        int at = out.string(value);
+        int name = out.string("item");
+        int attribute = out.string("value");
+        int top = out.string(root);
+        out.node(0x0102, NONE, top, 20 | 20 << 16, 0, 0);
+        for (int i = 0; i < times; i++) {
+            out.node(0x0102, NONE, name, 20 | 20 << 16, 1, 0, NONE, attribute, at, 0x03000008, at);
+            out.node(0x0103, NONE, name);
+        }
+        out.node(0x0103, NONE, top);
+        return out.assemble(0);
     }
 
     private void collectIds(Element element) {
@@ -110,8 +127,10 @@ final class BinaryXml {
         var offsets = new ArrayList<Integer>();
         for (String s : strings) {
             offsets.add(data.size());
-            ByteBuffer b = buffer(4 + 2 * s.length());
-            b.putShort((short) s.length()).put(s.getBytes(StandardCharsets.UTF_16LE));
+            int length = s.length();
+            ByteBuffer b = buffer((length > 0x7fff ? 6 : 4) + 2 * length); // with its final NUL
+            if (length > 0x7fff) b.putShort((short) (0x8000 | length >> 16));
+            b.putShort((short) length).put(s.getBytes(StandardCharsets.UTF_16LE));
             data.writeBytes(b.array());
         }
         while (data.size() % 4 != 0) data.write(0);

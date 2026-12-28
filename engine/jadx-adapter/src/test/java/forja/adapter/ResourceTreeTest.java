@@ -32,4 +32,24 @@ class ResourceTreeTest {
         assertThat(ResourceTree.TEXT_LIMIT).isEqualTo(8_000_000);
         assertThat(ResourceTree.IMAGE_LIMIT).isEqualTo(16_000_000);
     }
+
+    @Test
+    void aPathHasSoManyFoldersAndCharactersAtMost() {
+        assertThat(ResourceTree.clean("a/./b//../c.txt")).isEqualTo("a/b/c.txt");
+        String deep = ResourceTree.clean("a/".repeat(5_000) + "b.txt");
+        assertThat(deep.split("/")).hasSize(ResourceTree.MAX_DEPTH);
+        assertThat(deep).hasSize(ResourceTree.MAX_PATH);
+        // One that is only long keeps its start, and is told from another that starts the same.
+        String one = ResourceTree.clean("res/" + "x".repeat(5_000) + "1");
+        assertThat(one).hasSize(ResourceTree.MAX_PATH).startsWith("res/xxx");
+        assertThat(one).isNotEqualTo(ResourceTree.clean("res/" + "x".repeat(5_000) + "2"));
+    }
+
+    @Test
+    void theTypeOfAValuesFileMakesNoFolders() {
+        assertThat(ResourceTree.valuesPath("res/values-es/strings.xml"))
+                .isEqualTo("res/values-es/strings.xml");
+        assertThat(ResourceTree.valuesPath("res/values/a/b/../cs.xml"))
+                .isEqualTo("res/values/a_b_.._cs.xml");
+    }
 }
