@@ -545,7 +545,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
         const atOnce = () => {
           setFocusRequest({ id, waitForRow: false });
         };
-        if (id === null || filteredHasRow.current || rowIndex(store, id) >= 0) {
+        if (id === null || filteredTree.current || rowIndex(store, id) >= 0) {
           atOnce();
           return;
         }
