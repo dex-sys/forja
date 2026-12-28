@@ -22,6 +22,7 @@ const named = (id: string, owner: string, name: string, order: number): NodeDesc
   pkg: 'a',
   params: id.includes('(') ? '(int)' : null,
   order,
+  signature: '',
 });
 const names = new Map<string, NodeDescription | null>([
   ['La/B;->z(I)V', named('La/B;->z(I)V', 'B', 'z', 1)],

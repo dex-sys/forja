@@ -22,7 +22,7 @@ import { cx, iconProps } from '../ui/cx';
 import { NamedIn, OddName } from '../ui/OddName';
 import { Segmented } from '../ui/Segmented';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
-import type { CallGraphTarget, CodeDocument } from './code-editor';
+import type { CallGraphTarget, CodeDocument, SymbolRequest } from './code-editor';
 import { copyText } from './copy-text';
 import { fridaHook } from './frida-hook';
 import {
@@ -277,6 +277,21 @@ function useFile(shown: ShownCode | null) {
     return { node, resource, doc, reveal };
   }, [shown]);
 }
+
+/** For the tip of a symbol (S2-13), asked each time: a rename leaves nothing old. */
+const describeSymbol = (id: string): SymbolRequest => {
+  const request = nextRequest();
+  return {
+    found: window.forja.notes.describe(request, [id]).then(
+      (found) => found?.[0] ?? null,
+      () => null, // stopped or failed: the tip says that there is no signature
+    ),
+    stop: () => void window.forja.notes.cancel(request),
+  };
+};
+
+/** Resources have no symbols. */
+const noSymbol = (): SymbolRequest => ({ found: Promise.resolve(null), stop: () => undefined });
 
 const NO_NOTES: readonly Note[] = [];
 const NO_BOOKMARKS: readonly Bookmark[] = [];
@@ -926,6 +941,7 @@ export function CodePane({
           onFridaHook={(target) => {
             copyHook(target, ready.doc);
           }}
+          describe={describeSymbol}
         />
       </>
     );
@@ -957,6 +973,7 @@ export function CodePane({
         onCalls={() => undefined}
         onCallGraph={() => undefined}
         onFridaHook={() => undefined}
+        describe={noSymbol}
         onRename={() => undefined}
       />
     );

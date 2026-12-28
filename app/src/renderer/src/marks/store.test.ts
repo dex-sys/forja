@@ -167,7 +167,7 @@ describe('renames', () => {
 
   it('reads the names again when the engine is back, if a rename could not', async () => {
     const named = (name: string) => [
-      { id: 'La;', kind: 'class', name, owner: name, classId: 'La;', top: name, pkg: '', params: null, order: 0 },
+      { id: 'La;', kind: 'class', name, owner: name, classId: 'La;', top: name, pkg: '', params: null, order: 0, signature: '' },
     ];
     const describeIds = vi
       .fn<MarksApi['describe']>()

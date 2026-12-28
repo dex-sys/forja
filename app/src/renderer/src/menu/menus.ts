@@ -131,6 +131,7 @@ export const NOT_IN_MENU: Partial<Record<ShortcutId, string>> = {
   goToOpen: 'a key inside the Go to box',
   goToClose: 'a key inside the Go to box',
   codeEnds: 'moves the caret',
+  symbolInfo: 'what resting the pointer on a name shows, at the caret',
   runSearch: 'a key inside Search',
   toResults: 'a key inside Search',
   findEnter: 'a key inside the find bar',
