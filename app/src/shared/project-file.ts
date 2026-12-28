@@ -148,7 +148,7 @@ class Damaged extends Error {}
 
 type Raw = Record<string, unknown>;
 
-const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function object(v: unknown, what: string): Raw {
   if (!isObject(v)) throw new Damaged(`${what} is not an object`);
@@ -176,7 +176,7 @@ function count(v: unknown, what: string, min = 0, max = Number.MAX_SAFE_INTEGER)
 }
 
 /** No key that could reach a prototype, and nothing nested without end. */
-function checkTree(value: unknown): void {
+export function checkTree(value: unknown): void {
   const pending: [unknown, number][] = [[value, 0]];
   for (let next = pending.pop(); next; next = pending.pop()) {
     const [v, depth] = next;
@@ -191,7 +191,7 @@ function checkTree(value: unknown): void {
   }
 }
 
-const isText = (v: unknown, max = MAX_TEXT): v is string =>
+export const isText = (v: unknown, max = MAX_TEXT): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= max && !v.includes('\0');
 
 /** An optional field: what is wrong in it is left out, and never costs the rest of the file. */

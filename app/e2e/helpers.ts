@@ -38,6 +38,8 @@ export const CALLS_APK = resolve(FIXTURE, '../forja-calls.apk');
 export const STRINGS_APK = resolve(FIXTURE, '../forja-strings.apk');
 /** What a Manifest exports (engine/contract-tests/src/fixture/summary-apk). */
 export const SUMMARY_APK = resolve(FIXTURE, '../forja-summary.apk');
+/** A class, a field and a method of one letter, and a method jadx decompiles wrong (S3-07). */
+export const OPTIONS_APK = resolve(FIXTURE, '../forja-options.apk');
 /** A React Native app with a Hermes bundle, and one with a bundle of plain JavaScript (S3-14). */
 export const HERMES_APK = resolve(FIXTURE, '../forja-hermes.apk');
 export const JS_APK = resolve(FIXTURE, '../forja-js.apk');
@@ -198,7 +200,7 @@ export const tabs = (page: Page) =>
   page.getByRole('tablist', { name: 'Open classes' }).getByRole('tab');
 export const codeRegion = (page: Page) => page.getByRole('region', { name: 'Code' });
 /** The code on screen, by what a screen reader calls it (`Name.java`, `Name.smali`, a file). */
-export const code = (page: Page, label: string) =>
+export const code = (page: Page, label: string | RegExp) =>
   page.getByRole('textbox', { name: label, exact: true });
 
 export async function projectOpen(page: Page): Promise<void> {

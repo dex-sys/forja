@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { TabPanel } from 'react-aria-components';
 import type { TracePlaceResult, UsagePlace } from '@shared/protocol';
-import { ENGINE_STOPPED } from '@shared/project';
+import { ENGINE_STOPPED, projectKeyOf } from '@shared/project';
 import { MAX_TEXT } from '@shared/project-file';
 import { AboutDialog, type AboutDialogHandle } from './about/AboutDialog';
 import { SettingsDialog, type SettingsDialogHandle } from './settings/SettingsDialog';
@@ -31,7 +31,7 @@ import {
 import { NOT_STALE, type Stale } from './code/useClassCode';
 import { renameKindOf } from './rename/original';
 import { errorText, refusedText, RenameBox, type RenameBoxHandle } from './rename/RenameBox';
-import { renamed, retitled } from './code/tabs';
+import { classesNamed, renamed, retitled } from './code/tabs';
 import type { RenameStep } from './project/edits';
 import type { RenameAnswer } from '@shared/project';
 import type { ClassCodeResult } from '@shared/protocol';
@@ -379,7 +379,7 @@ export function App() {
   const [searchTab, setSearchTab] = useState<SearchTab & { readonly project: string }>();
   const [searchFocus, setSearchFocus] = useState<SearchFocus>({ n: 0, how: 'query' });
   const openProject =
-    project.kind === 'open' ? `${project.path}\n${project.project.sha256}` : null;
+    project.kind === 'open' ? projectKeyOf(project) : null;
   // Kept while another file is opening: if that fails, this one is still here.
   const [searched, setSearched] = useState<{
     readonly project: string | null;
@@ -452,6 +452,27 @@ export function App() {
   // Back where the user was, in the code (S3-03): the pane holds the focus until it is there.
   useEffect(() => {
     if (restored !== null) codePane.current?.focus();
+  }, [restored]);
+  // The tabs were saved with the names of then: jadx may give others now (S3-07).
+  const restoredTabs = useRef<readonly string[]>([]);
+  useEffect(() => {
+    if (tabs) restoredTabs.current = tabs.set.tabs.filter((t) => isCodeNode(t.node)).map((t) => t.classId);
+  }, [tabs]);
+  useEffect(() => {
+    const ids = restoredTabs.current.filter((id) => !isResourceId(id) && id.length <= MAX_TEXT);
+    if (restored === null || ids.length === 0) return;
+    let gone = false;
+    void window.forja.notes.describe(nextRequest(), ids).then(
+      (nodes) => {
+        if (gone) return;
+        const names = new Map(nodes.flatMap((n) => (n ? [[n.id, n.name] as const] : [])));
+        setTabs((t) => t && { ...t, set: classesNamed(t.set, names) });
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
   }, [restored]);
   const caretMoved = useWorkSync({
     session: openProject !== null && restored === work?.session ? restored : null,
@@ -581,8 +602,9 @@ export function App() {
       break;
     case 'open': {
       const { failure, refusal } = project;
-      // The same file keeps its tree; another file (or the same path, changed) gets a new one.
-      const projectKey = `${project.path}\n${project.project.sha256}`;
+      // The same file keeps its tree; another file (or the same path, changed, or opened with
+      // other options) gets a new one.
+      const projectKey = projectKeyOf(project);
       const tabsHere = tabs?.project === projectKey ? tabs.set : noTabs;
       const active = activeTab(tabsHere);
       const usagesHere = usages?.project === projectKey ? usages.request : undefined;
@@ -1133,6 +1155,7 @@ export function App() {
         const run: MenuBarState['run'] = {
           saveProject: actions.saveProject,
           saveProjectAs: () => void window.forja.project.saveAs(),
+          ...(ready && { importJadx: () => void window.forja.project.importJadx() }),
           goTo: actions.goTo,
           search: actions.search,
           filter: () => tree.current?.focusFilter(),
@@ -1249,7 +1272,12 @@ export function App() {
           banner={
             <>
               {/* Not the engine's alert: its restart would not bring the project back. */}
-              {project.engine !== 'ready' && <RecoveryBanner state={project} />}
+              {project.engine !== 'ready' && (
+                <RecoveryBanner
+                  state={project}
+                  onChangeMemory={() => settings.current?.open()}
+                />
+              )}
               <p className="visually-hidden" role="status">
                 {project.engine === 'ready' && project.life > 0 ? strings.engine.back : ''}
               </p>

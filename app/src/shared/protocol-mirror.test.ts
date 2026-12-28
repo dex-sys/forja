@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  COMMENTS_LEVELS,
   ErrorCodes,
   formatProtocolVersion,
   Methods,
@@ -15,6 +16,7 @@ import {
   TRACE_MAX,
 } from './protocol';
 import { MAX_CODE_POINTS, MAX_SYMBOL_QUERY } from './code';
+import { DEFAULT_SETTINGS } from './settings';
 import { MAX_FILTER_QUERY } from './tree';
 
 const JAVA = resolve(__dirname, '../../../engine/protocol/src/main/java/forja/protocol');
@@ -54,6 +56,19 @@ describe('protocol mirror (TypeScript ↔ Java)', () => {
     const fromJava = javaConstants(java(file), 'String');
     expect(fromJava.size).toBeGreaterThan(0);
     expect(Object.fromEntries([...fromJava].map(([k, v]) => [camel(k), v]))).toEqual(mirror);
+  });
+
+  it('has the same jadx options, levels and defaults (S3-07)', () => {
+    const source = java('JadxOptions.java');
+    const levels = /COMMENTS_LEVELS =\s*Set\.of\(([^)]*)\)/.exec(source)?.[1] ?? '';
+    expect([...levels.matchAll(/"(\w+)"/g)].map((m) => m[1])).toEqual([...COMMENTS_LEVELS]);
+    const defaults = /DEFAULTS =\s*new JadxOptions\((\w+), "(\w+)", (\w+)\)/.exec(source);
+    const { deobfuscation, commentsLevel, showInconsistentCode } = DEFAULT_SETTINGS.jadx;
+    expect(defaults?.slice(1)).toEqual([
+      String(deobfuscation),
+      commentsLevel,
+      String(showInconsistentCode),
+    ]);
   });
 
   it('caps the symbol search like the engine', () => {

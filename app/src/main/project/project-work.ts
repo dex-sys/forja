@@ -1,11 +1,25 @@
 // The open project's work (S3-02): which file it lives in, what opening a `.forja.json` does, and
 // saving before anything that would lose it. The dialogs and the window are given from outside.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { FileState, ProjectState, RenameAnswer, WorkAnswer } from '@shared/project';
-import { Methods, MAX_RENAMES, type NodeRenameResult } from '@shared/protocol';
+import {
+  Methods,
+  MAX_RENAMES,
+  type NodeDescribeResult,
+  type NodeRenameResult,
+  type RenamesCheckResult,
+} from '@shared/protocol';
+import {
+  parseJadxProject,
+  planImport,
+  withImported,
+  withoutImported,
+  type JadxChecked,
+  type JadxProject,
+} from '@shared/jadx-project';
 import {
   applyMarks,
   applyRename,
@@ -25,8 +39,9 @@ import {
   type UiWork,
 } from '@shared/project-file';
 import { writeAtomic, writeReason } from './atomic-write';
+import { importedText, importQuestion, type ImportQuestion } from './jadx-import';
 import type { FileCheck } from './open-file';
-import { inputPathFor, type Apk, type Loaded, type ProjectFiles } from './project-files';
+import { inputPathFor, readText, type Apk, type Loaded, type ProjectFiles } from './project-files';
 import { ProjectSaver, type SaverState } from './project-saver';
 import type { RecentEntry } from './recents';
 import { setAll, type EngineRequest } from './rename-service';
@@ -58,6 +73,11 @@ export interface WorkDialogs {
   giveUp(reason: string, choice: GiveUp): Promise<boolean>;
   saveAs(defaultPath: string): Promise<string | null>;
   failed(reason: string): Promise<void>;
+  /** Which jadx-gui project to import, or null. */
+  chooseJadx(): Promise<string | null>;
+  /** Import it, once told what goes in and what does not? */
+  confirmImport(question: ImportQuestion): Promise<boolean>;
+  importFailed(reason: string): Promise<void>;
 }
 
 export interface ProjectWorkDeps {
@@ -97,6 +117,12 @@ interface Current {
 interface Pending {
   readonly apkPath: string;
   readonly loaded: Loaded;
+  /**
+   * The saver of the project it opens again as it is: what changes until the open is under way
+   * counts too, so the file is taken from it once it ends.
+   */
+  readonly from?: ProjectSaver;
+  ended?: Promise<unknown>;
 }
 
 /** The same names for the same symbols: the order of the entries says nothing by itself. */
@@ -141,6 +167,7 @@ export class ProjectWork {
   /** Counts what was asked to open: a newer one drops the older. */
   #turn = 0;
   #isOpen = false;
+  #importing = false;
 
   constructor(deps: ProjectWorkDeps) {
     this.#deps = deps;
@@ -254,6 +281,40 @@ export class ProjectWork {
     await this.#deps.controller.open(path);
   }
 
+  /** Opens the project on screen again (S3-07): the settings of now apply when an APK is opened. */
+  async reopen(): Promise<void> {
+    this.#opens++;
+    try {
+      await this.#reopen();
+    } finally {
+      if (--this.#opens === 0) await this.#resend();
+    }
+  }
+
+  async #reopen(): Promise<void> {
+    await this.#attaching;
+    const { state } = this.#deps.controller;
+    if (state.kind !== 'open') return;
+    const turn = ++this.#turn;
+    const same = (await sha256Of(state.path).catch(() => null)) === state.project.sha256;
+    if (turn !== this.#turn) return;
+    if (!same) {
+      await this.#openWhatThereIs(state, turn);
+      return;
+    }
+    if (!(await this.settle('Open anyway')) || turn !== this.#turn) return;
+    const now = this.#current;
+    if (!now) {
+      // Its project file could not be loaded.
+      this.#pending = undefined;
+      await this.#deps.controller.open(state.path);
+      return;
+    }
+    const { path, file, stamp, blocked } = now.saver;
+    const loaded = { path, file, stamp, ...(blocked !== undefined && { blocked }) };
+    await this.#openAgain(now, loaded, now.saver);
+  }
+
   /** "Restart engine" with a project on screen (S3-11): in place, unless its APK is another now. */
   async recover(): Promise<void> {
     await this.#attaching;
@@ -281,14 +342,19 @@ export class ProjectWork {
       },
     );
     if (same || turn !== this.#turn || this.#current !== now) return;
-    // Gone, or changed: what opening it says then (#28).
+    await this.#openWhatThereIs(state, ++this.#turn);
+  }
+
+  /** The APK of the open project is gone, or is another: what opening it says then (#28). */
+  async #openWhatThereIs(state: OpenState, turn: number): Promise<void> {
+    const now = this.#current;
     if (now && !this.#deps.files.isOwn(now.saver.path)) {
-      await this.#openProject(now.saver.path, ++this.#turn);
+      await this.#openProject(now.saver.path, turn);
       return;
     }
     // Without a project file (it could not be loaded) there is still the APK.
     const { sha256, sizeBytes: size } = state.project;
-    await this.#reopenOwn(now?.apk ?? { path: state.path, sha256, size }, ++this.#turn);
+    await this.#reopenOwn(now?.apk ?? { path: state.path, sha256, size }, turn);
   }
 
   /** The APK of a project of the profile, which is not where it was or is not what it was. */
@@ -493,6 +559,116 @@ export class ProjectWork {
     await writing;
   }
 
+  /** "Import from jadx-gui…" (RF-45): its names and comments, where the user has none. */
+  async importJadx(): Promise<void> {
+    if (this.#importing) return;
+    this.#importing = true;
+    try {
+      const failed = await this.#importJadx();
+      if (failed !== null) await this.#deps.dialogs.importFailed(failed);
+    } finally {
+      this.#importing = false;
+    }
+  }
+
+  /** Why nothing was imported; null if it was, or the user did not want it. */
+  async #importJadx(): Promise<string | null> {
+    await this.#attaching;
+    const { controller, dialogs } = this.#deps;
+    const session = this.#current?.session;
+    const turn = this.#turn;
+    /** Why it cannot go on: the engine, or another project. "Save as" keeps the session. */
+    const over = () => {
+      const { state } = controller;
+      const now = this.#current;
+      if (!now || turn !== this.#turn || state.kind !== 'open') return 'Another project was opened.';
+      if (now.session !== session) return 'Your project was read again from its file. Import it again.';
+      return state.engine === 'ready' ? null : 'The engine stopped.';
+    };
+    if (!this.#current) return 'There is no project open to import it into.';
+    if (over() !== null) return over();
+    if (this.#current.saver.blocked !== undefined) return 'Your project could not be saved first.';
+    const { apk, jadx } = this.#current;
+
+    const path = await dialogs.chooseJadx();
+    if (path === null) return null;
+    const read = await readText(path);
+    if (read.kind === 'none') return 'The file is not there.';
+    if (read.kind === 'unreadable') return `It cannot be read: ${read.why}.`;
+    if (read.kind === 'tooLarge') return 'It is larger than 20 MB.';
+    const parsed = read.kind === 'text' ? parseJadxProject(read.content) : { refused: 'damaged' };
+    if ('refused' in parsed) {
+      return parsed.refused === 'damaged' ? 'It is damaged.' : 'This is not a jadx-gui project.';
+    }
+    let checked;
+    try {
+      checked = await this.#checkJadx(parsed, jadx);
+    } catch {
+      return over() ?? 'The engine could not check its names.';
+    }
+    const plan = (file: ProjectFile) =>
+      planImport(file, parsed, checked, { time: new Date().toISOString(), newId: randomUUID });
+    // Told apart from the last look: the user may go on working while the question is there.
+    if (over() !== null) return over();
+    const question = importQuestion(plan(this.#current.saver.file), parsed, apk.path);
+    if (!(await dialogs.confirmImport(question))) return null;
+
+    // The names were checked against the APK as it was opened: another one there now is not it.
+    const sha256 = await sha256Of(apk.path).catch(() => null);
+    if (over() !== null) return over();
+    if (sha256 === null) return 'The APK cannot be read any more.';
+    if (sha256 !== apk.sha256) return 'The APK has changed since it was opened. Open it again first.';
+    await this.#deps.collect();
+    await this.#renaming;
+    if (over() !== null) return over();
+    const { saver } = this.#current;
+    await saver.flush();
+    // A conflict is asked about by itself: one question at a time.
+    await this.#asking;
+    if (over() !== null) return over();
+    if (this.#current.saver !== saver || saver.dirty) return 'Your project could not be saved first.';
+    // Planned again, on what is there now, and on disk before the APK opens again: it may not.
+    const { added, names, notes } = plan(saver.file);
+    if (names + notes === 0) return null;
+    saver.change((file) => withImported(file, added));
+    const current = this.#current;
+    current.unsent = true;
+    if (!(await saver.flush())) {
+      saver.change((file) => withoutImported(file, added));
+      current.unsent = false;
+      return 'Your project could not be saved.';
+    }
+    const imported = `Imported ${importedText({ names, notes })}.`;
+    if (over() === null) {
+      const { path, file, stamp } = saver;
+      await this.#openAgain(this.#current, { path, file, stamp, notice: imported }, saver);
+      await this.#attaching;
+    }
+    // Still the old one, or none.
+    const now = this.fileState.session;
+    if (turn === this.#turn && (now === null || now === session)) {
+      await dialogs.confirmImport({
+        message: imported,
+        detail: 'The APK could not be opened again. They will be there when you open it.',
+        list: null,
+        some: false,
+      });
+    }
+    return null;
+  }
+
+  async #checkJadx({ renames, comments }: JadxProject, jadx: string): Promise<JadxChecked> {
+    const { request } = this.#deps;
+    const ids = [...new Set(comments.map((c) => c.node))];
+    const names = renames.length
+      ? (await request<RenamesCheckResult>(Methods.renamesCheck, { renames })).checked
+      : [];
+    const nodes = ids.length
+      ? (await request<NodeDescribeResult>(Methods.nodeDescribe, { ids })).nodes
+      : [];
+    return { names, nodes: new Set(ids.filter((_, i) => nodes[i])), jadx };
+  }
+
   async #moveTo(now: Current, path: string): Promise<void> {
     const { files, dialogs } = this.#deps;
     const old = now.saver;
@@ -555,7 +731,8 @@ export class ProjectWork {
     if (!this.#current) return;
     const { saver } = this.#current;
     // What came after it was settled.
-    void saver.flush().then(() => saver.stop());
+    const ended = saver.flush().then(() => saver.stop());
+    if (this.#pending?.from === saver) this.#pending.ended = ended;
     this.#current = undefined;
     this.#emit();
   }
@@ -569,8 +746,13 @@ export class ProjectWork {
     await this.#pruned;
     let loaded;
     try {
-      loaded =
-        pending?.apkPath === state.path ? pending.loaded : await this.#deps.files.load(apk);
+      if (pending?.apkPath === state.path) {
+        const { from } = pending;
+        await pending.ended;
+        loaded = from
+          ? { ...pending.loaded, file: from.file, stamp: from.stamp, unwritten: from.dirty }
+          : pending.loaded;
+      } else loaded = await this.#deps.files.load(apk);
     } catch {
       // Without a project file the APK is still usable; nothing to show for it.
       return;
@@ -697,8 +879,8 @@ export class ProjectWork {
    * Opens the APK of the open project again, to show `loaded`. The old saver goes on until the
    * open is under way: it may be refused.
    */
-  async #openAgain(now: Current, loaded: Loaded): Promise<void> {
-    this.#pending = { apkPath: now.apk.path, loaded };
+  async #openAgain(now: Current, loaded: Loaded, from?: ProjectSaver): Promise<void> {
+    this.#pending = { apkPath: now.apk.path, loaded, ...(from && { from }) };
     const own = this.#deps.files.isOwn(loaded.path);
     await this.#deps.controller.open(now.apk.path, own ? undefined : loaded.path);
   }
@@ -716,7 +898,7 @@ export class ProjectWork {
     await this.#deps.collect();
     if (!(await saver.flush()) || this.#current !== now) return;
     now.unsent = false;
-    await this.#openAgain(now, { path: saver.path, file: saver.file, stamp: saver.stamp });
+    await this.#openAgain(now, { path: saver.path, file: saver.file, stamp: saver.stamp }, saver);
   }
 
   #emit(): void {

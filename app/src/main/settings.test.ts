@@ -9,6 +9,7 @@ import { MAX_SETTINGS_BYTES, parseSettingsArgs, SETTINGS_FILE, SettingsFile } fr
 
 const chosen: Settings = {
   code: { size: 20, spacing: 'relaxed', ligatures: true },
+  jadx: { deobfuscation: true, commentsLevel: 'warn', showInconsistentCode: false },
   memoryGb: 2,
 };
 const profile = () => mkdtempSync(join(tmpdir(), 'forja-settings-'));

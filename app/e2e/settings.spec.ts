@@ -10,9 +10,12 @@ import {
   engineOf,
   expect,
   id,
+  caretIn,
   openFromFilter,
+  OPTIONS_APK,
   projectOpen,
   screen,
+  tabs,
   test,
   treeRow,
 } from './helpers';
@@ -127,4 +130,75 @@ test('a broken file gives the defaults, and the next change writes a good one', 
   await expect
     .poll(() => readFileSync(join(dir, 'settings.json'), 'utf8'))
     .toContain('"spacing": "relaxed"');
+});
+
+test('the options of jadx: Reopen now gives other code, and the work stays', async ({ launch }) => {
+  const A = 'La/b/a;';
+  const forja = await launch({ from: OPTIONS_APK });
+  const { page } = forja;
+  await projectOpen(page);
+  await openFromFilter(page, 'a', A);
+  const editor = code(page, 'a.java');
+  await expect(editor).toContainText('public int c(int');
+  await expect(editor).toContainText('while (');
+
+  // Work of the user: a name and a note, on the field and the method.
+  await caretIn(editor, 'b');
+  await editor.press('n');
+  await page.keyboard.type('total');
+  await page.keyboard.press('Enter');
+  await expect(editor).toContainText('public int total;');
+  await caretIn(editor, 'c');
+  await editor.press(';');
+  await page.keyboard.type('adds to it');
+  await page.keyboard.press('Control+Enter');
+  await expect(editor).toContainText('adds to it');
+  // And a search, which is of the code of now.
+  await page.keyboard.press('Control+Shift+F');
+  await page.keyboard.type('total');
+  await expect(page.getByRole('tab', { name: 'Search' })).toBeVisible();
+
+  await page.keyboard.press('Control+,');
+  const reopen = dialog(page).getByRole('button', { name: 'Reopen now' });
+  await expect(dialog(page)).toContainText('apply when an APK is opened');
+  await expect(reopen).toBeHidden();
+  await dialog(page).getByRole('switch', { name: 'Deobfuscate names' }).focus();
+  await page.keyboard.press('Space');
+  await expect(dialog(page)).toContainText('forja-options.apk is open with other settings.');
+  // Back as it was opened: there is nothing to reopen for.
+  await page.keyboard.press('Space');
+  await expect(reopen).toBeHidden();
+  await page.keyboard.press('Space');
+  await dialog(page).getByRole('radio', { name: 'Errors' }).click();
+  await dialog(page).getByRole('switch', { name: 'Show inconsistent code' }).focus();
+  await page.keyboard.press('Space');
+  await screen(page, 's3-07-settings-jadx');
+  // Nothing has changed behind.
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await page.keyboard.press('Control+,');
+  await reopen.press('Enter');
+
+  await expect(dialog(page)).toBeHidden();
+  const again = code(page, /^C\d+a\.java$/);
+  await expect(again).toContainText('Method not decompiled', { timeout: 60_000 });
+  await expect(again).toContainText(/public class C\d+a/);
+  await expect(again).toContainText(/public int m\d+c\(int/);
+  await expect(again).toContainText('package a.b;');
+  await expect(again).not.toContainText('JADX WARN');
+  await expect(again).toContainText('public int total;');
+  await expect(again).toContainText('adds to it');
+  await expect(tabs(page)).toHaveText([/^C\d+a/]);
+  await screen(page, 's3-07-deobfuscated');
+
+  // Restarting the engine keeps the options of the code on screen, whatever Settings says by then.
+  await page.keyboard.press('Control+,');
+  await dialog(page).getByRole('switch', { name: 'Deobfuscate names' }).focus();
+  await page.keyboard.press('Space');
+  await expect(reopen).toBeVisible();
+  await page.keyboard.press('Escape');
+  process.kill(await engineOf(forja.app), 'SIGKILL');
+  await page.getByRole('button', { name: 'Restart engine' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'The engine is back.' })).toBeVisible();
+  await expect(treeRow(page, A)).toContainText(/C\d+a/);
 });

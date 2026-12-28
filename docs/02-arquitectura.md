@@ -225,6 +225,10 @@ las referencias `R` siguen con el nombre del APK. Protocolo 0.20.
 - **Variables:** su id es `<método>#arg:<n>` o `#var:<registro>:<versión>`, estable para la misma versión de
   jadx. Renombrar una sí decompila su clase, para ver los nombres que ya hay y que jadx lo ha aplicado.
 - **Paquetes** no se renombran.
+- **Importar de jadx-gui, S3-13.** `renames/check` (protocolo 0.24) dice de cada nombre si se podría dar, con qué
+  métodos se renombra y el id que usa Forja, sin cambiar nada ni decompilar. El proceso principal lee el `.jadx`
+  (`shared/jadx-project.ts`), pregunta y une lo nuevo al proyecto, que se vuelve a abrir. El plan se rehace tras la
+  pregunta, con lo que el usuario haya hecho mientras.
 
 **Información de un símbolo, S2-13.** `node/describe` devuelve también `signature`: la declaración en una línea
 (modificadores, tipos sin paquete y la clase de un miembro). Protocolo 0.22.

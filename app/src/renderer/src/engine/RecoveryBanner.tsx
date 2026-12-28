@@ -91,7 +91,13 @@ function Reopening({
   );
 }
 
-export function RecoveryBanner({ state }: { readonly state: OpenState }) {
+export function RecoveryBanner({
+  state,
+  onChangeMemory,
+}: {
+  readonly state: OpenState;
+  readonly onChangeMemory: () => void;
+}) {
   const banner = useFocusBack();
   const { reopening } = state;
   const { name } = state.project;
@@ -102,6 +108,9 @@ export function RecoveryBanner({ state }: { readonly state: OpenState }) {
         <Reopening name={name} reopening={reopening} />
       ) : (
         <Stopped name={name} stop={state.stop ?? { crashes: 0 }} />
+      )}
+      {!reopening && state.stop?.outOfMemoryMb !== undefined && (
+        <Button onPress={onChangeMemory}>{s.changeMemory}</Button>
       )}
       {/* One button for both, so that it keeps the focus. */}
       <Button

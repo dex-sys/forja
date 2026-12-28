@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { codeLineHeight, DEFAULT_SETTINGS, parseSettings } from './settings';
+import { codeLineHeight, DEFAULT_SETTINGS, parseSettings, sameJadx } from './settings';
 
-const chosen = { code: { size: 20, spacing: 'relaxed', ligatures: true }, memoryGb: 6 };
+const chosen = {
+  code: { size: 20, spacing: 'relaxed', ligatures: true },
+  jadx: { deobfuscation: true, commentsLevel: 'debug', showInconsistentCode: false },
+  memoryGb: 6,
+} as const;
 
 describe('the settings (S3-07)', () => {
   it('takes what it knows, and nothing else', () => {
@@ -31,6 +35,32 @@ describe('the settings (S3-07)', () => {
     for (const memoryGb of [3, 1024, '4', -1]) {
       expect(parseSettings({ memoryGb }).memoryGb).toBeNull();
     }
+  });
+
+  it('drops an option of jadx that is not one, alone', () => {
+    for (const commentsLevel of ['none', 'INFO', 'toString', 3, null]) {
+      expect(parseSettings({ ...chosen, jadx: { ...chosen.jadx, commentsLevel } }).jadx).toEqual({
+        ...chosen.jadx,
+        commentsLevel: 'info',
+      });
+    }
+    expect(parseSettings({ jadx: { deobfuscation: 1, showInconsistentCode: 0 } }).jadx).toEqual(
+      DEFAULT_SETTINGS.jadx,
+    );
+    // From before there were any.
+    expect(parseSettings({ code: chosen.code, memoryGb: 6 })).toEqual({
+      ...chosen,
+      jadx: DEFAULT_SETTINGS.jadx,
+    });
+    expect(() => parseSettings({ ...chosen, jadx: {} }, true)).toThrow('deobfuscation');
+  });
+
+  it('tells the options of jadx apart, one by one', () => {
+    const { jadx } = DEFAULT_SETTINGS;
+    expect(sameJadx(jadx, { ...jadx })).toBe(true);
+    expect(sameJadx(jadx, { ...jadx, deobfuscation: true })).toBe(false);
+    expect(sameJadx(jadx, { ...jadx, commentsLevel: 'warn' })).toBe(false);
+    expect(sameJadx(jadx, { ...jadx, showInconsistentCode: false })).toBe(false);
   });
 
   it('takes nothing from the prototype a file names', () => {

@@ -18,6 +18,7 @@ import {
   ModalOverlay,
   NumberField,
 } from 'react-aria-components';
+import { COMMENTS_LEVELS, type JadxOptions } from '@shared/protocol';
 import {
   CODE_SIZE,
   LINE_SPACING,
@@ -30,8 +31,10 @@ import { overlayOpen } from '../shortcuts/overlay';
 import { matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
 import { applyCodeText } from '../ui/code-text';
+import { Button } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
 import { deepActiveElement } from '../ui/focus';
+import { NamedIn } from '../ui/OddName';
 import { Segmented } from '../ui/Segmented';
 import { Switch } from '../ui/Switch';
 import styles from './SettingsDialog.module.css';
@@ -41,6 +44,7 @@ const SPACINGS = (Object.keys(LINE_SPACING) as LineSpacing[]).map((id) => ({
   id,
   label: s.spacings[id],
 }));
+const LEVELS = COMMENTS_LEVELS.map((id) => ({ id, label: s.commentsLevels[id] }));
 const SAMPLE = ['if (count != 0 && ready) {', '    list.forEach(x -> send(x));', '}'].join('\n');
 const AUTOMATIC = 'auto';
 
@@ -94,8 +98,13 @@ function SettingsForm({
 }) {
   const { settings } = view;
   const ligaturesHint = useId();
+  const deobfuscationHint = useId();
+  const inconsistentHint = useId();
   const code = (change: Partial<CodeSettings>) => {
     onChange({ ...settings, code: { ...settings.code, ...change } });
+  };
+  const jadx = (change: Partial<JadxOptions>) => {
+    onChange({ ...settings, jadx: { ...settings.jadx, ...change } });
   };
   // One from a file of a larger computer is not offered here, and not used.
   const memory =
@@ -154,6 +163,39 @@ function SettingsForm({
           <pre>{SAMPLE}</pre>
         </figure>
       </section>
+      <section aria-label={s.jadx}>
+        <h3 className={cx(styles.subhead)}>{s.jadx}</h3>
+        <Row label={s.deobfuscation} hint={s.deobfuscationHint} hintId={deobfuscationHint}>
+          <Switch
+            label={s.deobfuscation}
+            describedBy={deobfuscationHint}
+            isSelected={settings.jadx.deobfuscation}
+            onChange={(deobfuscation) => {
+              jadx({ deobfuscation });
+            }}
+          />
+        </Row>
+        <Row label={s.comments} hint={s.commentsHint}>
+          <Segmented
+            label={s.comments}
+            options={LEVELS}
+            selected={settings.jadx.commentsLevel}
+            onChange={(commentsLevel) => {
+              jadx({ commentsLevel });
+            }}
+          />
+        </Row>
+        <Row label={s.inconsistent} hint={s.inconsistentHint} hintId={inconsistentHint}>
+          <Switch
+            label={s.inconsistent}
+            describedBy={inconsistentHint}
+            isSelected={settings.jadx.showInconsistentCode}
+            onChange={(showInconsistentCode) => {
+              jadx({ showInconsistentCode });
+            }}
+          />
+        </Row>
+      </section>
       <section aria-label={s.engine}>
         <h3 className={cx(styles.subhead)}>{s.engine}</h3>
         <Row label={s.memory} hint={s.memoryHint}>
@@ -170,9 +212,6 @@ function SettingsForm({
           />
         </Row>
       </section>
-      <p role="status" className={cx(styles.problem)}>
-        {view.problem !== null && s.notSaved(view.problem)}
-      </p>
     </div>
   );
 }
@@ -226,6 +265,10 @@ export function SettingsDialog({
     onGiveBack(from.current);
     from.current = null;
   };
+  const reopen = () => {
+    close();
+    void window.forja.project.reopen();
+  };
   const change = (settings: Settings) => {
     const mine = ++turn.current;
     setView((was) => was && { ...was, settings });
@@ -257,6 +300,31 @@ export function SettingsDialog({
             </AriaButton>
           </header>
           {view && <SettingsForm view={view} onChange={change} />}
+          {view && (
+            <footer className={cx(styles.foot)}>
+              {/* Out of what scrolls: it answers a change made anywhere above. */}
+              <div role="status" className={cx(styles.said)}>
+                {view.problem !== null && (
+                  <p className={cx(styles.problem)}>{s.notSaved(view.problem)}</p>
+                )}
+                {view.reopen === null ? (
+                  <p>{s.whenOpened}</p>
+                ) : (
+                  <>
+                    <p className={cx(styles.others)}>
+                      <NamedIn sentence={s.others(view.reopen)} name={view.reopen} />
+                    </p>
+                    <p>{s.othersHint}</p>
+                  </>
+                )}
+              </div>
+              {view.reopen !== null && (
+                <Button variant="primary" onPress={reopen}>
+                  {s.reopen}
+                </Button>
+              )}
+            </footer>
+          )}
         </Dialog>
       </Modal>
     </ModalOverlay>

@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EngineStatus } from '@shared/engine-status';
 import { ENGINE_STOPPED, type ProjectState } from '@shared/project';
-import { ErrorCodes, type OpenProjectResult, type ProgressParams } from '@shared/protocol';
+import {
+  ErrorCodes,
+  type JadxOptions,
+  type OpenProjectParams,
+  type OpenProjectResult,
+  type ProgressParams,
+} from '@shared/protocol';
 import type { FileCheck } from './open-file';
 import { CRASH_LOOP_MS, describeOpenError, ProjectController } from './project-controller';
 
@@ -31,7 +37,7 @@ function fakeEngine() {
   const progress = new Set<(p: ProgressParams) => void>();
   const status = new Set<(s: EngineStatus) => void>();
   const pending: {
-    params: { path: string; progressToken?: string };
+    params: OpenProjectParams;
     signal: AbortSignal | undefined;
     resolve: (r: OpenProjectResult) => void;
     reject: (e: unknown) => void;
@@ -61,7 +67,7 @@ function fakeEngine() {
     request: <R,>(_method: string, params?: object, signal?: AbortSignal): Promise<R> =>
       new Promise<R>((resolve, reject) => {
         pending.push({
-          params: params as { path: string; progressToken?: string },
+          params: params as OpenProjectParams,
           signal,
           resolve: (r) => {
             resolve(r as R);
@@ -394,6 +400,41 @@ describe('ProjectController: the engine dies with a project open (S3-11)', () =>
     await recovering;
     expect(seen).toEqual([0]);
     expect(t.now()).toMatchObject({ engine: 'ready', life: 1 });
+  });
+
+  it('restarts with the options it was opened with, not those of now (S3-07)', async () => {
+    const fake = fakeEngine();
+    const then: JadxOptions = { deobfuscation: true, commentsLevel: 'warn', showInconsistentCode: true };
+    const now: JadxOptions = { ...then, deobfuscation: false };
+    let chosen = then;
+    const controller = new ProjectController({
+      engine: fake.engine,
+      checkFile: ok,
+      remember: vi.fn(),
+      jadxOptions: () => chosen,
+    });
+    const first = controller.open('/re/app.apk');
+    await flush();
+    expect(fake.pending[0]?.params.options).toEqual(then);
+    chosen = now;
+    fake.pending[0]?.resolve(result('app.apk'));
+    await first;
+    expect(controller.state).toMatchObject({ kind: 'open', options: then });
+
+    fake.status(crash());
+    const recovering = controller.recover();
+    await flush();
+    expect(fake.pending[1]?.params.options).toEqual(then);
+    fake.pending[1]?.resolve(result('app.apk'));
+    await recovering;
+    expect(controller.state).toMatchObject({ kind: 'open', engine: 'ready', options: then });
+
+    const again = controller.open('/re/app.apk');
+    await flush();
+    expect(fake.pending[2]?.params.options).toEqual(now);
+    fake.pending[2]?.resolve(result('app.apk'));
+    await again;
+    expect(controller.state).toMatchObject({ kind: 'open', options: now });
   });
 
   it('opens the same APK again, as a new engine life', async () => {

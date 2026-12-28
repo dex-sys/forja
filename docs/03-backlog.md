@@ -453,6 +453,20 @@ Fuera: notas en recursos o en el manifiesto, en los bloques del grafo de flujo y
 5. **Pendiente:** desofuscación, nivel de comentarios y mostrar código inconsistente, con "Reopen now".
 6. Todo con el teclado y sin violaciones nuevas de axe.
 
+### S3-13 · Criterios de aceptación
+
+1. File > "Import from jadx-gui…", con un APK abierto, pide un `.jadx`. Abrir o soltar uno dice cómo importarlo.
+2. Antes de cambiar nada dice cuántos nombres y notas entran, cuántos hay ya, cuáles no y por qué, y avisa si se hizo
+   para otro APK o si hay variables locales, que otra versión de jadx puede numerar distinto. La lista se puede copiar.
+3. Lo del usuario se queda: ni su nombre (tampoco el de un método que lo sobrescribe) ni su nota se cambian. Importar
+   dos veces no cambia nada.
+4. Entran nombres de clases, métodos, campos, parámetros y variables, y comentarios de clases, campos, métodos e
+   instrucciones. No los de paquetes ni los de un `catch`.
+5. El fichero es hostil: 20 MB y 10.000 entradas de cada como mucho, y las rutas que lleva no se abren ni se miran.
+6. Si cambia el proyecto, se para el motor o no se puede guardar, no se importa nada y lo dice.
+
+Fuera: importar sin APK abierto, pestañas, mappings, exportar, elegir en cada conflicto y deshacerlo con Ctrl+Z.
+
 ### S2-13 · Criterios de aceptación
 
 1. Con el ratón medio segundo sobre un nombre del código, en Java o en smali, sale una ventanita. De una clase, un

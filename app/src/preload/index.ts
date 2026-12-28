@@ -91,6 +91,8 @@ const api = {
       ipcRenderer.invoke(ProjectChannels.cancelOpen) as Promise<void>,
     /** Restarts the engine and opens the project on screen in it again (S3-11). */
     recover: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.recover) as Promise<void>,
+    /** Opens the project on screen again, with the settings of now (S3-07). */
+    reopen: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.reopen) as Promise<void>,
     /** The work kept for the open project (S3-02); `null` if there is none. */
     work: (): Promise<WorkAnswer | null> =>
       ipcRenderer.invoke(ProjectChannels.work) as Promise<WorkAnswer | null>,
@@ -111,6 +113,9 @@ const api = {
     save: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.save) as Promise<void>,
     saveAs: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.saveAs) as Promise<void>,
     retrySave: (): Promise<void> => ipcRenderer.invoke(ProjectChannels.retrySave) as Promise<void>,
+    /** Asks for a jadx-gui project and what to do with it (S3-13). */
+    importJadx: (): Promise<void> =>
+      ipcRenderer.invoke(ProjectChannels.importJadx) as Promise<void>,
     fileState: (): Promise<FileState> =>
       ipcRenderer.invoke(ProjectChannels.fileState) as Promise<FileState>,
     onFileState: (listener: (state: FileState) => void): (() => void) =>
