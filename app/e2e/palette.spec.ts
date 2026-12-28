@@ -3,6 +3,7 @@
 import type { Page } from '@playwright/test';
 import {
   caretIn,
+  caretLine,
   code,
   expect,
   filterField,
@@ -52,6 +53,9 @@ test('runs a command on what had the focus', async ({ launch }) => {
   await expect(filterField(page)).toBeFocused();
   await run(page, 'select all', 'Select all, Edit');
   await expect(filterField(page)).toBeFocused();
+  // It runs two frames after the box goes: until then there is nothing to copy.
+  await expect(filterField(page)).toHaveJSProperty('selectionEnd', 4);
+  await expect(filterField(page)).toHaveJSProperty('selectionStart', 0);
   await run(page, 'copy', 'Copy, Edit');
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Gree');
 
@@ -114,6 +118,34 @@ test('runs a command on what had the focus', async ({ launch }) => {
   await expect(goTo).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(goTo).toBeHidden();
+});
+
+test('gives the focus back with the caret where it was, from the menu bar too', async ({ launch }) => {
+  const { page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  const editor = code(page, 'Greeter.java');
+  await expect(editor).toContainText('class Greeter');
+  await caretIn(editor, 'greet');
+  await expect(caretLine(page)).toHaveText('11');
+
+  // By the menu bar, whose titles leave the text selection in the code. On a bare focus() the
+  // browser puts the caret at the start of the text, and gone this fast the editor took it for a
+  // move about one time in three: hence the rounds.
+  for (let i = 0; i < 15; i++) {
+    await page.keyboard.press('F10');
+    await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeFocused();
+    await page.keyboard.press('Control+Shift+P');
+    await expect(palette(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(palette(page)).toBeHidden();
+    await expect(editor).toBeFocused();
+    // Down and up again: from where it was, not from the first line.
+    await page.keyboard.press('ArrowDown');
+    await expect(caretLine(page)).toHaveText('12', { timeout: 2_000 });
+    await page.keyboard.press('ArrowUp');
+    await expect(caretLine(page)).toHaveText('11');
+  }
 });
 
 test('lists, searches and closes, giving the focus back', async ({ launch }) => {

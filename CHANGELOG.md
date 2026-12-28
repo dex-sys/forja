@@ -22,6 +22,7 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - Forja usa menos memoria con un APK abierto: 300 MB menos en Element, un 19 %.
 
 ### Corregido
+- Al cerrar la paleta u otro diálogo, el cursor del código ya no salta a veces a la primera línea.
 - Una nota escrita y terminada con Intro muy deprisa, antes de que se abra su caja, ya no se queda sin guardar.
 
 ## [0.3.0] - 2026-12-24

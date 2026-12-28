@@ -1,6 +1,7 @@
 // F6 and Shift+F6 (S2-12): round the areas on screen, marked with `data-area` in the DOM, whose
 // order is the order they are gone through.
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { focusBack } from '../ui/focus';
 import { nextArea } from './areas';
 import { overlayOpen } from './overlay';
 import { matches } from './shortcuts';
@@ -32,7 +33,7 @@ function isContainer(el: HTMLElement): boolean {
 /** Puts the focus back on `el`, or, for a container, wherever its area takes it now. */
 function focusAgain(el: HTMLElement, focus: AreaFocus): void {
   if (isContainer(el)) focus[el.dataset.area as Area]?.(el);
-  else el.focus({ preventScroll: true });
+  else focusBack(el);
 }
 
 /** On screen, with something that can take the focus (no class open leaves tabs without any). */
