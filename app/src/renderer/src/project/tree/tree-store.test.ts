@@ -526,7 +526,8 @@ describe('TreeStore, rows in parts (S3-08)', () => {
     const { store, timers, run } = parts({ 'pkg:p': many('C', 2639) });
     store.setExpanded(['pkg:p']);
     await new Promise((r) => setTimeout(r, 0));
-    while (!store.filling) timers.shift()?.();
+    timers.pop()?.();
+    expect(store.filling).toBe(true);
     store.toggle('pkg:p');
     expect(store.filling).toBe(false);
     await run();
