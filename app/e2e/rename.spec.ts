@@ -406,8 +406,9 @@ test('the views already open take the new names as they are (#163)', async ({ la
   await same();
   await screen(page, '163-calls-renamed');
 
-  // Undone, a rename like any other.
+  // Undone, a rename like any other, and not the text that was in the filter.
   await page.keyboard.press('Control+z');
+  await expect(filterField(page)).toHaveValue('');
   await expect(tab('Vault')).toHaveAttribute('aria-selected', 'true');
   await expect(functionsOf('Vault')).not.toHaveCount(0);
   await expect(functionsOf('Safe')).toHaveCount(0);

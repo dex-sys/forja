@@ -1021,7 +1021,17 @@ export function App() {
         const { start: at, text, from, to } = place;
         openAt(classId, { at, view, expect: { text, from, to } });
       };
-      const canUndo = () => !covered && !deepActiveElement()?.matches('input, textarea');
+      // Over a graph or the search a note would be undone out of sight; a name is in the tree too.
+      const nextIsRename = (way: 'undo' | 'redo') =>
+        marks?.snapshot().edits[way].at(-1)?.kind === 'rename';
+      const travelEdits = (way: 'undo' | 'redo') => {
+        const at = deepActiveElement();
+        if (at?.matches('input, textarea')) return false;
+        const inTree = Boolean(at?.closest('[data-area=tree]'));
+        if (!covered || (inTree && nextIsRename(way))) return !!marks?.[way]() || inTree;
+        // Taken all the same: the browser would bring back the text last typed in the filter.
+        return inTree;
+      };
       actions = {
         saveProject: () => {
           void window.forja.project.save();
@@ -1081,8 +1091,8 @@ export function App() {
         previousBookmark: () => toBookmark(-1),
         // In a field the keys stay the field's, and over the code a graph's: nothing is undone
         // out of sight.
-        undo: () => canUndo() && !!marks?.undo(),
-        redo: () => canUndo() && !!marks?.redo(),
+        undo: () => travelEdits('undo'),
+        redo: () => travelEdits('redo'),
       };
       travel = (by) => {
         const moved = step(historyHere, codePane.current?.here() ?? null, by);
@@ -1151,8 +1161,8 @@ export function App() {
           run.nextBookmark = actions.nextBookmark;
           run.previousBookmark = actions.previousBookmark;
         }
-        if (!covered && steps?.undo.length) run.undo = () => marks?.undo();
-        if (!covered && steps?.redo.length) run.redo = () => marks?.redo();
+        if (steps?.undo.length && (!covered || nextIsRename('undo'))) run.undo = () => marks?.undo();
+        if (steps?.redo.length && (!covered || nextIsRename('redo'))) run.redo = () => marks?.redo();
         // What the next step is of.
         const undoes = label('undo');
         const redoes = label('redo');
