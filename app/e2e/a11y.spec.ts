@@ -118,6 +118,19 @@ async function judge(found: readonly Violation[], info: TestInfo): Promise<void>
     .toEqual([]);
 }
 
+/** From the menu bar, by the keyboard: Help, and its last command. */
+async function openAbout(page: Page): Promise<void> {
+  await page.keyboard.press('F10');
+  await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeFocused();
+  await page.keyboard.press('h');
+  await expect(page.getByRole('menuitem', { name: 'Help', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menu', { name: 'Help' })).toBeVisible();
+  await page.keyboard.press('End');
+  await expect(page.getByRole('menuitem', { name: 'About Forja' })).toBeFocused();
+  await page.keyboard.press('Enter');
+}
+
 test('axe finds no new WCAG A or AA violation on any screen', async ({ launch }, info) => {
   const { app, page, apk } = await launch({ open: false });
   // A dialog half faded in has no real colours yet.
@@ -275,15 +288,7 @@ test('axe finds no new WCAG A or AA violation on any screen', async ({ launch },
   await expect(code(page, 'AndroidManifest.xml')).toBeFocused();
 
   // "About Forja" (S3-10), both panes; the licences with the inventory built above.
-  await page.keyboard.press('F10');
-  await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeFocused();
-  await page.keyboard.press('h');
-  await expect(page.getByRole('menuitem', { name: 'Help', exact: true })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menu', { name: 'Help' })).toBeVisible();
-  await page.keyboard.press('End');
-  await expect(page.getByRole('menuitem', { name: 'About Forja' })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await openAbout(page);
   const about = page.getByRole('dialog', { name: 'About Forja' });
   await expect(about.getByRole('button', { name: 'Copy details' })).toBeVisible();
   await check('about');
@@ -439,8 +444,7 @@ test('each stop of the Tab key shows the focus, and the editor only its caret', 
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
 
-  await page.keyboard.press('Alt+h');
-  await page.getByRole('menuitem', { name: 'About Forja' }).press('Enter');
+  await openAbout(page);
   const about = page.getByRole('dialog', { name: 'About Forja' });
   await expect(about.getByRole('button', { name: 'Copy details' })).toBeVisible();
   bare.about = await withoutRing(page, 6);

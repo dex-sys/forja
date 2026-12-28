@@ -98,10 +98,8 @@ FORJA_BENCH_DIR=<carpeta de los APK> npm run bench              # o: npm run ben
   - **Esc vuelve al árbol**, a la clase seleccionada, para abrir la siguiente. Antes Esc cierra
     la búsqueda si está abierta y quita la selección de texto si la hay. Mantenerlo pulsado no
     sigue de largo: las repeticiones no salen del código ni vacían el filtro. Abrir otra vez la
-    clase que ya está a la vista también devuelve el foco al código. Tras reabrir el proyecto, el
-    árbol no tiene selección y Esc busca la clase abierta; si su paquete está plegado, no sabe
-    llegar (agrupa paquetes como `markusfisch.android`) y va a la primera fila a la vista
-    (defecto no crítico, en mantenimiento: #69). Esc no
+    clase que ya está a la vista también devuelve el foco al código. Tras reabrir el APK, el
+    árbol recupera sus ramas y su selección (S3-03), y Esc llega a la clase (#69). Esc no
     espera: si la fila de la clase no está dibujada, el foco va a la fila que tiene el foco del
     árbol; si no hay, a la selección (desplazando el árbol hasta ella) si está en el árbol; si
     no, a la primera fila a la vista. La selección no cambia: el contenedor solo se enfoca cuando
