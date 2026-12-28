@@ -411,3 +411,18 @@ test('Esc from the code reaches the class after opening the APK again', async ({
   await expect(row).toHaveAttribute('aria-selected', 'true');
   await expect(row).toBeInViewport();
 });
+
+test('Esc from the code opens the tree down to a class it does not show', async ({ launch }) => {
+  const { page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  await filterField(page).fill('');
+  const row = treeRow(page, id('Greeter'));
+  await expect(tree(page).getByRole('row').first()).toBeVisible();
+  await expect(row).toHaveCount(0);
+  const editor = code(page, 'Greeter.java');
+  await editor.click();
+  await editor.press('Escape');
+  await expect(row).toBeFocused();
+  await expect(row).toHaveAttribute('aria-selected', 'true');
+});

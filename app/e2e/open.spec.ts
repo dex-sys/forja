@@ -40,17 +40,22 @@ test('a file that is not an APK gets a notice that says why', async ({ launch })
   await screen(page, '04-not-an-apk');
 });
 
-test('without a UTF-8 locale, an APK with accents in its path opens', async ({ launch }) => {
-  const { app, page, home, apk } = await launch({
-    open: false,
-    env: { LANG: '', LC_ALL: '', LC_CTYPE: '' },
+for (const [name, LANG] of Object.entries({
+  'no locale': '',
+  'a UTF-8 locale that is not installed': 'xx_YY.UTF-8',
+})) {
+  test(`with ${name}, an APK with accents in its path opens`, async ({ launch }) => {
+    const { app, page, home, apk } = await launch({
+      open: false,
+      env: { LANG, LC_ALL: '', LC_CTYPE: '' },
+    });
+    const folder = join(home, 'análisis ñ 🔍');
+    mkdirSync(folder);
+    const accented = join(folder, 'aplicación.apk');
+    copyFileSync(apk, accented);
+    await answerOpenDialog(app, accented);
+    await page.keyboard.press('Control+o');
+    await projectOpen(page);
+    await expect(page.getByRole('banner')).toContainText('aplicación.apk');
   });
-  const folder = join(home, 'análisis ñ 🔍');
-  mkdirSync(folder);
-  const accented = join(folder, 'aplicación.apk');
-  copyFileSync(apk, accented);
-  await answerOpenDialog(app, accented);
-  await page.keyboard.press('Control+o');
-  await projectOpen(page);
-  await expect(page.getByRole('banner')).toContainText('aplicación.apk');
-});
+}

@@ -45,6 +45,7 @@ final class ProjectSearch {
     private final ResourceTree resources;
     private final LruCodeCache cache;
     private final DecompileGate gate;
+    private final LoadMarks marks;
     private final CodeTexts texts = new CodeTexts();
 
     private volatile @Nullable List<ClassNode> order;
@@ -52,11 +53,16 @@ final class ProjectSearch {
     private volatile @Nullable List<TreeNode> files;
 
     ProjectSearch(
-            PackageTree tree, ResourceTree resources, LruCodeCache cache, DecompileGate gate) {
+            PackageTree tree,
+            ResourceTree resources,
+            LruCodeCache cache,
+            DecompileGate gate,
+            LoadMarks marks) {
         this.tree = tree;
         this.resources = resources;
         this.cache = cache;
         this.gate = gate;
+        this.marks = marks;
     }
 
     /** One item's text, and the node shown for it; a null text is a file that is not text. */
@@ -158,7 +164,7 @@ final class ProjectSearch {
         String code =
                 gate.reading(() -> {
                     boolean fresh = !cache.contains(key);
-                    ICodeInfo read = cache.withoutCaching(cls::getCode);
+                    ICodeInfo read = cache.withoutCaching(() -> marks.code(cls));
                     if (fresh) gate.decompiled();
                     if (isFailure(read)) return null;
                     // Kept while no rename can run: code with old names must not outlive it.

@@ -21,11 +21,11 @@ export function heapMb(totalMemoryBytes: number): number {
 /**
  * The engine's environment. The JVM writes file names in the charset of the locale it starts with
  * (`sun.jnu.encoding`, which `-Dfile.encoding` does not change): without a UTF-8 one it cannot
- * open a path with an accent. The first of these variables that has a value sets the charset.
+ * open a path with an accent. Always this one, which needs nothing installed: a locale named
+ * UTF-8 may not be there, and the JVM then starts in ASCII.
  */
 function engineEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const locale = [env.LC_ALL, env.LC_CTYPE, env.LANG].find((v) => v !== undefined && v !== '') ?? '';
-  return /utf-?8/i.test(locale) ? env : { ...env, LC_ALL: 'C.UTF-8' };
+  return { ...env, LC_ALL: 'C.UTF-8' };
 }
 
 /**

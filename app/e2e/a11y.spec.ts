@@ -405,8 +405,9 @@ async function withoutRing(page: Page, stops: number): Promise<string[]> {
       while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
       if (!el || el === document.body) return null;
       if (el.matches('input, textarea, [contenteditable=true], [role=separator]')) return null;
-      const { outlineStyle, outlineWidth } = getComputedStyle(el);
-      if (outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2) return null;
+      const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(el);
+      const seen = outlineStyle !== 'none' && outlineColor !== 'rgba(0, 0, 0, 0)';
+      if (seen && parseFloat(outlineWidth) >= 2) return null;
       const label = el.getAttribute('aria-label') ?? el.textContent.trim().slice(0, 40);
       return `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${label}`;
     });
@@ -426,6 +427,7 @@ test('each stop of the Tab key shows the focus, and the editor only its caret', 
   await answerOpenDialog(app, apk);
   await page.keyboard.press('Control+o');
   await projectOpen(page);
+  bare.empty = await withoutRing(page, 12);
   await openFromFilter(page, 'Greeter', id('Greeter'));
   const editor = code(page, 'Greeter.java');
   await expect(editor).toBeFocused();
@@ -452,5 +454,5 @@ test('each stop of the Tab key shows the focus, and the editor only its caret', 
   await expect(about.locator('pre')).toContainText('TERMS AND CONDITIONS');
   bare.licences = await withoutRing(page, 6);
 
-  expect(bare).toEqual({ welcome: [], code: [], shortcuts: [], about: [], licences: [] });
+  for (const [where, stops] of Object.entries(bare)) expect(stops, where).toEqual([]);
 });
