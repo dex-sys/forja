@@ -1,7 +1,7 @@
 # Release (S1-12, S3-09). On a v* tag: the AppImage and the .deb, x86_64, with the engine and the
 # JRE it runs on, each checked on a clean Debian 13 without Java and without any network (RNF-16),
 # then published on GitHub Releases with generated notes, SHA256SUMS and a provenance attestation
-# (gh attestation verify).
+# (gh attestation verify), and the source code of the JRE.
 # On every pull request the same build and checks run, and nothing is published: a connection a
 # change brings in shows in its own PR, not at release time (Sprint 1 retrospective, #73).
 # `package` and `verify` are required checks on main. No path filter, or a PR that skips them
@@ -64,15 +64,23 @@ jobs:
       - name: AppImage and .deb
         working-directory: app
         run: npm run dist
+      # GPLv2 (RNF-19): the source of the very Java that ships goes beside it. Some 120 MB, so a
+      # pull request only makes sure that it can be had.
+      - name: Source code of the bundled JRE
+        working-directory: app
+        run: node scripts/release/jre-source.mjs release ${{ !startsWith(github.ref, 'refs/tags/v') && '--check' || '' }}
       - name: SHA256SUMS
         working-directory: app/release
-        run: sha256sum Forja-*.AppImage forja_*.deb | tee SHA256SUMS
+        run: |
+          shopt -s nullglob
+          sha256sum Forja-*.AppImage forja_*.deb OpenJDK*-jdk-sources_*.tar.gz | tee SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: appimage
           path: |
             app/release/Forja-*.AppImage
             app/release/forja_*.deb
+            app/release/OpenJDK*-jdk-sources_*.tar.gz
             app/release/SHA256SUMS
             engine/contract-tests/build/fixture/forja-fixtures.apk
           if-no-files-found: error
@@ -157,4 +165,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --generate-notes --title "Forja ${GITHUB_REF_NAME#v}" \
             dist/app/release/Forja-*.AppImage dist/app/release/forja_*.deb \
-            dist/app/release/SHA256SUMS
+            dist/app/release/OpenJDK*-jdk-sources_*.tar.gz dist/app/release/SHA256SUMS

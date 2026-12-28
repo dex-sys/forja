@@ -123,3 +123,61 @@ export function missingFromIndex(packages, components) {
   const listed = new Set(components.filter((c) => c.group === 'app').map((c) => c.id));
   return packages.map((p) => `app:${p.name}@${p.version}`).filter((id) => !listed.has(id));
 }
+
+/**
+ * The JRE that ships and its source, from the `release` file of engine/server/build/jre: GPLv2
+ * asks for the source of the very build that is distributed. Null if it is not Eclipse Temurin,
+ * whose source we know where to find: such a build is for this computer only.
+ */
+export function jreOrigin(release) {
+  const value = (key) => new RegExp(`^${key}="(.*)"$`, 'm').exec(release)?.[1] ?? null;
+  const build = /^Temurin-((\d+)[\d.]*)\+(\d+)$/.exec(value('IMPLEMENTOR_VERSION') ?? '');
+  if (!build) return null;
+  const [, number, feature, count] = build;
+  const version = `${number}+${count}`;
+  const file = `OpenJDK${feature}U-jdk-sources_${number}_${count}.tar.gz`;
+  const tag = encodeURIComponent(`jdk-${version}`);
+  return {
+    version,
+    file,
+    url: `https://github.com/adoptium/temurin${feature}-binaries/releases/download/${tag}/${file}`,
+    repository: value('SOURCE_REPO'),
+    commit: /git:([0-9a-f]+)/.exec(value('SOURCE') ?? '')?.[1] ?? null,
+  };
+}
+
+/** The text that ships beside the JRE's licences: which build it is and where its source is. */
+export function jreSourceNotice(origin, forja) {
+  return (
+    `Eclipse Temurin ${origin.version}\n\n` +
+    'Forja includes a Java runtime made with jlink from this build of Eclipse Temurin (OpenJDK),\n' +
+    'with no change to its code. It is under the GNU General Public License, version 2, with the Classpath\n' +
+    'Exception; its licences are in the engine/jre/legal folder of the app.\n\n' +
+    'Its complete source code is published with Forja, in the same place as its packages:\n\n' +
+    `  https://github.com/dex-sys/forja/releases/tag/v${forja}\n` +
+    `  ${origin.file}\n\n` +
+    'Eclipse Adoptium publishes the same file:\n\n' +
+    `  ${origin.url}\n` +
+    (origin.repository && origin.commit
+      ? `\nIt was built from commit ${origin.commit} of ${origin.repository}\n`
+      : '')
+  );
+}
+
+/** What electron-builder adds to the app's folder to make the AppImage. */
+const APPIMAGE_OWN = [/^AppRun$/, /^\.DirIcon$/, /^forja\.(desktop|png|svg)$/, /^usr\/share\/icons\/[^.]+\/forja\.(png|svg)$/];
+
+/**
+ * What an AppImage carries that the notices do not cover: a file that is neither the app's nor one
+ * of the few electron-builder adds, or a native binary that is neither Electron's nor the JRE's.
+ * `files` are the paths in the AppImage, `binaries` those of them that are ELF, `app` the paths in
+ * linux-unpacked and `electron` those in Electron's own folder.
+ */
+export function unaccounted({ files, binaries, app, electron }) {
+  const ours = new Set(app);
+  const theirs = new Set(electron);
+  const known = (path) =>
+    path === 'forja' || theirs.has(path) || path.startsWith('resources/engine/jre/');
+  const extra = files.filter((path) => !ours.has(path) && !APPIMAGE_OWN.some((own) => own.test(path)));
+  return [...new Set([...extra, ...binaries.filter((path) => !known(path))])].sort();
+}

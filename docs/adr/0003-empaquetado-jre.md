@@ -62,6 +62,17 @@ desarrollo está OpenJDK 25.
   se empaqueta), el NOTICE de jadx y los avisos de las bibliotecas del motor. La compilación del
   motor falla si distribuye una biblioteca que no figura en ellos. El JRE lleva su carpeta
   `legal/` (GPLv2 con la Classpath Exception).
+- **Código fuente del JRE (#170, 2026-12-28):** la GPLv2 pide el de la compilación exacta que se
+  distribuye. `:server:jre` apunta en `jre/release` de qué Temurin sale, `JRE-SOURCE.txt` lo dice
+  dentro del paquete y `scripts/release/jre-source.mjs` baja el archivo de Adoptium, comprueba su
+  SHA-256 y lo adjunta a la release (unos 120 MB). En un PR solo se comprueba que existe. Con un
+  Java que no sea Temurin, ese paso falla: ese paquete no se puede distribuir.
+- **Lo que añade electron-builder al AppImage (#170):** metía seis bibliotecas (`libindicator`,
+  `libappindicator`, `libgconf-2`, `libnotify`, `libXss`, `libXtst`) con las que Electron no enlaza.
+  No hay opción para quitarlas: `packaging/after-pack.cjs` le da una copia de sus herramientas sin
+  ellas. Lo que arranca el AppImage (AppImageKit, squashfuse, liblzma, `AppRun`) está en los avisos.
+  `scripts/check-appimage.mjs`, dentro de `npm run dist`, falla si aparece un fichero o un binario
+  que no sea de la app, de Electron, del JRE o de ese arranque.
 - **Comprobación en CI:** el AppImage abre un APK en un contenedor Debian 13 sin Java y dentro
   de `unshare -rn`, con nftables contando cualquier intento de conexión
   (`app/scripts/release/`).

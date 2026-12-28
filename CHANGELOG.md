@@ -40,6 +40,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   partes, de 150 en 150 (S3-08).
 
 ### Corregido
+- Los paquetes cumplen con las licencias de lo que llevan dentro (#170): la AppImage ya no incluye seis bibliotecas que
+  Forja no usaba ni mencionaba, el código fuente del Java incluido se publica con cada versión, y "About" dice cuál es.
 - En el manifiesto, las clases internas y las renombradas también llevan a su código (#184).
 - Si el motor se queda sin memoria al abrir un APK, Forja lo dice.
 - Fin y los saltos a una fila lejana del árbol ya funcionan siempre: en algunos paquetes de unas 260 clases la tecla no

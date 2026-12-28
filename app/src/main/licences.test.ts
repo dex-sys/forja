@@ -4,9 +4,12 @@ import { describe, expect, it } from 'vitest';
 import {
   engineComponents,
   joinEntries,
+  jreOrigin,
+  jreSourceNotice,
   licenceAllowed,
   missingFromIndex,
   RULE,
+  unaccounted,
 } from '../../scripts/licences.mjs';
 
 const app = join(__dirname, '..', '..');
@@ -91,6 +94,55 @@ describe('the engine rows', () => {
     expect(() => engineComponents(table('a:b:1  MIT (other)'), lengths)).toThrow('a:b:1');
     expect(() => engineComponents(table('a:b:1  MIT'), lengths)).toThrow('a:b:1');
     expect(() => engineComponents(table('a:b:1 MIT (raung)'), lengths)).toThrow('Cannot read');
+  });
+});
+
+describe('the source of the bundled JRE', () => {
+  const release = (build: string) =>
+    `JAVA_VERSION="25.0.5.1"\nMODULES="java.base"\nIMPLEMENTOR_VERSION="${build}"\n` +
+    'SOURCE=".:git:1513e3f76ff3"\nSOURCE_REPO="https://github.com/adoptium/jdk25u.git"\n';
+
+  it('is the archive of that very build', () => {
+    const origin = jreOrigin(release('Temurin-25.0.5.1+2'));
+    expect(origin).toEqual({
+      version: '25.0.5.1+2',
+      file: 'OpenJDK25U-jdk-sources_25.0.5.1_2.tar.gz',
+      url:
+        'https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/' +
+        'OpenJDK25U-jdk-sources_25.0.5.1_2.tar.gz',
+      repository: 'https://github.com/adoptium/jdk25u.git',
+      commit: '1513e3f76ff3',
+    });
+    const notice = origin && jreSourceNotice(origin, '9.8.7');
+    expect(notice).toContain('Eclipse Temurin 25.0.5.1+2\n');
+    expect(notice).toContain('/dex-sys/forja/releases/tag/v9.8.7\n');
+    expect(notice).toContain('commit 1513e3f76ff3 of');
+  });
+
+  it('is not known for another Java', () => {
+    expect(jreOrigin('JAVA_VERSION="25.0.5.1"\nIMPLEMENTOR="Debian"\n')).toBeNull();
+    expect(jreOrigin(release('Zulu25+1'))).toBeNull();
+  });
+});
+
+describe('what the AppImage carries', () => {
+  const app = ['forja', 'libffmpeg.so', 'resources/app.asar', 'resources/engine/jre/lib/server/libjvm.so'];
+  const own = ['AppRun', '.DirIcon', 'forja.desktop', 'usr/share/icons/hicolor/512x512/apps/forja.png'];
+  const binaries = ['forja', 'libffmpeg.so', 'resources/engine/jre/lib/server/libjvm.so'];
+  const electron = ['electron', 'libffmpeg.so'];
+
+  it('is the app, Electron, the JRE and what starts it', () => {
+    expect(unaccounted({ files: [...app, ...own], binaries, app, electron })).toEqual([]);
+  });
+
+  it('is told when electron-builder or the app brings another library', () => {
+    const lib = 'usr/lib/libindicator.so.7';
+    const files = [...app, ...own, lib];
+    expect(unaccounted({ files, binaries: [...binaries, lib], app, electron })).toEqual([lib]);
+    const native = 'resources/addon.node';
+    expect(
+      unaccounted({ files: [...app, native], binaries: [...binaries, native], app: [...app, native], electron }),
+    ).toEqual([native]);
   });
 });
 

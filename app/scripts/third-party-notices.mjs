@@ -4,6 +4,8 @@
 // - THIRD-PARTY-NOTICES.txt: the npm packages bundled in the app's JavaScript, each with its
 //   licence text, then the fonts. The packages come from build/bundled/*.json, written by the
 //   bundledPackages plugin of electron.vite.config.ts: what ships, nothing more, nothing less.
+//   Last, what starts the AppImage (packaging/appimage).
+// - JRE-SOURCE.txt: which Java ships and where its source is, if engine/server/build/jre is there.
 // - engine/: the engine's notices (engine/licenses), jadx's NOTICE among them.
 // - index.json: what the app's "About" lists (S3-10): each component, and where its licence
 //   text is in the files above.
@@ -14,7 +16,14 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { engineComponents, joinEntries, licenceAllowed, missingFromIndex } from './licences.mjs';
+import {
+  engineComponents,
+  jreOrigin,
+  jreSourceNotice,
+  joinEntries,
+  licenceAllowed,
+  missingFromIndex,
+} from './licences.mjs';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = join(app, '..');
@@ -35,6 +44,14 @@ const FONTS = [
     'LICENSE-DejaVu.txt',
     'Bitstream-Vera',
   ],
+];
+
+/** What electron-builder puts in the AppImage to start it. check-appimage.mjs checks the version. */
+const APPIMAGE = [
+  ['AppImageKit runtime', 'MIT', 'LICENSE-AppImageKit.txt', 'effcebc'],
+  ['squashfuse', 'BSD-2-Clause', 'LICENSE-squashfuse.txt', '0.1.100'],
+  ['liblzma', 'public domain', null, null],
+  ['electron-builder AppRun', 'MIT', 'LICENSE-electron-builder.txt', null],
 ];
 
 function bundledPackages() {
@@ -83,6 +100,16 @@ const fonts = FONTS.map(([name, licence, file, spdx]) => {
   };
 });
 
+const appimage = APPIMAGE.map(([name, licence, file, version]) => {
+  const text = file
+    ? readFileSync(join(app, 'packaging', 'appimage', file), 'utf8').trim()
+    : 'liblzma, of XZ Utils (https://tukaani.org/xz), is in the public domain. By Lasse Collin and others.';
+  return {
+    component: { id: `appimage:${name}`, group: 'app', name, version, licence },
+    text: `${name}${version ? ` ${version}` : ''} (${licence}), in the AppImage only\n\n${text}\n`,
+  };
+});
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'engine'), { recursive: true });
 copyFileSync(join(repo, 'LICENSE'), join(out, 'LICENSE'));
@@ -94,12 +121,22 @@ for (const f of readdirSync(join(repo, 'engine', 'licenses'))) {
 const header =
   `Forja: third-party software in the app\n${'='.repeat(38)}\n\n` +
   'The app bundles, in its JavaScript, the npm packages below, each followed by its licence;\n' +
-  'then the fonts it ships. The engine\'s libraries are in engine/THIRD-PARTY-NOTICES.txt,\n' +
+  'then the fonts it ships and what starts the AppImage. The engine\'s libraries are in engine/THIRD-PARTY-NOTICES.txt,\n' +
   'the JRE\'s licences in the engine/jre/legal folder of the app, and Electron\'s and\n' +
   'Chromium\'s in LICENSE.electron.txt and LICENSES.chromium.html beside its executable.\n';
-const entries = [...packages, ...fonts];
+const entries = [...packages, ...fonts, ...appimage];
 const { text, spans } = joinEntries(header, entries.map((e) => e.text));
 writeFileSync(join(out, 'THIRD-PARTY-NOTICES.txt'), text);
+
+// Absent when only the app was built, as for its tests; `npm run dist` needs it.
+const jreRelease = join(repo, 'engine', 'server', 'build', 'jre', 'release');
+const jre = existsSync(jreRelease) ? jreOrigin(readFileSync(jreRelease, 'utf8')) : null;
+if (jre) {
+  const { version } = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'));
+  writeFileSync(join(out, 'JRE-SOURCE.txt'), jreSourceNotice(jre, version));
+} else if (existsSync(jreRelease)) {
+  console.warn('third-party-notices: the JRE is not Eclipse Temurin; do not distribute this build.');
+}
 
 const read = (file) => readFileSync(join(out, file), 'utf8');
 const whole = (file) => ({ file, from: 0, to: read(file).length });
@@ -120,6 +157,18 @@ const components = [
     licence: read('LICENSE').length,
     jadxNotice: read('engine/jadx-NOTICE.txt').length,
   }),
+  ...(jre
+    ? [
+        {
+          id: 'jre:source',
+          group: 'jre',
+          name: 'Eclipse Temurin',
+          version: jre.version,
+          licence: 'GPL-2.0-only WITH Classpath-exception-2.0',
+          parts: [whole('JRE-SOURCE.txt')],
+        },
+      ]
+    : []),
 ];
 // Two copies of one version are one row.
 const listed = [...new Map(components.map((c) => [c.id, c])).values()];

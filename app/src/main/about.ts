@@ -33,7 +33,7 @@ const CHROMIUM_FILE = 'LICENSES.chromium.html';
 export const CHROMIUM_ID = 'electron:chromium';
 const MAX_TEXT = 1024 * 1024;
 const MAX_ID = 300;
-const INDEX_GROUPS: readonly string[] = ['forja', 'app', 'font', 'engine'];
+const INDEX_GROUPS: readonly string[] = ['forja', 'app', 'font', 'engine', 'jre'];
 
 /** `about:licence` and `about:show-in-folder` take one component id. */
 export function parseLicenceArgs(args: readonly unknown[]): [string] {

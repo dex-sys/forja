@@ -5,7 +5,8 @@ Comment:
  The package also carries Electron and Chromium (/opt/Forja/LICENSE.electron.txt and
  /opt/Forja/LICENSES.chromium.html), jadx and the other libraries of the engine, the npm
  packages and fonts of the app (/opt/Forja/resources/licenses) and a Java runtime
- (/opt/Forja/resources/engine/jre/legal), each under its own licence.
+ (/opt/Forja/resources/engine/jre/legal), each under its own licence. Where the source code
+ of that Java runtime is: /opt/Forja/resources/licenses/JRE-SOURCE.txt.
 
 Files: *
 Copyright: 2026 The Forja Authors
