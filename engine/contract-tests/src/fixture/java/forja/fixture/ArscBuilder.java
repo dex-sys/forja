@@ -17,7 +17,7 @@ import java.util.Map;
  */
 public final class ArscBuilder {
 
-    private static final List<String> TYPES = List.of("string", "plurals", "array");
+    private final List<String> types = new ArrayList<>(List.of("string", "plurals", "array"));
 
     /** The quantities of a plural, as the attributes' ids the table names them by. */
     private static final Map<String, Integer> QUANTITIES =
@@ -49,6 +49,12 @@ public final class ArscBuilder {
         return put(0, locale, name, new Value(value, null));
     }
 
+    /** Another name for the type of the strings: a table can call it anything. */
+    public ArscBuilder stringType(String name) {
+        types.set(0, name);
+        return this;
+    }
+
     /** A plural, by quantity ({@code one}, {@code other}…), in the order given. */
     public ArscBuilder plural(String locale, String name, Map<String, String> byQuantity) {
         var items = new ArrayList<Map.Entry<Integer, String>>();
@@ -77,32 +83,32 @@ public final class ArscBuilder {
         strings.clear();
         pool.clear();
         var keys = new ArrayList<String>();
-        var types = new ByteArrayOutputStream();
-        for (int t = 0; t < TYPES.size(); t++) {
+        var chunks = new ByteArrayOutputStream();
+        for (int t = 0; t < types.size(); t++) {
             int count = names.get(t).size();
             if (count == 0) continue;
             int firstKey = keys.size();
             keys.addAll(names.get(t));
             ByteBuffer spec = chunk(0x0202, 16, 16 + 4 * count);
             spec.put((byte) (t + 1)).put((byte) 0).putShort((short) 0).putInt(count);
-            types.writeBytes(spec.array());
+            chunks.writeBytes(spec.array());
             for (var config : values.get(t).entrySet()) {
-                types.writeBytes(type(t + 1, config.getKey(), count, firstKey, config.getValue()));
+                chunks.writeBytes(type(t + 1, config.getKey(), count, firstKey, config.getValue()));
             }
         }
         byte[] global = stringPool(strings);
-        byte[] typeNames = stringPool(TYPES);
+        byte[] typeNames = stringPool(types);
         byte[] keyNames = stringPool(keys);
         int header = 288;
         ByteBuffer pack =
-                chunk(0x0200, header, header + typeNames.length + keyNames.length + types.size());
+                chunk(0x0200, header, header + typeNames.length + keyNames.length + chunks.size());
         pack.putInt(0x7f);
         byte[] name = packageName.getBytes(StandardCharsets.UTF_16LE);
         pack.put(name, 0, Math.min(name.length, 254));
         pack.position(8 + 4 + 256);
-        pack.putInt(header).putInt(TYPES.size());
+        pack.putInt(header).putInt(types.size());
         pack.putInt(header + typeNames.length).putInt(keys.size()).putInt(0);
-        pack.put(typeNames).put(keyNames).put(types.toByteArray());
+        pack.put(typeNames).put(keyNames).put(chunks.toByteArray());
         ByteBuffer table = chunk(0x0002, 12, 12 + global.length + pack.capacity());
         table.putInt(1).put(global).put(pack.array());
         return table.array();

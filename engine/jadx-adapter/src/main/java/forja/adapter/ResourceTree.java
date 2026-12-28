@@ -16,9 +16,12 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -57,6 +60,15 @@ final class ResourceTree {
     private static final Comparator<String> BY_NAME =
             String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder());
 
+    /**
+     * The most folders and characters of a path. An APK can name thousands, and each folder keeps
+     * its whole path.
+     */
+    static final int MAX_DEPTH = 32;
+
+    static final int MAX_PATH = 1024;
+    private static final int MAX_NAME = 255;
+
     /** A file: one of the APK's, or a {@code res/values} file jadx made from the table. */
     private record Entry(
             String path, String type, @Nullable ResourceFile file, @Nullable ResContainer text) {}
@@ -83,15 +95,22 @@ final class ResourceTree {
         }
     }
 
-    private record Built(Folder root, Map<String, Folder> folders, Map<String, Entry> files) {}
+    /** {@code tooLarge}: the paths of the tables left out for the size of their text. */
+    private record Built(
+            Folder root,
+            Map<String, Folder> folders,
+            Map<String, Entry> files,
+            Set<String> tooLarge) {}
 
     private final JadxDecompiler jadx;
     private final Predicate<String> isClass;
+    private final ResourceDecoder decoder;
     private volatile @Nullable Built built;
 
     ResourceTree(JadxDecompiler jadx, Predicate<String> isClass) {
         this.jadx = jadx;
         this.isClass = isClass;
+        this.decoder = new ResourceDecoder(jadx);
     }
 
     boolean isEmpty() {
@@ -242,8 +261,8 @@ final class ResourceTree {
 
     /** The app's package in the Manifest; {@code ""} without one that can be read. */
     String manifestPackage() {
-        if (!built().files.containsKey(MANIFEST)) return "";
         try {
+            if (!built().files.containsKey(MANIFEST)) return "";
             String code = content(NodeIds.ofResource(MANIFEST)).code();
             return code == null ? "" : ManifestAnnotations.packageName(code);
         } catch (RuntimeException | StackOverflowError e) {
@@ -307,13 +326,21 @@ final class ResourceTree {
             case ResourceType.IMAGE -> image(nodeId, e, file, size);
             case ResourceType.TEXT, ResourceType.JSON, ResourceType.OTHER ->
                     maybeText(nodeId, e, file, size);
-            default -> described(nodeId, e.type, size, false);
+            default ->
+                    built().tooLarge.contains(e.path)
+                            ? tooLarge(nodeId, e.type, size)
+                            : described(nodeId, e.type, size, false);
         };
     }
 
     private ResourceContentResult xml(String nodeId, Entry e, ResourceFile file, long size) {
         if (size > TEXT_LIMIT) return described(nodeId, e.type, size, true);
-        ResContainer c = file.loadContent();
+        ResContainer c;
+        try {
+            c = decoder.xml(file, TEXT_LIMIT);
+        } catch (ResourceDecoder.TooLargeException tooLarge) {
+            return tooLarge(nodeId, e.type, size);
+        }
         if (c.getDataType() != ResContainer.DataType.TEXT) return maybeText(nodeId, e, file, size);
         String code = unixLines(c.getText().getCodeStr());
         // Decoded, binary XML is several times its size in the APK: the limit is on the text.
@@ -405,6 +432,11 @@ final class ResourceTree {
                 null,
                 null,
                 null);
+    }
+
+    /** What was not decoded whole: of its text it is only known that it goes past the limit. */
+    private static ResourceContentResult tooLarge(String nodeId, String type, long size) {
+        return described(nodeId, type, Math.max(size, TEXT_LIMIT + 1), true);
     }
 
     private static ResourceContentResult described(
@@ -596,22 +628,31 @@ final class ResourceTree {
         var folders = new java.util.HashMap<String, Folder>();
         var files = new java.util.HashMap<String, Entry>();
         folders.put("", root);
+        var tooLarge = new java.util.HashSet<String>();
+        var budget = ResourceDecoder.forTables();
         for (ResourceFile file : files()) {
             String type = typeOf(file);
             ResContainer table = null;
             if (type.equals(ResourceType.TABLE)) {
                 try {
-                    table = file.loadContent();
+                    table = decoder.table(file, budget);
                     for (ResContainer sub : table.getSubFiles()) {
                         if (sub.getDataType() == ResContainer.DataType.TEXT) {
                             add(
                                     root,
                                     folders,
                                     files,
-                                    new Entry(clean(sub.getName()), ResourceType.XML, null, sub));
+                                    new Entry(
+                                            valuesPath(sub.getName()),
+                                            ResourceType.XML,
+                                            null,
+                                            sub));
                         }
                     }
                 } catch (RuntimeException e) {
+                    if (e instanceof ResourceDecoder.TooLargeException) {
+                        tooLarge.add(clean(file.getDeobfName()));
+                    }
                     log.warn("jadx could not decode {}", file.getOriginalName(), e);
                     table = null;
                 }
@@ -625,16 +666,67 @@ final class ResourceTree {
             add(root, folders, files, new Entry(clean(file.getDeobfName()), type, file, text));
         }
         root.countFiles();
-        return new Built(root, folders, files);
+        return new Built(root, folders, files, tooLarge);
     }
 
     /** A path with no empty, `.` or `..` parts: only a name in the tree, never a file written. */
-    private static String clean(String path) {
+    static String clean(String path) {
         var parts = new ArrayList<String>();
         for (String part : path.replace('\\', '/').split("/")) {
             if (!part.isEmpty() && !part.equals(".") && !part.equals("..")) parts.add(part);
         }
-        return String.join("/", parts);
+        String whole = String.join("/", parts);
+        if (parts.size() <= MAX_DEPTH && whole.length() <= MAX_PATH) return whole;
+        return shortened(parts, whole);
+    }
+
+    /**
+     * The first folders and the name, which is what the user looks for. The hash of the whole path
+     * stands for the rest, so that no file takes the place of another.
+     */
+    private static String shortened(List<String> parts, String whole) {
+        String name = end(parts.getLast(), MAX_NAME);
+        var out = new StringBuilder();
+        for (String folder : parts.subList(0, Math.min(parts.size() - 1, MAX_DEPTH - 2))) {
+            if (out.length() + folder.length() > MAX_PATH - MAX_NAME - 32) break;
+            out.append(folder).append('/');
+        }
+        return out.append('…').append(hash(whole)).append('/').append(name).toString();
+    }
+
+    /**
+     * The path of a file jadx made from the table: a folder of {@code res} and a name, which is the
+     * one the table gives a type, whatever it has in it.
+     */
+    static String valuesPath(String path) {
+        int folder = path.indexOf('/', path.indexOf('/') + 1);
+        String name = path.substring(folder + 1);
+        String flat = name.replace('/', '_').replace('\\', '_');
+        if (folder < 0 || flat.equals(name)) return clean(path);
+        // Another type may have the flat name as its own.
+        return clean(
+                path.substring(0, folder + 1) + "…" + hash(name) + "_" + end(flat, MAX_NAME / 2));
+    }
+
+    /** The last characters of a name, where its extension is; none of them cut in two. */
+    private static String end(String name, int length) {
+        if (name.length() <= length) return name;
+        int from = name.length() - length;
+        if (Character.isLowSurrogate(name.charAt(from))) from++;
+        return "…" + name.substring(from);
+    }
+
+    private static String hash(String text) {
+        return sha256(text).substring(0, 16);
+    }
+
+    private static String sha256(String text) {
+        try {
+            byte[] bytes = text.getBytes(StandardCharsets.UTF_16LE);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e); // every JVM has it
+        }
     }
 
     private static void add(
