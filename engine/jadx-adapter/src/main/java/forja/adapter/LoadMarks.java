@@ -172,9 +172,7 @@ final class LoadMarks {
     private static void sayOpened(AttrNode node, AccessInfo was, AccessInfo now) {
         if (was == now || was.getVisibility().rawValue() == now.getVisibility().rawValue()) return;
         JadxCommentsAttr.add(
-                node,
-                CommentsLevel.INFO,
-                "Access modifiers changed from: " + was.visibilityName());
+                node, CommentsLevel.INFO, "Access modifiers changed from: " + was.visibilityName());
     }
 
     /** How many classes, methods and fields have marks (for tests and diagnostics). */
