@@ -447,11 +447,19 @@ Fuera: notas en recursos o en el manifiesto, en los bloques del grafo de flujo y
    cierran y el foco vuelve donde estaba.
 2. Tamaño de la fuente del código (de 11 a 24 px), interlineado y ligaduras: se ven al momento, un clic cae en su
    línea y siguen ahí al volver a abrir Forja.
-3. Memoria del motor: automática o a elegir hasta el 75 % de la RAM. Vale para el siguiente APK que se abra y para
-   «Restart engine»; el APK abierto no se toca.
-4. Un `settings.json` roto da los valores por defecto. Si un cambio no se puede guardar, se dice.
-5. **Pendiente:** desofuscación, nivel de comentarios y mostrar código inconsistente, con "Reopen now".
-6. Todo con el teclado y sin violaciones nuevas de axe.
+3. Desofuscar nombres, nivel de los comentarios de jadx y mostrar código inconsistente, con los nombres que jadx da
+   a sus opciones en el código. Por defecto, todo queda como estaba. Los paquetes, el smali y los *hooks* de Frida
+   conservan los nombres del APK.
+4. Memoria del motor: automática o a elegir hasta el 75 % de la RAM.
+5. Las opciones de jadx y la memoria valen al abrir un APK. Si el que hay se abrió con otras, lo dice y "Reopen now"
+   lo vuelve a abrir: siguen las notas, los marcadores, los nombres y las pestañas; las búsquedas, los grafos y lo que
+   se podía deshacer, no. «Restart engine» usa la memoria nueva y las opciones de jadx con que se abrió.
+6. Un `settings.json` roto da los valores por defecto, uno a uno. Si un cambio no se puede guardar, se dice.
+7. Los nombres de un `.jobf` que venga junto al APK no se leen.
+8. Todo con el teclado y sin violaciones nuevas de axe.
+
+Fuera: opciones por proyecto, tema, fuente de la interfaz, teclas a elegir, longitud de los nombres y "Restore
+defaults".
 
 ### S3-13 · Criterios de aceptación
 
