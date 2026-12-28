@@ -6,6 +6,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Qué es un símbolo** (S2-13): con el ratón medio segundo sobre un nombre del código, o con I en el cursor, sale la
+  firma de la clase, el método o el campo, en Java y en smali. Si tiene otro nombre en el APK, también lo dice. De un
+  parámetro o una variable enseña la línea que lo declara. Esc cierra solo la ventanita.
 - **React Native y Hermes** (S3-14, segunda parte): "Search the APK", con Resources marcado, encuentra las cadenas y los
   nombres de función de un bundle Hermes, y un resultado abre su tabla en esa fila. Los grafos de llamadas dicen qué
   método puede llamar JavaScript («JavaScript may call it») y cuál lo llama («It calls JavaScript»).

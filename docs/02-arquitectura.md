@@ -230,7 +230,8 @@ las referencias `R` siguen con el nombre del APK. Protocolo 0.20.
 (modificadores, tipos sin paquete y la clase de un miembro). Protocolo 0.22.
 - **La escribe el adaptador** (`Headers`) con lo que jadx cargó, sin decompilar. Los tipos llevan el nombre que
   enseña la app, así que una clase renombrada sale con el nuevo. Es para leerla: no tiene por qué compilar, y no
-  lleva `throws`, los parámetros de tipo de una clase o método ni los nombres de los parámetros.
+  lleva `throws`, los parámetros de tipo de una clase o método ni los nombres de los parámetros. Los tipos anidados se
+  cortan a partir del noveno nivel: los escribe el APK, y puede anidar miles.
 - **La app no la guarda:** la pide cada vez, y tras un renombrado no queda nada viejo. El nombre del APK lo saca
   del id (`code/symbol-info.ts`) y solo lo enseña si es otro.
 - **De un parámetro o variable** la app enseña la línea que lo declara, sin preguntar al motor.
