@@ -69,6 +69,7 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-24 | **La paleta enseña las acciones de los menús,** y las que ahora no se pueden hacer, al final y atenuadas | Esconderlas: parecería que no existen. Meter clases y ficheros recientes: para eso están Ctrl+N y el menú File | `menu/palette-rows.ts` |
 | 2026-12-24 | **Sin caché en disco por ahora,** aunque la historia la pedía | Hacerla ya: el PO decidió «nada en disco» el 2026-12-22, y dejar en el equipo el código de un APK confidencial es decisión suya | [rendimiento](../rendimiento.md) |
 | 2026-12-24 | **#34 se entrega en dos partes.** Primera: medir y ahorrar memoria en el motor. Segunda: las pausas del árbol | Esperar a tenerlo todo: los 300 MB de Element ya sirven, y el árbol toca lo mismo que renombrar | #34 sigue abierto |
+| 2026-12-28 | **Partes de 150 filas,** y si el usuario elige otra fila mientras llegan, manda su elección | 300 filas: pausas algo mayores en Binary Eye. Un árbol propio: es rehacer el teclado y la accesibilidad | `tree-store.ts`, `ClassTree.tsx` |
 
 ## Seguimiento
 
@@ -92,3 +93,4 @@ La fila de #36 está en el [Sprint 3](sprint-3.md#seguimiento), que es donde se 
 | 2026-12-28 | Límites al decodificar recursos (RNF-18), mantenimiento | Hecho | Un fichero pequeño cuyo texto sería enorme ya no agota la memoria ni cuelga el motor. Las tablas de los tres APK del corpus usan como mucho una quinta parte del límite. |
 | 2026-12-28 | #169, mantenimiento | Hecho | El clic derecho, los atajos y la barra de menús ya no cuelgan la ventana en una clase `package-info`. |
 | 2026-12-28 | #96 React Native y Hermes, 2.ª parte | Hecho | La búsqueda global encuentra las cadenas y funciones de un bundle Hermes y abre su tabla en esa fila ([captura](screens/sprint-4/s3-14-search.png)). Los grafos marcan dónde Java pasa a JavaScript y al revés ([captura](screens/sprint-4/s3-14-calls.png)). Probado con un APK propio, no con una app React Native de terceros. |
+| 2026-12-28 | #34 Rendimiento, 2.ª parte | Hecho | Las filas del árbol y del filtro llegan de 150 en 150. En Binary Eye la peor pausa al abrir el paquete mayor baja de 166 a 55 ms, y al quitar el filtro, de 196 a 85; en NewPipe solo mejora filtrar. **RNF-01 sigue sin cumplirse del todo** ([cifras](../rendimiento.md)). Arreglado de paso: la tecla Fin no hacía nada en algunos paquetes. |

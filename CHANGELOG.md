@@ -23,8 +23,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ### Cambiado
 - Forja usa menos memoria con un APK abierto: 300 MB menos en Element, un 19 %.
+- Abrir un paquete de miles de clases, filtrar el árbol y quitar el filtro paran menos la ventana: las filas llegan por
+  partes, de 150 en 150 (S3-08).
 
 ### Corregido
+- Fin y los saltos a una fila lejana del árbol ya funcionan siempre: en algunos paquetes de unas 260 clases la tecla no
+  hacía nada (#34).
 - Un APK con recursos dañados o hechos a propósito ya no puede parar ni colgar el motor al filtrar el árbol, buscar
   o abrir el Manifest: lo que ocuparía demasiado se descarta y se dice.
 - La ventana ya no se cuelga con el clic derecho, los atajos o la barra de menús en una clase `package-info` (#169).
