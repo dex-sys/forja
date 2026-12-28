@@ -63,6 +63,10 @@ chmod +x Forja-0.3.0-x86_64.AppImage
 Pide además haber iniciado sesión con cualquier cuenta de GitHub (`gh auth login`).
 `sha256sum` funciona con lo que trae el sistema.
 
+A partir de la 0.4.0, cada release adjunta también el código fuente del Java que incluye
+(`OpenJDK…-jdk-sources_….tar.gz`). Es el archivo de Eclipse Adoptium, sin tocar: está en
+`SHA256SUMS`, y no lleva la atestación porque no lo compilamos nosotros.
+
 Forja no se conecta a nada. Antes de publicarse, cada release abre un APK en un Debian 13 sin
 Java y sin red, con el AppImage y con el `.deb` instalado, y la publicación se cancela si algo
 intenta conectarse ([`app/scripts/release`](app/scripts/release)).

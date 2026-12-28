@@ -105,7 +105,8 @@ const appimage = APPIMAGE.map(([name, licence, file, version]) => {
     ? readFileSync(join(app, 'packaging', 'appimage', file), 'utf8').trim()
     : 'liblzma, of XZ Utils (https://tukaani.org/xz), is in the public domain. By Lasse Collin and others.';
   return {
-    component: { id: `appimage:${name}`, group: 'app', name, version, licence },
+    // The .deb shares this inventory.
+    component: { id: `appimage:${name}`, group: 'app', name: `${name} (AppImage only)`, version, licence },
     text: `${name}${version ? ` ${version}` : ''} (${licence}), in the AppImage only\n\n${text}\n`,
   };
 });

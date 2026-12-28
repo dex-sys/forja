@@ -72,8 +72,9 @@ jobs:
       - name: SHA256SUMS
         working-directory: app/release
         run: |
-          shopt -s nullglob
-          sha256sum Forja-*.AppImage forja_*.deb OpenJDK*-jdk-sources_*.tar.gz | tee SHA256SUMS
+          set -o pipefail
+          mapfile -t source < <(compgen -G 'OpenJDK*-jdk-sources_*.tar.gz') # Only on a tag.
+          sha256sum Forja-*.AppImage forja_*.deb "${source[@]}" | tee SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: appimage

@@ -555,11 +555,13 @@ escribe, y la ventana nunca conoce la ruta.
 ficheros de texto, un `index.json` (`format: 1`): cada componente con su versión, su licencia y dónde está su
 texto (fichero y desplazamientos en caracteres), sin duplicarlo. Las filas del motor salen de la tabla de
 `engine/licenses/THIRD-PARTY-NOTICES.txt`; las del JRE y de Electron las añade el proceso principal al leer
-sus carpetas.
+sus carpetas. Dos cosas más van en el índice (#170): qué Temurin es el JRE y dónde está su código
+(`JRE-SOURCE.txt`, fila `jre:source`) y lo que arranca el AppImage.
 - **La comprobación de licencias (RNF-19)** es el mismo script: cada paquete npm del bundle tiene que estar en
   la lista permitida de `scripts/licences.mjs` (MIT, ISC, BSD, Apache-2.0, OFL-1.1…; en SPDX, `OR` pasa con un
   lado y `AND` con los dos), y cada biblioteca del motor tiene que traer su texto. Corre en `npm run dist`, así
-  que lo exige el job obligatorio `package` de CI.
+  que lo exige el job obligatorio `package` de CI. Al final, `scripts/check-appimage.mjs` abre el AppImage y
+  falla si lleva un fichero o un binario que los avisos no cubren (ADR-0003).
 - **El renderer manda ids, nunca rutas** (`about:licences`, `about:licence`, `about:show-in-folder`): el proceso
   principal solo lee lo que ha listado, dentro de carpetas fijas (los enlaces se resuelven) y hasta 1 MB. El
   HTML de Chromium no se muestra: solo se abre su carpeta.
@@ -643,7 +645,7 @@ en los hooks de Frida, que necesitan precisamente los nombres de runtime.
 | `engine` | `./gradlew build`: compila, Spotless, tests unitarios, ArchUnit (regla de que solo `jadx-adapter` importe `jadx.*`) y tests de contrato |
 | `app` | `npm ci`, ESLint, `tsc --noEmit`, Vitest y build |
 | `e2e` | Playwright para Electron en *headless* **y sin red** (`unshare -rn`): recorre los flujos principales con un APK propio, audita la accesibilidad con axe-core, falla si algo intenta conectarse y guarda capturas como artefactos |
-| `package` | `npm run dist`: el inventario de licencias falla ante un paquete npm no permitido o un texto que falta |
+| `package` | `npm run dist`: el inventario de licencias falla ante un paquete npm no permitido o un texto que falta, y `check-appimage.mjs`, ante algo en el AppImage que no esté en él. Comprueba que el código fuente del JRE se puede bajar |
 | `release` (al etiquetar) | electron-builder → AppImage y, desde el S3, .deb (`dpkg-deb`), JRE con jlink y GitHub Release |
 
 ## 7. ADRs

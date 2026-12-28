@@ -1,5 +1,6 @@
 // The licence inventory of "About Forja" (S3-10, RF-52): what build/licenses/index.json lists
-// (scripts/third-party-notices.mjs), plus the JRE's and Electron's files, read from fixed folders.
+// (scripts/third-party-notices.mjs; where the JRE's source is, too), plus the JRE's and Electron's
+// files, read from fixed folders.
 // The renderer names a component by its id, never by a path. Free of Electron, so it is tested.
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
