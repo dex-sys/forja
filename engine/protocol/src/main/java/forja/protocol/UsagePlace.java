@@ -13,6 +13,20 @@ import java.util.List;
  * @param to where it ends in {@code text}
  * @param oddNames in a line of Java, where the names with non-ASCII characters are in {@code text},
  *     outside strings, chars and comments (S2-21); null if none
+ * @param table in a Hermes file (S3-14), the table the match is in, {@link #STRINGS} or {@link
+ *     #FUNCTIONS}: {@code line} is then the row's index in it, from 0, and {@code start} and {@code
+ *     end} are offsets in the string or the name; null in a text
  */
 public record UsagePlace(
-        int start, int end, int line, String text, int from, int to, List<Range> oddNames) {}
+        int start,
+        int end,
+        int line,
+        String text,
+        int from,
+        int to,
+        List<Range> oddNames,
+        String table) {
+
+    public static final String STRINGS = "strings";
+    public static final String FUNCTIONS = "functions";
+}

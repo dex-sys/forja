@@ -5,7 +5,7 @@ import { EditorView } from '@codemirror/view';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { matches } from '../shortcuts/shortcuts';
 import { cx } from '../ui/cx';
-import { deepActiveElement } from '../ui/focus';
+import { deepActiveElement, focusBack } from '../ui/focus';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import {
   codeState,
@@ -16,6 +16,7 @@ import {
   type CallGraphTarget,
   type FlowTarget,
   type CodeDocument,
+  type SymbolRequest,
 } from './code-editor';
 import {
   annotationAt,
@@ -199,6 +200,8 @@ interface CodeViewProps {
   readonly onCallGraph: (target: CallGraphTarget) => void;
   /** Copy the Frida hook of a method, or say why not (S3-06). */
   readonly onFridaHook: (target: CallGraphTarget) => void;
+  /** What a symbol is, for its tip (S2-13). */
+  readonly describe: (id: string) => SymbolRequest;
   /** Show this file's strings as a table (S2-11); absent for any other code. */
   readonly onShowTable?: (() => void) | undefined;
   /** A jump within this code, about to happen (S2-03): `at` is where the caret goes. */
@@ -235,6 +238,7 @@ export function CodeView({
   onCalls,
   onCallGraph,
   onFridaHook,
+  describe,
   onJump,
   find,
   findOpenStep,
@@ -312,6 +316,7 @@ export function CodeView({
     onCalls,
     onCallGraph,
     onFridaHook,
+    describe,
     onJump,
     onFindStatus,
     onCloseFind,
@@ -332,6 +337,7 @@ export function CodeView({
       onCalls,
       onCallGraph,
       onFridaHook,
+      describe,
       onJump,
       onFindStatus,
       onCloseFind,
@@ -559,6 +565,7 @@ export function CodeView({
     findMoved: (current) => {
       report(current);
     },
+    describe: (id) => latest.current.describe(id),
     openMenu: ({ definition, usages, trace, flow, calls, callGraph, fridaHook, rename, note, bookmark, canCopy, x, y }) => {
       const box = frame.current?.getBoundingClientRect();
       if (!box) return;
@@ -789,7 +796,7 @@ export function CodeView({
             copy: () => {
               const before = deepActiveElement();
               copySelection(current);
-              before?.focus({ preventScroll: true });
+              if (before) focusBack(before);
             },
           }),
           ...(latest.current.notes && {

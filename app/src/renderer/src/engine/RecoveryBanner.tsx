@@ -9,7 +9,7 @@ import { areaOf } from '../shortcuts/useAreaKeys';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { iconProps } from '../ui/cx';
-import { deepActiveElement } from '../ui/focus';
+import { deepActiveElement, focusBack } from '../ui/focus';
 import { NamedIn } from '../ui/OddName';
 import styles from './EngineBanner.module.css';
 
@@ -43,7 +43,7 @@ function useFocusBack() {
       const to = home?.isConnected
         ? home
         : document.querySelector<HTMLElement>('[role=tab][aria-selected=true]');
-      to?.focus({ preventScroll: true });
+      if (to) focusBack(to);
     };
   }, []);
   return banner;

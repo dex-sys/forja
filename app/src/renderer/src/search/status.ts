@@ -53,6 +53,7 @@ function summary(run: RunState): string {
   if (run.phase === 'stopped') parts.push(text.stopped);
   if (run.phase === 'capped') parts.push(text.capped(formatCount(MAX_PLACES)));
   if (run.failed > 0) parts.push(text.failedItems(formatCount(run.failed)));
+  if (run.partial > 0) parts.push(text.partialItems(run.partial, formatCount(run.partial)));
   return parts.join(' ');
 }
 

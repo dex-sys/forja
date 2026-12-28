@@ -187,6 +187,7 @@ export const strings = {
       previousBookmark: 'Previous bookmark',
       undo: 'Undo the last note, bookmark or rename',
       redo: 'Redo the note, bookmark or rename',
+      symbolInfo: 'Show information about the symbol',
       rename: 'Rename the symbol at the caret',
       renameInTree: 'Rename the selected class',
       notes: 'Show the notes panel',
@@ -431,6 +432,14 @@ export const strings = {
     closeTab: 'Close',
     /** CodeMirror's go to line (Ctrl+Alt+G), by the phrases it asks for. */
     phrases: { 'Go to line': 'Go to line', go: 'Go', close: 'Close' },
+    /** The tip of a symbol (S2-13). */
+    symbol: {
+      inApk: (name: string) => `In the APK: ${name}`,
+      declaredOn: (line: number) => `Declared on line ${String(line)}`,
+      noSignature: 'Signature not available',
+      noDeclaration: 'Its declaration is not in this code',
+      none: 'No class, method, field or variable of the APK here',
+    },
     /** The context menu of the code (S2-02). */
     menu: {
       label: 'Code actions',
@@ -655,6 +664,8 @@ export const strings = {
     stopped: 'Stopped.',
     capped: (n: string) => `Stopped at ${n} results. Narrow the query to see the rest.`,
     failedItems: (n: string) => `${n} could not be searched.`,
+    partialItems: (n: number, count: string) =>
+      `${count} Hermes ${n === 1 ? 'file was' : 'files were'} searched only in part.`,
     failed: (error: string) => `The search failed: ${error}`,
     intro: 'Search the names, the code and the resources of this APK.',
     introHint: 'Type what to look for and press Enter.',
@@ -662,6 +673,8 @@ export const strings = {
       'Check the spelling, turn off Match case or Whole word, or search in more places.',
     moreInClass: (n: string) => `${n} more in this class`,
     moreInFile: (n: string) => `${n} more in this file`,
+    oldNames: 'Names have changed since this search',
+    again: 'Search again',
   },
   /** The trace of a value (S3-16): the graph in a tab. */
   trace: {
@@ -705,6 +718,10 @@ export const strings = {
     notFound: 'This value could not be found in the bytecode.',
     notFoundHint: 'Try another place where the code uses it.',
     failed: (error: string) => `The trace failed: ${error}`,
+    /** A rename after it was traced (#163). */
+    oldNames: 'Names have changed since this trace.',
+    newNames: 'Show the new names',
+    moved: 'Trace the value again from the code.',
     placeFailed: (error: string) => `Could not show it in the code: ${error}`,
     noOthers: {
       both: 'No other function was found that this value comes from or goes to.',
@@ -847,6 +864,8 @@ export const strings = {
       outsideCaller: 'Android or a library calls it',
       shared: 'one of many that a call may run',
       cut: 'has calls not shown',
+      fromJavaScript: 'JavaScript may call it',
+      toJavaScript: 'It calls JavaScript',
       many: (n: number) => `${String(n)} implementations`,
     },
     functions: (n: number, count: string) => `${count} ${n === 1 ? 'function' : 'functions'}.`,
@@ -1060,6 +1079,8 @@ export const strings = {
     early: 'Nothing copied yet: the file is still being read. Copy again once it is all here.',
     failed: (error: string) => `The file could not be read: ${error}`,
     unfinished: 'The file was not all read.',
+    /** A result of the search: a row of one of the tables. */
+    row: { strings: (n: string) => `String ${n}`, functions: (n: string) => `Function ${n}` },
   },
   /** A file of the APK that is not text (S2-10): its image, or a card that says what it is. */
   resource: {

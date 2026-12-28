@@ -74,6 +74,8 @@ export class EgoStore {
   readonly #listeners = new Set<() => void>();
   readonly #nodes = new Map<string, CallNode>();
   readonly #edges = new Map<string, Kept>();
+  /** The functions said before a name changed (#163), by id: they are asked for again. */
+  readonly #old = new Set<string>();
   /** The function it started from, as the engine names it; null until it answers. */
   #start: string | null = null;
   #boxes: readonly Placed[] = [];
@@ -151,6 +153,7 @@ export class EgoStore {
     this.#asking = { request, counting };
     const shown = starting ? [this.of.id] : this.#boxes.map((b) => b.id);
     const room = AROUND_MAX - shown.length;
+    let answered = false;
     try {
       const answer = await this.#api.around(
         request,
@@ -161,6 +164,7 @@ export class EgoStore {
       );
       // Cancelled: by another set of boxes, or to open before counting.
       if (run !== this.#run || !this.#awaits(request)) return;
+      answered = true;
       this.#asking = null;
       // The project was opened again meanwhile.
       if (!answer) {
@@ -169,6 +173,9 @@ export class EgoStore {
       }
       const result = JSON.parse(answer.graph) as MethodCallsResult;
       const changed = this.#merge(result);
+      // All that were asked for, answered or not: one left out would be asked for without end.
+      const old = shown.filter((id) => this.#old.delete(id)).length > 0;
+      for (const { id } of result.nodes) this.#old.delete(id);
       if (starting) {
         const first = result.nodes[0];
         if (!first) throw new Error('No function');
@@ -180,11 +187,12 @@ export class EgoStore {
         this.#queue.shift();
         this.#opened(opening, result, shown.length);
         await this.#draw(opening.id);
-      } else if (changed) {
+      } else if (changed || old) {
         await this.#draw(this.#state.selected);
       }
     } catch (e) {
-      if (run !== this.#run) return;
+      // One cancelled may fail too.
+      if (run !== this.#run || (!answered && !this.#awaits(request))) return;
       this.#asking = null;
       this.#fail(ipcErrorMessage(e));
       return;
@@ -205,11 +213,25 @@ export class EgoStore {
     return this.#boxes.some((b) => b.id === id);
   }
 
+  /** Whether there is something to ask about the boxes there are: a count, or a name. */
   #uncounted(): boolean {
     return this.#boxes.some(({ id }) => {
       const node = this.#nodes.get(id);
-      return node && (node.callers < 0 || node.callees < 0);
+      return node && (node.callers < 0 || node.callees < 0 || this.#old.has(id));
     });
+  }
+
+  /**
+   * A name changed: `refresh` asks for those of the boxes, and Undo for those of the ones it
+   * brings back. What was on its way is asked again, with what was to be opened.
+   */
+  renamed(): void {
+    for (const id of this.#nodes.keys()) this.#old.add(id);
+    this.#cancel();
+  }
+
+  refresh(): void {
+    void this.load();
   }
 
   /** Keeps what the engine said; whether a count or a function is new. */

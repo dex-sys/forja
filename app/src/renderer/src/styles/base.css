@@ -23,13 +23,14 @@ input {
   font: inherit;
   color: inherit;
 }
-:focus {
+:where(:focus) {
   outline: none;
 }
 
 /*
  * Focus ring for plain elements. React Aria components (marked with data-rac) draw their own
- * from data-focus-visible. :where() keeps this at zero specificity so a component always wins.
+ * from data-focus-visible. :where() keeps both rules at zero specificity: this one wins over the
+ * one above by its place, and a component always wins over both.
  */
 :where(:focus-visible:not([data-rac])) {
   outline: var(--size-focus-width) solid var(--color-focus-ring);

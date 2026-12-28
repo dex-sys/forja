@@ -292,4 +292,76 @@ describe('a call graph opened by hand', () => {
     expect(cancelled).toEqual([last().request]);
     expect(store.snapshot()).toMatchObject({ status: 'failed', error: null });
   });
+
+  describe('after a rename (#163)', () => {
+    const verify = { ...node('check'), name: 'verify' };
+    const names = (store: EgoStore) => store.snapshot().drawing?.boxes.map((b) => b.title.split('(')[0]);
+
+    it('asks for the names of its boxes, and keeps them, the selection and the zoom', async () => {
+      const { store, asked, last, shown } = await done();
+      store.open(START, 'callees');
+      await last().answer(callees);
+      store.select(id('check'));
+      store.setView({ x: 5, y: 6, scale: 2 });
+      const count = asked.length;
+      store.renamed();
+      store.refresh();
+      expect(asked).toHaveLength(count + 1);
+      expect(last()).toMatchObject({ shown: [START, id('check')], open: null });
+      await last().answer(answer([node('open', 2, 1), verify], [call(0, 1)]));
+      expect(names(store)).toEqual(['open', 'verify']);
+      expect(shown()).toEqual(['open', 'check']);
+      expect(store.snapshot()).toMatchObject({
+        status: 'done',
+        selected: id('check'),
+        canUndo: true,
+        transform: { scale: 2 },
+      });
+      expect(asked).toHaveLength(count + 1);
+    });
+
+    it('a box taken away before comes back with its new name', async () => {
+      const { store, last } = await done();
+      store.open(START, 'callees');
+      await last().answer(callees);
+      store.remove(id('check'));
+      await settle();
+      store.renamed();
+      store.refresh();
+      await last().answer(start);
+      store.undo();
+      await settle();
+      await last().answer(answer([node('open', 2, 1), verify], [call(0, 1)]));
+      expect(names(store)).toEqual(['open', 'verify']);
+    });
+
+    it('what was being opened is opened, though the one cancelled fails', async () => {
+      const { store, asked, cancelled, last } = await done();
+      store.open(START, 'callees');
+      const old = last();
+      store.renamed();
+      expect(cancelled).toEqual([old.request]);
+      store.refresh();
+      expect(last()).toMatchObject({ open: START, way: 'callees' });
+      expect(last()).not.toBe(old);
+      await old.answer(new Error('Cancelled'));
+      expect(store.snapshot().status).toBe('loading');
+      await last().answer(answer([node('open', 2, 1), verify], [call(0, 1)]));
+      expect(names(store)).toEqual(['open', 'verify']);
+      expect(store.snapshot().status).toBe('done');
+      expect(asked).toHaveLength(3);
+    });
+
+    it('does not ask without end for one the answer leaves out', async () => {
+      const { store, asked, last } = await done();
+      store.open(START, 'callees');
+      await last().answer(callees);
+      store.renamed();
+      store.refresh();
+      const count = asked.length;
+      await last().answer(start);
+      expect(asked).toHaveLength(count);
+      expect(store.snapshot().status).toBe('done');
+    });
+  });
 });

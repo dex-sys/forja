@@ -1,4 +1,4 @@
-import type { TabNode } from './tabs';
+import { isCodeNode, type TabNode } from './tabs';
 
 /** Visits kept: past this, the oldest go. */
 export const HISTORY_LIMIT = 100;
@@ -56,6 +56,18 @@ export function renamedVisits<T extends object>(
   const visits = history.visits.map((v) =>
     v.target && changed(v.node.id) ? { ...v, target: restored(v.target) } : v,
   );
+  return { ...history, visits };
+}
+
+/** The visits to graphs with their new names: Back opens their tabs from here (#163). */
+export function retitledVisits<T>(
+  history: History<T>,
+  names: ReadonlyMap<string, string>,
+): History<T> {
+  const visits = history.visits.map((v) => {
+    const name = names.get(v.node.id);
+    return isCodeNode(v.node) || name === undefined ? v : { ...v, node: { ...v.node, name } };
+  });
   return { ...history, visits };
 }
 

@@ -3,6 +3,7 @@ package forja.adapter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -131,6 +132,56 @@ public final class TextMatcher {
         var found = new Collector(text, 1, 1);
         scan(found, Math.min(deadlineNanos, NAME_DEADLINE_NANOS), checkCancelled);
         return found.ranges.isEmpty() ? null : found.ranges.getFirst();
+    }
+
+    /**
+     * The first match in each row that has one.
+     *
+     * @param rows the indexes of the first rows found
+     * @param ranges the match in each of {@code rows}, as {@code {start, end}}
+     * @param count the rows found, up to {@link #MAX_COUNT}
+     * @param partial some rows were not searched: the time ended, or one was too much for the
+     *     expression
+     */
+    record RowMatches(List<Integer> rows, List<int[]> ranges, int count, boolean partial) {}
+
+    /** When a search of rows that starts now is to end: the time one item gets. */
+    long deadline() {
+        return System.nanoTime() + deadlineNanos;
+    }
+
+    /**
+     * The rows of a table with a match, keeping the first {@code keep}. There may be hundreds of
+     * thousands: they share the time up to {@code end}, a {@link #deadline}.
+     */
+    RowMatches rows(
+            int size, IntFunction<String> textOf, int keep, long end, Runnable checkCancelled) {
+        var rows = new ArrayList<Integer>();
+        var ranges = new ArrayList<int[]>();
+        int count = 0;
+        boolean partial = false;
+        for (int i = 0; i < size && count < MAX_COUNT; i++) {
+            if ((i & 1023) == 0) checkCancelled.run();
+            long left = end - System.nanoTime();
+            if (left <= 0) {
+                partial = true;
+                break;
+            }
+            var found = new Collector(textOf.apply(i), 1, 1);
+            try {
+                scan(found, left, checkCancelled);
+            } catch (TooSlowException e) {
+                partial = true; // this row; if it took all the time, the next turn ends
+                continue;
+            }
+            if (found.count == 0) continue;
+            count++;
+            if (rows.size() < keep) {
+                rows.add(i);
+                ranges.add(found.ranges.getFirst());
+            }
+        }
+        return new RowMatches(rows, ranges, count, partial);
     }
 
     /** The matches taken so far in a text. */

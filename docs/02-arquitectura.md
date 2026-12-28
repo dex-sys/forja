@@ -226,6 +226,19 @@ las referencias `R` siguen con el nombre del APK. Protocolo 0.20.
   jadx. Renombrar una sí decompila su clase, para ver los nombres que ya hay y que jadx lo ha aplicado.
 - **Paquetes** no se renombran.
 
+**Información de un símbolo, S2-13.** `node/describe` devuelve también `signature`: la declaración en una línea
+(modificadores, tipos sin paquete y la clase de un miembro). Protocolo 0.22.
+- **La escribe el adaptador** (`Headers`) con lo que jadx cargó, sin decompilar. Los tipos llevan el nombre que
+  enseña la app, así que una clase renombrada sale con el nuevo. Es para leerla: no tiene por qué compilar, y no
+  lleva `throws`, los parámetros de tipo de una clase o método ni los nombres de los parámetros. Los tipos anidados se
+  cortan a partir del noveno nivel: los escribe el APK, y puede anidar miles.
+- **La app no la guarda:** la pide cada vez, y tras un renombrado no queda nada viejo. El nombre del APK lo saca
+  del id (`code/symbol-info.ts`) y solo lo enseña si es otro.
+- **De un parámetro o variable** la app enseña la línea que lo declara, sin preguntar al motor.
+- **La ventanita es la de CodeMirror** (`hoverTooltip`, en `code/symbol-tip.ts`) con una fuente síncrona: se abre
+  con el nombre y se completa al llegar la firma. Con una promesa, CodeMirror volvería a buscar bajo el ratón, y
+  `I` podría abrirse en otro símbolo.
+
 **Usos (xrefs), S2-04.** Son dos métodos, para que la respuesta sea incremental y cancelable.
 - **`node/usages(nodeId)`:** devuelve las clases de primer nivel que usan el símbolo, según las
   listas que jadx calcula al cargar (`getUseIn()` de clases, métodos y campos). Para una clase
@@ -292,7 +305,16 @@ se escribe nada, y al reiniciar todo dice el nombre de antes.
   jadx añada líneas. Las otras pestañas lo piden al volver a ellas. El árbol pide solo las ramas que cambian.
 - Al abrir un proyecto o reiniciar el motor, `renames/set` va antes de que la ventana pida nada. Lo que el motor
   no acepta sigue en el fichero, y se dice cuántos son.
-- Deshacer comparte pila con las notas y los marcadores, en el orden en que se hicieron.
+- Deshacer comparte pila con las notas y los marcadores, en el orden en que se hicieron. Con un grafo o la
+  búsqueda delante, Ctrl+Z desde el árbol deshace solo un cambio de nombre: lo demás no se vería.
+- **Lo que ya estaba abierto (#163)** no necesita nada nuevo del motor:
+  - Los grafos de llamadas y de flujo se marcan como viejos con cualquier cambio de nombre y se piden otra vez al
+    estar delante, sin mover lo desplegado, el zoom ni la selección. `changed` no basta para saber cuáles: solo
+    cuenta el código que el motor conserva. Los títulos se piden con `node/describe`.
+  - La búsqueda y el rastreo dicen que sus nombres son de antes y ofrecen renovarlos.
+  - **Un rastreo no se repite desde un sitio del código que ha cambiado:** podría seguir otro valor. Si el motor
+    aún lo tiene, se redibuja; si no, hay que rastrear otra vez desde el código. Un campo sí, porque se busca por
+    su identificador.
 
 **Recursos, S2-10.** El árbol termina en un nodo `res:` con los ficheros del APK. `tree/children`
 lo despliega como un paquete, y `resource/content(nodeId)` devuelve lo que guarda un fichero:
@@ -354,6 +376,16 @@ funciones y 5.000 cadenas, como filas en listas.
   millones de caracteres en total (cadenas y nombres por separado); la tabla dice si recorta.
 - **En la app** (`table/HermesPane`) comparte la rejilla, los estilos y el filtro en trozos con la tabla de
   strings; el estado de cada fichero vive fuera de la vista, por proyecto.
+- **La búsqueda global mira sus dos tablas** (protocolo 0.21). Con «Resources», `search/text` incluye los
+  `.bundle` y `.hbc`: si es Hermes, cada fila que coincide es un sitio con `table` (`strings` o `functions`) y
+  `line`, su índice; si es JavaScript, se busca como texto. Todas las filas comparten los 2 s de un fichero (si no
+  llegan, o si el fichero tiene más de lo que Forja lee, `partial` lo cuenta y la app lo dice), y
+  de los 100 sitios que se envían las funciones tienen la mitad si hacen falta. Abrir un resultado elige la fila
+  en la tabla, aunque aún no haya llegado.
+- **Los grafos de llamadas dicen dónde se cambia de lenguaje** (`ReactNativeCalls`). `fromJavaScript`: un método con
+  `@ReactMethod`, o que sobrescribe uno que la tiene, como en los módulos que genera React Native. `toJavaScript`: el que
+  llama a un método de una interfaz que extiende `JavaScriptModule`, a `callFunction` o `callFunctionOnModule` de quien
+  ejecuta el JavaScript, a `emitDeviceEvent` de un `ReactContext`, o a `RCTDeviceEventEmitter.emit`.
 
 **Búsqueda global, S2-07.** `search/names` responde de una vez con los nombres que contienen el
 texto. `search/text(scope, from, to)` busca en un tramo del código o de los recursos:
