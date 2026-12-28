@@ -154,6 +154,7 @@ public final class JadxProject implements AutoCloseable {
         // jadx would keep its usage graph once copied into the nodes, and reads it again only on a
         // deep reload, which Forja never asks for (seen in the 1.5.6 bytecode).
         args.setUsageInfoCache(new EmptyUsageInfoCache());
+        ResourceDecoder.install(args);
         var jadx = new JadxDecompiler(args);
         jadx.addCustomPass(new OddNamesPass());
         var names = new UserNames();
