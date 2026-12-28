@@ -1,7 +1,1 @@
-[
-  {
-    "rule": "aria-valid-attr-value",
-    "target": "div[role=tablist].list div[role=tab].tab",
-    "issue": 89
-  }
-]
+[]

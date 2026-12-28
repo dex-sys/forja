@@ -371,9 +371,9 @@ export interface ClassTreeHandle {
   /**
    * Focuses the selected row: the class opened last, unless the user picked another since. A
    * tree with no selection (remounted, the project opened again) focuses `classId`, if given.
-   * At once: if that row is not drawn, the tree's focused row takes the focus, else the selection
-   * (scrolled to) if it is in the tree, else the first row drawn; the selection does not change.
-   * Nothing waits, so nothing pulls the focus back later.
+   * A row in the tree but not drawn: the tree's focused row takes the focus, else the selection,
+   * scrolled to. One that is not in the tree, its package folded: the tree opens down to it and it
+   * takes the focus, unless the user has moved it meanwhile. If it cannot, the first row drawn.
    */
   focus(classId?: string | null): void;
   /** The filter, its text selected: what "/" does. */
@@ -541,7 +541,29 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
         return keeps.current ? tree : undefined;
       },
       focus: (classId) => {
-        setFocusRequest({ id: selectedRef.current ?? classId ?? null, waitForRow: false });
+        const id = selectedRef.current ?? classId ?? null;
+        const atOnce = () => {
+          setFocusRequest({ id, waitForRow: false });
+        };
+        if (id === null || filteredHasRow.current || rowIndex(store, id) >= 0) {
+          atOnce();
+          return;
+        }
+        // Its package is folded, or was never opened: the tree opens down to it first (#69), and
+        // the focus goes there if the user has not moved it meanwhile.
+        const before = document.activeElement;
+        const count = ++showCount.current;
+        void store.pathTo(id).then(async (found) => {
+          const shown = found !== null && (await store.reveal(found.expand));
+          if (count !== showCount.current || document.activeElement !== before) return;
+          if (!shown) {
+            atOnce();
+            return;
+          }
+          setSelected(found.row);
+          setScrollTo({ id: found.row });
+          setFocusRequest({ id: found.row });
+        });
       },
       focusFilter: () => {
         focusField(inputRef.current);
