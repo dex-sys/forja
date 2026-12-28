@@ -465,7 +465,7 @@ export function App() {
     void window.forja.notes.describe(nextRequest(), ids).then(
       (nodes) => {
         if (gone) return;
-        const names = new Map(nodes.flatMap((n) => (n ? [[n.id, n.name] as const] : [])));
+        const names = new Map((nodes ?? []).flatMap((n) => (n ? [[n.id, n.name] as const] : [])));
         setTabs((t) => t && { ...t, set: classesNamed(t.set, names) });
       },
       () => undefined,

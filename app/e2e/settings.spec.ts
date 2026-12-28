@@ -10,7 +10,6 @@ import {
   engineOf,
   expect,
   id,
-  caretIn,
   openFromFilter,
   OPTIONS_APK,
   projectOpen,
@@ -143,15 +142,21 @@ test('the options of jadx: Reopen now gives other code, and the work stays', asy
   await expect(editor).toContainText('while (');
 
   // Work of the user: a name and a note, on the field and the method.
-  await caretIn(editor, 'b');
+  const on = async (line: string, name: string) => {
+    const span = editor.locator('.cm-line', { hasText: line }).getByText(name, { exact: true });
+    await span.click({ position: { x: 1, y: 5 } });
+    await editor.press('ArrowRight');
+  };
+  await on('public int b;', 'b');
+  await expect(caretLine(page)).toHaveText('5');
   await editor.press('n');
   await page.keyboard.type('total');
   await page.keyboard.press('Enter');
   await expect(editor).toContainText('public int total;');
-  await caretIn(editor, 'c');
+  await on('public int c(', 'c');
   await editor.press(';');
   await page.keyboard.type('adds to it');
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('Enter');
   await expect(editor).toContainText('adds to it');
   // And a search, which is of the code of now.
   await page.keyboard.press('Control+Shift+F');

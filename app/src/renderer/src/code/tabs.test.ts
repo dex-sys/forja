@@ -265,8 +265,14 @@ describe('twinHint', () => {
   });
 
   it('gives the tabs of the classes the names they have now, by their class', () => {
-    const graph: GraphNode = { id: 'graph:1', kind: 'trace', name: 'G' };
-    const set = openTab(openTab(empty, A, null, true, 'java'), graph, null, true, 'java');
+    const graph: GraphNode = {
+      id: 'graph:1',
+      kind: 'graph',
+      what: 'calls',
+      name: 'G',
+      hasChildren: false,
+    };
+    const set = openTab(openTab(empty, A, 1), graph, null);
     const next = classesNamed(set, new Map([[A.id, 'C0001a'], ['graph:1', 'No']]));
     expect(next.tabs.map((t) => t.name)).toEqual(['C0001a', 'G']);
     // The node stays the same object: its code is not asked for again.

@@ -979,7 +979,7 @@ describe('ProjectWork', () => {
       const t = setup();
       await t.work.openPath(apk);
       const before = await session(t.work);
-      await t.work.settle('Quit anyway');
+      await mkdir(files.dir, { recursive: true });
       t.work.changed(before.session, ui(4));
       await chmod(files.dir, 0o500);
       await t.work.reopen();
