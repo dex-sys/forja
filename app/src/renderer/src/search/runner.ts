@@ -50,6 +50,8 @@ export interface RunState {
   readonly resources: ScopeState | null;
   /** Items that could not be searched. */
   readonly failed: number;
+  /** Files searched only in part. */
+  readonly partial: number;
   /** Why the search failed. */
   readonly error: string | null;
   /** The engine could not compile the query as a regex. */
@@ -98,6 +100,7 @@ export function runSearch(
   const code = scopes.code ? newScope() : null;
   const resources = scopes.resources ? newScope() : null;
   let failed = 0;
+  let partial = 0;
   let places = 0;
   let error: string | null = null;
   let invalid: string | null = null;
@@ -114,6 +117,7 @@ export function runSearch(
       code: code && snapshotOf(code),
       resources: resources && snapshotOf(resources),
       failed,
+      partial,
       error,
       invalid,
     });
@@ -161,6 +165,7 @@ export function runSearch(
         scope.total = answer.total;
         scope.done += Math.max(0, answer.next - at);
         failed += answer.failed;
+        partial += answer.partial;
         for (const group of answer.groups) {
           insert(scope.groups, group);
           places += group.places.length;

@@ -654,6 +654,8 @@ export const strings = {
     stopped: 'Stopped.',
     capped: (n: string) => `Stopped at ${n} results. Narrow the query to see the rest.`,
     failedItems: (n: string) => `${n} could not be searched.`,
+    partialItems: (n: number, count: string) =>
+      `${count} Hermes ${n === 1 ? 'file was' : 'files were'} searched only in part.`,
     failed: (error: string) => `The search failed: ${error}`,
     intro: 'Search the names, the code and the resources of this APK.',
     introHint: 'Type what to look for and press Enter.',
@@ -852,6 +854,8 @@ export const strings = {
       outsideCaller: 'Android or a library calls it',
       shared: 'one of many that a call may run',
       cut: 'has calls not shown',
+      fromJavaScript: 'JavaScript may call it',
+      toJavaScript: 'It calls JavaScript',
       many: (n: number) => `${String(n)} implementations`,
     },
     functions: (n: number, count: string) => `${count} ${n === 1 ? 'function' : 'functions'}.`,
@@ -1065,6 +1069,8 @@ export const strings = {
     early: 'Nothing copied yet: the file is still being read. Copy again once it is all here.',
     failed: (error: string) => `The file could not be read: ${error}`,
     unfinished: 'The file was not all read.',
+    /** A result of the search: a row of one of the tables. */
+    row: { strings: (n: string) => `String ${n}`, functions: (n: string) => `Function ${n}` },
   },
   /** A file of the APK that is not text (S2-10): its image, or a card that says what it is. */
   resource: {
