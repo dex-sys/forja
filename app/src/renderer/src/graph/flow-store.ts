@@ -166,12 +166,18 @@ export class FlowStore {
     return this.load();
   }
 
-  /** A name changed in the code of the classes `tops`: `refresh` asks for the new one. */
-  renamed(tops: ReadonlySet<string>): void {
-    if (isIn(this.method.id, tops)) this.#old = true;
+  /**
+   * A name changed: `refresh` asks for the new one. A `local`'s is only in the code of `tops`; any
+   * other may be in code the engine no longer keeps, and `tops` does not say.
+   */
+  renamed(tops: ReadonlySet<string>, local: boolean): void {
+    if (local && !isIn(this.method.id, tops)) return;
+    this.#old = true;
+    // A place in the code of before.
+    this.#spot = null;
   }
 
-  /** Asks again, if its code changed, in the view it is in: not in one that failed before. */
+  /** Asks again, if a name changed, in the view it is in: not in one that failed before. */
   refresh(): void {
     if (!this.#old) return;
     this.#old = false;

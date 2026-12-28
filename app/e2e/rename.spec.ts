@@ -394,6 +394,7 @@ test('the views already open take the new names as they are (#163)', async ({ la
 
   // Without the filter: with it, a class that is no longer called "Vault" leaves the tree.
   await filterField(page).fill('');
+  await treeRow(page, 'pkg:com.forja.calls').press('ArrowRight');
   const row = treeRow(page, VAULT);
   await row.focus();
   await page.keyboard.press('F2');
@@ -467,4 +468,31 @@ test('a trace drawn before says that its names are old, and takes the new ones (
   // The button went away: the focus is in the graph.
   await expect(pane.locator(':focus')).toHaveCount(1);
   await screen(page, '163-trace-new');
+});
+
+test('the trace of a field is called as the field is now, also after closing it (#163)', async ({
+  launch,
+}) => {
+  const { page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  const editor = code(page, 'Greeter.java');
+  await caretIn(editor, 'count');
+  await editor.press('Control+Shift+t');
+  const tab = (name: string) => page.getByRole('tab', { name: `Trace of ${name}`, exact: true });
+  await expect(tab('count')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Control+PageUp');
+  await expect(editor).toBeFocused();
+  await caretIn(editor, 'count');
+  await editor.press('n');
+  await enter(page, 'tally');
+  await expect(tab('tally')).toBeVisible();
+  await expect(tab('count')).toBeHidden();
+  // Closed and back from the history: with the new name too.
+  await page.keyboard.press('Control+PageDown');
+  await expect(tab('tally')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Control+w');
+  await expect(tab('tally')).toBeHidden();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(tab('tally')).toBeVisible();
 });

@@ -137,7 +137,7 @@ export class TraceStore {
     this.#result = null;
     this.#traces++;
     const { classId, nodeId, start } = this.#origin;
-    return this.#follow(() => this.#api.start(classId, nodeId, start));
+    return this.#follow(() => this.#api.start(classId, nodeId, start), true);
   }
 
   /** Goes on from where it was stopped; from the start if the engine has no trace of it. */
@@ -147,11 +147,15 @@ export class TraceStore {
     return trace === null ? this.run() : this.#follow(() => this.#api.more(trace));
   }
 
-  /** A name changed, and with it the code of the classes `tops`. What is drawn stays. */
-  renamed(tops: ReadonlySet<string>): void {
-    this.#renames++;
-    if (!isField(this.#origin) && isIn(this.#origin.classId, tops)) this.#moved = true;
-    this.#set({ oldNames: true });
+  /**
+   * A name changed, and what is drawn stays. A `local`'s is only in the code of `tops`: the graph
+   * has none. Any other may be in the code this starts in though `tops` does not say so, which is
+   * what the engine knows of the code it keeps.
+   */
+  renamed(tops: ReadonlySet<string>, local: boolean): void {
+    if (!isField(this.#origin) && (!local || isIn(this.#origin.classId, tops))) this.#moved = true;
+    if (!local) this.#renames++;
+    this.#set(local ? {} : { oldNames: true });
   }
 
   /** The same graph with the names of now; made again if the engine no longer holds it. */
@@ -177,8 +181,16 @@ export class TraceStore {
     return this.#follow(() => this.#api.expand(trace, nodeId ?? undefined, more));
   }
 
-  /** A slice at a time until there is nothing left, each drawn as it comes. */
-  async #follow(ask: () => Promise<TraceAnswer | null>): Promise<void> {
+  /** What it was started from; undefined for the result of a call. */
+  get nodeId(): string | undefined {
+    return this.#origin.nodeId;
+  }
+
+  /**
+   * A slice at a time until there is nothing left, each drawn as it comes. With `starting`, the
+   * first answer is of a place in the code: if that changed meanwhile, it may be of another value.
+   */
+  async #follow(ask: () => Promise<TraceAnswer | null>, starting = false): Promise<void> {
     const run = ++this.#run;
     this.#set({ status: 'tracing', error: null });
     let status: TraceStatus = 'stopped';
@@ -194,6 +206,12 @@ export class TraceStore {
           return;
         }
         if (!answer) break;
+        if (starting && this.#moved) {
+          if ('trace' in answer) void this.#api.close(answer.trace);
+          status = 'lost';
+          break;
+        }
+        starting = false;
         if ('failed' in answer) {
           status = answer.failed;
           this.#trace = null;

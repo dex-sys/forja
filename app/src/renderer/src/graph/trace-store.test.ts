@@ -423,7 +423,7 @@ describe('the trace store', () => {
       expect(run.store.snapshot().oldNames).toBe(false);
       run.store.select(node('a').id);
       run.store.setView({ x: 1, y: 2, scale: 2 });
-      run.store.renamed(HERE);
+      run.store.renamed(HERE, false);
       expect(run.store.snapshot()).toMatchObject({ oldNames: true, redraw: 'names' });
       expect(boxes(run.store)).toEqual(['o', 'a']);
       void run.store.redraw();
@@ -440,16 +440,34 @@ describe('the trace store', () => {
     });
 
     it('an answer asked for before the rename does not have the new names', async () => {
-      const run = fake();
+      const run = fake(drawer.draw, 'La;->f:I');
       void run.store.run();
-      run.store.renamed(HERE);
+      run.store.renamed(HERE, false);
       await reply(run, 0, whole);
       expect(run.store.snapshot()).toMatchObject({ status: 'done', oldNames: true });
     });
 
+    it('drops an answer that may be of what is now in that place', async () => {
+      const run = fake();
+      void run.store.run();
+      run.store.renamed(HERE, false);
+      await reply(run, 0, whole);
+      expect(run.store.snapshot()).toMatchObject({ status: 'lost', redraw: null, drawing: null });
+      expect(run.closed).toEqual([1]);
+    });
+
+    it('says nothing of a local variable: no box has its name', async () => {
+      const run = await traced();
+      run.store.renamed(HERE, true);
+      expect(run.store.snapshot()).toMatchObject({ oldNames: false, redraw: 'names' });
+      // The code it started in has changed all the same.
+      run.store.close();
+      expect(run.store.snapshot().redraw).toBeNull();
+    });
+
     it('never traces again from a place of a code that is no more', async () => {
       const run = await traced();
-      run.store.renamed(HERE);
+      run.store.renamed(HERE, false);
       run.store.close();
       expect(run.store.snapshot().redraw).toBeNull();
       void run.store.redraw();
@@ -466,25 +484,32 @@ describe('the trace store', () => {
       void run.store.run();
       run.asked[0]?.reject(new Error(ENGINE_STOPPED));
       await settle();
-      run.store.renamed(HERE);
+      run.store.renamed(HERE, false);
       run.store.engineLost();
       run.store.engineBack();
       expect(run.starts.n).toBe(1);
       expect(run.store.snapshot()).toMatchObject({ status: 'lost', redraw: null });
     });
 
-    it.each([
-      ['a field', 'La;->f:I', HERE],
-      ['a value of another class', 'n', new Set(['Lb;'])],
-    ])('traces again %s', async (_what, nodeId, tops) => {
-      const run = await traced(nodeId);
-      run.store.renamed(tops);
+    it('traces again a field, which is not found by its place', async () => {
+      const run = await traced('La;->f:I');
+      run.store.renamed(HERE, false);
       run.store.close();
       expect(run.store.snapshot().redraw).toBe('trace');
       void run.store.redraw();
       expect(run.starts.n).toBe(2);
       await reply(run, 1, renamed);
       expect(run.store.snapshot()).toMatchObject({ status: 'done', oldNames: false });
+    });
+
+    it('does not trust that its code is the same when another class is renamed', async () => {
+      const run = await traced();
+      run.store.renamed(new Set(['Lb;']), true);
+      run.store.close();
+      expect(run.store.snapshot().redraw).toBe('trace');
+      // The engine names only the classes whose code it keeps.
+      run.store.renamed(new Set(['Lb;']), false);
+      expect(run.store.snapshot().redraw).toBeNull();
     });
   });
 });

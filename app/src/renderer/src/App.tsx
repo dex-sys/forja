@@ -10,6 +10,7 @@ import {
 import { TabPanel } from 'react-aria-components';
 import type { TracePlaceResult, UsagePlace } from '@shared/protocol';
 import { ENGINE_STOPPED } from '@shared/project';
+import { MAX_TEXT } from '@shared/project-file';
 import { AboutDialog, type AboutDialogHandle } from './about/AboutDialog';
 import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
@@ -393,7 +394,6 @@ export function App() {
   const [traced, setTraced] = useState(() => newGraphs(null));
   if (openProject !== null && openProject !== traced.project) setTraced(newGraphs(openProject));
   const traceCount = useRef(0);
-  const titleTurn = useRef(0);
   const tracePane = useRef<TracePaneHandle>(null);
   const callsPane = useRef<CallsPaneHandle>(null);
   const egoPane = useRef<EgoPaneHandle>(null);
@@ -472,6 +472,55 @@ export function App() {
     for (const [id, store] of traced.hermes) if (open.has(id)) store.engineBack();
     searchStore.engineBack();
   }, [life, ready, tabs, traced, searchStore]);
+  /**
+   * The titles of the graphs (#163), asked of the engine; one that is not known stays as it is. If
+   * the engine stops meanwhile, they are asked for again when it is back.
+   */
+  const titleTurn = useRef(0);
+  const oldTitles = useRef(false);
+  const retitleGraphs = useCallback(async () => {
+    const turn = ++titleTurn.current;
+    const of = new Map<GraphNode['id'], string>();
+    for (const [id, store] of traced.calls) of.set(id, store.of.id);
+    for (const [id, store] of traced.egos) of.set(id, store.of.id);
+    for (const [id, { store }] of traced.flows) of.set(id, store.method.id);
+    if (of.size === 0) return;
+    oldTitles.current = true;
+    const classOf = (method: string) => method.slice(0, method.indexOf('->'));
+    const ids = new Set(of.values());
+    for (const { store } of traced.flows.values()) ids.add(classOf(store.method.id));
+    // One id over the limit would have the rest refused with it.
+    const nodes = await window.forja.notes
+      .describe(nextRequest(), [...ids].filter((id) => id.length <= MAX_TEXT))
+      .catch(() => null);
+    // Another rename has asked since.
+    if (!nodes || turn !== titleTurn.current) return;
+    oldTitles.current = false;
+    // An initializer has no name: its tab says what the code writes.
+    const named = nodes.filter((n) => n !== null && n.kind !== 'initializer');
+    const byId = new Map(named.flatMap((n) => (n ? [[n.id, n] as const] : [])));
+    for (const [id, { store, owner }] of traced.flows) {
+      const cls = byId.get(classOf(store.method.id));
+      // From another graph it came with its outer classes, and keeps them.
+      const now = owner.includes('.') ? cls?.owner : cls?.name;
+      traced.flows.set(id, { store, owner: now ?? owner });
+    }
+    const names = new Map(
+      [...of].flatMap(([id, node]) => {
+        const name = byId.get(node)?.name;
+        return name === undefined ? [] : [[id, name] as const];
+      }),
+    );
+    // Another project may be open by now.
+    const { project } = traced;
+    setTabs((t) => t && (t.project === project ? { ...t, set: retitled(t.set, names) } : t));
+    setHistory(
+      (h) => h && (h.project === project ? { ...h, history: retitledVisits(h.history, names) } : h),
+    );
+  }, [traced]);
+  useEffect(() => {
+    if (life > 0 && ready && oldTitles.current) void retitleGraphs();
+  }, [life, ready, retitleGraphs]);
   // The graph in front, once a name changes, asks for the new ones (#163); the rest, when shown.
   const inFront = tabs?.project === openProject ? activeTab(tabs.set)?.node : undefined;
   const frontGraph = inFront && !isCodeNode(inFront) ? inFront.id : null;
@@ -751,49 +800,21 @@ export function App() {
       };
       // Everything that shows a name, when one changes (S3-01).
       frontScope = `${projectKey} ${String(restored)} ${String(active?.id)} ${String(searching)}`;
-      /** The titles of the graphs, asked of the engine; one that is not known stays as it is. */
-      const retitleGraphs = async () => {
-        const turn = ++titleTurn.current;
-        const of = new Map<GraphNode['id'], string>();
-        for (const [id, store] of traced.calls) of.set(id, store.of.id);
-        for (const [id, store] of traced.egos) of.set(id, store.of.id);
-        for (const [id, { store }] of traced.flows) of.set(id, store.method.id);
-        if (of.size === 0) return;
-        const classOf = (method: string) => method.slice(0, method.indexOf('->'));
-        const ids = [...of.values()];
-        for (const { store } of traced.flows.values()) ids.push(classOf(store.method.id));
-        const nodes = await window.forja.notes
-          .describe(nextRequest(), [...new Set(ids)])
-          .catch(() => null);
-        // Another rename has asked since.
-        if (!nodes || turn !== titleTurn.current) return;
-        // An initializer has no name: its tab says what the code writes.
-        const named = nodes.filter((n) => n !== null && n.kind !== 'initializer');
-        const byId = new Map(named.flatMap((n) => (n ? [[n.id, n.name] as const] : [])));
-        for (const [id, { store, owner }] of traced.flows) {
-          traced.flows.set(id, { store, owner: byId.get(classOf(store.method.id)) ?? owner });
-        }
-        const names = new Map(
-          [...of].flatMap(([id, node]) => {
-            const name = byId.get(node);
-            return name === undefined ? [] : [[id, name] as const];
-          }),
-        );
-        // Another project may be open by now.
-        setTabs((t) => t && (t.project === projectKey ? { ...t, set: retitled(t.set, names) } : t));
-        setHistory(
-          (h) =>
-            h &&
-            (h.project === projectKey ? { ...h, history: retitledVisits(h.history, names) } : h),
-        );
-      };
       renameHandlers = {
         renamed: ({ node, was, now, changed, family }) => {
           const tops = new Set(changed);
           // The graphs and searches made before (#163). A local is only in the code.
           const local = node.includes('#');
-          for (const store of traced.stores.values()) store.renamed(tops);
-          for (const { store } of traced.flows.values()) store.renamed(tops);
+          for (const store of traced.stores.values()) store.renamed(tops, local);
+          for (const { store } of traced.flows.values()) store.renamed(tops, local);
+          // A trace is called as what it was started from.
+          const traces = new Map(
+            [...traced.stores].flatMap(([id, { nodeId }]) =>
+              nodeId !== undefined && (nodeId === node || family.includes(nodeId))
+                ? [[id, now] as const]
+                : [],
+            ),
+          );
           if (!local) {
             for (const store of traced.calls.values()) store.renamed();
             for (const store of traced.egos.values()) store.renamed();
@@ -801,11 +822,14 @@ export function App() {
           }
           searchStore.renamed(local);
           setStale((s) => ({ n: s.n + 1, classes: tops }));
-          changeTabs((set) => renamed(set, node, now, tops, staleSpot));
+          changeTabs((set) => retitled(renamed(set, node, now, tops, staleSpot), traces));
           setHistory((h) =>
             h && {
               ...h,
-              history: renamedVisits(h.history, (id) => isIn(id, tops), staleSpot),
+              history: retitledVisits(
+                renamedVisits(h.history, (id) => isIn(id, tops), staleSpot),
+                traces,
+              ),
             },
           );
           // The tree has no locals.

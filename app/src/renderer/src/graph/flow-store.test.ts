@@ -197,15 +197,25 @@ describe('the store of a flow graph', () => {
     asked[1]?.answer(new Error('no smali'));
     await settle();
     expect(store.snapshot()).toMatchObject({ status: 'failed', view: 'java' });
-    store.renamed(new Set(['Lb;']));
+    store.renamed(new Set(['Lb;']), true);
     store.refresh();
     expect(asked).toHaveLength(2);
     store.select('8');
-    store.renamed(new Set(['La;']));
+    store.renamed(new Set(['Lb;']), false);
     store.refresh();
     expect(asked[2]?.view).toBe('java');
     asked[2]?.answer();
     await settle();
     expect(store.snapshot()).toMatchObject({ status: 'done', view: 'java', selected: '8' });
+  });
+
+  it('does not look for the caret in a code that has changed meanwhile (#163)', async () => {
+    const { store, asked } = setup({ view: 'java', pos: 400 });
+    void store.load();
+    store.renamed(new Set(['La;']), false);
+    store.refresh();
+    asked[1]?.answer();
+    await settle();
+    expect(store.snapshot()).toMatchObject({ status: 'done', view: 'java', reveal: false });
   });
 });
