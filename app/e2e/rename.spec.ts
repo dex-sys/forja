@@ -392,6 +392,8 @@ test('the views already open take the new names as they are (#163)', async ({ la
     graph.locator(`[data-box][aria-label*=", in com.forja.calls.${name},"]`);
   await expect(functionsOf('Vault')).not.toHaveCount(0);
 
+  // Without the filter: with it, a class that is no longer called "Vault" leaves the tree.
+  await filterField(page).fill('');
   const row = treeRow(page, VAULT);
   await row.focus();
   await page.keyboard.press('F2');
