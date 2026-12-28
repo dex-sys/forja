@@ -505,6 +505,30 @@ describe('ProjectController: the engine dies with a project open (S3-11)', () =>
     expect(controller.state).toMatchObject({ kind: 'open', options: now });
   });
 
+  it('tells the engine where to keep the code searched, as it is chosen at each open', async () => {
+    const fake = fakeEngine();
+    let folder: string | undefined = '/cache/forja';
+    const controller = new ProjectController({
+      engine: fake.engine,
+      checkFile: ok,
+      remember: vi.fn(),
+      cacheDir: () => folder,
+    });
+    const first = controller.open('/re/app.apk');
+    await flush();
+    expect(fake.pending[0]?.params.cacheDir).toBe('/cache/forja');
+    fake.pending[0]?.resolve(result('app.apk'));
+    await first;
+
+    folder = undefined;
+    fake.status(crash());
+    const recovering = controller.recover();
+    await flush();
+    expect(fake.pending[1]?.params).not.toHaveProperty('cacheDir');
+    fake.pending[1]?.resolve(result('app.apk'));
+    await recovering;
+  });
+
   it('opens the same APK again, as a new engine life', async () => {
     const t = await opened();
     const before = t.now().project;

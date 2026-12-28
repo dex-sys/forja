@@ -241,6 +241,18 @@ public final class ProjectService {
             return invalidParams(
                     "project/open takes these levels of comments: " + JadxOptions.COMMENTS_LEVELS);
         }
+        Path cacheDir = null;
+        if (params.cacheDir() != null) {
+            try {
+                cacheDir = Path.of(params.cacheDir());
+            } catch (InvalidPathException e) {
+                return invalidParams("project/open needs a valid cacheDir: " + e.getMessage());
+            }
+            if (!cacheDir.isAbsolute()) {
+                return invalidParams("project/open needs the absolute path of the cacheDir.");
+            }
+        }
+        Path keepIn = cacheDir;
 
         cancelPendingOpen();
         var installed = new AtomicReference<JadxProject>();
@@ -249,7 +261,7 @@ public final class ProjectService {
                         "Open " + path.getFileName(),
                         params.progressToken(),
                         opener,
-                        ctx -> openNow(path, jadx, ctx, installed));
+                        ctx -> openNow(path, jadx, keepIn, ctx, installed));
         pendingOpen = future;
         // The symbol index (S2-05) takes about a second on an APK of 30 000 classes: built as soon
         // as the project is open, the first search does not wait for it. Under the read lock like
@@ -863,6 +875,7 @@ public final class ProjectService {
     private OpenProjectResult openNow(
             Path path,
             JadxOptions jadx,
+            Path cacheDir,
             Tasks.TaskContext ctx,
             AtomicReference<JadxProject> installed) {
         long start = System.nanoTime();
@@ -872,7 +885,9 @@ public final class ProjectService {
             ctx.report(OpenPhase.READING, null);
             facts = FileFacts.read(path, ctx);
             install(null);
-            project = JadxProject.open(List.of(path), options.with(jadx), listener(ctx));
+            var onDisk = cacheDir == null ? null : new JadxProject.OnDisk(cacheDir, facts.sha256());
+            project =
+                    JadxProject.open(List.of(path), options.with(jadx).with(onDisk), listener(ctx));
         } catch (InputException e) {
             throw Lifecycle.error(ErrorCodes.INPUT_UNREADABLE, e.getMessage());
         }

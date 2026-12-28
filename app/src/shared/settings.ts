@@ -6,6 +6,7 @@ import { COMMENTS_LEVELS, type CommentsLevel, type JadxOptions } from './protoco
 export const SettingsChannels = {
   get: 'settings:get',
   set: 'settings:set',
+  clearSearched: 'settings:clear-searched',
 } as const;
 
 export const CODE_SIZE = { min: 11, max: 24, initial: 14 } as const;
@@ -29,6 +30,8 @@ export interface Settings {
   readonly jadx: JadxOptions;
   /** The engine's memory; `null`, what Forja works out for this computer. */
   readonly memoryGb: number | null;
+  /** Whether the code searched is kept on disk for the next session (S3-08). */
+  readonly keepSearched: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -36,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // As the engine has them by itself.
   jadx: { deobfuscation: false, commentsLevel: 'info', showInconsistentCode: true },
   memoryGb: null,
+  keepSearched: true,
 };
 
 /** The settings and what the dialog says around them. */
@@ -47,6 +51,13 @@ export interface SettingsView {
   readonly automaticMb: number;
   /** The name of the open APK, if it was opened with other jadx options or memory than these. */
   readonly reopen: string | null;
+  /** The code searched that is on disk (S3-08), of every APK, and where. */
+  readonly searched: {
+    readonly bytes: number;
+    readonly folder: string;
+    /** Why the last clearing did not delete everything. */
+    readonly problem: string | null;
+  };
   /** Why the last change is not in the file: it holds until Forja closes. */
   readonly problem: string | null;
 }
@@ -111,5 +122,6 @@ export function parseSettings(value: unknown, refuse = false): Settings {
       ),
     },
     memoryGb: take(value, 'memoryGb', isMemory, initial.memoryGb),
+    keepSearched: take(value, 'keepSearched', isBoolean, initial.keepSearched),
   };
 }

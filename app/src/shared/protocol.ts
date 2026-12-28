@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 25 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 26 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -185,6 +185,8 @@ export interface OpenProjectParams {
   readonly progressToken?: string;
   /** Without them, those of `JadxOptions.DEFAULTS` in the engine. */
   readonly options?: JadxOptions;
+  /** Absolute path of the folder where the code searched is kept (S3-08); without it, nowhere. */
+  readonly cacheDir?: string;
 }
 
 /** What jadx says of its own work in the code, each with those before it. */

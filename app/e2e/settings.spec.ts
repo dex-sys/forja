@@ -1,6 +1,6 @@
 // Settings (S3-07): Ctrl+, on every screen, the text of the code at once and after a restart, the
 // engine's memory for the next APK, and a broken file.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import {
@@ -217,4 +217,75 @@ test('the options of jadx: Reopen now gives other code, and the work stays', asy
   await page.getByRole('button', { name: 'Restart engine' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'The engine is back.' })).toBeVisible();
   await expect(treeRow(page, A)).toContainText(/C\d+a/);
+});
+
+/** Searches the code of the open APK and waits for its end. */
+async function searchCode(page: Page, query: string): Promise<void> {
+  await page.keyboard.press('Control+Shift+F');
+  const pane = page.getByRole('region', { name: 'Search the APK' });
+  const field = pane.getByRole('textbox', { name: 'Search for' });
+  await field.fill(query);
+  await field.press('Enter');
+  await expect(pane.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
+  const results = pane.getByRole('treegrid', { name: 'Search results' });
+  await expect(results.getByRole('row', { name: /^Code \d/ })).toBeVisible();
+}
+
+test('the code searched stays on disk for the next session, and is cleared or turned off', async ({
+  launch,
+}) => {
+  const first = await launch();
+  const { home } = first;
+  const kept = join(home, '.cache', 'forja');
+  const files = () =>
+    existsSync(kept)
+      ? readdirSync(kept).flatMap(
+          // The folder is there a moment without its file, as it is made and as it goes.
+          (apk) => statSync(join(kept, apk, 'search-text'), { throwIfNoEntry: false })?.size ?? [],
+        )
+      : [];
+  await projectOpen(first.page);
+  await searchCode(first.page, 'greeter');
+  await expect.poll(() => files()[0] ?? 0).toBeGreaterThan(1000);
+  const [size] = files();
+  await first.app.close();
+
+  const { app, page, apk } = await launch({ home });
+  await projectOpen(page);
+  await searchCode(page, 'greeter');
+  // All of it was there: nothing was added.
+  expect(files()).toEqual([size]);
+
+  const disk = dialog(page).getByRole('status', { name: 'On disk' });
+  const keep = dialog(page).getByRole('switch', { name: 'Keep code on disk' });
+  await page.keyboard.press('Control+,');
+  await expect(disk).toHaveText(/^\d+(\.\d)? kB$/);
+  await expect(dialog(page)).toContainText('stays in ~/.cache/forja');
+  const clear = dialog(page).getByRole('button', { name: 'Clear the searched code on disk' });
+  await clear.scrollIntoViewIfNeeded();
+  await screen(page, 's3-08-searched-code');
+  await clear.focus();
+  await page.keyboard.press('Enter');
+  await expect(disk).toHaveText('Nothing');
+  await expect(clear).toBeFocused();
+  expect(files()).toEqual([]);
+  await page.keyboard.press('Escape');
+  await searchCode(page, 'greet');
+
+  // Opened again it is kept again, until it is turned off.
+  await answerOpenDialog(app, apk);
+  await page.keyboard.press('Control+o');
+  await expect.poll(() => files().length).toBe(1);
+  await projectOpen(page);
+  await page.keyboard.press('Control+,');
+  await keep.focus();
+  await page.keyboard.press('Space');
+  await expect(keep).not.toBeChecked();
+  await expect.poll(files).toEqual([]);
+  await page.keyboard.press('Escape');
+  await answerOpenDialog(app, apk);
+  await page.keyboard.press('Control+o');
+  await projectOpen(page);
+  await searchCode(page, 'greeter');
+  expect(files()).toEqual([]);
 });

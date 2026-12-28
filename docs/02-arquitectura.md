@@ -413,6 +413,21 @@ texto. `search/text(scope, from, to)` busca en un tramo del código o de los rec
 - **El texto se guarda, el código no.** Buscar decompila cada clase una vez y guarda su texto
   comprimido (`CodeTexts`, hasta 128 MB). No pasa por la caché LRU, o echaría las clases que el
   usuario tiene abiertas. Binary Eye (2899 clases): unos 15 s la primera vez y décimas después.
+- **Y se guarda en disco para la próxima sesión** (S3-08, `TextStore`): `~/.cache/forja/<sha256>/search-text`, carpeta
+  0700 y fichero 0600. La app manda la carpeta en `project/open` (`cacheDir`, protocolo 0.26) si el ajuste está puesto.
+  Se lee en la primera búsqueda de código, no al abrir.
+  - **Solo se añade al final.** Cada clase lleva su CRC32C: la lectura acaba en la primera que no cuadra y el resto se
+    corta, así que un cierre brusco pierde como mucho la última. Las longitudes se comprueban antes de reservar memoria.
+  - **La cabecera lleva una clave:** APK y su ruta, que jadx escribe en el código de un DEX o un JAR, versión de jadx,
+    sus opciones y el digest del adaptador, cuyas pasadas también deciden el código. Con otra clave, el fichero empieza de nuevo.
+  - **Nunca hay nombres del usuario.** Una clase que enseña uno, según las mismas listas que usa renombrar, ni se lee ni
+    se escribe en lo que queda de sesión. Las constantes globales, que jadx escribe sin que ninguna lista lo diga, se
+    buscan por su nombre en el texto.
+  - **No es de fiar, y no hace falta que lo sea:** el CRC detecta daños, no malicia. Lo peor que puede hacer un fichero
+    falso es un resultado de búsqueda equivocado; el código que se enseña sale siempre de jadx.
+  - **Otro Forja con el mismo APK** solo lee (`tryLock`). Si el disco falla, se sigue sin guardar.
+  - **La app** (`main/project/searched-code.ts`) cuenta, borra y, al abrir un APK, quita los usados hace más tiempo si
+    pasan de 512 MB; lo que añada la última búsqueda puede pasarse hasta entonces. Solo toca ficheros `search-text` en carpetas con nombre de SHA-256, y no sigue enlaces.
 - **Hay que descargar lo que jadx procesa.** Decompilar una clase deja procesadas sus dependencias:
   medio MB por clase, que en Element agotaría el heap. `DecompileGate` deja decompilar a la vez, y
   cada 1000 clases para un momento y llama a `ClassNode.unload()`. Quien abre una clase no espera
@@ -613,7 +628,7 @@ en los hooks de Frida, que necesitan precisamente los nombres de runtime.
 - `JadxArgs.threadsCount` se fija al número de núcleos menos 1, y un **scheduler propio con
   prioridad**: lo que pide la UI para la pestaña visible pasa delante de búsquedas y
   precargas.
-- El código decompilado se cachea en `ICodeCache` (memoria con LRU, y disco opcional).
+- El código decompilado se cachea en `ICodeCache` (memoria con LRU); en disco solo va el texto de la búsqueda.
 - La cancelación se propaga por `$/cancelRequest` a tareas interrumpibles.
 - Las decompilaciones de `class/code` tienen hilos propios, fuera del pool que atiende el árbol y
   el filtro: jadx no puede parar una clase a medias, y unas pocas lentas dejarían el árbol

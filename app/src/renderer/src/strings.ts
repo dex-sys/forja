@@ -137,6 +137,15 @@ export const strings = {
     engine: 'Engine',
     memory: 'Engine memory',
     memoryHint: 'More for large APKs.',
+    search: 'Code search',
+    keepSearched: 'Keep code on disk',
+    keepSearchedHint: (folder: string) =>
+      `Makes the first code search faster when you open an APK again. The decompiled code stays in ${folder}, readable only by your user. Turning this off deletes it.`,
+    onDisk: 'On disk',
+    clearSearched: 'Clear',
+    clearSearchedLabel: 'Clear the searched code on disk',
+    nothingOnDisk: 'Nothing',
+    notCleared: (reason: string) => `Not everything was deleted: ${reason}`,
     whenOpened: 'jadx options and memory apply when an APK is opened.',
     others: (name: string) => `${name} is open with other settings.`,
     othersHint:

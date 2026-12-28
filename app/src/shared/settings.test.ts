@@ -5,6 +5,7 @@ const chosen = {
   code: { size: 20, spacing: 'relaxed', ligatures: true },
   jadx: { deobfuscation: true, commentsLevel: 'debug', showInconsistentCode: false },
   memoryGb: 6,
+  keepSearched: false,
 } as const;
 
 describe('the settings (S3-07)', () => {
@@ -51,7 +52,9 @@ describe('the settings (S3-07)', () => {
     expect(parseSettings({ code: chosen.code, memoryGb: 6 })).toEqual({
       ...chosen,
       jadx: DEFAULT_SETTINGS.jadx,
+      keepSearched: true,
     });
+    expect(parseSettings({ keepSearched: 'no' }).keepSearched).toBe(true);
     expect(() => parseSettings({ ...chosen, jadx: {} }, true)).toThrow('deobfuscation');
   });
 

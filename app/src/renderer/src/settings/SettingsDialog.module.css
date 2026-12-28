@@ -107,6 +107,12 @@
   color: var(--color-fg-muted);
   font-size: var(--size-xs);
 }
+.disk {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
 .number {
   display: inline-flex;
   align-items: center;
@@ -186,6 +192,7 @@
 .said .others {
   color: var(--color-fg-strong);
 }
-.said .problem {
+.said .problem,
+.hint.problem {
   color: var(--color-warning);
 }

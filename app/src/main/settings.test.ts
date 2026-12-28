@@ -11,6 +11,7 @@ const chosen: Settings = {
   code: { size: 20, spacing: 'relaxed', ligatures: true },
   jadx: { deobfuscation: true, commentsLevel: 'warn', showInconsistentCode: false },
   memoryGb: 2,
+  keepSearched: false,
 };
 const profile = () => mkdtempSync(join(tmpdir(), 'forja-settings-'));
 

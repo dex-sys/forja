@@ -40,6 +40,7 @@ import jadx.api.usage.impl.EmptyUsageInfoCache;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.ProcessState;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -79,10 +80,16 @@ public final class JadxProject implements AutoCloseable {
      * @param sweepEvery classes decompiled before a search frees what jadx keeps of them (see
      *     {@link DecompileGate})
      * @param jadx what the user chose of jadx (S3-07)
+     * @param onDisk where the code searched is kept between sessions (S3-08); null for nowhere
      */
-    public record Options(int threads, long codeCacheBudget, int sweepEvery, JadxOptions jadx) {
+    public record Options(
+            int threads,
+            long codeCacheBudget,
+            int sweepEvery,
+            JadxOptions jadx,
+            @Nullable OnDisk onDisk) {
         public Options(int threads, long codeCacheBudget, int sweepEvery) {
-            this(threads, codeCacheBudget, sweepEvery, JadxOptions.DEFAULTS);
+            this(threads, codeCacheBudget, sweepEvery, JadxOptions.DEFAULTS, null);
         }
 
         public Options(int threads, long codeCacheBudget) {
@@ -95,7 +102,21 @@ public final class JadxProject implements AutoCloseable {
         }
 
         public Options with(JadxOptions jadx) {
-            return new Options(threads, codeCacheBudget, sweepEvery, jadx);
+            return new Options(threads, codeCacheBudget, sweepEvery, jadx, onDisk);
+        }
+
+        public Options with(@Nullable OnDisk onDisk) {
+            return new Options(threads, codeCacheBudget, sweepEvery, jadx, onDisk);
+        }
+    }
+
+    /**
+     * @param folder Forja's cache folder, with one inside for each APK
+     * @param sha256 of the inputs, in hexadecimal
+     */
+    public record OnDisk(Path folder, String sha256) {
+        public OnDisk {
+            if (!sha256.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("sha256");
         }
     }
 
@@ -124,16 +145,29 @@ public final class JadxProject implements AutoCloseable {
     private final ReentrantLock symbolsBuild = new ReentrantLock();
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    private JadxProject(JadxDecompiler jadx, LruCodeCache cache, UserNames names, int sweepEvery) {
+    private JadxProject(
+            JadxDecompiler jadx,
+            LruCodeCache cache,
+            UserNames names,
+            List<Path> inputs,
+            Options options) {
         this.jadx = jadx;
         this.cache = cache;
         this.tree =
                 new PackageTree(jadx.getClasses().stream().map(JavaClass::getClassNode).toList());
         this.resources = new ResourceTree(jadx, this::manifestNames);
         this.strings = new StringsTable(jadx, resources, tree);
-        this.gate = new DecompileGate(sweepEvery, this::unloadProcessed);
+        this.gate = new DecompileGate(options.sweepEvery(), this::unloadProcessed);
         this.marks = new LoadMarks(jadx.getRoot());
-        this.search = new ProjectSearch(tree, resources, cache, gate, marks, this::searchedHermes);
+        this.search =
+                new ProjectSearch(
+                        tree,
+                        resources,
+                        cache,
+                        gate,
+                        marks,
+                        this::searchedHermes,
+                        textStore(inputs, options));
         this.hidden = hidden(tree);
         var uses = new UseLists(jadx.getRoot());
         this.renames = new Renames(jadx.getRoot(), tree, uses, names, this::listed);
@@ -185,14 +219,20 @@ public final class JadxProject implements AutoCloseable {
             jadx.load();
             listener.checkCancelled();
             listener.phase(OpenPhase.INDEXING);
-            var project = new JadxProject(jadx, cache, names, options.sweepEvery());
+            var project = new JadxProject(jadx, cache, names, inputs, options);
             if (project.classCount() == 0 && !hasResources(jadx, inputs)) {
+                project.close();
                 throw new InputException(
                         nameOf(inputs)
                                 + " has no classes or resources: it is not an APK, DEX, JAR or"
                                 + " AAR file, or it is damaged.");
             }
-            listener.checkCancelled();
+            try {
+                listener.checkCancelled();
+            } catch (CancellationException e) {
+                project.close();
+                throw e;
+            }
             return project;
         } catch (InputException | CancellationException e) {
             jadx.close();
@@ -204,6 +244,25 @@ public final class JadxProject implements AutoCloseable {
         } catch (Throwable e) {
             jadx.close();
             throw e;
+        }
+    }
+
+    private static @Nullable TextStore textStore(List<Path> inputs, Options options) {
+        if (options.onDisk() == null) return null;
+        try {
+            return TextStore.open(
+                    options.onDisk().folder(),
+                    options.onDisk().sha256(),
+                    List.of(
+                            options.onDisk().sha256(),
+                            // jadx writes it in the code of a DEX or a JAR ("loaded from").
+                            inputs.toString(),
+                            jadxVersion(),
+                            options.jadx().toString(),
+                            TextStore.adapterBuild()));
+        } catch (IOException | RuntimeException e) {
+            log.warn("The code searched will not be kept on disk: {}", e.toString());
+            return null;
         }
     }
 
@@ -765,6 +824,7 @@ public final class JadxProject implements AutoCloseable {
                         checkCancelled,
                         () -> {
                             Renames.Outcome done = alsoShowing(renames.rename(nodeId, name));
+                            search.words(renames.words());
                             forget(done.changed());
                             apply(done);
                             return new NodeRenameResult(
@@ -859,7 +919,7 @@ public final class JadxProject implements AutoCloseable {
                             () -> {
                                 Renames.Outcome done = renames.set(entries);
                                 cache.clear();
-                                search.clear();
+                                search.renamed(done.changed(), renames.words());
                                 flows.clear();
                                 unloadProcessed();
                                 renames.unloadInlined(tree.topLevel(), marks);
@@ -986,7 +1046,7 @@ public final class JadxProject implements AutoCloseable {
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
-            search.clear();
+            search.close();
             flows.clear();
             jadx.close();
         }

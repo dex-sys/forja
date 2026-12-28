@@ -2,11 +2,13 @@
 // of the parts of the window, by role and name as a user finds them.
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -78,6 +80,16 @@ interface Running extends Forja {
   readonly problems: string[];
 }
 
+/** A cache for each HOME: Forja's code searched is not shared between tests, the fonts' index is. */
+function cacheOf(home: string): string {
+  const cache = join(home, '.cache');
+  const fonts = join(CACHE, 'fontconfig');
+  mkdirSync(cache, { recursive: true });
+  mkdirSync(fonts, { recursive: true });
+  if (!existsSync(join(cache, 'fontconfig'))) symlinkSync(fonts, join(cache, 'fontconfig'));
+  return cache;
+}
+
 async function start(
   dir: string,
   { open = true, from = FIXTURE, home = join(dir, 'home'), file, env }: Launch,
@@ -101,7 +113,7 @@ async function start(
       HOME: home,
       XDG_CONFIG_HOME: join(home, '.config'),
       // Kept between launches: a new one makes fontconfig index every font each time (13 s).
-      XDG_CACHE_HOME: CACHE,
+      XDG_CACHE_HOME: cacheOf(home),
       XDG_DATA_HOME: join(home, '.local', 'share'),
       ...env,
     },

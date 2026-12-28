@@ -8,6 +8,7 @@ import forja.protocol.RenameRefused;
 import jadx.core.deobf.NameMapper;
 import jadx.core.dex.attributes.AType;
 import jadx.core.dex.attributes.nodes.MethodOverrideAttr;
+import jadx.core.dex.info.FieldInfo;
 import jadx.core.dex.instructions.args.ArgType;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.FieldNode;
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -55,7 +57,8 @@ final class Renames {
 
     /**
      * @param name what the symbol is called now
-     * @param changed the top-level classes that show what changed
+     * @param changed the top-level classes that show what changed; those {@link #written} may be
+     *     missing
      * @param family the ids of the other methods renamed with it
      * @param classes the classes renamed
      * @param members the methods and fields renamed
@@ -93,6 +96,27 @@ final class Renames {
             }
             return out;
         }
+    }
+
+    /**
+     * Of the nodes the user renamed that jadx may write where no list of uses says (see {@link
+     * #written}): what they were called, and what they are now.
+     */
+    record Words(Set<String> before, Set<String> now) {
+        static final Words NONE = new Words(Set.of(), Set.of());
+    }
+
+    Words words() {
+        if (before.isEmpty()) return Words.NONE;
+        var was = new HashSet<String>();
+        var is = new HashSet<String>();
+        var constants = Usages.globalConstants(root);
+        before.forEach((node, name) -> {
+            if (!isWritten(node, constants)) return;
+            was.add(name);
+            is.add(alias(node));
+        });
+        return new Words(Set.copyOf(was), Set.copyOf(is));
     }
 
     /** The top-level class that shows a variable and its method, or why it cannot be renamed. */
@@ -226,14 +250,18 @@ final class Renames {
         // The entry that named each node; a later one of the same family takes its place.
         var applied = new LinkedHashMap<Object, RenameEntry>();
         var variableNames = new HashSet<String>(); // method id and name
+        var tops = new LinkedHashSet<ClassNode>();
         for (RenameEntry entry : entries) {
             String name = entry.name() == null ? "" : entry.name();
             if (VarIds.isVarId(entry.node())) {
-                RenameRefusal refused = variable(entry.node(), name).refused();
+                Variable var = variable(entry.node(), name);
+                RenameRefusal refused = var.refused();
                 if (refused == null) {
                     String method = entry.node().substring(0, entry.node().lastIndexOf('#'));
-                    if (variableNames.add(method + "#" + name)) setVariable(entry.node(), name);
-                    else refused = new RenameRefusal(RenameRefusal.TAKEN, null);
+                    if (variableNames.add(method + "#" + name)) {
+                        setVariable(entry.node(), name);
+                        tops.add(var.top());
+                    } else refused = new RenameRefusal(RenameRefusal.TAKEN, null);
                 }
                 if (refused != null) {
                     notDone.add(new RenameRefused(entry.node(), refused.reason()));
@@ -258,7 +286,10 @@ final class Renames {
             }
         }
         takeBackClashes(applied, notDone);
-        return new Outcome("", null, Set.of(), List.of(), classes, members, notDone, Set.of());
+        var changed = new LinkedHashSet<Object>(classes);
+        changed.addAll(members);
+        tops.addAll(showing(changed));
+        return new Outcome("", null, tops, List.of(), classes, members, notDone, Set.of());
     }
 
     /**
@@ -544,16 +575,16 @@ final class Renames {
     private Set<String> written(Collection<?> nodes) {
         var out = new HashSet<String>();
         var constants = Usages.globalConstants(root);
-        for (Object node : nodes) {
-            boolean constant =
-                    switch (node) {
-                        case FieldNode fld -> constants.contains(fld.getFieldInfo());
-                        case ClassNode cls -> Usages.holdsConstant(cls, constants);
-                        default -> false;
-                    };
-            if (constant) out.add(alias(node));
-        }
+        for (Object node : nodes) if (isWritten(node, constants)) out.add(alias(node));
         return out;
+    }
+
+    private static boolean isWritten(Object node, Set<FieldInfo> constants) {
+        return switch (node) {
+            case FieldNode fld -> constants.contains(fld.getFieldInfo());
+            case ClassNode cls -> Usages.holdsConstant(cls, constants);
+            default -> false;
+        };
     }
 
     // --- Which classes show a name ---------------------------------------------------------------
@@ -565,9 +596,11 @@ final class Renames {
     private Set<ClassNode> showing(Collection<?> nodes) {
         var classes = new LinkedHashSet<ClassNode>();
         var methods = new ArrayDeque<MethodNode>();
+        var named = nodes.stream().filter(ClassNode.class::isInstance).map(ClassNode.class::cast);
+        classUsers(named.toList(), classes, methods);
         for (Object node : nodes) {
             switch (node) {
-                case ClassNode cls -> classUsers(cls, classes, methods);
+                case ClassNode cls -> {}
                 case FieldNode fld -> {
                     classes.add(fld.getParentClass());
                     methods.addAll(uses.of(fld));
@@ -604,10 +637,14 @@ final class Renames {
     }
 
     /** A class's name is also written in its inner classes', and where its type is inferred. */
-    private void classUsers(ClassNode cls, Set<ClassNode> classes, ArrayDeque<MethodNode> methods) {
+    private void classUsers(
+            List<ClassNode> named, Set<ClassNode> classes, ArrayDeque<MethodNode> methods) {
+        if (named.isEmpty()) return;
         var renamed = new HashSet<ClassNode>();
-        cls.getInnerAndInlinedClassesRecursive(renamed);
-        renamed.add(cls);
+        for (ClassNode cls : named) {
+            cls.getInnerAndInlinedClassesRecursive(renamed);
+            renamed.add(cls);
+        }
         var types = new HashSet<String>();
         for (ClassNode c : renamed) {
             classes.add(c);
@@ -627,6 +664,7 @@ final class Renames {
                 methods.addAll(uses.of(fld));
             }
             for (MethodNode mth : other.getMethods()) {
+                if (overridesOneOf(mth, types)) classes.add(other);
                 if (!mentions(mth.getReturnType(), types)
                         && mth.getArgTypes().stream().noneMatch(t -> mentions(t, types))) {
                     continue;
@@ -635,6 +673,15 @@ final class Renames {
                 methods.addAll(uses.of(mth));
             }
         }
+    }
+
+    /** jadx writes the class of the method overridden, however far up: {@code @Override // p.A}. */
+    private static boolean overridesOneOf(MethodNode mth, Set<String> types) {
+        MethodOverrideAttr attr = mth.get(AType.METHOD_OVERRIDE);
+        if (attr == null) return false;
+        return Stream.concat(attr.getOverrideList().stream(), attr.getBaseMethods().stream())
+                .anyMatch(m ->
+                        types.contains(m.getMethodInfo().getDeclClass().getType().getObject()));
     }
 
     private static boolean mentions(ArgType type, Set<String> names) {

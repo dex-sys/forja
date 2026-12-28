@@ -50,6 +50,19 @@ en ms, medida el 2026-12-28 con y sin el cambio en el mismo equipo:
 - A cambio, el árbol tarda algo más en estar entero: en Element, unos 0,2 s donde antes eran 0,1.
 - Se probó también con 300 filas: en Binary Eye las pausas eran algo mayores.
 
+La primera búsqueda en el código tras volver a abrir un APK lee del disco lo que buscó la sesión anterior, en vez de
+decompilarlo todo. Medido en el motor el 2026-12-28, con seis hilos, una vez por APK; los resultados son los mismos:
+
+| | Primera vez | Al volver a abrir | En disco |
+|---|---|---|---|
+| Binary Eye | 9,5 s | 0,3 s | 2,9 MB |
+| NewPipe | 31,8 s | 1,2 s | 16 MB |
+| Element | 172 s | 2,1 s | 44 MB |
+
+- Abrir el APK no cambia: el fichero se lee al buscar.
+- **Con nombres puestos por el usuario se gana menos:** las clases que los enseñan se decompilan otra vez. Con unos 1.900
+  nombres repartidos por Element, 4.589 de 31.420 clases y 52 s (medido antes del último ajuste, que ahorra unos segundos).
+
 ## Qué ha costado algo
 
 Guardar al abrir lo que jadx marca en cada clase (#165), para que decompilarla otra vez dé el mismo código. Medido el
@@ -61,8 +74,7 @@ sigue dentro (+8 %; daba −1 % el 2026-12-24, sin medirlo el mismo día no se s
 
 - **El árbol aún pasa de 50 ms,** sobre todo al quitar el filtro. Bajar más pediría un árbol propio en vez del de
   React Aria, que en cada cambio copia todas las filas abiertas.
-- **No hay caché en disco.** Lo que más ahorraría es guardar el texto de la búsqueda global: en Element la primera tarda
-  unos 3 minutos en cada sesión. El PO decidió «nada en disco» el 2026-12-22, y cambiarlo le toca a él.
+- **RNF-01 y RNF-02** en las filas de arriba que dicen «no cumple».
 
 ## Cómo repetirlo
 
