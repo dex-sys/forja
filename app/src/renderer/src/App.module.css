@@ -33,6 +33,11 @@
   min-height: 0;
   outline: none;
 }
+/* With nothing to stop at inside, as before the first class, Tab stops at the panel itself. */
+.panel[data-focus-visible] {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
 
 /*
  * Global search (S2-07), and the graph of a trace (S3-16), lie over the code and the usages, under

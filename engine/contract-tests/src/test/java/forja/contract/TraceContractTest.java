@@ -577,6 +577,37 @@ class TraceContractTest {
                         "> Fields.readUntouched -> Fields.sink: argument 1");
     }
 
+    @Test
+    void aFinishedTraceAskedForMoreHasTheNamesOfNow() {
+        ClassCodeResult code = code("Direct");
+        String method = "start(Ljava/lang/String;Ljava/lang/String;)V";
+        CodeAnnotation at = declared(code, method, 2);
+        TraceResult before =
+                project.startTrace(code.classId(), at.nodeId(), at.start(), LIMIT, NEVER);
+        while (!before.done()) before = project.continueTrace(before.trace(), NEVER);
+        TraceNode middle =
+                before.nodes().stream()
+                        .filter(n -> n.name().equals("middle"))
+                        .findFirst()
+                        .orElseThrow();
+        try {
+            assertThat(project.rename(middle.id(), "between").refused()).isNull();
+            TraceResult after = project.continueTrace(before.trace(), NEVER);
+            assertThat(after.done()).isTrue();
+            assertThat(nodes(after)).contains("Direct.between").doesNotContain("Direct.middle");
+            assertThat(after.nodes().stream().map(TraceNode::id).toList())
+                    .isEqualTo(before.nodes().stream().map(TraceNode::id).toList());
+            assertThat(after.edges().stream().map(e -> List.of(e.from(), e.to(), e.way())).toList())
+                    .isEqualTo(
+                            before.edges().stream()
+                                    .map(e -> List.of(e.from(), e.to(), e.way()))
+                                    .toList());
+        } finally {
+            project.rename(middle.id(), null);
+            project.closeTrace(before.trace());
+        }
+    }
+
     // --- Which function answers a call -----------------------------------------------------------
 
     @Test

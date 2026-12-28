@@ -9,6 +9,7 @@ const run = (change: Partial<RunState>): RunState => ({
   code: null,
   resources: null,
   failed: 0,
+  partial: 0,
   error: null,
   invalid: null,
   ...change,
@@ -50,6 +51,13 @@ describe('search status', () => {
     expect(statusOf(state).announced).toBe(
       '1 name. 340 matches in 2 classes and 1 file. 3 could not be searched.',
     );
+  });
+
+  it('says when a file was searched only in part, also with nothing found', () => {
+    expect(statusOf(run({ partial: 1 })).shown).toBe(
+      'No results. 1 Hermes file was searched only in part.',
+    );
+    expect(statusOf(run({ partial: 2 })).shown).toContain('2 Hermes files were searched');
   });
 
   it('says why it ended', () => {

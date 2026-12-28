@@ -65,6 +65,39 @@ public final class BinaryXml {
         return out.assemble(mapped);
     }
 
+    /** A root with {@code times} elements, each naming the same string: small whatever it says. */
+    public static byte[] repeating(String root, String value, int times) {
+        var out = new BinaryXml();
+        int at = out.string(value);
+        int name = out.string("item");
+        int attribute = out.string("value");
+        int top = out.string(root);
+        out.node(0x0102, NONE, top, 20 | 20 << 16, 0, 0);
+        for (int i = 0; i < times; i++) {
+            out.node(0x0102, NONE, name, 20 | 20 << 16, 1, 0, NONE, attribute, at, 0x03000008, at);
+            out.node(0x0103, NONE, name);
+        }
+        out.node(0x0103, NONE, top);
+        return out.assemble(0);
+    }
+
+    /**
+     * A root with a namespace for each of {@code places} of the pool, all of them the same string.
+     */
+    public static byte[] pooling(String root, String value, int places) {
+        var out = new BinaryXml();
+        int top = out.string(root);
+        out.strings.add(value);
+        for (int i = 0; i < places; i++) out.node(0x0100, top, 1 + i);
+        out.node(0x0102, NONE, top, 20 | 20 << 16, 0, 0);
+        out.node(0x0103, NONE, top);
+        out.places = places;
+        return out.assemble(0);
+    }
+
+    /** How many places of the pool have its last string. */
+    private int places = 1;
+
     private void collectIds(Element element) {
         var attributes = element.getAttributes();
         for (int i = 0; i < attributes.getLength(); i++) {
@@ -125,15 +158,18 @@ public final class BinaryXml {
         var offsets = new ArrayList<Integer>();
         for (String s : strings) {
             offsets.add(data.size());
-            ByteBuffer b = buffer(4 + 2 * s.length());
-            b.putShort((short) s.length()).put(s.getBytes(StandardCharsets.UTF_16LE));
+            int length = s.length();
+            ByteBuffer b = buffer((length > 0x7fff ? 6 : 4) + 2 * length); // with its final NUL
+            if (length > 0x7fff) b.putShort((short) (0x8000 | length >> 16));
+            b.putShort((short) length).put(s.getBytes(StandardCharsets.UTF_16LE));
             data.writeBytes(b.array());
         }
+        for (int i = 1; i < places; i++) offsets.add(offsets.getLast());
         while (data.size() % 4 != 0) data.write(0);
-        int start = 28 + 4 * strings.size();
+        int start = 28 + 4 * offsets.size();
         ByteBuffer pool = buffer(start + data.size());
         pool.putShort((short) 0x0001).putShort((short) 28).putInt(pool.capacity());
-        pool.putInt(strings.size()).putInt(0).putInt(0).putInt(start).putInt(0);
+        pool.putInt(offsets.size()).putInt(0).putInt(0).putInt(start).putInt(0);
         offsets.forEach(pool::putInt);
         pool.put(data.toByteArray());
         ByteBuffer map = buffer(8 + 4 * mapped);

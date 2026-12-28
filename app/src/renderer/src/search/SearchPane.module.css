@@ -121,6 +121,11 @@
   color: var(--color-fg-muted);
   font-size: var(--size-sm);
 }
+.old {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
 .empty {
   padding: var(--space-6) var(--space-5);
 }
