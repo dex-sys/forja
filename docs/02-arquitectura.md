@@ -227,7 +227,7 @@ las referencias `R` siguen con el nombre del APK. Protocolo 0.20.
 - **Paquetes** no se renombran.
 
 **Información de un símbolo, S2-13.** `node/describe` devuelve también `signature`: la declaración en una línea
-(modificadores, tipos sin paquete y la clase de un miembro). Protocolo 0.21.
+(modificadores, tipos sin paquete y la clase de un miembro). Protocolo 0.22.
 - **La escribe el adaptador** (`Headers`) con lo que jadx cargó, sin decompilar. Los tipos llevan el nombre que
   enseña la app, así que una clase renombrada sale con el nuevo. Es para leerla: no tiene por qué compilar, y no
   lleva `throws`, los parámetros de tipo de una clase o método ni los nombres de los parámetros.
