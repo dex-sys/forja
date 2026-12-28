@@ -34,6 +34,11 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+/* A row of a Hermes file's tables: "Function 1,234". */
+.tableRow {
+  min-width: 14ch;
+  text-align: left;
+}
 .text {
   min-width: 0;
   overflow: hidden;

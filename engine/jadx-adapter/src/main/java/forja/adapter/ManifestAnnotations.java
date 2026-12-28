@@ -17,18 +17,21 @@ import java.util.regex.Pattern;
 final class ManifestAnnotations {
     private ManifestAnnotations() {}
 
-    /** The elements whose attributes name a class. */
+    /**
+     * The elements whose attributes name a class. A tag ends at the next one too: with none closed,
+     * each would be read to the end of the text.
+     */
     private static final Pattern ELEMENT =
             Pattern.compile(
                     "<(application|activity|activity-alias|service|receiver|provider|instrumentation)"
-                        + "\\b([^>]*)>");
+                        + "\\b([^<>]*)>");
 
     /** The attributes that name a class, and the value, between double quotes. */
     private static final Pattern ATTRIBUTE =
             Pattern.compile("\\bandroid:(name|targetActivity|backupAgent)\\s*=\\s*\"([^\"]*)\"");
 
     private static final Pattern PACKAGE =
-            Pattern.compile("<manifest\\b[^>]*?\\bpackage\\s*=\\s*\"([^\"]*)\"");
+            Pattern.compile("<manifest\\b[^<>]*?\\bpackage\\s*=\\s*\"([^\"]*)\"");
 
     /**
      * @param code the Manifest's text

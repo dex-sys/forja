@@ -5,7 +5,7 @@ import { EditorView } from '@codemirror/view';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { matches } from '../shortcuts/shortcuts';
 import { cx } from '../ui/cx';
-import { deepActiveElement } from '../ui/focus';
+import { deepActiveElement, focusBack } from '../ui/focus';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import {
   codeState,
@@ -795,7 +795,7 @@ export function CodeView({
             copy: () => {
               const before = deepActiveElement();
               copySelection(current);
-              before?.focus({ preventScroll: true });
+              if (before) focusBack(before);
             },
           }),
           ...(latest.current.notes && {

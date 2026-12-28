@@ -361,11 +361,14 @@ búsqueda y el texto de Ctrl+F.
    como texto.
 3. Se busca con el filtro de la tabla.
 
-Queda para otra entrega:
+Segunda parte:
 
-- que la búsqueda global encuentre las cadenas y nombres de un fichero Hermes;
-- las marcas en los grafos de llamadas (dónde Java pasa a JavaScript);
-- y fuera de la historia: desensamblar las instrucciones y otros empaquetadores.
+4. «Search the APK», con «Resources», encuentra las cadenas y los nombres de función de un fichero Hermes; un
+   resultado abre su tabla en esa fila, elegida y a la vista.
+5. Los grafos de llamadas de una clase y de un método marcan dónde Java pasa a JavaScript: «JavaScript may call
+   it» en un método con `@ReactMethod` e «It calls JavaScript» en el que llama a JavaScript.
+
+Fuera de la historia: desensamblar las instrucciones y otros empaquetadores.
 
 ### S3-05 · Criterios de aceptación
 
