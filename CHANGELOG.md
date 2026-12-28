@@ -23,6 +23,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ### Corregido
 - La ventana ya no se cuelga con el clic derecho, los atajos o la barra de menús en una clase `package-info` (#169).
+- Todos los controles enseñan el anillo de foco al llegar con el tabulador: faltaba en algunos botones, en la lista
+  vacía de recientes y en la hoja de atajos (#129).
+- Un lector de pantalla puede saltar de la pestaña activa a su código (#89).
+- Esc desde el código llega siempre a la clase en el árbol, aunque su paquete esté plegado (#69).
+- Sin un idioma UTF-8 en el sistema, ya se abre un APK con acentos en la ruta (#130).
 - Una clase que se vuelve a decompilar, tras una búsqueda global o al salir de la memoria, ya no cambia: su clase
   anónima sigue dentro y las líneas no se mueven (#165).
 - Al cerrar la paleta u otro diálogo, el cursor del código ya no salta a veces a la primera línea.
