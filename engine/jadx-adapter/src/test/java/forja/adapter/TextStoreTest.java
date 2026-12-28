@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -98,6 +99,24 @@ class TextStoreTest {
             Files.write(file(), damaged);
             assertThat(read("k")).isEmpty();
         }
+    }
+
+    @Test
+    void oneThatOnlyReadsDoesNotTakeWhatWasWrittenWithAnotherKey() throws IOException {
+        write("a");
+        var found = new ArrayList<String>();
+        try (TextStore first = open("k");
+                TextStore second = open("k")) {
+            Path elsewhere = dir.resolve("e");
+            try (TextStore other = TextStore.open(elsewhere, SHA, List.of("other"))) {
+                other.readAll((name, data, length) -> {});
+                other.append("b", new byte[] {1}, 1);
+            }
+            Files.write(file(), Files.readAllBytes(elsewhere.resolve(SHA).resolve(TextStore.FILE)));
+            second.readAll((name, data, length) -> found.add(name));
+            first.append("c", new byte[] {1}, 1);
+        }
+        assertThat(found).isEmpty();
     }
 
     @Test

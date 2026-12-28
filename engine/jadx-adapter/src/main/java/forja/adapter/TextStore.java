@@ -94,8 +94,10 @@ final class TextStore implements AutoCloseable {
         RandomAccessFile file = null;
         try {
             Path dir = folder.resolve(sha256);
-            Files.createDirectories(folder);
             var mine = PosixFilePermissions.fromString("rwx------");
+            Files.createDirectories(folder);
+            // Its names say which APKs they are.
+            Files.setPosixFilePermissions(folder, mine);
             if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
                 Files.createDirectory(dir, PosixFilePermissions.asFileAttribute(mine));
             }
@@ -175,19 +177,12 @@ final class TextStore implements AutoCloseable {
 
     /** Leaves the file with this key's header: as it was if it had it, or empty. */
     private void start() throws IOException {
-        byte[] header = ByteBuffer.allocate(HEADER).put(MAGIC).putInt(FORMAT).put(key).array();
-        byte[] found = new byte[HEADER];
-        file.seek(0);
-        boolean ours =
-                file.length() >= HEADER
-                        && file.length() <= MAX_FILE
-                        && file.read(found) == HEADER
-                        && Arrays.equals(found, header);
+        boolean ours = isOurs();
         if (writes) {
             if (!ours) {
                 file.setLength(0);
                 file.seek(0);
-                file.write(header);
+                file.write(header());
                 end = HEADER;
             }
             // The app drops first the ones not used for longest.
@@ -197,10 +192,25 @@ final class TextStore implements AutoCloseable {
         }
     }
 
+    private byte[] header() {
+        return ByteBuffer.allocate(HEADER).put(MAGIC).putInt(FORMAT).put(key).array();
+    }
+
+    private boolean isOurs() throws IOException {
+        byte[] start = new byte[HEADER];
+        file.seek(0);
+        return file.length() >= HEADER
+                && file.length() <= MAX_FILE
+                && file.read(start) == HEADER
+                && Arrays.equals(start, header());
+    }
+
     /** Gives each text kept to {@code sink}, in the order they were added. */
     synchronized void readAll(Sink sink) {
         if (file == null) return;
         try {
+            // The Forja that writes may have started it again since, with other options.
+            if (!isOurs()) throw new IOException("started again by another Forja");
             long length = file.length();
             long at = HEADER;
             file.seek(at);

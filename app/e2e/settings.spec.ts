@@ -239,7 +239,10 @@ test('the code searched stays on disk for the next session, and is cleared or tu
   const kept = join(home, '.cache', 'forja');
   const files = () =>
     existsSync(kept)
-      ? readdirSync(kept).map((apk) => statSync(join(kept, apk, 'search-text')).size)
+      ? readdirSync(kept).flatMap(
+          // The folder is there a moment without its file, as it is made and as it goes.
+          (apk) => statSync(join(kept, apk, 'search-text'), { throwIfNoEntry: false })?.size ?? [],
+        )
       : [];
   await projectOpen(first.page);
   await searchCode(first.page, 'greeter');

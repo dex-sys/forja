@@ -2,9 +2,29 @@ package forja.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class CodeTextsTest {
+
+    @Test
+    void oneThatCameDamagedFromDiskIsNotKept() {
+        var texts = new CodeTexts();
+        var good = new CodeTexts().put("a", "some code");
+        for (var bad :
+                List.of(
+                        new CodeTexts.Stored(new byte[] {1, 2, 3}, 5),
+                        new CodeTexts.Stored(good.data(), good.length() + 1),
+                        new CodeTexts.Stored(good.data(), good.length() - 1))) {
+            texts.put("a", bad);
+            assertThat(texts.keysWhere(code -> true)).isEmpty();
+            assertThat(texts.size()).isZero();
+        }
+        texts.put("a", good);
+        assertThat(texts.get("a")).isEqualTo("some code");
+        texts.put("empty", new CodeTexts().put("e", ""));
+        assertThat(texts.get("empty")).isEmpty();
+    }
 
     @Test
     void givesBackWhatItKept() {

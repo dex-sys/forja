@@ -40,9 +40,11 @@ class DiskCacheContractTest {
 
     @BeforeAll
     static void find() throws IOException, URISyntaxException {
-        Path dir = Path.of(DiskCacheContractTest.class.getResource("/rename").toURI());
-        try (Stream<Path> files = Files.walk(dir)) {
-            files.filter(p -> p.toString().endsWith(".smali")).sorted().forEach(inputs::add);
+        for (String name : List.of("/rename", "/above")) {
+            Path dir = Path.of(DiskCacheContractTest.class.getResource(name).toURI());
+            try (Stream<Path> files = Files.walk(dir)) {
+                files.filter(p -> p.toString().endsWith(".smali")).sorted().forEach(inputs::add);
+            }
         }
     }
 
@@ -80,6 +82,8 @@ class DiskCacheContractTest {
             assertThat(p.decompiledClasses()).isEqualTo(p.classCount());
         }
         long size = Files.size(file());
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(cache)))
+                .isEqualTo("rwx------");
         try (var p = open()) {
             assertThat(search(p)).isEqualTo(first);
             assertThat(p.decompiledClasses()).isZero();
@@ -113,6 +117,25 @@ class DiskCacheContractTest {
     }
 
     @Test
+    void theSameFileElsewhereStartsAgainAsTheCodeSaysWhereItWas() throws Exception {
+        try (var p = open()) {
+            search(p);
+        }
+        Path moved = Files.createDirectories(cache.resolve("moved-to-a-longer-path"));
+        var there = new ArrayList<Path>();
+        for (Path input : inputs) {
+            there.add(Files.copy(input, moved.resolve(input.getFileName())));
+        }
+        var onDisk = new JadxProject.OnDisk(cache, SHA);
+        try (var p =
+                JadxProject.open(
+                        there, JadxProject.Options.defaults().with(onDisk), OpenListener.NONE)) {
+            search(p);
+            assertThat(p.decompiledClasses()).isEqualTo(p.classCount());
+        }
+    }
+
+    @Test
     void twoAtOnceBothSearchAndOnlyTheFirstWrites() throws Exception {
         try (var a = open();
                 var b = open()) {
@@ -127,6 +150,10 @@ class DiskCacheContractTest {
 
     static Stream<Arguments> names() {
         return Stream.of(
+                // jadx writes it beside @Override in a class that names it nowhere.
+                Arguments.of(
+                        "a class above the parent",
+                        List.of(new RenameEntry("Lcom/forja/up/Top;", "Zzqq"))),
                 Arguments.of("a class", List.of(new RenameEntry(P + "Sub;", "Screen"))),
                 Arguments.of(
                         "an inner class", List.of(new RenameEntry(P + "Outer$Inner;", "Part"))),

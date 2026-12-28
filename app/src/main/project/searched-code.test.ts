@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -58,6 +59,19 @@ describe('the code searched on disk (S3-08)', () => {
       expect(readFileSync(file, 'utf8')).toBe('mine');
     }
     expect(existsSync(join(folder, C))).toBe(true);
+  });
+
+  it('clears the rest when one cannot be, and says so', async () => {
+    keep(A, 10, 1);
+    keep(B, 10, 1);
+    keep(C, 10, 1);
+    chmodSync(join(folder, B), 0o500);
+    const code = new SearchedCode(folder);
+    await expect(code.clear()).rejects.toThrow('EACCES');
+    expect(await code.bytes()).toBe(10);
+    chmodSync(join(folder, B), 0o700);
+    await code.clear();
+    expect(await code.bytes()).toBe(0);
   });
 
   it('loses the oldest while there is too much, never the open one', async () => {

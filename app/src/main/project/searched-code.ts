@@ -6,7 +6,10 @@ import { isAbsolute, join } from 'node:path';
 
 const FILE = 'search-text';
 const APK = /^[0-9a-f]{64}$/;
-/** For all the APKs together: some four the size of Element. */
+/**
+ * For all the APKs together: some eleven the size of Element. Looked at as an APK opens, so what it
+ * adds may go over until the next one.
+ */
 export const MAX_SEARCHED_BYTES = 512 * 1024 * 1024;
 
 /** Forja's folder in the user's cache, as the XDG specification says: a relative one is ignored. */
@@ -49,10 +52,17 @@ export class SearchedCode {
 
   /**
    * Deletes all of it. An engine that has one open goes on with a file that is no longer in any
-   * folder, and whose space is freed as the APK closes. Rejects if something could not be deleted.
+   * folder, and whose space is freed as the APK closes. Rejects at the end if something
+   * could not be deleted.
    */
   async clear(): Promise<void> {
-    for (const kept of await this.#list()) await this.#drop(kept);
+    let failure: Error | undefined;
+    for (const kept of await this.#list()) {
+      await this.#drop(kept).catch((e: unknown) => {
+        failure ??= e as Error;
+      });
+    }
+    if (failure) throw failure;
   }
 
   /** Deletes those used longest ago while there is too much, but not `keep`. Never rejects. */

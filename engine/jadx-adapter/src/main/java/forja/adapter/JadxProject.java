@@ -145,7 +145,12 @@ public final class JadxProject implements AutoCloseable {
     private final ReentrantLock symbolsBuild = new ReentrantLock();
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    private JadxProject(JadxDecompiler jadx, LruCodeCache cache, UserNames names, Options options) {
+    private JadxProject(
+            JadxDecompiler jadx,
+            LruCodeCache cache,
+            UserNames names,
+            List<Path> inputs,
+            Options options) {
         this.jadx = jadx;
         this.cache = cache;
         this.tree =
@@ -162,7 +167,7 @@ public final class JadxProject implements AutoCloseable {
                         gate,
                         marks,
                         this::searchedHermes,
-                        textStore(options));
+                        textStore(inputs, options));
         this.hidden = hidden(tree);
         var uses = new UseLists(jadx.getRoot());
         this.renames = new Renames(jadx.getRoot(), tree, uses, names, this::listed);
@@ -214,7 +219,7 @@ public final class JadxProject implements AutoCloseable {
             jadx.load();
             listener.checkCancelled();
             listener.phase(OpenPhase.INDEXING);
-            var project = new JadxProject(jadx, cache, names, options);
+            var project = new JadxProject(jadx, cache, names, inputs, options);
             if (project.classCount() == 0 && !hasResources(jadx, inputs)) {
                 project.close();
                 throw new InputException(
@@ -242,7 +247,7 @@ public final class JadxProject implements AutoCloseable {
         }
     }
 
-    private static @Nullable TextStore textStore(Options options) {
+    private static @Nullable TextStore textStore(List<Path> inputs, Options options) {
         if (options.onDisk() == null) return null;
         try {
             return TextStore.open(
@@ -250,10 +255,12 @@ public final class JadxProject implements AutoCloseable {
                     options.onDisk().sha256(),
                     List.of(
                             options.onDisk().sha256(),
+                            // jadx writes it in the code of a DEX or a JAR ("loaded from").
+                            inputs.toString(),
                             jadxVersion(),
                             options.jadx().toString(),
                             TextStore.adapterBuild()));
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             log.warn("The code searched will not be kept on disk: {}", e.toString());
             return null;
         }

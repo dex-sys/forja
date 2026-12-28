@@ -418,8 +418,8 @@ texto. `search/text(scope, from, to)` busca en un tramo del código o de los rec
   Se lee en la primera búsqueda de código, no al abrir.
   - **Solo se añade al final.** Cada clase lleva su CRC32C: la lectura acaba en la primera que no cuadra y el resto se
     corta, así que un cierre brusco pierde como mucho la última. Las longitudes se comprueban antes de reservar memoria.
-  - **La cabecera lleva una clave:** APK, versión de jadx, sus opciones y el digest del adaptador, cuyas pasadas también
-    deciden el código. Con otra clave, el fichero empieza de nuevo.
+  - **La cabecera lleva una clave:** APK y su ruta, que jadx escribe en el código de un DEX o un JAR, versión de jadx,
+    sus opciones y el digest del adaptador, cuyas pasadas también deciden el código. Con otra clave, el fichero empieza de nuevo.
   - **Nunca hay nombres del usuario.** Una clase que enseña uno, según las mismas listas que usa renombrar, ni se lee ni
     se escribe en lo que queda de sesión. Las constantes globales, que jadx escribe sin que ninguna lista lo diga, se
     buscan por su nombre en el texto.
@@ -427,7 +427,7 @@ texto. `search/text(scope, from, to)` busca en un tramo del código o de los rec
     falso es un resultado de búsqueda equivocado; el código que se enseña sale siempre de jadx.
   - **Otro Forja con el mismo APK** solo lee (`tryLock`). Si el disco falla, se sigue sin guardar.
   - **La app** (`main/project/searched-code.ts`) cuenta, borra y, al abrir un APK, quita los usados hace más tiempo si
-    pasan de 512 MB. Solo toca ficheros `search-text` en carpetas con nombre de SHA-256, y no sigue enlaces.
+    pasan de 512 MB; lo que añada la última búsqueda puede pasarse hasta entonces. Solo toca ficheros `search-text` en carpetas con nombre de SHA-256, y no sigue enlaces.
 - **Hay que descargar lo que jadx procesa.** Decompilar una clase deja procesadas sus dependencias:
   medio MB por clase, que en Element agotaría el heap. `DecompileGate` deja decompilar a la vez, y
   cada 1000 clases para un momento y llama a `ClassNode.unload()`. Quien abre una clase no espera

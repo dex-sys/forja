@@ -39,7 +39,7 @@ final class CodeTexts {
         this.budget = budget;
     }
 
-    /** The text kept under {@code key}, or null. */
+    /** The text kept under {@code key}, or null: also if it came damaged from disk. */
     @Nullable
     String get(String key) {
         Stored s = texts.get(key);
@@ -51,15 +51,22 @@ final class CodeTexts {
             int at = 0;
             while (at < out.length) {
                 int n = inflater.inflate(out, at, out.length - at);
-                if (n == 0) throw new IllegalStateException("Kept code is cut short");
+                if (n == 0) return damaged(key);
                 at += n;
             }
+            if (inflater.inflate(new byte[1]) != 0 || !inflater.finished()) return damaged(key);
             return new String(out, StandardCharsets.UTF_8);
         } catch (DataFormatException e) {
-            throw new IllegalStateException("Kept code is damaged", e);
+            return damaged(key);
         } finally {
             inflater.end();
         }
+    }
+
+    /** Dropped, for the class to be decompiled again. */
+    private @Nullable String damaged(String key) {
+        remove(key);
+        return null;
     }
 
     /** What is now kept of it; null if it was already there or there is no room. */

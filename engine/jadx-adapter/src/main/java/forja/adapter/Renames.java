@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -663,6 +664,7 @@ final class Renames {
                 methods.addAll(uses.of(fld));
             }
             for (MethodNode mth : other.getMethods()) {
+                if (overridesOneOf(mth, types)) classes.add(other);
                 if (!mentions(mth.getReturnType(), types)
                         && mth.getArgTypes().stream().noneMatch(t -> mentions(t, types))) {
                     continue;
@@ -671,6 +673,15 @@ final class Renames {
                 methods.addAll(uses.of(mth));
             }
         }
+    }
+
+    /** jadx writes the class of the method overridden, however far up: {@code @Override // p.A}. */
+    private static boolean overridesOneOf(MethodNode mth, Set<String> types) {
+        MethodOverrideAttr attr = mth.get(AType.METHOD_OVERRIDE);
+        if (attr == null) return false;
+        return Stream.concat(attr.getOverrideList().stream(), attr.getBaseMethods().stream())
+                .anyMatch(m ->
+                        types.contains(m.getMethodInfo().getDeclClass().getType().getObject()));
     }
 
     private static boolean mentions(ArgType type, Set<String> names) {
