@@ -57,6 +57,8 @@ export class CallsStore {
   #run = 0;
   /** The engine's answer: drawing it again asks for nothing. */
   #graph: string | null = null;
+  /** A name changed after it was asked for (#163). */
+  #old = false;
   /** The unfolded classes, by the id of their box. */
   #open: ReadonlySet<string> = new Set();
   /** The function asked for from the code, until a drawing takes it. */
@@ -145,6 +147,20 @@ export class CallsStore {
       transform: transform && from && to ? keepAt(transform, from, to) : null,
       reveal: Boolean(wanted),
     });
+  }
+
+  /** A name it may show changed: `refresh` asks for the new ones. */
+  renamed(): void {
+    this.#old = true;
+  }
+
+  /** Asks again, if a name changed; what is drawn stays meanwhile, and its place after. */
+  refresh(): void {
+    if (!this.#old) return;
+    this.#old = false;
+    // Here and not in `renamed`: an answer on its way would bring the old names back.
+    this.#graph = null;
+    void this.load();
   }
 
   setFilter(change: Partial<CallsFilter>): void {

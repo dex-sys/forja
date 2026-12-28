@@ -10,6 +10,7 @@ import {
 import { TabPanel } from 'react-aria-components';
 import type { TracePlaceResult, UsagePlace } from '@shared/protocol';
 import { ENGINE_STOPPED } from '@shared/project';
+import { MAX_TEXT } from '@shared/project-file';
 import { AboutDialog, type AboutDialogHandle } from './about/AboutDialog';
 import styles from './App.module.css';
 import { EngineBanner } from './engine/EngineBanner';
@@ -29,7 +30,7 @@ import {
 import { NOT_STALE, type Stale } from './code/useClassCode';
 import { renameKindOf } from './rename/original';
 import { errorText, refusedText, RenameBox, type RenameBoxHandle } from './rename/RenameBox';
-import { renamed } from './code/tabs';
+import { renamed, retitled } from './code/tabs';
 import type { RenameStep } from './project/edits';
 import type { RenameAnswer } from '@shared/project';
 import type { ClassCodeResult } from '@shared/protocol';
@@ -43,6 +44,7 @@ import {
   canGoForward,
   emptyHistory,
   renamedVisits,
+  retitledVisits,
   step,
   visit,
   type History,
@@ -470,6 +472,64 @@ export function App() {
     for (const [id, store] of traced.hermes) if (open.has(id)) store.engineBack();
     searchStore.engineBack();
   }, [life, ready, tabs, traced, searchStore]);
+  /**
+   * The titles of the graphs (#163), asked of the engine; one that is not known stays as it is. If
+   * the engine stops meanwhile, they are asked for again when it is back.
+   */
+  const titleTurn = useRef(0);
+  const oldTitles = useRef(false);
+  const retitleGraphs = useCallback(async () => {
+    const turn = ++titleTurn.current;
+    const of = new Map<GraphNode['id'], string>();
+    for (const [id, store] of traced.calls) of.set(id, store.of.id);
+    for (const [id, store] of traced.egos) of.set(id, store.of.id);
+    for (const [id, { store }] of traced.flows) of.set(id, store.method.id);
+    if (of.size === 0) return;
+    oldTitles.current = true;
+    const classOf = (method: string) => method.slice(0, method.indexOf('->'));
+    const ids = new Set(of.values());
+    for (const { store } of traced.flows.values()) ids.add(classOf(store.method.id));
+    // One id over the limit would have the rest refused with it.
+    const nodes = await window.forja.notes
+      .describe(nextRequest(), [...ids].filter((id) => id.length <= MAX_TEXT))
+      .catch(() => null);
+    // Another rename has asked since.
+    if (!nodes || turn !== titleTurn.current) return;
+    oldTitles.current = false;
+    // An initializer has no name: its tab says what the code writes.
+    const named = nodes.filter((n) => n !== null && n.kind !== 'initializer');
+    const byId = new Map(named.flatMap((n) => (n ? [[n.id, n] as const] : [])));
+    for (const [id, { store, owner }] of traced.flows) {
+      const cls = byId.get(classOf(store.method.id));
+      // From another graph it came with its outer classes, and keeps them.
+      const now = owner.includes('.') ? cls?.owner : cls?.name;
+      traced.flows.set(id, { store, owner: now ?? owner });
+    }
+    const names = new Map(
+      [...of].flatMap(([id, node]) => {
+        const name = byId.get(node)?.name;
+        return name === undefined ? [] : [[id, name] as const];
+      }),
+    );
+    // Another project may be open by now.
+    const { project } = traced;
+    setTabs((t) => t && (t.project === project ? { ...t, set: retitled(t.set, names) } : t));
+    setHistory(
+      (h) => h && (h.project === project ? { ...h, history: retitledVisits(h.history, names) } : h),
+    );
+  }, [traced]);
+  useEffect(() => {
+    if (life > 0 && ready && oldTitles.current) void retitleGraphs();
+  }, [life, ready, retitleGraphs]);
+  // The graph in front, once a name changes, asks for the new ones (#163); the rest, when shown.
+  const inFront = tabs?.project === openProject ? activeTab(tabs.set)?.node : undefined;
+  const frontGraph = inFront && !isCodeNode(inFront) ? inFront.id : null;
+  useEffect(() => {
+    if (!ready || frontGraph === null) return;
+    traced.calls.get(frontGraph)?.refresh();
+    traced.flows.get(frontGraph)?.store.refresh();
+    traced.egos.get(frontGraph)?.refresh();
+  }, [frontGraph, stale.n, ready, traced]);
   const markNames = marksOf?.store;
   useEffect(() => {
     if (life > 0) markNames?.retry();
@@ -743,16 +803,37 @@ export function App() {
       renameHandlers = {
         renamed: ({ node, was, now, changed, family }) => {
           const tops = new Set(changed);
+          // The graphs and searches made before (#163). A local is only in the code.
+          const local = node.includes('#');
+          for (const store of traced.stores.values()) store.renamed(tops, local);
+          for (const { store } of traced.flows.values()) store.renamed(tops, local);
+          // A trace is called as what it was started from.
+          const traces = new Map(
+            [...traced.stores].flatMap(([id, { nodeId }]) =>
+              nodeId !== undefined && (nodeId === node || family.includes(nodeId))
+                ? [[id, now] as const]
+                : [],
+            ),
+          );
+          if (!local) {
+            for (const store of traced.calls.values()) store.renamed();
+            for (const store of traced.egos.values()) store.renamed();
+            void retitleGraphs();
+          }
+          searchStore.renamed(local);
           setStale((s) => ({ n: s.n + 1, classes: tops }));
-          changeTabs((set) => renamed(set, node, now, tops, staleSpot));
+          changeTabs((set) => retitled(renamed(set, node, now, tops, staleSpot), traces));
           setHistory((h) =>
             h && {
               ...h,
-              history: renamedVisits(h.history, (id) => isIn(id, tops), staleSpot),
+              history: retitledVisits(
+                renamedVisits(h.history, (id) => isIn(id, tops), staleSpot),
+                traces,
+              ),
             },
           );
           // The tree has no locals.
-          if (!node.includes('#')) tree.current?.refresh(node, tops);
+          if (!local) tree.current?.refresh(node, tops);
           // A search of the engine's is run again. A local's is redone with the new code of the
           // class on screen; that of another class has no code to come, and goes.
           const here = codePane.current?.here();
@@ -760,8 +841,8 @@ export function App() {
           const onScreen = here && !smali ? here.node.id : null;
           setUsages((u) => {
             if (!u) return u;
-            const { target, local } = u.request;
-            if (local) return lostLocal(local.classNode.id, tops, onScreen) ? undefined : u;
+            const { target, local: ofLocal } = u.request;
+            if (ofLocal) return lostLocal(ofLocal.classNode.id, tops, onScreen) ? undefined : u;
             const name = target.nodeId === node || family.includes(target.nodeId) ? now : target.name;
             return { ...u, request: { ...u.request, target: { ...target, name }, again: true } };
           });
@@ -940,7 +1021,17 @@ export function App() {
         const { start: at, text, from, to } = place;
         openAt(classId, { at, view, expect: { text, from, to } });
       };
-      const canUndo = () => !covered && !deepActiveElement()?.matches('input, textarea');
+      // Over a graph or the search a note would be undone out of sight; a name is in the tree too.
+      const nextIsRename = (way: 'undo' | 'redo') =>
+        marks?.snapshot().edits[way].at(-1)?.kind === 'rename';
+      const travelEdits = (way: 'undo' | 'redo') => {
+        const at = deepActiveElement();
+        if (at?.matches('input, textarea')) return false;
+        const inTree = Boolean(at?.closest('[data-area=tree]'));
+        if (!covered || (inTree && nextIsRename(way))) return !!marks?.[way]() || inTree;
+        // Taken all the same: the browser would bring back the text last typed in the filter.
+        return inTree;
+      };
       actions = {
         saveProject: () => {
           void window.forja.project.save();
@@ -1000,8 +1091,8 @@ export function App() {
         previousBookmark: () => toBookmark(-1),
         // In a field the keys stay the field's, and over the code a graph's: nothing is undone
         // out of sight.
-        undo: () => canUndo() && !!marks?.undo(),
-        redo: () => canUndo() && !!marks?.redo(),
+        undo: () => travelEdits('undo'),
+        redo: () => travelEdits('redo'),
       };
       travel = (by) => {
         const moved = step(historyHere, codePane.current?.here() ?? null, by);
@@ -1070,8 +1161,8 @@ export function App() {
           run.nextBookmark = actions.nextBookmark;
           run.previousBookmark = actions.previousBookmark;
         }
-        if (!covered && steps?.undo.length) run.undo = () => marks?.undo();
-        if (!covered && steps?.redo.length) run.redo = () => marks?.redo();
+        if (steps?.undo.length && (!covered || nextIsRename('undo'))) run.undo = () => marks?.undo();
+        if (steps?.redo.length && (!covered || nextIsRename('redo'))) run.redo = () => marks?.redo();
         // What the next step is of.
         const undoes = label('undo');
         const redoes = label('redo');

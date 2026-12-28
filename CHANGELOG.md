@@ -18,8 +18,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   árbol, las pestañas, la búsqueda y los usos. Un método cambia con los que lo sobrescriben. Ctrl+Z y
   Ctrl+Mayús+Z lo deshacen y rehacen, y la caja puede devolver el nombre original. Se guarda con el proyecto.
   Smali, los hooks de Frida y los identificadores conservan los nombres del APK. Si un nombre no vale o ya está
-  cogido, o el método viene de Android, se dice por qué. Los grafos y las búsquedas ya abiertos conservan
-  todavía los nombres de antes.
+  cogido, o el método viene de Android, se dice por qué. Los grafos ya abiertos cambian también, sin perder lo
+  desplegado ni el zoom; una búsqueda o un rastreo dicen que sus nombres son de antes y ofrecen renovarlos (#163).
 
 ### Cambiado
 - Forja usa menos memoria con un APK abierto: 300 MB menos en Element, un 19 %.
