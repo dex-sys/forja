@@ -55,6 +55,13 @@ abstract class BundledJre @Inject constructor(private val exec: ExecOperations) 
             commandLine(bin.resolve("jlink").path, "--add-modules", modules, "--strip-debug",
                 "--no-man-pages", "--no-header-files", "--compress=zip-6", "--output", out.path)
         }
+        // jlink keeps only the version. Which build it is, and where its source is, goes with it:
+        // app/scripts/third-party-notices.mjs and jre-source.mjs read it (RNF-19).
+        val origin = jdkHome.get().file("release").asFile.readLines().filter {
+            it.substringBefore('=') in setOf("IMPLEMENTOR", "IMPLEMENTOR_VERSION", "SOURCE", "SOURCE_REPO",
+                "BUILD_SOURCE", "BUILD_SOURCE_REPO")
+        }
+        out.resolve("release").appendText(origin.joinToString("\n", postfix = "\n"))
         logger.lifecycle("Bundled JRE (${jdkVersion.get()}): $modules")
     }
 }

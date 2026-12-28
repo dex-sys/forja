@@ -49,6 +49,8 @@ React Aria and React Stately (https://react-spectrum.adobe.com)
 
 Binary distributions also include Electron (MIT) and Chromium, a Java runtime
 (Eclipse Temurin, GPLv2 with the Classpath Exception) and further libraries.
+The complete source code of that very Java runtime is attached to each release of
+Forja, beside its packages; licenses/JRE-SOURCE.txt names the version and the file.
 Their notices and licence texts ship with them: the licenses folder of the
 app's resources (THIRD-PARTY-NOTICES.txt and engine/), the JRE's legal folder,
 and LICENSE.electron.txt and LICENSES.chromium.html beside the executable.

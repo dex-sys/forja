@@ -71,6 +71,7 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-24 | **#34 se entrega en dos partes.** Primera: medir y ahorrar memoria en el motor. Segunda: las pausas del árbol | Esperar a tenerlo todo: los 300 MB de Element ya sirven, y el árbol toca lo mismo que renombrar | #34 sigue abierto |
 | 2026-12-28 | **Partes de 150 filas,** y si el usuario elige otra fila mientras llegan, manda su elección | 300 filas: pausas algo mayores en Binary Eye. Un árbol propio: es rehacer el teclado y la accesibilidad | `tree-store.ts`, `ClassTree.tsx` |
 | 2026-12-28 | **Cambiar una opción de jadx no reabre el APK por sí solo:** lo dice y ofrece un botón | Reabrir al momento: se perderían las búsquedas, los grafos y lo que se puede deshacer sin haberlo pedido | `SettingsDialog.tsx`, `ProjectWork.reopen` |
+| 2026-12-28 | **El código fuente de Temurin se adjunta a cada release** (unos 120 MB) | Una oferta por escrito: obliga a atender peticiones durante tres años. Solo un enlace a Adoptium: dependería de que no lo retiren | `release.yml`, `scripts/release/jre-source.mjs` |
 | 2026-12-28 | **Desofuscar no toca los paquetes** | Como jadx (`p000a`): el árbol diría una cosa y el código otra | `Deobfuscation.java` |
 
 ## Seguimiento
