@@ -9,7 +9,7 @@ justo después de pintar una clase, así que **las pausas al abrir clases pueden
 
 | Requisito | Límite | Binary Eye (2.899 clases) | NewPipe (7.724) | Element (31.420) |
 |---|---|---|---|---|
-| RNF-02 · Abrir, frente a jadx solo | +10 % | **+13 %, no cumple** | +8 % | −1 % |
+| RNF-02 · Abrir, frente a jadx solo (2026-12-28) | +10 % | **+13 a +15 %, no cumple** | **+12 a +13 %, no cumple** | +8 % |
 | RNF-02 · Primer aviso en pantalla | 200 ms | 64 ms | 46 ms | 57 ms |
 | RNF-03 · Clase nueva, p95 | 1,5 s | 0,65 s | 0,34 s | 0,56 s |
 | RNF-03 · Clase ya vista, p95 | 150 ms | 79 ms | 77 ms | 96 ms |
@@ -37,8 +37,9 @@ El motor deja de guardar una copia del grafo de usos de jadx que nadie volvía a
 ## Qué ha costado algo
 
 Guardar al abrir lo que jadx marca en cada clase (#165), para que decompilarla otra vez dé el mismo código. Medido el
-2026-12-28: unos 0,2 s más en NewPipe y 0,1 s en Binary Eye, y entre 1 y 2 MB de memoria. NewPipe queda justo en el
-límite del +10 % (entre +10 % y +14 % según la tanda, frente a +5 % antes). Element no se ha medido.
+2026-12-28: unos 0,2 s más en NewPipe y 0,1 s en Binary Eye, y entre 1 y 2 MB de memoria. Con ello **NewPipe deja de
+cumplir RNF-02**: el mismo día, sin el cambio, daba +5 %. Binary Eye ya no lo cumplía el 2026-12-24 (+13 %). Element
+sigue dentro (+8 %; daba −1 % el 2026-12-24, sin medirlo el mismo día no se sabe cuánto es de esto).
 
 ## Qué falta
 

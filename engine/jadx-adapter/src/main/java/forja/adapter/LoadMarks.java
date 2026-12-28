@@ -7,12 +7,11 @@ import jadx.core.dex.attributes.AFlag;
 import jadx.core.dex.attributes.AType;
 import jadx.core.dex.attributes.AttrNode;
 import jadx.core.dex.attributes.nodes.JadxCommentsAttr;
-import jadx.core.dex.info.AccessInfo;
 import jadx.core.dex.nodes.ClassNode;
-import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.ProcessState;
+import jadx.core.dex.nodes.RootNode;
+import jadx.core.dex.visitors.AbstractVisitor;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -21,6 +20,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
 /**
@@ -29,8 +30,10 @@ import java.util.function.UnaryOperator;
  * accessors, why something was renamed. Without it the class decompiled again is written otherwise,
  * its anonymous classes apart.
  *
- * <p>All the code is asked for here, and all the unloading done: see {@link #code} and {@link
- * #unload}.
+ * <p>They are put back as the first of jadx's passes over a class: under its lock, so whoever
+ * processes it, for itself or as a dependency of another, finds them. And after unloading it, for
+ * who reads a class without processing it: all the code is asked for, and all the unloading done,
+ * in {@link #code} and {@link #unload}.
  */
 final class LoadMarks {
 
@@ -67,11 +70,9 @@ final class LoadMarks {
             for (IJadxAttribute attribute : marks.attributes()) {
                 if (!node.contains(attribute.getAttrType())) node.addAttr(attribute);
             }
-            if (!marks.comments().isEmpty() && !node.contains(AType.JADX_COMMENTS)) {
-                var comments = new JadxCommentsAttr();
-                marks.comments().forEach((l, texts) -> texts.forEach(t -> comments.add(l, t)));
-                node.addAttr(comments);
-            }
+            // A set: what is there already is not said twice.
+            marks.comments()
+                    .forEach((l, texts) -> texts.forEach(t -> JadxCommentsAttr.add(node, l, t)));
         }
     }
 
@@ -81,31 +82,52 @@ final class LoadMarks {
     private final Map<ClassNode, Marked[]> byClass = new HashMap<>();
 
     /**
-     * The access each class and its methods had, in the order of the class. jadx opens up for good
-     * the private ones that others use, but the comment that says so goes with the code.
+     * By top-level class, what jadx said of the access it opened up. It opens it for good, but the
+     * comment goes with the code, and with nothing left to open it is not said again.
      */
-    private final Map<ClassNode, AccessInfo[]> access = new HashMap<>();
+    private final Map<ClassNode, List<Opened>> opened = new ConcurrentHashMap<>();
+
+    /** The start of the comments of jadx's {@code FixAccessModifiers}. */
+    private static final String OPENED = "Access modifiers changed from: ";
+
+    private record Opened(AttrNode node, String comment) {}
 
     /** To be made before anything is decompiled. */
-    LoadMarks(Collection<ClassNode> classes) {
+    LoadMarks(RootNode root) {
         var seen = new HashMap<Marks, Marks>();
         UnaryOperator<Marks> shared = m -> seen.computeIfAbsent(m, k -> k);
-        for (ClassNode cls : classes) {
+        for (ClassNode cls : root.getClasses()) {
             var marked = new ArrayList<Marked>();
             save(cls, marked, shared);
             for (AttrNode mth : cls.getMethods()) save(mth, marked, shared);
             for (AttrNode fld : cls.getFields()) save(fld, marked, shared);
             if (!marked.isEmpty()) byClass.put(cls, marked.toArray(new Marked[0]));
-            access.put(cls, accessOf(cls));
         }
+        var passes = root.getProcessClasses().getPasses();
+        passes.addFirst(new Pass("ForjaRestoreMarks", this::restore));
+        passes.addLast(new Pass("ForjaSaveOpened", this::saveOpened));
     }
 
-    private static AccessInfo[] accessOf(ClassNode cls) {
-        List<MethodNode> methods = cls.getMethods();
-        var out = new AccessInfo[methods.size() + 1];
-        out[0] = cls.getAccessFlags();
-        for (int i = 1; i < out.length; i++) out[i] = methods.get(i - 1).getAccessFlags();
-        return out;
+    /** Over a top-level class, with those inside it: jadx processes them together. */
+    private static final class Pass extends AbstractVisitor {
+        private final String name;
+        private final Consumer<ClassNode> action;
+
+        Pass(String name, Consumer<ClassNode> action) {
+            this.name = name;
+            this.action = action;
+        }
+
+        @Override
+        public boolean visit(ClassNode cls) {
+            action.accept(cls);
+            return false;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
     }
 
     private static void save(AttrNode node, List<Marked> out, UnaryOperator<Marks> shared) {
@@ -134,15 +156,17 @@ final class LoadMarks {
 
     /**
      * The code of a top-level class, from the cache or decompiled now: jadx unloads it as soon as
-     * it is written. Under the lock jadx takes to decompile it, so that nobody decompiles it
-     * without its marks.
+     * it is written.
      */
     ICodeInfo code(ClassNode top) {
-        synchronized (top) {
-            ICodeInfo info = top.getCode();
+        ICodeInfo cached = top.getCodeFromCache();
+        if (cached != null) return cached;
+        ICodeInfo info = top.getCode();
+        synchronized (top.getClassInfo()) {
+            // Else another thread is using it, with its marks.
             if (top.getState() == ProcessState.GENERATED_AND_UNLOADED) restore(top);
-            return info;
         }
+        return info;
     }
 
     /** Unloads a class but for its marks. With nothing decompiling. */
@@ -153,30 +177,34 @@ final class LoadMarks {
 
     /** Puts back what is missing, in the classes that jadx unloads with this one. */
     private void restore(ClassNode cls) {
-        for (Marked m : byClass.getOrDefault(cls, NONE)) m.restore();
-        AccessInfo[] was = access.get(cls);
-        List<MethodNode> methods = cls.getMethods();
-        if (was != null && was.length == methods.size() + 1) {
-            sayOpened(cls, was[0], cls.getAccessFlags());
-            for (int i = 1; i < was.length; i++) {
-                MethodNode mth = methods.get(i - 1);
-                // Of an enum's constructors jadx takes the access off, and says nothing.
-                if (cls.isEnum() && mth.isConstructor()) continue;
-                sayOpened(mth, was[i], mth.getAccessFlags());
-            }
+        restoreMarks(cls);
+        for (Opened o : opened.getOrDefault(cls.getTopParentClass(), List.of())) {
+            JadxCommentsAttr.add(o.node(), CommentsLevel.INFO, o.comment());
         }
-        for (ClassNode inner : cls.getInnerClasses()) restore(inner);
     }
 
-    /** The comment of jadx's {@code FixAccessModifiers}, word for word. */
-    private static void sayOpened(AttrNode node, AccessInfo was, AccessInfo now) {
-        if (was == now || was.getVisibility().rawValue() == now.getVisibility().rawValue()) return;
-        JadxCommentsAttr.add(
-                node, CommentsLevel.INFO, "Access modifiers changed from: " + was.visibilityName());
+    private void restoreMarks(ClassNode cls) {
+        for (Marked m : byClass.getOrDefault(cls, NONE)) m.restore();
+        for (ClassNode inner : cls.getInnerClasses()) restoreMarks(inner);
     }
 
-    /** How many classes, methods and fields have marks (for tests and diagnostics). */
-    int size() {
-        return byClass.values().stream().mapToInt(m -> m.length).sum();
+    private void saveOpened(ClassNode top) {
+        var found = new ArrayList<Opened>(0);
+        findOpened(top, found);
+        if (!found.isEmpty()) opened.put(top, List.copyOf(found));
+    }
+
+    private static void findOpened(ClassNode cls, List<Opened> out) {
+        findOpened((AttrNode) cls, out);
+        for (AttrNode mth : cls.getMethods()) findOpened(mth, out);
+        for (ClassNode inner : cls.getInnerClasses()) findOpened(inner, out);
+    }
+
+    private static void findOpened(AttrNode node, List<Opened> out) {
+        JadxCommentsAttr attr = node.get(AType.JADX_COMMENTS);
+        if (attr == null) return;
+        for (String text : attr.getComments().getOrDefault(CommentsLevel.INFO, Set.of())) {
+            if (text.startsWith(OPENED)) out.add(new Opened(node, text));
+        }
     }
 }

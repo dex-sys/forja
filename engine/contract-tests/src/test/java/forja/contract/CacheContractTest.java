@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -81,7 +82,16 @@ class CacheContractTest {
      * out apart and the reasons of the renamed names were gone.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"/fixtures", "/calls", "/hidden", "/rename", "/renamed", "/overrides"})
+    @ValueSource(
+            strings = {
+                "/fixtures",
+                "/calls",
+                "/hidden",
+                "/rename",
+                "/renamed",
+                "/overrides",
+                "/access"
+            })
     void everyClassIsTheSameDecompiledAgain(String dir) throws Exception {
         try (var p = open(dir)) {
             List<String> classes = classes(p);
@@ -96,6 +106,52 @@ class CacheContractTest {
                 from = p.searchText(nothing, false, from, classes.size(), () -> {}).next();
             }
             assertThat(classes.stream().map(p::classCode).toList()).isEqualTo(first);
+        }
+    }
+
+    /** jadx opens up a method for good, and says each step only the first time (#165). */
+    @Test
+    void whatJadxSaidOfAMethodItOpenedUpIsSaidAgain() throws Exception {
+        try (var p = open("/access")) {
+            for (int i = 0; i < 3; i++) {
+                assertThat(p.classCode("Lcom/forja/access/Shop;").code())
+                        .contains("Access modifiers changed from: private")
+                        .contains("Access modifiers changed from: package-private");
+                p.classCode("Lcom/forja/access/Clerk;"); // out of the cache
+            }
+        }
+    }
+
+    /**
+     * A class is also processed as a dependency of others, by other threads, as soon as jadx has
+     * unloaded it: with its marks too (#165).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"/fixtures", "/access"})
+    void everyClassIsTheSameDecompiledAgainByManyAtOnce(String dir) throws Exception {
+        try (var p = open(dir);
+                var pool = Executors.newFixedThreadPool(8)) {
+            List<String> classes = classes(p);
+            List<String> first = classes.stream().map(c -> p.classCode(c).code()).toList();
+            List<Callable<Integer>> calls =
+                    IntStream.range(0, 8)
+                            .mapToObj(t ->
+                                    (Callable<Integer>)
+                                            () -> {
+                                                var random = new Random(t);
+                                                int others = 0;
+                                                for (int n = 0; n < 1_000; n++) {
+                                                    int i = random.nextInt(classes.size());
+                                                    String code =
+                                                            p.classCode(classes.get(i)).code();
+                                                    if (!code.equals(first.get(i))) others++;
+                                                }
+                                                return others;
+                                            })
+                            .toList();
+            for (Future<Integer> others : pool.invokeAll(calls)) {
+                assertThat(others.get()).isZero();
+            }
         }
     }
 

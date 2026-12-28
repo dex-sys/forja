@@ -116,7 +116,7 @@ public final class JadxProject implements AutoCloseable {
         this.resources = new ResourceTree(jadx, id -> tree.find(id) != null);
         this.strings = new StringsTable(jadx, resources, tree);
         this.gate = new DecompileGate(sweepEvery, this::unloadProcessed);
-        this.marks = new LoadMarks(jadx.getRoot().getClasses());
+        this.marks = new LoadMarks(jadx.getRoot());
         this.search = new ProjectSearch(tree, resources, cache, gate, marks);
         this.hidden = hidden(tree);
         var uses = new UseLists(jadx.getRoot());
