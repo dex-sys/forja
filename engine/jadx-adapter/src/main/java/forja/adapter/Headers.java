@@ -17,6 +17,9 @@ import java.util.stream.Collectors;
  */
 final class Headers {
 
+    /** Types inside types: the APK writes them, and can nest thousands. */
+    private static final int MAX_DEPTH = 8;
+
     private Headers() {}
 
     /** {@code public final class Outer.Inner extends Base implements Runnable}. */
@@ -35,7 +38,8 @@ final class Headers {
         // What the kind already says.
         if (isInterface) flags = flags.replace("abstract ", "");
         if (kind.equals(NodeKind.ENUM) || kind.equals(NodeKind.RECORD)) {
-            flags = flags.replace("final ", "");
+            // An enum whose constants have a body is abstract in the bytecode.
+            flags = flags.replace("final ", "").replace("abstract ", "");
         }
         var out = new StringBuilder(flags).append(word).append(' ').append(name(cls));
         ArgType sup = cls.getSuperClass();
@@ -89,20 +93,29 @@ final class Headers {
     }
 
     private static String types(RootNode root, List<ArgType> types) {
-        return types.stream().map(t -> type(root, t)).collect(Collectors.joining(", "));
+        return types(root, types, 0);
+    }
+
+    private static String types(RootNode root, List<ArgType> types, int depth) {
+        return types.stream().map(t -> type(root, t, depth)).collect(Collectors.joining(", "));
+    }
+
+    private static String type(RootNode root, ArgType type) {
+        return type(root, type, 0);
     }
 
     /**
      * A type without its package. {@link SymbolIndex#shortType} writes the names of the APK: here a
      * renamed class has its new one.
      */
-    private static String type(RootNode root, ArgType type) {
-        if (type.isArray()) return type(root, type.getArrayElement()) + "[]";
+    private static String type(RootNode root, ArgType type, int depth) {
+        if (depth > MAX_DEPTH) return "…";
+        if (type.isArray()) return type(root, type.getArrayElement(), depth) + "[]";
         if (type.isWildcard()) {
             return switch (type.getWildcardBound()) {
                 case UNBOUND -> "?";
-                case EXTENDS -> "? extends " + type(root, type.getWildcardType());
-                case SUPER -> "? super " + type(root, type.getWildcardType());
+                case EXTENDS -> "? extends " + type(root, type.getWildcardType(), depth + 1);
+                case SUPER -> "? super " + type(root, type.getWildcardType(), depth + 1);
             };
         }
         if (!type.isObject() || type.isGenericType()) return SymbolIndex.shortType(type);
@@ -111,6 +124,6 @@ final class Headers {
                 cls != null ? name(cls) : SymbolIndex.shortType(ArgType.object(type.getObject()));
         List<ArgType> generics = type.getGenericTypes();
         if (generics == null || generics.isEmpty()) return name;
-        return name + "<" + types(root, generics) + ">";
+        return name + "<" + types(root, generics, depth + 1) + ">";
     }
 }

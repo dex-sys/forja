@@ -436,6 +436,7 @@ export const strings = {
       inApk: (name: string) => `In the APK: ${name}`,
       declaredOn: (line: number) => `Declared on line ${String(line)}`,
       noSignature: 'Signature not available',
+      noDeclaration: 'Its declaration is not in this code',
       none: 'No class, method, field or variable of the APK here',
     },
     /** The context menu of the code (S2-02). */

@@ -389,6 +389,14 @@ const refuseInput = EditorView.domEventHandlers({
 });
 
 /** What the code asks of the app around it (S2-02). */
+/** A question to the engine about a symbol (S2-13). */
+export interface SymbolRequest {
+  /** null if it cannot say. */
+  readonly found: Promise<NodeDescription | null>;
+  /** The answer is not needed any more. */
+  readonly stop: () => void;
+}
+
 export interface CodeActions {
   /** Go to where `definition` is declared: F12, Ctrl+click or the context menu. */
   readonly goToDefinition: (definition: Definition) => void;
@@ -405,8 +413,8 @@ export interface CodeActions {
   /** The call graph of a method (S2-19): Ctrl+Shift+G or the context menu. */
   readonly callGraph: (target: CallGraphTarget) => void;
   readonly fridaHook: (target: CallGraphTarget) => void;
-  /** What a class, method or field is (S2-13); null if the engine cannot say. */
-  readonly describe: (id: string) => Promise<NodeDescription | null>;
+  /** What a class, method or field is (S2-13); asked to the engine. */
+  readonly describe: (id: string) => SymbolRequest;
   /** Open the context menu at a point on screen, for the symbol there (or at the caret). */
   readonly openMenu: (menu: CodeMenuRequest) => void;
   /** Write or edit a note on the line of `pos` (S3-05): `;` or the context menu. */

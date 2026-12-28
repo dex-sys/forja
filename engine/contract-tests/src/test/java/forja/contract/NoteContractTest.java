@@ -25,6 +25,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * What a note on a line is tied to, and where the code shows it again (S3-05): exact answers on
@@ -332,6 +333,51 @@ class NoteContractTest {
                 .isEqualTo("public static final String Notes.NAME");
         assertThat(signature(level + "->$VALUES:[" + level))
                 .isEqualTo("private static final Config.Level[] Config.Level.$VALUES");
+    }
+
+    @Test
+    void typesNestedWithoutEndDoNotLeaveTheOthersWithoutTheirNames(@TempDir Path tmp)
+            throws Exception {
+        int depth = 300; // with thousands jadx gives up and leaves the plain type
+        String type = "Ljava/util/List<".repeat(depth) + "Ljava/lang/String;" + ">;".repeat(depth);
+        Path deep =
+                Files.writeString(
+                        tmp.resolve("Deep.smali"),
+                        """
+                        .class public abstract enum La/Deep;
+                        .super Ljava/lang/Enum;
+                        .field public list:Ljava/util/List;
+                            .annotation system Ldalvik/annotation/Signature;
+                                value = { "%s" }
+                            .end annotation
+                        .end field
+                        .field public plain:I
+                        """
+                                .formatted(type));
+        try (var opened =
+                JadxProject.open(
+                        List.of(deep), JadxProject.Options.defaults(), OpenListener.NONE)) {
+            var found =
+                    opened.describe(
+                            List.of(
+                                    "La/Deep;->list:Ljava/util/List;",
+                                    "La/Deep;->plain:I",
+                                    "La/Deep;"),
+                            NEVER);
+            System.err.println(
+                    "DEEP "
+                            + found.get(0).signature().length()
+                            + " "
+                            + found.get(0)
+                                    .signature()
+                                    .substring(0, Math.min(120, found.get(0).signature().length()))
+                            + " | "
+                            + found.get(2).signature());
+            assertThat(found.get(0).signature()).startsWith("public List").endsWith(" Deep.list");
+            assertThat(found.get(0).signature().length()).isLessThan(100);
+            assertThat(found.get(1).signature()).isEqualTo("public int Deep.plain");
+            assertThat(found.get(2).signature()).doesNotContain("abstract");
+        }
     }
 
     // --- Every line ------------------------------------------------------------------------------

@@ -68,6 +68,13 @@ test('the pointer resting on a name shows its signature, until Esc or it leaves'
     .getByRole('search', { name: 'Find in the code' })
     .getByRole('textbox', { name: 'Find' });
   await expect(find).toBeFocused();
+  // From its own field too: the bar listens for Esc before the tip.
+  await name(editor, 'greet').hover();
+  await expect(tip(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tip(page)).toHaveCount(0);
+  await expect(find).toBeFocused();
+  await page.mouse.move(5, 5);
   await treeRow(page, id('MainActivity')).focus();
   await name(editor, 'greet').hover();
   await expect(tip(page)).toBeVisible();
@@ -102,6 +109,18 @@ test('I shows it at the caret, and says when there is no symbol', async ({ launc
   await expect(tip(page)).toBeVisible();
   await editor.press('i');
   await expect(tip(page)).toHaveCount(0);
+
+  // With the caret scrolled out of sight, the code goes back to it.
+  await page.setViewportSize({ width: 1000, height: 260 });
+  const scroller = editor.locator('xpath=ancestor::*[contains(@class,"cm-scroller")]');
+  await scroller.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await expect(name(editor, 'greet')).not.toBeInViewport();
+  await editor.press('i');
+  await expect(tip(page)).toBeInViewport();
+  await editor.press('i');
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   // A parameter: the line that declares it.
   await caretIn(editor, 'str');

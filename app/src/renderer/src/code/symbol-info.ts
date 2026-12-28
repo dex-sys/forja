@@ -2,16 +2,24 @@
 // with what cannot be seen spelled out, and cut.
 import type { CodeAnnotation, NodeDescription } from '@shared/protocol';
 import { strings } from '../strings';
-import { plainText } from '../ui/odd-chars';
+import { codeLabel, plainText } from '../ui/odd-chars';
 import { declarationOf } from './code-model';
 
 /** The longest line: a hostile name can have thousands of characters. */
 export const MAX_LINE = 500;
 
-/** One line, safe to paint as text. */
+// eslint-disable-next-line no-control-regex -- exactly the ASCII ones
+const CONTROLS = /[\x00-\x1f\x7f]/g;
+
+/** What is kept before a variable's name when its line is cut: its type fits. */
+const BEFORE_NAME = 100;
+
+/** One line, safe to paint as text: a line break in a name would pass for another line. */
 function line(text: string): string {
   // The start is enough for the cut, and spelling out only makes it longer.
-  const plain = plainText(text.slice(0, MAX_LINE + 1));
+  const plain = plainText(text.slice(0, MAX_LINE + 1)).replace(CONTROLS, (c) =>
+    codeLabel(c.charCodeAt(0)),
+  );
   return plain.length > MAX_LINE ? `${plain.slice(0, MAX_LINE)}…` : plain;
 }
 
@@ -62,9 +70,13 @@ export function localLines(
 ): string[] | null {
   const at = declarationOf(annotations, nodeId);
   if (!at) return null;
-  const start = code.lastIndexOf('\n', at.from - 1) + 1;
-  const end = code.indexOf('\n', at.from);
-  const text = code.slice(start, end < 0 ? code.length : end).trim();
+  let start = code.lastIndexOf('\n', at.from - 1) + 1;
   const number = code.slice(0, start).split('\n').length;
-  return [line(text), strings.code.symbol.declaredOn(number)];
+  const end = code.indexOf('\n', at.from);
+  while (code[start] === ' ') start++;
+  // Too long to fit up to the name: from a little before it.
+  const cut = at.to - start > MAX_LINE;
+  if (cut) start = at.from - BEFORE_NAME;
+  const text = code.slice(start, end < 0 ? code.length : end).trimEnd();
+  return [(cut ? '…' : '') + line(text), strings.code.symbol.declaredOn(number)];
 }

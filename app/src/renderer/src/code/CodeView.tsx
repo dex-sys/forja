@@ -16,6 +16,7 @@ import {
   type CallGraphTarget,
   type FlowTarget,
   type CodeDocument,
+  type SymbolRequest,
 } from './code-editor';
 import {
   annotationAt,
@@ -30,7 +31,7 @@ import {
   type MethodSymbol,
 } from './code-model';
 import type { Note } from '@shared/project-file';
-import type { NodeDescription, NoteAnchor } from '@shared/protocol';
+import type { NoteAnchor } from '@shared/protocol';
 import { onSaveDrafts } from '../marks/drafts';
 import { NoteBox } from '../marks/NoteBox';
 import type { NoteTarget } from '../marks/store';
@@ -199,8 +200,8 @@ interface CodeViewProps {
   readonly onCallGraph: (target: CallGraphTarget) => void;
   /** Copy the Frida hook of a method, or say why not (S3-06). */
   readonly onFridaHook: (target: CallGraphTarget) => void;
-  /** What a symbol is, for its tip (S2-13); null if the engine cannot say. */
-  readonly describe: (id: string) => Promise<NodeDescription | null>;
+  /** What a symbol is, for its tip (S2-13). */
+  readonly describe: (id: string) => SymbolRequest;
   /** Show this file's strings as a table (S2-11); absent for any other code. */
   readonly onShowTable?: (() => void) | undefined;
   /** A jump within this code, about to happen (S2-03): `at` is where the caret goes. */

@@ -27,6 +27,10 @@ function nameAt(doc: CodeDocument, pos: number, side: -1 | 1): CodeAnnotation | 
 const selected = (state: EditorState, from: number, to: number) =>
   state.selection.ranges.some((r) => !r.empty && r.from < to && r.to > from);
 
+/** How many tips are on screen. The editor is in a shadow root: the document cannot find them. */
+let shown = 0;
+export const symbolTipShown = (): boolean => shown > 0;
+
 export function symbolTip(doc: CodeDocument, describe: CodeActions['describe']): Extension {
   /** The button is down, or was and the pointer has not moved since: selecting or clicking. */
   let pressed = false;
@@ -41,6 +45,7 @@ export function symbolTip(doc: CodeDocument, describe: CodeActions['describe']):
     to: number,
     waiting: readonly string[],
     answer: Promise<readonly string[]> | null,
+    stop?: () => void,
   ): Tooltip => {
     const byKey = asking;
     byKeyOpen = asking;
@@ -67,8 +72,10 @@ export function symbolTip(doc: CodeDocument, describe: CodeActions['describe']):
         };
         paint(waiting);
         let live = true;
+        let waits = answer !== null;
         if (answer) {
           void answer.then((lines) => {
+            waits = false;
             if (!live) return;
             paint(lines);
             repositionTooltips(view);
@@ -88,10 +95,13 @@ export function symbolTip(doc: CodeDocument, describe: CodeActions['describe']):
           view.dispatch({ effects: closeHoverTooltips });
         };
         window.addEventListener('keydown', onKey, true);
+        shown++;
         return {
           dom,
           destroy: () => {
             live = false;
+            shown--;
+            if (waits) stop?.();
             window.removeEventListener('keydown', onKey, true);
           },
         };
@@ -108,11 +118,16 @@ export function symbolTip(doc: CodeDocument, describe: CodeActions['describe']):
       if (!asking && selected(view.state, from, to)) return null;
       if (kind === 'local') {
         const lines = localLines(doc.code, doc.annotations, id);
-        return lines && tip(from, to, lines, null);
+        if (lines) return tip(from, to, lines, null);
+        // With I there is always an answer.
+        return asking
+          ? tip(from, to, [doc.code.slice(from, to), strings.code.symbol.noDeclaration], null)
+          : null;
       }
       const name = doc.code.slice(from, to);
-      const answer = describe(id).then((found) => linesOf(name, id, found));
-      return tip(from, to, linesOf(name, id, null).slice(0, 1), answer);
+      const { found, stop } = describe(id);
+      const answer = found.then((node) => linesOf(name, id, node));
+      return tip(from, to, linesOf(name, id, null).slice(0, 1), answer, stop);
     },
     { hideOnChange: true, hoverTime: TIP_DELAY_MS },
   );
@@ -143,6 +158,8 @@ export function symbolTip(doc: CodeDocument, describe: CodeActions['describe']):
         }
         const head = view.state.selection.main.head;
         const a = annotationAt(doc.annotations, head);
+        // The caret may have been scrolled away, and the tip would open out of sight.
+        view.dispatch({ effects: EditorView.scrollIntoView(head) });
         asking = true;
         try {
           activateHover(view, a ? a[0] : head, 1, { tooltip: hover, until: (tr) => !!tr.selection });

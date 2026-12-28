@@ -63,6 +63,12 @@ describe('the lines of a class, method or field', () => {
     const id = 'La/B;->x\u202Ey:I';
     const lines = linesOf('z', id, found(id, { name: 'z', signature: 'int B.\u202Ez' }));
     expect(lines).toEqual(['int B.U+202Ez', 'In the APK: a.B.xU+202Ey']);
+    // A line break would pass for a line of the app.
+    const fake = 'La/B;->x\nint y\u007f:I';
+    expect(linesOf('z', fake, found(fake, { name: 'z', signature: 'int B.z' }))).toEqual([
+      'int B.z',
+      'In the APK: a.B.xU+000Aint yU+007F',
+    ]);
     const long = linesOf('run', RUN, found(RUN, { signature: 'a'.repeat(5000) }));
     expect(long[0]).toBe(`${'a'.repeat(MAX_LINE)}…`);
   });
@@ -79,5 +85,13 @@ describe('the lines of a variable', () => {
       'Declared on line 2',
     ]);
     expect(localLines(code, annotations, 'L@2')).toBeNull();
+  });
+
+  it('are cut around the name when it is far along a long line', () => {
+    const long = `class A {\n    void f(${'int other, '.repeat(90)}String last) {\n`;
+    const from = long.indexOf('last');
+    const [text, where] = localLines(long, [[from, from + 4, 'local', 'L@1', true]], 'L@1') ?? [];
+    expect(text).toMatch(/^….*, String last\) \{$/);
+    expect(where).toBe('Declared on line 2');
   });
 });
