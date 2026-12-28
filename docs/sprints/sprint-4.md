@@ -11,7 +11,7 @@
 que encuentro."*
 
 **Milestone:** [Sprint 4](https://github.com/dex-sys/forja/milestone/4) · **Release prevista:** `v1.0.0`
-(#38), que publica el PO. Antes, la `v0.4.0`, intermedia, con todo lo demás del sprint.
+(#38). Al final se cerró con la `v0.4.0`, y #38 salió del sprint ([review](#review)).
 
 | Orden | Issue | Historia | Pts | Prio |
 |---|---|---|---|---|
@@ -107,3 +107,84 @@ La fila de #36 está en el [Sprint 3](sprint-3.md#seguimiento), que es donde se 
 | 2026-12-28 | #39 Importar de jadx-gui | Hecho | Los nombres y comentarios de un `.jadx` entran en el proyecto abierto, tras decir qué entra y qué no ([captura](screens/sprint-4/s3-13-imported.png)). El formato se ha comparado con las clases de jadx 1.5.6, que coloca los mismos comentarios en las mismas líneas; falta probarlo con un fichero guardado por la propia jadx-gui. |
 | 2026-12-28 | #33 Ajustes | Hecho | Ctrl+coma abre los Ajustes: el texto del código, tres opciones de jadx y la memoria del motor ([diálogo](screens/sprint-4/s3-07-settings.png)). "Reopen now" vuelve a abrir el APK con ellas y con el trabajo del usuario en su sitio ([desofuscado](screens/sprint-4/s3-07-deobfuscated.png)). |
 | 2026-12-28 | #34 Rendimiento, 3.ª parte | Hecho | El código buscado se guarda en disco: la primera búsqueda al volver a abrir Element baja de 172 a 2 s. En los Ajustes se ve cuánto ocupa, se borra y se apaga ([captura](screens/sprint-4/s3-08-searched-code.png)). RNF-01 y RNF-02 siguen sin cumplirse del todo ([cifras](../rendimiento.md)). |
+
+## Review
+
+*Aceptado por el PO el 2026-12-28.* Cierra con la [v0.4.0](https://github.com/dex-sys/forja/releases/tag/v0.4.0),
+una versión intermedia, y no con la 1.0.0: #38 sale del sprint y se queda sin ninguno. El siguiente sprint, el 5, es de
+mantenimiento, y Frida pasa al 6.
+
+**Objetivo:** que Forja se instale, guarde el trabajo aunque algo falle y deje nombrar, marcar y sacar lo que se
+encuentra. Están hechas todas las historias menos #38. Siete salieron ya en la 0.3.0, con la primera parte de #96.
+
+| Qué se puede hacer ahora | Atajo | Captura |
+|---|---|---|
+| Renombrar clases, métodos, campos y variables | N, F2 | [renombrado](screens/sprint-4/s3-01-renamed.png) |
+| Marcar líneas y recorrerlas | Ctrl+F11, Alt+AvPág, Alt+RePág | [marcadores](screens/sprint-4/s3-04-bookmarks-panel.png) |
+| Copiar un método como hook de Frida | Ctrl+Mayús+H | [copiado](screens/sprint-4/s3-06-hook-copied.png) |
+| Ver las cadenas del APK en una tabla | Ctrl+Mayús+L | [tabla](screens/sprint-4/s2-11-strings.png) |
+| Leer un bundle Hermes y buscar en él | | [funciones](screens/sprint-4/s3-14-functions.png), [búsqueda](screens/sprint-4/s3-14-search.png) |
+| Ver el resumen del APK | | [resumen](screens/sprint-4/s2-14-summary.png) |
+| Saber qué es un símbolo | I, o el ratón encima | [método](screens/sprint-4/s2-13-method.png) |
+| Importar nombres y comentarios de jadx-gui | | [importado](screens/sprint-4/s3-13-imported.png) |
+| Buscar y ejecutar cualquier acción de los menús | Ctrl+Mayús+P | [paleta](screens/sprint-4/s2-06-palette.png) |
+| Cambiar los ajustes | Ctrl+coma | [ajustes](screens/sprint-4/s3-07-settings.png) |
+| Volver a la sesión como se dejó | | [sesión](screens/sprint-4/s3-03-session.png) |
+| Seguir tras una caída del motor | | [parado](screens/sprint-4/s3-11-engine-stopped.png) |
+| Instalar Forja con un `.deb` | | |
+| Ver las versiones y las licencias | | [About](screens/sprint-3/s3-10-about.png) |
+
+- **Velocidad:** 61 de los 62 puntos de la tabla del plan; falta el de #38. Los sprints 2 y 3 dieron 61 cada uno. La
+  segunda parte de renombrar (#163) se añadió sin puntos.
+- **Calidad al cierre:** en la última CI de `main` pasan 1.074 pruebas unitarias de la app, con una saltada, y las 142
+  de punta a punta. El motor pasa entero; tiene 545 métodos de prueba, contados en el código (439 en la 0.3.0).
+- **Rendimiento:** el motor usa 300 MB menos con Element, y la primera búsqueda al volver a abrirlo baja de 172 a 2 s.
+  **RNF-01 y RNF-02 no se cumplen del todo:** el árbol aún para la ventana hasta 102 ms, y abrir cuesta hasta un 15 %
+  más que jadx solo en Binary Eye y un 13 % en NewPipe, con un límite del 10 % ([cifras](../rendimiento.md)).
+- **Defectos graves, encontrados en una auditoría interna del 2026-12-24:** un APK hecho a propósito podía parar o colgar
+  Forja (#182 y #183). Estaban en la 0.3.0 y se han arreglado en la 0.4.0: quien use la 0.3.0 debe actualizar. Los
+  medios y menores van al Sprint 5.
+- **Otros defectos arreglados:** una clase decompilada otra vez podía salir distinta (#165), y a los paquetes les faltaban
+  avisos de licencia y el código fuente del Java incluido (#170).
+- **Sin comprobar:** el hook en un dispositivo con Frida; importar un `.jadx` guardado por la propia jadx-gui; el `.deb`
+  en Ubuntu y en un escritorio de verdad (sí en un contenedor de Debian 13); y la búsqueda y los grafos de Hermes con una
+  app React Native de terceros.
+
+## Retrospectiva
+
+Propuesta del equipo. El PO puede añadir puntos.
+
+**Las acciones del Sprint 3**
+
+| Acción | Resultado |
+|---|---|
+| 1. Reproducir un fallo intermitente antes de tocar la prueba | Cumplida en #180, #181 y #187. En #180 el fallo era de la app |
+| 2. Quien mueve el foco tarde mira antes si el usuario lo ha movido | Cumplida en el árbol: si el usuario elige otra fila mientras llegan las demás, manda la suya |
+| 3. Las pruebas del motor parten de casos de APK reales | A medias: varias historias se contrastaron con los APK del corpus, pero a las pruebas se les escapó el caso de #187 |
+| 4. #34 justo después de renombrar | Cumplida: la primera parte fue lo siguiente. Los límites siguen sin cumplirse del todo |
+| 5. Probar Frida en un móvil antes de programar | Pendiente: pasa al Sprint 6 con el resto de Frida |
+
+**Qué fue bien**
+- **La revisión de cada PR encontró fallos que las pruebas no veían.** El más serio, en #187: un nombre puesto por el
+  usuario podía llegar a la caché en disco por el comentario `@Override // p.A` que escribe jadx. Arreglado, y
+  comprobado en un APK real con 1.500 nombres.
+- **Partir las historias grandes** (#96, #34 y renombrar) dejó publicar pronto lo que ya servía.
+- **Medir antes y después** enseñó también lo que empeoraba, y está escrito en [rendimiento](../rendimiento.md).
+
+**Qué fue mal**
+- **La 0.3.0 se publicó con defectos graves.** Un APK hostil es el caso normal de Forja, y los arreglos llegaron a los
+  usuarios cuatro días después, con la 0.4.0.
+- **Un arreglo a medias dejó `main` en rojo unas cinco horas.** #180 pasó su CI, pero en una máquina lenta el cursor aún
+  se perdía; lo cerró #181.
+- **Otra prueba intermitente,** en la exportación de grafos: pedía la segunda exportación al ver el fichero, un instante
+  antes de que acabara la primera. Reproducida con un retraso de 500 ms y corregida la espera (#187).
+- **Arreglar #165 costó rendimiento:** NewPipe cumplía RNF-02 y ha dejado de cumplirlo.
+- **Varias cosas se cierran sin probarlas donde se usan:** Frida, Ubuntu y jadx-gui.
+
+**Acciones**
+1. **Lo que lee datos del APK se prueba con ficheros hostiles en su propio PR,** no en una auditoría posterior.
+2. **Un fallo de tiempos se da por arreglado cuando la prueba lo fuerza** (con un retraso, como en #181 y #187), no
+   cuando deja de salir al repetirla.
+3. **Lo que depende de los nombres del usuario se comprueba también en un APK real con muchos nombres.**
+4. **El Sprint 5 prueba lo pendiente que no necesita un móvil:** el `.deb` en Ubuntu y un `.jadx` de jadx-gui.
+5. **Frida se prueba en un móvil antes de programar nada** del Sprint 6.

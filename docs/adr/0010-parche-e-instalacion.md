@@ -1,6 +1,6 @@
 # ADR-0010 · Parchear un APK con objection e instalarlo con adb
 
-- **Estado:** **Decidido por el equipo** por encargo del PO (2026-12-24). Se implementa en el Sprint 5 y se
+- **Estado:** **Decidido por el equipo** por encargo del PO (2026-12-24). Se implementa en el Sprint 6 y se
   confirma en su planning
 - **Relacionado:** RF-62, RF-63, RNF-16, RNF-18, R-17, R-18; [ADR-0008](0008-frida-en-forja.md),
   [ADR-0009](0009-proyecto-con-scripts.md)
@@ -52,7 +52,7 @@ configuración y una firma válida. Si no, se dice que ha fallado y se enseña e
   nombre de la app y del móvil a la vista.
 - Después ofrece abrir la app y conectarse.
 
-### 6. Fuera del Sprint 5
+### 6. Fuera del Sprint 6
 
 Las apps repartidas en varios APK (*split*), una clave de firma propia y las apps que detectan el parche. Si
 el APK es parte de un *split*, se dice antes de empezar.
