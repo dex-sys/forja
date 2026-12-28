@@ -34,6 +34,12 @@ El motor deja de guardar una copia del grafo de usos de jadx que nadie volvía a
 | Element | 1.571 MB | 1.271 MB (−19 %) |
 | Binary Eye | 102 MB | 87 MB (−14 %) |
 
+## Qué ha costado algo
+
+Guardar al abrir lo que jadx marca en cada clase (#165), para que decompilarla otra vez dé el mismo código. Medido el
+2026-12-28: unos 0,2 s más en NewPipe y 0,1 s en Binary Eye, y entre 1 y 2 MB de memoria. NewPipe queda justo en el
+límite del +10 % (entre +10 % y +14 % según la tanda, frente a +5 % antes). Element no se ha medido.
+
 ## Qué falta
 
 - **Las pausas del árbol y de su filtro.** Está diseñado: pintar las ramas grandes por partes. Es la segunda mitad de #34.
