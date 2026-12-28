@@ -86,6 +86,7 @@
 | RF-62 | **Parchear el APK** con el gadget de Frida mediante `objection`, sin tocar el original. | M | 5 |
 | RF-63 | **Instalar con `adb`** el APK parcheado en el móvil elegido, y abrirlo. | M | 5 |
 | RF-64 | **Hooks de una clase o de un rastreo entero** en un solo script. | C | 5 |
+| RF-65 | **Superficie de ataque** en el resumen del APK, al estilo de drozer: qué componentes alcanzan otras apps y cómo (intents, enlaces, proveedores), y los permisos que define la app. | S | Sin asignar |
 
 ### Transversales
 

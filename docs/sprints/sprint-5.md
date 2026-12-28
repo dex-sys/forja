@@ -58,3 +58,4 @@ Ubuntu e importar un `.jadx` guardado por la propia jadx-gui.
 
 | Fecha | Issue | Estado | Nota |
 |---|---|---|---|
+| 2026-12-28 | #190 Ficheros dañados | Hecho | Un nombre enorme en la tabla de recursos agotaba la memoria al abrir el APK; reproducido, y arreglado con un tope. Un proyecto con millones de entradas se rechaza, y Forja no escribe lo que después no abriría. Lo que el motor escribe en la terminal va sin caracteres de control. Los tres APK del corpus abren igual. |
