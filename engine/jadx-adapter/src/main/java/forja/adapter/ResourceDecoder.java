@@ -7,10 +7,12 @@ import jadx.api.JadxDecompiler;
 import jadx.api.ResourceFile;
 import jadx.api.ResourcesLoader;
 import jadx.api.impl.AnnotatedCodeWriter;
+import jadx.api.plugins.resources.IResTableParserProvider;
 import jadx.core.dex.nodes.RootNode;
 import jadx.core.utils.exceptions.JadxException;
 import jadx.core.xmlgen.BinaryXMLParser;
 import jadx.core.xmlgen.BinaryXMLStrings;
+import jadx.core.xmlgen.IResTableParser;
 import jadx.core.xmlgen.ResContainer;
 import jadx.core.xmlgen.ResTableBinaryParser;
 import jadx.core.xmlgen.ResXmlGen;
@@ -19,7 +21,9 @@ import jadx.core.xmlgen.XmlGenUtils;
 import jadx.core.xmlgen.entry.ResourceEntry;
 import jadx.core.xmlgen.entry.ValuesParser;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -75,9 +79,33 @@ final class ResourceDecoder {
         });
     }
 
+    /**
+     * To be called before loading: jadx reads the table then too, for the names of the constants,
+     * and joins the name of the type to each. With a table past the limit it goes on without them.
+     */
+    static void limitLoading(JadxDecompiler jadx) {
+        providers(jadx.getResourcesLoader()).add(0, new Loading());
+    }
+
+    /** The first that takes a file reads it, and jadx's, which takes them all, is put first. */
+    @SuppressWarnings("unchecked")
+    private static List<IResTableParserProvider> providers(ResourcesLoader loader) {
+        try {
+            var field = ResourcesLoader.class.getDeclaredField("resTableParserProviders");
+            field.setAccessible(true);
+            return (List<IResTableParserProvider>) field.get(loader);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("This jadx keeps its table parsers elsewhere", e);
+        }
+    }
+
     /** For all the tables of a project: an APK can have many. */
     static Budget forTables() {
-        return new Budget(Math.min(MAX_TABLE, Runtime.getRuntime().maxMemory() / 16));
+        return new Budget(tableLimit());
+    }
+
+    private static long tableLimit() {
+        return Math.min(MAX_TABLE, Runtime.getRuntime().maxMemory() / 16);
     }
 
     /**
@@ -170,8 +198,45 @@ final class ResourceDecoder {
         }
     }
 
+    /** Gives jadx our parser for the table it reads while loading. */
+    private static final class Loading implements IResTableParserProvider {
+        private @Nullable RootNode root;
+
+        @Override
+        public void init(RootNode root) {
+            this.root = root;
+        }
+
+        @Override
+        public @Nullable IResTableParser getParser(ResourceFile file) {
+            return file.getOriginalName().endsWith(".arsc") ? new Named(root, tableLimit()) : null;
+        }
+    }
+
+    /** A table whose names, {@code type/name}, are within the limit too. */
+    private static final class Named extends Table {
+        private final long limit;
+
+        Named(RootNode root, long limit) {
+            super(root, limit);
+            this.limit = limit;
+        }
+
+        @Override
+        public void decode(InputStream in) throws IOException {
+            super.decode(in);
+            var names = new Budget(limit);
+            var ids = new HashSet<Integer>(); // one name each, in however many languages
+            for (ResourceEntry e : getResStorage().getResources()) {
+                if (ids.add(e.getId())) {
+                    names.take(1L + e.getTypeName().length() + e.getKeyName().length());
+                }
+            }
+        }
+    }
+
     /** jadx's parser of tables, the strings of its pools counted as they are read. */
-    private static final class Table extends ResTableBinaryParser {
+    private static class Table extends ResTableBinaryParser {
         private final Budget budget;
 
         Table(RootNode root, long limit) {

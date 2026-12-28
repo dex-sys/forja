@@ -23,6 +23,7 @@ const MAX_POSITION = 1_000_000_000;
 /** The engine reads an offset as a Java `int`: one past it would fail the request of every mark. */
 const MAX_OFFSET = 2_147_483_647;
 const MAX_DEPTH = 64;
+const MAX_VALUES = 1_000_000;
 
 export const TAB_KINDS = ['class', 'interface', 'enum', 'annotation', 'record', 'file'] as const;
 export type TabKind = (typeof TAB_KINDS)[number];
@@ -175,18 +176,27 @@ function count(v: unknown, what: string, min = 0, max = Number.MAX_SAFE_INTEGER)
   return v;
 }
 
-/** No key that could reach a prototype, and nothing nested without end. */
+/**
+ * No key that could reach a prototype, nothing nested without end, and no more values than a
+ * project can need: a list of nothing but zeros has ten million in 20 MB.
+ */
 export function checkTree(value: unknown): void {
   const pending: [unknown, number][] = [[value, 0]];
+  let left = MAX_VALUES;
   for (let next = pending.pop(); next; next = pending.pop()) {
     const [v, depth] = next;
     if (typeof v !== 'object' || v === null) continue;
     if (depth > MAX_DEPTH) throw new Damaged('it is nested too deeply');
-    for (const [key, child] of Object.entries(v)) {
+    const keys = Array.isArray(v) ? null : Object.keys(v);
+    left -= keys ? keys.length : (v as unknown[]).length;
+    if (left < 0) throw new Damaged('it has too many values');
+    for (const key of keys ?? []) {
       if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
         throw new Damaged(`it has a field called ${key}`);
       }
-      pending.push([child, depth + 1]);
+    }
+    for (const child of keys ? Object.values(v) : (v as unknown[])) {
+      if (typeof child === 'object' && child !== null) pending.push([child, depth + 1]);
     }
   }
 }
@@ -270,60 +280,40 @@ export function parseUiWork(value: unknown): UiWork | null {
 const NOTE_FIELDS = ['id', 'node', 'offset', 'text', 'createdAt', 'updatedAt'];
 const UTC_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 
-function timeOf(v: unknown): string {
-  const time = text(v, 'a time', 1);
-  if (!UTC_TIME.test(time) || Number.isNaN(Date.parse(time))) {
-    throw new Damaged('a time is not one');
-  }
-  return time;
-}
+const isTime = (v: unknown): v is string =>
+  isText(v) && UTC_TIME.test(v) && !Number.isNaN(Date.parse(v));
+
+const isOffset = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= MAX_OFFSET;
+
+// These answer without throwing: a file can have thousands of entries that are not one.
 
 /** The fields this version knows of a note, or `null` if `v` is not one. */
 export function noteOf(v: unknown): Note | null {
-  try {
-    const raw = object(v, 'a note');
-    const body = raw.text;
-    if (typeof body !== 'string' || !body || body.length > MAX_NOTE_TEXT || body.includes('\0')) {
-      return null;
-    }
-    return {
-      id: text(raw.id, 'its id', 1),
-      node: text(raw.node, 'its node', 1),
-      ...(raw.offset !== undefined && { offset: count(raw.offset, 'its offset', 0, MAX_OFFSET) }),
-      text: body,
-      createdAt: timeOf(raw.createdAt),
-      updatedAt: timeOf(raw.updatedAt),
-    };
-  } catch (e) {
-    if (e instanceof Damaged) return null;
-    throw e;
-  }
+  if (!isObject(v)) return null;
+  const { id, node, offset, text: body, createdAt, updatedAt } = v;
+  if (!isText(id) || !isText(node) || !isText(body, MAX_NOTE_TEXT)) return null;
+  if (offset !== undefined && !isOffset(offset)) return null;
+  if (!isTime(createdAt) || !isTime(updatedAt)) return null;
+  return { id, node, ...(offset !== undefined && { offset }), text: body, createdAt, updatedAt };
 }
 
 const BOOKMARK_FIELDS = ['id', 'node', 'offset', 'name', 'createdAt'];
 
 /** The fields this version knows of a bookmark, or `null` if `v` is not one. */
 export function bookmarkOf(v: unknown): Bookmark | null {
-  try {
-    const raw = object(v, 'a bookmark');
-    const { name } = raw;
-    if (
-      name !== undefined &&
-      (typeof name !== 'string' || !name || name.length > MAX_BOOKMARK_NAME || name.includes('\0'))
-    ) {
-      return null;
-    }
-    return {
-      id: text(raw.id, 'its id', 1),
-      node: text(raw.node, 'its node', 1),
-      ...(raw.offset !== undefined && { offset: count(raw.offset, 'its offset', 0, MAX_OFFSET) }),
-      ...(name !== undefined && { name }),
-      createdAt: timeOf(raw.createdAt),
-    };
-  } catch (e) {
-    if (e instanceof Damaged) return null;
-    throw e;
-  }
+  if (!isObject(v)) return null;
+  const { id, node, offset, name, createdAt } = v;
+  if (!isText(id) || !isText(node) || !isTime(createdAt)) return null;
+  if (offset !== undefined && !isOffset(offset)) return null;
+  if (name !== undefined && !isText(name, MAX_BOOKMARK_NAME)) return null;
+  return {
+    id,
+    node,
+    ...(offset !== undefined && { offset }),
+    ...(name !== undefined && { name }),
+    createdAt,
+  };
 }
 
 const RENAME_FIELDS = ['node', 'name', 'jadx'];
@@ -569,6 +559,7 @@ function inputOf(v: unknown): ProjectInput {
   return { ...raw, path: text(raw.path, 'its path', 1), sha256, size: count(raw.size, 'its size') };
 }
 
+/** Of its marks, twice what is read: those that are not one stay in the file. */
 function fileOf(raw: Raw): ProjectFile {
   const [first, ...others] = list(raw.inputs, 'inputs');
   if (first === undefined) throw new Damaged('it names no APK');
@@ -584,9 +575,9 @@ function fileOf(raw: Raw): ProjectFile {
       protocol: text(made.protocol ?? '', 'createdWith.protocol'),
     },
     inputs: [inputOf(first), ...others],
-    renames: list(raw.renames ?? [], 'renames'),
-    notes: list(raw.notes ?? [], 'notes'),
-    bookmarks: list(raw.bookmarks ?? [], 'bookmarks'),
+    renames: list(raw.renames ?? [], 'renames', 2 * MAX_RENAMES),
+    notes: list(raw.notes ?? [], 'notes', 2 * MAX_NOTES),
+    bookmarks: list(raw.bookmarks ?? [], 'bookmarks', 2 * MAX_BOOKMARKS),
     ui: uiOf(raw.ui ?? { tabs: [], active: null }),
   };
 }

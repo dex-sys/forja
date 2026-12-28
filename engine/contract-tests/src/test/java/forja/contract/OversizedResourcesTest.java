@@ -62,6 +62,20 @@ class OversizedResourcesTest {
         }
     }
 
+    /** jadx joins it to the name of each of its values before the project is open. */
+    @Test
+    void aTableWithAVeryLongTypeNameDoesNotStopTheOpening() throws Exception {
+        var builder = new ArscBuilder().stringType("t".repeat(1_000_000));
+        for (int i = 0; i < 5_000; i++) builder.string("", "s" + i, "v");
+        byte[] table = builder.build("com.forja.fixtures");
+        assertThat(table).hasSizeLessThan(3_000_000);
+        try (var p = open(Map.of("resources.arsc", table, "assets/a.txt", text("hello")))) {
+            assertThat(p.filter("a.txt", 10, () -> {}).matches()).isEqualTo(1);
+            assertThat(p.resourceContent("res:resources.arsc").tooLarge()).isTrue();
+            searchesTheCode(p);
+        }
+    }
+
     @Test
     void aManifestThatRepeatsALongStringIsTooLarge() throws Exception {
         byte[] manifest = BinaryXml.repeating("manifest", LONG, 20_000);
@@ -136,7 +150,14 @@ class OversizedResourcesTest {
 
     private static void searchesTheCode(JadxProject p) {
         var dog = TextMatcher.compile("Dog", false, false, false);
-        assertThat(p.searchText(dog, false, 0, 1_000, () -> {}).groups()).isNotEmpty();
+        // In slices of a time: the first may not get to it.
+        int from = 0;
+        while (true) {
+            var slice = p.searchText(dog, false, from, 1_000, () -> {});
+            if (!slice.groups().isEmpty()) return;
+            assertThat(slice.next()).as("found by the end").isLessThan(slice.total());
+            from = slice.next();
+        }
     }
 
     private static byte[] text(String s) {

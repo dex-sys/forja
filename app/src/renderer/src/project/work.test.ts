@@ -30,6 +30,14 @@ describe('workOf', () => {
     expect(parseUiWork(ui)).toEqual(ui);
   });
 
+  it('leaves out a class whose name the file does not take, and keeps the others', () => {
+    const set = openTab(three(), node('Odd\0Name'), null, true);
+    const ui = workOf(set, null);
+    expect(ui.tabs.map((t) => t.name)).toEqual(['A', 'B', 'C']);
+    expect(ui.active).toBe(2);
+    expect(parseUiWork(ui)).toEqual(ui);
+  });
+
   it('takes no caret from the other view', () => {
     const set = openTab(noTabs as TabSet<CodeTarget>, node('A'), spot(2), true);
     const smali: TabSet<CodeTarget> = { ...set, tabs: set.tabs.map((t) => ({ ...t, view: 'smali' })) };

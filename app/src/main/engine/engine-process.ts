@@ -270,7 +270,8 @@ export class EngineProcess {
     // listener Node would throw it and take the whole main process down.
     child.on('error', (e) => this.#options.onLog?.(`engine process error: ${e.message}`));
 
-    createInterface({ input: child.stderr }).on('line', (line) => {
+    createInterface({ input: child.stderr }).on('line', (raw) => {
+      const line = printable(raw);
       run.stderrTail.push(line);
       if (run.stderrTail.length > this.#options.stderrTailLines) run.stderrTail.shift();
       this.#options.onLog?.(line);
@@ -332,6 +333,10 @@ function threadsOf(pid: number): number[] {
     return [pid]; // not Linux: the process has one priority
   }
 }
+
+/** With its control characters written out: names of the APK are in it, and it goes to a terminal. */
+const printable = (line: string): string =>
+  line.replace(/[^\P{Cc}\t]|[\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`);
 
 /** Explains an engine that died before answering `initialize`; restarting will not help. */
 export function startupFailure(

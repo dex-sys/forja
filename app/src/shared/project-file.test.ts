@@ -68,6 +68,9 @@ const withUi = (ui: unknown) => ({ ...full, ui });
 const withInput = (change: object) => ({ ...full, inputs: [{ ...full.inputs[0], ...change }] });
 
 const bad: readonly [string, unknown][] = [
+  ['more notes than it could have', { ...full, notes: Array(20_001).fill(0) }],
+  ['more bookmarks than it could have', { ...full, bookmarks: Array(20_001).fill(0) }],
+  ['more renames than it could have', { ...full, renames: Array(20_001).fill(0) }],
   ['no inputs', { ...full, inputs: [] }],
   ['inputs that are not a list', { ...full, inputs: {} }],
   ['a SHA-256 that is not one', withInput({ sha256: 'A'.repeat(64) })],
@@ -253,6 +256,21 @@ describe('the notes of a file', () => {
     const many = Array.from({ length: 10_001 }, (_x, i) => ({ ...note, id: String(i) }));
     expect(notesOf(noted(...many))).toMatchObject({ unread: 1 });
     expect(notesOf(noted(...many)).notes).toHaveLength(10_000);
+  });
+
+  it('refuses a million values, in one list or in many, and stops counting there', () => {
+    const lists: readonly unknown[] = [
+      Array(1_000_001).fill(0),
+      Array(11).fill(Array(100_000).fill(0)),
+    ];
+    for (const other of lists) expect(refusal(JSON.stringify({ ...full, other }))).toBe('damaged');
+  });
+
+  it('keeps what is not a note up to twice the notes there can be', () => {
+    const junk = Array(20_000).fill(0);
+    const file = fileOf(JSON.stringify({ ...full, notes: junk, bookmarks: junk, renames: junk }));
+    expect(notesOf(file)).toEqual({ notes: [], unread: 20_000 });
+    expect(JSON.parse(serializeProject(file))).toMatchObject({ notes: junk });
   });
 
   it('keeps one of two with the same id', () => {

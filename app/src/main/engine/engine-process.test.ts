@@ -79,6 +79,21 @@ describe('EngineProcess', () => {
     });
   });
 
+  it('writes out the control characters of a log line: names of the APK are in it (RNF-18)', async () => {
+    const lines: string[] = [];
+    engine = new EngineProcess(() => ({ command: process.execPath, args: [FAKE, '--odd-log'] }), {
+      client: { name: 'test', version: '0' },
+      onLog: (line) => lines.push(line),
+    });
+    await engine.start();
+    const crashed = nextStatus(engine, 'crashed');
+    await engine.request('test/crash').catch(() => undefined);
+
+    const safe = 'entry \\u{1b}]0;pwn\\u{7}\\u{1b}[2J\\u{202e}\tend';
+    expect(await crashed).toMatchObject({ stderrTail: ['fake engine booting', safe, 'about to crash'] });
+    expect(lines).toContain(safe);
+  });
+
   it('explains an engine that dies before answering initialize', async () => {
     const status = await fakeEngine('--die-on-start').start();
     expect(status).toEqual({
