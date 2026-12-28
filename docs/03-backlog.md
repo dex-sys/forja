@@ -508,9 +508,16 @@ Fuera: símbolos o ficheros recientes en la misma caja, historial de uso y búsq
 
 ---
 
-## Sprint 5: Frida en vivo
+## Sprint 5: Mantenimiento
 
-Historias, orden y decisiones en [`sprints/sprint-5.md`](sprints/sprint-5.md). Los criterios de aceptación
+Los fallos moderados y leves anotados hasta la 0.4.0: issues, orden y decisiones en
+[`sprints/sprint-5.md`](sprints/sprint-5.md).
+
+---
+
+## Sprint 6: Frida en vivo
+
+Historias, orden y decisiones en [`sprints/sprint-6.md`](sprints/sprint-6.md). Los criterios de aceptación
 están en las issues #147 a #157.
 
 ---
@@ -519,7 +526,7 @@ están en las issues #147 a #157.
 
 | Épica | Qué sería | Viabilidad | Riesgos y dependencias |
 |---|---|---|---|
-| ~~**F1 · Frida en vivo**~~ → **adelantada al Sprint 5 como E12** | Ver [`sprints/sprint-5.md`](sprints/sprint-5.md) | Decidida en los ADR 0008, 0009 y 0010 | — |
+| ~~**F1 · Frida en vivo**~~ → **adelantada al Sprint 6 como E12** | Ver [`sprints/sprint-6.md`](sprints/sprint-6.md) | Decidida en los ADR 0008, 0009 y 0010 | — |
 | **F2 · Diff entre dos APKs** | Comparar dos versiones: clases y métodos añadidos, eliminados y cambiados, con diff de código | **Media.** Con nombres sin ofuscar es directo (dos `JadxDecompiler`). **Con ofuscación**, que cambia entre versiones, hace falta emparejar por firma o similitud: es un problema abierto | Memoria (dos APKs grandes, unas 2 veces la RAM); el emparejamiento difuso es investigación. Hace falta un spike |
 | ~~**F3 · Grafo de llamadas**~~ → **adelantada al Sprint 2 como E10** (S2-18, S2-19) | Grafo de llamadas alrededor de un método (*ego graph* con profundidad N), navegable | **Alta.** jadx ya da las aristas (`JavaMethod.getUsed()` / `getUseIn()`); el layout con elkjs o Cytoscape | Escala: hay que limitar la profundidad y agrupar; obtener las aristas obliga a decompilar las clases vecinas (coste) |
 | **F4 · Resúmenes de clase con IA** | Explicación en lenguaje natural de una clase o método | **Media-baja dentro de las restricciones.** **Choca con "100 % local, sin red"** si se usa una API en la nube. Opción coherente: un modelo **local** (llama.cpp u Ollama) con modelos de código de 7–14B, con calidad aceptable y dependiente del hardware | Decisión de producto: o solo local, o una excepción opcional y explícita. Tamaño de los modelos, latencia y riesgo de alucinaciones (hay que mostrar fuentes y líneas) |

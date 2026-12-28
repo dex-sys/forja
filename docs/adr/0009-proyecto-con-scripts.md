@@ -1,6 +1,6 @@
 # ADR-0009 · El proyecto con scripts: el mismo fichero, y una carpeta al lado
 
-- **Estado:** **Decidido por el equipo** por encargo del PO (2026-12-24). Se implementa en el Sprint 5 y se
+- **Estado:** **Decidido por el equipo** por encargo del PO (2026-12-24). Se implementa en el Sprint 6 y se
   confirma en su planning
 - **Relacionado:** amplía el [ADR-0004](0004-formato-proyecto.md); RF-41, RF-59, RF-62, RNF-18
 

@@ -1,6 +1,6 @@
 # ADR-0008 · Frida dentro de Forja: el Frida del usuario, en un proceso aparte
 
-- **Estado:** **Decidido por el equipo** por encargo del PO (2026-12-24). Se implementa en el Sprint 5 y se
+- **Estado:** **Decidido por el equipo** por encargo del PO (2026-12-24). Se implementa en el Sprint 6 y se
   confirma en su planning
 - **Relacionado:** RF-58 a RF-61, RNF-13, RNF-16, RNF-18, R-11, R-16;
   [ADR-0009](0009-proyecto-con-scripts.md), [ADR-0010](0010-parche-e-instalacion.md)
@@ -85,7 +85,7 @@ consultas continuas en segundo plano.
 ### 6. Excepción a «cero red» (RNF-16)
 
 El PO la aceptó el 2026-12-24: *"El 0 red puede ser flexible en caso de no existir alternativa. Por ejemplo
-el caso de objection el servidor de frida y de adb"*. La regla queda así desde el Sprint 5:
+el caso de objection el servidor de frida y de adb"*. La regla queda así desde el Sprint 6:
 
 > Abrir y analizar un APK no toca la red, y Forja nunca abre un puerto. **Solo desde el panel de Frida, y con
 > una acción del usuario,** Forja lanza `adb` y Frida, que usan el puerto local de `adb`
