@@ -129,10 +129,20 @@ test('gives the focus back with the caret where it was, from the menu bar too', 
   await caretIn(editor, 'greet');
   await expect(caretLine(page)).toHaveText('11');
 
-  // By the menu bar, whose titles leave the text selection in the code. On a bare focus() the
-  // browser puts the caret at the start of the text, and gone this fast the editor took it for a
-  // move about one time in three: hence the rounds.
-  for (let i = 0; i < 15; i++) {
+  // As on a slow machine: the editor is not told that the selection went to the palette. The caret
+  // it last saw is then the right one, and it leaves there what the browser puts on focus.
+  await editor.evaluate((el) => {
+    let away = false;
+    el.addEventListener('blur', () => (away = true));
+    el.addEventListener('focus', () => (away = false));
+    const deaf = (e: Event) => {
+      if (away) e.stopImmediatePropagation();
+    };
+    window.addEventListener('selectionchange', deaf, true);
+  });
+  // By the menu bar too, whose titles leave the text selection in the code. A few rounds: without
+  // the fix, one in five comes out right.
+  for (let i = 0; i < 8; i++) {
     await page.keyboard.press('F10');
     await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeFocused();
     await page.keyboard.press('Control+Shift+P');
