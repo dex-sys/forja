@@ -16,6 +16,7 @@ import forja.protocol.ClassCodeResult;
 import forja.protocol.ErrorCodes;
 import forja.protocol.HermesContentParams;
 import forja.protocol.HermesContentResult;
+import forja.protocol.JadxOptions;
 import forja.protocol.MethodCallsParams;
 import forja.protocol.MethodCallsResult;
 import forja.protocol.MethodCfgParams;
@@ -234,6 +235,11 @@ public final class ProjectService {
         if (!path.isAbsolute() || path.getFileName() == null) {
             return invalidParams("project/open needs the absolute path of a file.");
         }
+        JadxOptions jadx = params.options() == null ? JadxOptions.DEFAULTS : params.options();
+        if (!jadx.isValid()) {
+            return invalidParams(
+                    "project/open takes these levels of comments: " + JadxOptions.COMMENTS_LEVELS);
+        }
 
         cancelPendingOpen();
         var installed = new AtomicReference<JadxProject>();
@@ -242,7 +248,7 @@ public final class ProjectService {
                         "Open " + path.getFileName(),
                         params.progressToken(),
                         opener,
-                        ctx -> openNow(path, ctx, installed));
+                        ctx -> openNow(path, jadx, ctx, installed));
         pendingOpen = future;
         // The symbol index (S2-05) takes about a second on an APK of 30 000 classes: built as soon
         // as the project is open, the first search does not wait for it. Under the read lock like
@@ -835,7 +841,10 @@ public final class ProjectService {
     }
 
     private OpenProjectResult openNow(
-            Path path, Tasks.TaskContext ctx, AtomicReference<JadxProject> installed) {
+            Path path,
+            JadxOptions jadx,
+            Tasks.TaskContext ctx,
+            AtomicReference<JadxProject> installed) {
         long start = System.nanoTime();
         JadxProject project;
         FileFacts facts;
@@ -843,7 +852,7 @@ public final class ProjectService {
             ctx.report(OpenPhase.READING, null);
             facts = FileFacts.read(path, ctx);
             install(null);
-            project = JadxProject.open(List.of(path), options, listener(ctx));
+            project = JadxProject.open(List.of(path), options.with(jadx), listener(ctx));
         } catch (InputException e) {
             throw Lifecycle.error(ErrorCodes.INPUT_UNREADABLE, e.getMessage());
         }

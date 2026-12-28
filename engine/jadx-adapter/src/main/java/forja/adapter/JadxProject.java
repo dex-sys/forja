@@ -4,6 +4,7 @@ import forja.protocol.ApkSummaryResult;
 import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.HermesContentResult;
+import forja.protocol.JadxOptions;
 import forja.protocol.MethodCallsResult;
 import forja.protocol.MethodCfgResult;
 import forja.protocol.MethodSignatureResult;
@@ -28,10 +29,12 @@ import forja.protocol.TreeFilterResult;
 import forja.protocol.TreeNode;
 import forja.protocol.UsagesInResult;
 import forja.protocol.UsagesResult;
+import jadx.api.CommentsLevel;
 import jadx.api.ICodeInfo;
 import jadx.api.JadxArgs;
 import jadx.api.JadxDecompiler;
 import jadx.api.JavaClass;
+import jadx.api.args.GeneratedRenamesMappingFileMode;
 import jadx.api.usage.impl.EmptyUsageInfoCache;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.MethodNode;
@@ -43,6 +46,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
@@ -72,8 +76,13 @@ public final class JadxProject implements AutoCloseable {
      *     LruCodeCache})
      * @param sweepEvery classes decompiled before a search frees what jadx keeps of them (see
      *     {@link DecompileGate})
+     * @param jadx what the user chose of jadx (S3-07)
      */
-    public record Options(int threads, long codeCacheBudget, int sweepEvery) {
+    public record Options(int threads, long codeCacheBudget, int sweepEvery, JadxOptions jadx) {
+        public Options(int threads, long codeCacheBudget, int sweepEvery) {
+            this(threads, codeCacheBudget, sweepEvery, JadxOptions.DEFAULTS);
+        }
+
         public Options(int threads, long codeCacheBudget) {
             this(threads, codeCacheBudget, DecompileGate.DEFAULT_SWEEP_EVERY);
         }
@@ -81,6 +90,10 @@ public final class JadxProject implements AutoCloseable {
         public static Options defaults() {
             int cores = Runtime.getRuntime().availableProcessors();
             return new Options(Math.max(1, cores - 1), 16_000_000L);
+        }
+
+        public Options with(JadxOptions jadx) {
+            return new Options(threads, codeCacheBudget, sweepEvery, jadx);
         }
     }
 
@@ -148,8 +161,12 @@ public final class JadxProject implements AutoCloseable {
         args.setInputFiles(inputs.stream().map(Path::toFile).toList());
         args.setThreadsCount(options.threads());
         args.setCodeCache(cache);
-        // Like jadx-gui: show the best effort for methods jadx could not fully decompile.
-        args.setShowInconsistentCode(true);
+        args.setShowInconsistentCode(options.jadx().showInconsistentCode());
+        args.setCommentsLevel(
+                CommentsLevel.valueOf(options.jadx().commentsLevel().toUpperCase(Locale.ROOT)));
+        // jadx would take names from a .jobf file beside the APK, as little to be trusted as it.
+        args.setGeneratedRenamesMappingFileMode(GeneratedRenamesMappingFileMode.IGNORE);
+        if (options.jadx().deobfuscation()) Deobfuscation.turnOn(args);
         // Which non-ASCII names are renamed is Forja's choice (S2-21), not jadx's: see the pass.
         args.setRenamePrintable(false);
         // jadx would keep its usage graph once copied into the nodes, and reads it again only on a

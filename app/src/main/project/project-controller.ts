@@ -3,6 +3,7 @@ import type { EngineStatus } from '@shared/engine-status';
 import { ENGINE_STOPPED, type EngineStop, type OpenFailure, type ProjectState } from '@shared/project';
 import {
   ErrorCodes,
+  type JadxOptions,
   Methods,
   OpenPhase,
   type OpenPhaseCode,
@@ -32,6 +33,8 @@ export interface ProjectControllerDeps {
   readonly heapMb?: () => number | null;
   /** Whether the engine that is running was started with other settings than those of now (S3-07). */
   readonly engineOutdated?: () => boolean;
+  /** What the user has chosen of jadx, for the next open (S3-07). */
+  readonly jadxOptions?: () => JadxOptions;
 }
 
 /** A crash this soon after a restart counts with the one before it. */
@@ -184,8 +187,13 @@ export class ProjectController {
     }
 
     let result: OpenProjectResult;
+    const options = this.#deps.jadxOptions?.();
     try {
-      const params: OpenProjectParams = { path, progressToken: attempt.token };
+      const params: OpenProjectParams = {
+        path,
+        progressToken: attempt.token,
+        ...(options && { options }),
+      };
       result = await this.#deps.engine.request<OpenProjectResult>(
         Methods.projectOpen,
         params,
@@ -205,6 +213,7 @@ export class ProjectController {
       path,
       project: result.project,
       roots: result.roots,
+      ...(options && { options }),
       engine: 'ready',
       life: 0,
     });
@@ -265,7 +274,12 @@ export class ProjectController {
     }
     let result: OpenProjectResult;
     try {
-      const params: OpenProjectParams = { path: before.path, progressToken: attempt.token };
+      // Not those of now: the code on screen stays, and its places are of that code.
+      const params: OpenProjectParams = {
+        path: before.path,
+        progressToken: attempt.token,
+        ...(before.options && { options: before.options }),
+      };
       result = await this.#deps.engine.request<OpenProjectResult>(
         Methods.projectOpen,
         params,
@@ -295,6 +309,7 @@ export class ProjectController {
       // A new object: what was asked of the engine before is not taken for an answer of this one.
       project: result.project,
       roots: result.roots,
+      ...(before.options && { options: before.options }),
       engine: 'ready',
       life: before.life + 1,
       ...(now.failure && { failure: now.failure, refusal: now.refusal }),

@@ -21,7 +21,7 @@ import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { FlowChannels } from '@shared/flow';
 import { NoteChannels } from '@shared/notes';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
-import { SettingsChannels, type SettingsView } from '@shared/settings';
+import { sameJadx, SettingsChannels, type SettingsView } from '@shared/settings';
 import { TreeChannels } from '@shared/tree';
 import { WindowChannels, type ZoomCommand } from '@shared/window';
 import { Licences, parseLicenceArgs } from './about';
@@ -148,6 +148,8 @@ const engine = new EngineProcess(
 
 const engineRuns = () => engine.status.state === 'ready' || engine.status.state === 'starting';
 
+const engineOutdated = () => engineRuns() && startedHeapMb !== chosenHeapMb();
+
 const recents = new RecentFiles(app.getPath('userData'), homedir());
 const remember = (entry: RecentEntry) => {
   void recents.add(entry).then(() => {
@@ -159,7 +161,8 @@ const project = new ProjectController({
   checkFile: checkOpenable,
   remember,
   heapMb: () => startedHeapMb,
-  engineOutdated: () => engineRuns() && startedHeapMb !== chosenHeapMb(),
+  engineOutdated,
+  jadxOptions: () => settings.current.jadx,
 });
 const tree = new TreeService({ engine: project.projectEngine, state: () => project.state });
 const code = new CodeService({ engine: project.projectEngine, state: () => project.state });
@@ -206,11 +209,19 @@ async function aboutInfo(): Promise<AboutInfo> {
   };
 }
 
+/** The open APK, if opening it again now would change it. A stopped engine restarts with the memory of now. */
+function openWithOthers(): string | null {
+  const { state } = project;
+  if (state.kind !== 'open') return null;
+  const same = !state.options || sameJadx(state.options, settings.current.jadx);
+  return same && !(state.engine === 'ready' && engineOutdated()) ? null : state.project.name;
+}
+
 const settingsView = (): SettingsView => ({
   settings: settings.current,
   memoryGb: memoryChoices(totalmem()),
   automaticMb: automaticMb(totalmem()),
-  runningMb: engineRuns() ? startedHeapMb : null,
+  reopen: openWithOthers(),
   problem: settings.problem,
 });
 
@@ -483,6 +494,9 @@ handleFromApp(ProjectChannels.cancelOpen, appUrl, noArgs, () => {
 });
 handleFromApp(ProjectChannels.recover, appUrl, noArgs, () => {
   void work.recover();
+});
+handleFromApp(ProjectChannels.reopen, appUrl, noArgs, () => {
+  void work.reopen();
 });
 handleFromApp(ProjectChannels.recents, appUrl, noArgs, () => recents.list());
 handleFromApp(ProjectChannels.work, appUrl, noArgs, () => work.work());

@@ -1,6 +1,7 @@
 // The open project as the main process sees it, and the recent files: sent to the renderer.
 import type { Bookmark, Note, Rename, UiWork } from './project-file';
 import type {
+  JadxOptions,
   OpenPhaseCode,
   ProjectSummary,
   RenameRefusalReason,
@@ -57,6 +58,8 @@ export type ProjectState =
       readonly path: string;
       readonly project: ProjectSummary;
       readonly roots: readonly TreeNode[];
+      /** What it was opened with (S3-07): restarting the engine keeps them. */
+      readonly options?: JadxOptions | undefined;
       /** `ready` only while the engine holds this project; the window keeps it either way. */
       readonly engine: 'ready' | 'stopped' | 'reopening';
       /** How many times it has been reopened in a new engine. */
@@ -72,6 +75,13 @@ export type ProjectState =
       /** Which refusal `failure` is: it is sent again with every other change of the state. */
       readonly refusal?: number | undefined;
     };
+
+/** Tells one open project from another, and from itself opened with other options: other code. */
+export function projectKeyOf(project: Extract<ProjectState, { kind: 'open' }>): string {
+  const { options: o } = project;
+  const options = o ? [o.deobfuscation, o.commentsLevel, o.showInconsistentCode].join() : '';
+  return `${project.path}\n${project.project.sha256}\n${options}`;
+}
 
 /** A recently opened file, as the welcome screen shows it. */
 export interface RecentFile {
@@ -99,6 +109,8 @@ export const ProjectChannels = {
   cancelOpen: 'project:cancel-open',
   /** Restarts the engine and opens the project on screen in it again (S3-11). */
   recover: 'project:recover',
+  /** Opens the project on screen again, with the settings of now (S3-07). */
+  reopen: 'project:reopen',
   recents: 'recents:list',
   removeRecent: 'recents:remove',
   recentsChanged: 'recents:changed',
