@@ -1,5 +1,6 @@
 package forja.adapter;
 
+import forja.protocol.ApkSummaryResult;
 import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.HermesContentResult;
@@ -248,6 +249,41 @@ public final class JadxProject implements AutoCloseable {
      */
     public ResourceStringsResult strings(String locale, int from, Runnable checkCancelled) {
         return strings.strings(locale, from, checkCancelled);
+    }
+
+    /** What the Manifest says of the APK (S2-14). */
+    public ApkSummaryResult summary(Runnable checkCancelled) {
+        // jadx writes the names of a binary Manifest with the classes' aliases, "." before an inner
+        // one; of a targetActivity it leaves the original.
+        var byAlias = new HashMap<String, ClassNode>();
+        // Both with the same names: behind the gate, no rename comes between them.
+        ResourceTree.Manifest manifest =
+                gate.reading(() -> {
+                    tree.forEachClass(
+                            c -> byAlias.putIfAbsent(c.getClassInfo().getAliasFullName(), c));
+                    return resources.manifest();
+                });
+        if (manifest.text() == null) return ApkSummaryResult.without(manifest.why());
+        checkCancelled.run();
+        var classes =
+                new ApkSummary.Classes() {
+                    @Override
+                    public ApkSummary.Found named(String name) {
+                        ClassNode cls = byAlias.get(name);
+                        return cls == null ? raw(name) : found(cls);
+                    }
+
+                    @Override
+                    public ApkSummary.Found raw(String name) {
+                        ClassNode cls = tree.find(NodeIds.ofClass(name));
+                        return cls == null ? null : found(cls);
+                    }
+
+                    private ApkSummary.Found found(ClassNode cls) {
+                        return new ApkSummary.Found(cls.getRawName(), Ids.of(cls));
+                    }
+                };
+        return ApkSummary.read(manifest.text(), classes, checkCancelled);
     }
 
     /** What the APK's JavaScript is, if it is a React Native one (S3-14); else null. */

@@ -20,6 +20,7 @@ import {
   type NotePlace,
   type ResourceContentResult,
   type HermesContentResult,
+  type ApkSummaryResult,
   type ResourceStringsResult,
   type SearchQuery,
   type SearchTextResult,
@@ -228,6 +229,9 @@ const api = {
         nodeId,
         from,
       ) as Promise<HermesContentResult | null>,
+    /** What the Manifest says of the APK (S2-14). */
+    summary: (request: number): Promise<ApkSummaryResult | null> =>
+      ipcRenderer.invoke(TableChannels.summary, request) as Promise<ApkSummaryResult | null>,
     cancel: (request: number): Promise<void> =>
       ipcRenderer.invoke(TableChannels.cancel, request) as Promise<void>,
   },

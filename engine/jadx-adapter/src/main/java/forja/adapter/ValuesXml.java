@@ -22,7 +22,7 @@ final class ValuesXml {
         void row(String resource, String name, String value, boolean cut, String kind, int line);
     }
 
-    private static final XMLInputFactory FACTORY = factory();
+    static final XMLInputFactory FACTORY = factory();
 
     private ValuesXml() {}
 
@@ -139,7 +139,7 @@ final class ValuesXml {
      * jadx writes some characters XML does not allow (U+FFFF) as they are, and one would lose the
      * whole file: they go in as the {@code \\uXXXX} jadx writes for others. Lines do not move.
      */
-    private static String legal(String xml) {
+    static String legal(String xml) {
         @Nullable StringBuilder out = null;
         int copied = 0;
         for (int i = 0; i < xml.length(); i++) {

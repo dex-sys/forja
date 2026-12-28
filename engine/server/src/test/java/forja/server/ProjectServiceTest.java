@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.gson.GsonBuilder;
+import forja.protocol.ApkSummaryResult;
 import forja.protocol.CallEdge;
 import forja.protocol.CallNode;
 import forja.protocol.CharacterName;
@@ -364,6 +365,33 @@ class ProjectServiceTest {
                     null, new ResourceStringsParams(null, 0), new ResourceStringsParams("", -1)
                 }) {
             assertThat(errorCode(h.engine.strings(bad))).isEqualTo(ErrorCodes.INVALID_PARAMS);
+        }
+    }
+
+    @Test
+    void servesTheSummary() throws Exception {
+        assertThat(errorCode(h.engine.summary())).isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+        var open = new OpenProjectParams(hello().toString(), null);
+        h.engine.open(open).get(30, SECONDS);
+        // A loose .smali has no Manifest.
+        assertThat(h.engine.summary().get(30, SECONDS))
+                .isEqualTo(ApkSummaryResult.without(ApkSummaryResult.NONE));
+
+        // Another project opens while it waits for a worker: its answer would be of the old one.
+        var release = new java.util.concurrent.CountDownLatch(1);
+        try {
+            int busy = Runtime.getRuntime().availableProcessors() + 2; // more than the pool
+            for (int i = 0; i < busy; i++) {
+                h.workers.submit(() -> {
+                    release.await();
+                    return null;
+                });
+            }
+            var summary = h.engine.summary();
+            h.engine.open(open).get(30, SECONDS);
+            assertThat(errorCode(summary)).isEqualTo(ResponseErrorCode.RequestCancelled.getValue());
+        } finally {
+            release.countDown();
         }
     }
 
