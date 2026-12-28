@@ -471,7 +471,7 @@ export function externalCallAt(
     if (start > pos) return null;
     if (pos > end || code[end] !== '(') continue;
     if (/^["'/\d]/.test(name) || NOT_CALLS.has(name) || code[start - 1] === '@') return null;
-    const line = code.slice(code.lastIndexOf('\n', start - 1) + 1, start);
+    const line = code.slice(startOfLine(code, start), start);
     return AFTER_NEW.test(line) ? null : { start, end, name };
   }
   return null;
@@ -485,7 +485,7 @@ export function externalSmaliCallAt(
   code: string,
   pos: number,
 ): { readonly start: number; readonly end: number; readonly name: string } | null {
-  const from = code.lastIndexOf('\n', pos - 1) + 1;
+  const from = startOfLine(code, pos);
   const to = code.indexOf('\n', pos);
   const found = SMALI_CALL.exec(code.slice(from, to < 0 ? undefined : to));
   const name = found?.[1];
@@ -525,6 +525,15 @@ export interface MethodSymbol {
 const CLASS_HEADER = /(?:^|\s)(?:class|interface|@interface|enum|record)\s/;
 
 /**
+ * Where the line of `pos` starts. At 0 there is nothing before to look at: lastIndexOf() takes a
+ * negative place for the first one, and in a text that starts with a line break, as jadx writes a
+ * package-info, a walk up the lines would stay on the second for ever.
+ */
+function startOfLine(code: string, pos: number): number {
+  return pos <= 0 ? 0 : code.lastIndexOf('\n', pos - 1) + 1;
+}
+
+/**
  * The first declaration `pick` takes on the caret's line of jadx's Java or on a line above that is
  * around it: indented less than all those seen. `pick` gets the declarations of the line and the
  * line without its indentation, and says null to stop.
@@ -536,7 +545,7 @@ function aroundJava(
   pick: (list: readonly CodeAnnotation[], line: string) => CodeAnnotation | null | undefined,
 ): CodeAnnotation | null {
   const decls = declarationsByLine(code, annotations);
-  let start = code.lastIndexOf('\n', pos - 1) + 1;
+  let start = startOfLine(code, pos);
   // Lines indented this much or more are beside the caret's, not around it.
   let limit = Infinity;
   for (let caretLine = true; ; caretLine = false) {
@@ -554,7 +563,7 @@ function aroundJava(
       limit = caretLine && first === '}' ? spaces + 1 : spaces;
     }
     if (start === 0) return null;
-    start = code.lastIndexOf('\n', start - 2) + 1;
+    start = startOfLine(code, start - 1);
   }
 }
 
@@ -581,13 +590,13 @@ function classOfSmali(
   pos: number,
 ): CodeAnnotation | null {
   const decls = declarationsByLine(code, annotations);
-  for (let start = code.lastIndexOf('\n', pos - 1) + 1; ; ) {
+  for (let start = startOfLine(code, pos); ; ) {
     if (code.startsWith('.class', start)) {
       const found = decls.get(start)?.find((a) => a[2] === 'class');
       if (found) return found;
     }
     if (start === 0) return null;
-    start = code.lastIndexOf('\n', start - 2) + 1;
+    start = startOfLine(code, start - 1);
   }
 }
 
@@ -697,7 +706,7 @@ export function placesOf(
       line++;
       counted = i + 1;
     }
-    const lineStart = code.lastIndexOf('\n', start - 1) + 1;
+    const lineStart = startOfLine(code, start);
     const nl = code.indexOf('\n', end);
     let from = lineStart;
     while (from < start && /\s/.test(code.charAt(from))) from++;
@@ -734,7 +743,7 @@ function declarationsByLine(
   const byLine = new Map<number, CodeAnnotation[]>();
   for (const a of annotations) {
     if (!a[4] || !MEMBER_KINDS.has(a[2])) continue;
-    const line = code.lastIndexOf('\n', a[0] - 1) + 1;
+    const line = startOfLine(code, a[0]);
     const list = byLine.get(line);
     if (list) list.push(a);
     else byLine.set(line, [a]);
@@ -759,7 +768,7 @@ export function enclosingJava(
   pos: number,
 ): CodeAnnotation | null {
   const decls = declarationsByLine(code, annotations);
-  let start = code.lastIndexOf('\n', pos - 1) + 1;
+  let start = startOfLine(code, pos);
   const here = decls.get(start);
   if (here) return onLine(here, pos);
   const indent = (from: number) => {
@@ -772,7 +781,7 @@ export function enclosingJava(
   let limit = first.text === '\n' || first.text === '' ? Infinity : first.spaces;
   if (first.text === '}') limit++;
   while (start > 0) {
-    start = code.lastIndexOf('\n', start - 2) + 1;
+    start = startOfLine(code, start - 1);
     const line = indent(start);
     if (line.text === '\n' || line.text === '') continue; // blank
     const list = line.spaces < limit ? decls.get(start) : undefined;
@@ -793,7 +802,7 @@ export function enclosingSmali(
   pos: number,
 ): CodeAnnotation | null {
   const decls = declarationsByLine(code, annotations);
-  let start = code.lastIndexOf('\n', pos - 1) + 1;
+  let start = startOfLine(code, pos);
   let outside = false;
   for (let caretLine = true; ; caretLine = false) {
     let at = start;
@@ -804,7 +813,7 @@ export function enclosingSmali(
     else if (code.startsWith('.method', at) && !outside && declared) return onLine(declared, Infinity);
     else if (code.startsWith('.field', at) && caretLine && declared) return onLine(declared, Infinity);
     if (start === 0) return null;
-    start = code.lastIndexOf('\n', start - 2) + 1;
+    start = startOfLine(code, start - 1);
   }
 }
 
