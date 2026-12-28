@@ -20,8 +20,23 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ### Cambiado
 - Forja usa menos memoria con un APK abierto: 300 MB menos en Element, un 19 %.
+- Abrir un paquete de miles de clases, filtrar el árbol y quitar el filtro paran menos la ventana: las filas llegan por
+  partes, de 150 en 150 (S3-08).
 
 ### Corregido
+- Fin y los saltos a una fila lejana del árbol ya funcionan siempre: en algunos paquetes de unas 260 clases la tecla no
+  hacía nada (#34).
+- Un APK con recursos dañados o hechos a propósito ya no puede parar ni colgar el motor al filtrar el árbol, buscar
+  o abrir el Manifest: lo que ocuparía demasiado se descarta y se dice.
+- La ventana ya no se cuelga con el clic derecho, los atajos o la barra de menús en una clase `package-info` (#169).
+- Todos los controles enseñan el anillo de foco al llegar con el tabulador: faltaba en algunos botones, en la lista
+  vacía de recientes y en la hoja de atajos (#129).
+- Un lector de pantalla puede saltar de la pestaña activa a su código (#89).
+- Esc desde el código llega siempre a la clase en el árbol, aunque su paquete esté plegado (#69).
+- Sin un idioma UTF-8 en el sistema, ya se abre un APK con acentos en la ruta (#130).
+- Una clase que se vuelve a decompilar, tras una búsqueda global o al salir de la memoria, ya no cambia: su clase
+  anónima sigue dentro y las líneas no se mueven (#165).
+- Al cerrar la paleta u otro diálogo, el cursor del código ya no salta a veces a la primera línea.
 - Una nota escrita y terminada con Intro muy deprisa, antes de que se abra su caja, ya no se queda sin guardar.
 
 ## [0.3.0] - 2026-12-24
