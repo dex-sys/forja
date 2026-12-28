@@ -1,0 +1,139 @@
+/* The summary of the APK (S2-14): a page of facts that scrolls. */
+.pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-bg-editor);
+}
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+/* The same size as the code's bar. */
+.bar button {
+  min-height: 24px;
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-6) var(--space-6);
+  outline: var(--size-focus-width) solid transparent;
+  outline-offset: calc(-1 * var(--size-focus-width));
+  color: var(--color-fg-default);
+  font-size: var(--size-sm);
+  user-select: text;
+}
+.scroll:focus-visible {
+  outline-color: var(--color-focus-ring);
+}
+.title {
+  margin: var(--space-6) 0 var(--space-3);
+  color: var(--color-fg-strong);
+  font-size: var(--size-md);
+  font-weight: var(--weight-semibold);
+}
+.count {
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+.facts,
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-1) 0;
+}
+.pair dt {
+  color: var(--color-fg-muted);
+}
+.pair dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.item {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-line-subtle);
+  overflow-wrap: anywhere;
+}
+.item:first-child {
+  border-top: none;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.kind {
+  flex: none;
+  width: 88px;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.name,
+.value,
+.link {
+  color: var(--color-fg-strong);
+  font-family: var(--font-code);
+  font-size: var(--size-sm);
+}
+.fact {
+  display: block;
+  color: var(--color-fg-muted);
+}
+.item .head ~ .fact {
+  /* Under the name, past the kind. */
+  margin-left: calc(88px + var(--space-3));
+}
+.absent {
+  color: var(--color-fg-muted);
+}
+.link {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: none;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.link:hover {
+  background: var(--color-bg-hover);
+}
+.link:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.empty {
+  margin: 0;
+  padding: var(--space-3) 0;
+  color: var(--color-fg-muted);
+}
+.more {
+  padding: var(--space-3) 0;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin: 0;
+  padding: var(--space-4) 0;
+}

@@ -9,6 +9,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - **Importar de jadx-gui** (S3-13): File > "Import from jadx-gui…" trae los nombres y comentarios de un proyecto `.jadx`
   al APK abierto. Antes dice qué entra y qué no, con el motivo, y deja copiar la lista. Lo que ya habías escrito se queda
   como está.
+- **Resumen del APK** (S2-14): View > "APK summary", o la paleta, abre una pestaña con el paquete, la versión, los SDK,
+  si se puede depurar, copiar y usar HTTP sin cifrar, los permisos que pide y los componentes que otras apps pueden
+  alcanzar, con el motivo y el permiso que exigen. Cada uno abre su clase.
 - **Qué es un símbolo** (S2-13): con el ratón medio segundo sobre un nombre del código, o con I en el cursor, sale la
   firma de la clase, el método o el campo, en Java y en smali. Si tiene otro nombre en el APK, también lo dice. De un
   parámetro o una variable enseña la línea que lo declara. Esc cierra solo la ventanita.

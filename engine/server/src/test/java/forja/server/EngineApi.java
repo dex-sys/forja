@@ -57,6 +57,9 @@ public interface EngineApi {
     CompletableFuture<forja.protocol.ResourceStringsResult> strings(
             forja.protocol.ResourceStringsParams params);
 
+    @JsonRequest("apk/summary")
+    CompletableFuture<forja.protocol.ApkSummaryResult> summary();
+
     @JsonRequest("class/code")
     CompletableFuture<ClassCodeResult> classCode(ClassCodeParams params);
 

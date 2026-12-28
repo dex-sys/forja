@@ -130,6 +130,8 @@ import { MarksStore, type MarksWork } from './marks/store';
 import { nextRequest } from './marks/useMarkPlaces';
 import type { NodeDescription } from '@shared/protocol';
 import { PanelSplitter } from './ui/PanelSplitter';
+import { SummaryPane } from './summary/SummaryPane';
+import { SummaryStore } from './summary/summary-store';
 import { StringsPane, type StringsPaneHandle } from './table/StringsPane';
 import { HermesStore } from './table/hermes-store';
 import { bundlePath, ReactNativeNotice } from './project/ReactNativeNotice';
@@ -253,6 +255,8 @@ function newGraphs(project: string | null) {
     egos: new Map<GraphNode['id'], EgoStore>(),
     // One strings table (S2-11): closed, its state stays for when it is opened again.
     tables: new Map<GraphNode['id'], TableStore>(),
+    // One summary (S2-14), as the strings table.
+    summaries: new Map<GraphNode['id'], SummaryStore>(),
     // The tables of the Hermes files (S3-14), by their node.
     hermes: new Map<string, HermesStore>(),
   };
@@ -406,6 +410,7 @@ export function App() {
       for (const store of traced.calls.values()) store.close();
       for (const store of traced.egos.values()) store.close();
       for (const store of traced.tables.values()) store.close();
+      for (const store of traced.summaries.values()) store.close();
       for (const store of traced.hermes.values()) store.close();
     },
     [traced],
@@ -418,6 +423,7 @@ export function App() {
     for (const [id, store] of traced.calls) if (!open.has(id)) store.close();
     for (const [id, store] of traced.egos) if (!open.has(id)) store.close();
     for (const [id, store] of traced.tables) if (!open.has(id)) store.close();
+    for (const [id, store] of traced.summaries) if (!open.has(id)) store.close();
     for (const [id, store] of traced.hermes) {
       if (open.has(id)) store.resume();
       else store.close();
@@ -469,6 +475,7 @@ export function App() {
     for (const [id, store] of traced.calls) if (open.has(id)) store.engineBack();
     for (const [id, store] of traced.egos) if (open.has(id)) store.engineBack();
     for (const [id, store] of traced.tables) if (open.has(id)) store.engineBack();
+    for (const [id, store] of traced.summaries) if (open.has(id)) store.engineBack();
     for (const [id, store] of traced.hermes) if (open.has(id)) store.engineBack();
     searchStore.engineBack();
   }, [life, ready, tabs, traced, searchStore]);
@@ -588,6 +595,7 @@ export function App() {
       const callsStore = graph ? traced.calls.get(graph.id) : undefined;
       const egoStore = graph ? traced.egos.get(graph.id) : undefined;
       const table = graph ? traced.tables.get(graph.id) : undefined;
+      const summary = graph ? traced.summaries.get(graph.id) : undefined;
       const covered = searching || graph !== null;
       // The usages panel stays in reach under the strings table (S2-11), which asks for it.
       const panelCovered = covered && !(table && !searching);
@@ -997,6 +1005,18 @@ export function App() {
           target: null,
         });
       };
+      // What the Manifest says of the APK (S2-14): one tab per project.
+      const showSummary = () => {
+        let [id] = traced.summaries.keys();
+        if (!id) {
+          id = `graph:${String(++traceCount.current)}` as GraphNode['id'];
+          traced.summaries.set(id, new SummaryStore(window.forja.table));
+        }
+        go({
+          node: { id, kind: 'graph', what: 'summary', name: '', hasChildren: false },
+          target: null,
+        });
+      };
       // From a row to its line in the XML (the XML as resource/content serves it).
       const openString = ({ file, line }: StringRow) => {
         openAt(file, { at: 0, view: 'java', position: { line, column: 1 }, restored: true });
@@ -1114,7 +1134,7 @@ export function App() {
           goTo: actions.goTo,
           search: actions.search,
           filter: () => tree.current?.focusFilter(),
-          ...(hasResources && { stringsTable: actions.stringsTable }),
+          ...(hasResources && { stringsTable: actions.stringsTable, summary: showSummary }),
         };
         // The code behind Search or a graph is out of reach, as its keys are.
         const onTab = active !== null && !searching;
@@ -1529,6 +1549,28 @@ export function App() {
                       }}
                       onOpen={openString}
                       onFindUsages={findStringUsages}
+                      onLeave={() => {
+                        tree.current?.focus(undefined);
+                      }}
+                    />
+                  </div>
+                )}
+                {graph && summary && (
+                  <div className={styles.search} data-behind={searching || undefined}>
+                    <SummaryPane
+                      key={graph.id}
+                      store={summary}
+                      behind={searching}
+                      focusRequest={openings}
+                      history={{
+                        canGoBack: canGoBack(historyHere),
+                        canGoForward: canGoForward(historyHere),
+                        onBack: () => travel?.(-1),
+                        onForward: () => travel?.(1),
+                      }}
+                      onOpenClass={(classId) => {
+                        go({ node: classNodeOf(classId), target: null });
+                      }}
                       onLeave={() => {
                         tree.current?.focus(undefined);
                       }}

@@ -71,6 +71,7 @@ export const MENUS: readonly MenuSpec[] = [
       view('smali'),
       'separator',
       item('stringsTable'),
+      { id: 'summary' },
       item('notes'),
       item('bookmarks'),
       item('closeUsages'),
