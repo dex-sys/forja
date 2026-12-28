@@ -5,6 +5,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [0.4.0] - 2026-12-28
+
+Cuarta versión (resto del Sprint 4): renombrar, importar de jadx-gui, los ajustes, el resumen del APK y la paleta de
+comandos. Arregla además varios casos en que un APK dañado o hecho a propósito paraba o colgaba Forja: si usas la 0.3.0,
+actualiza. Es una versión intermedia antes de la 1.0.0.
+
 ### Añadido
 - **La primera búsqueda ya no empieza de cero** (S3-08): Forja guarda en tu equipo el código que ha buscado, y al volver
   a abrir un APK no lo decompila otra vez. Está en `~/.cache/forja` y solo lo puede leer tu usuario. En los Ajustes se
