@@ -571,6 +571,8 @@ test('exported from the menu bar and with the button', async ({ launch }) => {
   await item.click();
   // The extension is the app's.
   await expect.poll(() => existsSync(join(home, 'menu.html'))).toBe(true);
+  // The file is there a moment before the export ends, and until then another one is not taken.
+  await expect(pane(page).getByRole('status').filter({ hasText: 'Exported.' })).toBeVisible();
   await answerSaveDialog(app, join(home, 'button.html'));
   await pane(page).getByRole('button', { name: 'Export the graph as HTML…' }).click();
   await expect.poll(() => existsSync(join(home, 'button.html'))).toBe(true);

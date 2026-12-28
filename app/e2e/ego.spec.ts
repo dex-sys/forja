@@ -20,6 +20,11 @@ const graph = (page: Page) =>
   pane(page).getByRole('group', { name: 'The function and who calls whom around it' });
 const boxes = (page: Page) => graph(page).locator('[data-box]');
 const selected = (page: Page) => graph(page).locator('[data-box][aria-current=true]');
+/** Its file is there a moment before the export ends, and until then another one is not taken. */
+const exportedTo = async (region: Locator, path: string) => {
+  await expect.poll(() => existsSync(path)).toBe(true);
+  await expect(region.getByRole('status').filter({ hasText: 'Exported.' })).toBeVisible();
+};
 /** The box of a function, by the start of its spoken name. */
 const fn = (page: Page, start: string) =>
   graph(page).locator(`[data-box][aria-label^="${start}, "]`);
@@ -469,12 +474,12 @@ test('exported as PNG and SVG: the call graph, the calls of a class and a flow g
   await answerSaveDialog(app, join(home, 'menu'));
   await file.click();
   await item.click();
-  await expect.poll(() => existsSync(join(home, 'menu.png'))).toBe(true);
+  await exportedTo(pane(page), join(home, 'menu.png'));
 
   const svg = join(home, 'ego.svg');
   await answerSaveDialog(app, svg);
   await pane(page).getByRole('button', { name: 'Export the image' }).click();
-  await expect.poll(() => existsSync(svg)).toBe(true);
+  await exportedTo(pane(page), svg);
   const text = readFileSync(svg, 'utf8');
   expect(text).not.toContain(home);
   expect(text).not.toMatch(/<script|<image|href=|url\(|<foreignObject/);
@@ -499,7 +504,7 @@ test('exported as PNG and SVG: the call graph, the calls of a class and a flow g
   for (const name of ['class.png', 'class.svg']) {
     await answerSaveDialog(app, join(home, name));
     await page.keyboard.press('Control+e');
-    await expect.poll(() => existsSync(join(home, name))).toBe(true);
+    await exportedTo(page.getByRole('region', { name: 'Calls graph' }), join(home, name));
   }
   await page.getByRole('tab', { name: /^Vault(, preview)?$/ }).click();
   await caretOn(editor, 'count(3);');
@@ -510,7 +515,7 @@ test('exported as PNG and SVG: the call graph, the calls of a class and a flow g
   for (const name of ['flow.png', 'flow.svg']) {
     await answerSaveDialog(app, join(home, name));
     await page.keyboard.press('Control+e');
-    await expect.poll(() => existsSync(join(home, name))).toBe(true);
+    await exportedTo(page.getByRole('region', { name: 'Flow graph' }), join(home, name));
   }
   for (const name of ['ego', 'class', 'flow']) {
     expect((await pngOf(app, join(home, `${name}.png`))).colours).toBeGreaterThan(20);
