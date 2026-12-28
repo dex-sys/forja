@@ -144,15 +144,22 @@ llamadas; y dejo notas que se guardan."*
 
 **Release:** `v0.3.0`. Detalle y orden en [`sprints/sprint-3.md`](sprints/sprint-3.md).
 
-### Sprint 4: Sesión de análisis completa y v1.0.0 (59 pts)
+### Sprint 4: Sesión de análisis completa (59 pts)
 
 Añadido por el PO en la planning del Sprint 3 (2026-12-23), porque no cabía todo: S3-01, S3-03, S3-04, S3-06 a
-S3-14, S2-06, S2-11, S2-13 y S2-14. **Release:** `v1.0.0`, con la `v0.4.0` antes como versión intermedia.
+S3-14, S2-06, S2-11, S2-13 y S2-14. **Release:** `v0.4.0`. La `v1.0.0` (#38)
+salió del sprint el 2026-12-28 y queda sin fecha.
 
-### Sprint 5: Frida en vivo (58 pts)
+### Sprint 5: Mantenimiento (61 pts)
+
+**Objetivo:** *"Lo que ya hace Forja lo hace bien, también con ficheros raros, clases enormes y solo con el teclado."*
+Pedido por el PO el 2026-12-28, delante de Frida. **Release:** `v0.4.1`. Detalle en
+[`sprints/sprint-5.md`](sprints/sprint-5.md).
+
+### Sprint 6: Frida en vivo (58 pts)
 
 **Objetivo:** *"Conecto el móvil, arranco Frida o meto el gadget en la app, y manejo mis scripts sin salir de
-Forja."* Pedido por el PO el 2026-12-24. Detalle en [`sprints/sprint-5.md`](sprints/sprint-5.md).
+Forja."* Pedido por el PO el 2026-12-24. Detalle en [`sprints/sprint-6.md`](sprints/sprint-6.md).
 
 > **Aviso sobre la capacidad:** la velocidad del S1 es desconocida y 55 puntos es una carga
 > alta. Si a mitad del sprint vamos por detrás, las primeras en salir (de vuelta al backlog
