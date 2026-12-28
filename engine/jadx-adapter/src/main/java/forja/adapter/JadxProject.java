@@ -56,6 +56,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -128,7 +129,7 @@ public final class JadxProject implements AutoCloseable {
         this.cache = cache;
         this.tree =
                 new PackageTree(jadx.getClasses().stream().map(JavaClass::getClassNode).toList());
-        this.resources = new ResourceTree(jadx, id -> tree.find(id) != null);
+        this.resources = new ResourceTree(jadx, this::manifestNames);
         this.strings = new StringsTable(jadx, resources, tree);
         this.gate = new DecompileGate(sweepEvery, this::unloadProcessed);
         this.marks = new LoadMarks(jadx.getRoot());
@@ -269,6 +270,25 @@ public final class JadxProject implements AutoCloseable {
         return strings.strings(locale, from, checkCancelled);
     }
 
+    private Map<String, ClassNode> classesByAlias() {
+        var byAlias = new HashMap<String, ClassNode>();
+        tree.forEachClass(c -> byAlias.putIfAbsent(c.getClassInfo().getAliasFullName(), c));
+        return byAlias;
+    }
+
+    /**
+     * The ids of the classes by the name the Manifest gives them: the alias, as in {@link
+     * #summary}, or else the original.
+     */
+    private UnaryOperator<String> manifestNames() {
+        Map<String, ClassNode> byAlias = gate.reading(this::classesByAlias);
+        return name -> {
+            ClassNode cls = byAlias.get(name);
+            if (cls == null) cls = tree.find(NodeIds.ofClass(name));
+            return cls == null ? null : Ids.of(cls);
+        };
+    }
+
     /** What the Manifest says of the APK (S2-14). */
     public ApkSummaryResult summary(Runnable checkCancelled) {
         // jadx writes the names of a binary Manifest with the classes' aliases, "." before an inner
@@ -277,8 +297,7 @@ public final class JadxProject implements AutoCloseable {
         // Both with the same names: behind the gate, no rename comes between them.
         ResourceTree.Manifest manifest =
                 gate.reading(() -> {
-                    tree.forEachClass(
-                            c -> byAlias.putIfAbsent(c.getClassInfo().getAliasFullName(), c));
+                    byAlias.putAll(classesByAlias());
                     return resources.manifest();
                 });
         if (manifest.text() == null) return ApkSummaryResult.without(manifest.why());

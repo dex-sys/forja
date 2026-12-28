@@ -62,6 +62,15 @@ test('the text of the code changes at once, clicks land on their line, and it is
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
   await expect(editor).toBeFocused();
+  // One typed counts without Enter too, and 20 again.
+  for (const [typed, height] of [['11', 17], ['20', 31]] as const) {
+    await page.keyboard.press('Control+,');
+    await size(page).fill(typed);
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect.poll(async () => (await line.boundingBox())?.height).toBe(height);
+  }
+  await expect(editor).toBeFocused();
 
   // A click in the middle of the tenth line drawn puts the caret there.
   const tenth = editor.locator('.cm-line').nth(9);
@@ -150,11 +159,13 @@ test('the options of jadx: Reopen now gives other code, and the work stays', asy
   await on('public int b;', 'b');
   await expect(caretLine(page)).toHaveText('5');
   await editor.press('n');
+  await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused();
   await page.keyboard.type('total');
   await page.keyboard.press('Enter');
   await expect(editor).toContainText('public int total;');
   await on('public int c(', 'c');
   await editor.press(';');
+  await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused();
   await page.keyboard.type('adds to it');
   await page.keyboard.press('Enter');
   await expect(editor).toContainText('adds to it');

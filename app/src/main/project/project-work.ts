@@ -311,7 +311,14 @@ export class ProjectWork {
       return;
     }
     const { path, file, stamp, blocked } = now.saver;
-    const loaded = { path, file, stamp, ...(blocked !== undefined && { blocked }) };
+    const loaded = {
+      path,
+      file,
+      stamp,
+      ...(blocked !== undefined && { blocked }),
+      // It may not have been read yet.
+      ...(now.notice !== undefined && { notice: now.notice }),
+    };
     await this.#openAgain(now, loaded, now.saver);
   }
 

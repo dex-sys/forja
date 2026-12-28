@@ -1009,6 +1009,18 @@ describe('ProjectWork', () => {
       expect(await readFile(auto(), 'utf8')).toBe(text);
     });
 
+    it('says again what there was to say of the project file', async () => {
+      const t = setup();
+      await mkdir(files.dir, { recursive: true });
+      await writeFile(auto(), '{');
+      await t.work.openPath(apk);
+      const { notice } = (await session(t.work), t.work.fileState);
+      expect(notice).toContain('damaged');
+      await t.work.reopen();
+      await session(t.work);
+      expect(t.work.fileState.notice).toBe(notice);
+    });
+
     it('asks first when the APK is another now', async () => {
       const t = setup();
       await t.work.openPath(apk);

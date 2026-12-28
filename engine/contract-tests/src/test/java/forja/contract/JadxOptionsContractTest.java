@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import forja.adapter.InputException;
 import forja.adapter.JadxProject;
 import forja.adapter.OpenListener;
+import forja.fixture.FixtureApk;
 import forja.protocol.CodeAnnotation;
 import forja.protocol.JadxOptions;
 import forja.protocol.NoteAnchor;
@@ -148,6 +149,34 @@ class JadxOptionsContractTest {
         // And none is written.
         try (Stream<Path> files = Files.list(dir)) {
             assertThat(files).hasSize(2);
+        }
+    }
+
+    @Test
+    void theManifestLeadsToAClassWithAGeneratedName(@TempDir Path dir) throws Exception {
+        Path resources = Files.createDirectory(dir.resolve("apk"));
+        Files.writeString(
+                resources.resolve("AndroidManifest.xml"),
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="a.b">
+                    <application>
+                        <activity android:name=".a"/>
+                    </application>
+                </manifest>
+                """);
+        Path apk = dir.resolve("app.apk");
+        FixtureApk.main(
+                new String[] {apk.toString(), resources.toString(), "src/test/resources/options"});
+        for (JadxOptions chosen : List.of(JadxOptions.DEFAULTS, DEOBFUSCATED)) {
+            try (var project = open(List.of(apk), chosen)) {
+                var manifest = project.resourceContent("res:AndroidManifest.xml");
+                // The name on screen is the one jadx gave, and it leads to the class.
+                assertThat(manifest.code().contains("a.b.a\"")).isEqualTo(!chosen.deobfuscation());
+                assertThat(manifest.annotations())
+                        .extracting(CodeAnnotation::nodeId)
+                        .containsExactly(A);
+            }
         }
     }
 

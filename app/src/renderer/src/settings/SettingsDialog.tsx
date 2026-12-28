@@ -259,7 +259,24 @@ export function SettingsDialog({
       window.removeEventListener('keydown', onKey, true);
     };
   }, [handlers]);
+  // An APK that ends opening, with the options of when it began, under the dialog.
+  const isOpen = view !== null;
+  useEffect(() => {
+    if (!isOpen) return;
+    return window.forja.project.onState(() => {
+      const mine = turn.current;
+      void window.forja.settings.get().then(
+        (now) => {
+          if (mine === turn.current) setView(now);
+        },
+        () => undefined,
+      );
+    });
+  }, [isOpen]);
   const close = () => {
+    // A size being typed is taken as the field loses the focus, which going with the page is not.
+    const typing = deepActiveElement();
+    if (typing instanceof HTMLInputElement) typing.blur();
     turn.current++;
     setView(null);
     onGiveBack(from.current);

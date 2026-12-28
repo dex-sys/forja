@@ -402,6 +402,74 @@ describe('ProjectController: the engine dies with a project open (S3-11)', () =>
     expect(t.now()).toMatchObject({ engine: 'ready', life: 1 });
   });
 
+  it('restarts with the memory of now, also an engine an earlier try left running (S3-07)', async () => {
+    const fake = fakeEngine();
+    let outdated = false;
+    fake.engine.stop.mockImplementation(() => {
+      outdated = false;
+      return Promise.resolve();
+    });
+    const controller = new ProjectController({
+      engine: fake.engine,
+      checkFile: ok,
+      remember: vi.fn(),
+      engineOutdated: () => outdated,
+    });
+    const first = controller.open('/re/app.apk');
+    await flush();
+    fake.pending[0]?.resolve(result('app.apk'));
+    await first;
+    fake.status(crash());
+    const failing = controller.recover();
+    await flush();
+    fake.pending[1]?.reject(new RpcError(ErrorCodes.InputUnreadable, 'Cannot read app.apk'));
+    await failing;
+    expect(controller.state).toMatchObject({ kind: 'open', engine: 'stopped' });
+    expect(fake.engine.stop).not.toHaveBeenCalled();
+
+    outdated = true;
+    const again = controller.recover();
+    await flush();
+    expect(fake.engine.stop).toHaveBeenCalledOnce();
+    fake.pending[2]?.resolve(result('app.apk'));
+    await again;
+    expect(controller.state).toMatchObject({ kind: 'open', engine: 'ready' });
+  });
+
+  it('says that an open ran out of memory, whichever comes first, the crash or the failure', async () => {
+    const said =
+      'The engine ran out of memory (1024 MB) while opening app.apk. You can give it more in Settings.';
+    const noMemory = crash(['java.lang.OutOfMemoryError: Java heap space']);
+    for (const crashFirst of [true, false]) {
+      const fake = fakeEngine();
+      const controller = new ProjectController({
+        engine: fake.engine,
+        checkFile: ok,
+        remember: vi.fn(),
+        heapMb: () => 1024,
+      });
+      const opening = controller.open('/re/app.apk');
+      await flush();
+      if (crashFirst) fake.status(noMemory);
+      fake.pending[0]?.reject(new Error('closed'));
+      await opening;
+      if (!crashFirst) fake.status(noMemory);
+      expect(controller.state).toMatchObject({
+        kind: 'none',
+        failure: { reason: 'engineStopped', message: said },
+      });
+      // The next one is another matter.
+      const next = controller.open('/re/app.apk');
+      await flush();
+      fake.pending[1]?.reject(new Error('closed'));
+      await next;
+      fake.status(crash());
+      expect(controller.state).toMatchObject({
+        failure: { message: 'The engine stopped while opening app.apk.' },
+      });
+    }
+  });
+
   it('restarts with the options it was opened with, not those of now (S3-07)', async () => {
     const fake = fakeEngine();
     const then: JadxOptions = { deobfuscation: true, commentsLevel: 'warn', showInconsistentCode: true };

@@ -7,6 +7,7 @@ import forja.adapter.JadxProject;
 import forja.adapter.OpenListener;
 import forja.fixture.FixtureApk;
 import forja.protocol.ApkSummaryResult;
+import forja.protocol.CodeAnnotation;
 import forja.protocol.SummaryComponent;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -144,5 +145,26 @@ class SummaryContractTest {
                                     "com.forja.summary.MainActivity"),
                             tuple("com.forja.summary.Outer$Sync", PACKAGE + "Outer$Sync;", null));
         }
+    }
+
+    /** An inner class is written with a dot, and a renamed one with its new name (#184). */
+    @Test
+    void theManifestLeadsToItsClassesByTheNamesItShows() throws Exception {
+        try (JadxProject project = open()) {
+            String main = "Lcom/forja/summary/MainActivity;";
+            assertThat(leads(project)).contains(main, "Lcom/forja/summary/Outer$Sync;");
+        }
+        try (JadxProject project = open()) {
+            // Before jadx writes the Manifest, which it does once.
+            assertThat(project.rename("Lcom/forja/summary/MainActivity;", "Door").refused())
+                    .isNull();
+            assertThat(leads(project)).contains("Lcom/forja/summary/MainActivity;");
+        }
+    }
+
+    private static List<String> leads(JadxProject project) {
+        return project.resourceContent("res:AndroidManifest.xml").annotations().stream()
+                .map(CodeAnnotation::nodeId)
+                .toList();
     }
 }

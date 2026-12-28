@@ -82,6 +82,8 @@ export class ProjectController {
   #next = 1;
   #crashes = 0;
   #refusals = 0;
+  /** The heap the engine had when it ran out of it, since the last open began. */
+  #ranOutMb: number | undefined;
   /** The last restart of the open project: when it was asked for, or when it was back. */
   #restartedAt: number | undefined;
   readonly #listeners = new Set<(s: ProjectState) => void>();
@@ -154,6 +156,7 @@ export class ProjectController {
     };
     this.#attempt = attempt;
     this.#crashes = 0;
+    this.#ranOutMb = undefined;
     this.#restartedAt = undefined;
     this.#set({
       kind: 'opening',
@@ -164,11 +167,7 @@ export class ProjectController {
       cancelling: false,
     });
 
-    await this.#restarting;
-    // Only here: an engine with an APK on screen is never stopped by a change in Settings.
-    if (!this.#stale(attempt) && this.#deps.engineOutdated?.()) {
-      await this.#whileRestarting(this.#deps.engine.stop());
-    }
+    await this.#engineOfNow(attempt);
     if (this.#stale(attempt)) return;
     const status = await this.#deps.engine.start();
     // Cancelled while the engine was starting: cancel() restarts it and shows the welcome
@@ -202,7 +201,8 @@ export class ProjectController {
     } catch (e) {
       // A cancelled attempt ends in cancel(); a replaced one is no longer shown.
       if (!this.#stale(attempt)) {
-        this.#finish(attempt, { kind: 'none', failure: describeOpenError(e, check.name) });
+        const failure = describeOpenError(e, check.name);
+        this.#finish(attempt, { kind: 'none', failure: this.#withMemory(failure) });
       }
       return;
     }
@@ -264,7 +264,8 @@ export class ProjectController {
       this.#giveUp(attempt);
       return false;
     }
-    await this.#restarting;
+    // One that an earlier try left running may have the memory of then.
+    await this.#engineOfNow(attempt);
     if (this.#stale(attempt)) return true;
     const status = await this.#deps.engine.start();
     if (this.#stale(attempt)) return true;
@@ -315,6 +316,24 @@ export class ProjectController {
       ...(now.failure && { failure: now.failure, refusal: now.refusal }),
     });
     return true;
+  }
+
+  /**
+   * Waits for a restart, and stops an engine with the memory of before. Only as an APK opens: one
+   * with an APK on screen is never stopped by a change in Settings (S3-07).
+   */
+  async #engineOfNow(attempt: Attempt): Promise<void> {
+    await this.#restarting;
+    if (!this.#stale(attempt) && this.#deps.engineOutdated?.()) {
+      await this.#whileRestarting(this.#deps.engine.stop());
+    }
+  }
+
+  /** An open that ended the engine for lack of memory says so: Settings can give it more. */
+  #withMemory(failure: OpenFailure): OpenFailure {
+    if (failure.reason !== 'engineStopped' || this.#ranOutMb === undefined) return failure;
+    const message = `The engine ran out of memory (${String(this.#ranOutMb)} MB) while opening ${failure.name}. You can give it more in Settings.`;
+    return { ...failure, message };
   }
 
   /** The reopening ended without the project: it stays on screen, stopped. */
@@ -378,6 +397,15 @@ export class ProjectController {
     // The project stays on screen when its engine goes (S3-11). While reopening, the engine
     // starting is not it going: only a crash is.
     const state = this.#state;
+    const ranOut =
+      s.state === 'crashed' &&
+      s.stderrTail.some((line) => line.includes('java.lang.OutOfMemoryError'));
+    if (ranOut) this.#ranOutMb = this.#deps.heapMb?.() ?? undefined;
+    // The request fails before the process has ended and said why.
+    if (ranOut && state.kind === 'none' && state.failure && !this.#attempt) {
+      this.#set({ kind: 'none', failure: this.#withMemory(state.failure) });
+      return;
+    }
     if (s.state === 'ready' || state.kind !== 'open' || state.engine === 'stopped') return;
     if (state.engine === 'reopening') {
       if (s.state !== 'crashed') return;
@@ -393,9 +421,7 @@ export class ProjectController {
         this.#restartedAt !== undefined && this.#now() - this.#restartedAt < CRASH_LOOP_MS;
       this.#crashes = soon ? this.#crashes + 1 : 1;
       exit = { exitCode: s.exitCode, signal: s.signal };
-      if (s.stderrTail.some((line) => line.includes('java.lang.OutOfMemoryError'))) {
-        outOfMemoryMb = this.#deps.heapMb?.() ?? undefined;
-      }
+      if (ranOut) outOfMemoryMb = this.#ranOutMb;
     }
     this.#set({
       ...state,
