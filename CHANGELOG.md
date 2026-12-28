@@ -6,6 +6,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **React Native y Hermes** (S3-14, segunda parte): "Search the APK", con Resources marcado, encuentra las cadenas y los
+  nombres de función de un bundle Hermes, y un resultado abre su tabla en esa fila. Los grafos de llamadas dicen qué
+  método puede llamar JavaScript («JavaScript may call it») y cuál lo llama («It calls JavaScript»).
 - **Paleta de comandos** (S2-06): Ctrl+Mayús+P, o View > "Command palette…", con o sin APK. Tiene todas las
   acciones de la barra de menús, con su menú y sus teclas; se busca por nombre, menú, teclas u otras palabras
   ("xref", "cfg", "hook") e Intro la ejecuta sobre lo que tenía el foco. Las que ahora no se pueden hacer
