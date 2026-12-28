@@ -46,6 +46,7 @@ final class ProjectSearch {
     private final ResourceTree resources;
     private final LruCodeCache cache;
     private final DecompileGate gate;
+    private final LoadMarks marks;
     private final BiFunction<String, Runnable, HermesFile> hermes;
     private final CodeTexts texts = new CodeTexts();
 
@@ -61,11 +62,13 @@ final class ProjectSearch {
             ResourceTree resources,
             LruCodeCache cache,
             DecompileGate gate,
+            LoadMarks marks,
             BiFunction<String, Runnable, HermesFile> hermes) {
         this.tree = tree;
         this.resources = resources;
         this.cache = cache;
         this.gate = gate;
+        this.marks = marks;
         this.hermes = hermes;
     }
 
@@ -225,7 +228,7 @@ final class ProjectSearch {
         String code =
                 gate.reading(() -> {
                     boolean fresh = !cache.contains(key);
-                    ICodeInfo read = cache.withoutCaching(cls::getCode);
+                    ICodeInfo read = cache.withoutCaching(() -> marks.code(cls));
                     if (fresh) gate.decompiled();
                     if (isFailure(read)) return null;
                     // Kept while no rename can run: code with old names must not outlive it.
