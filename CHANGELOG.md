@@ -40,6 +40,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   partes, de 150 en 150 (S3-08).
 
 ### Corregido
+- En el manifiesto, las clases internas y las renombradas también llevan a su código (#184).
+- Si el motor se queda sin memoria al abrir un APK, Forja lo dice.
 - Fin y los saltos a una fila lejana del árbol ya funcionan siempre: en algunos paquetes de unas 260 clases la tecla no
   hacía nada (#34).
 - Un APK con recursos dañados o hechos a propósito ya no puede parar ni colgar el motor al filtrar el árbol, buscar
