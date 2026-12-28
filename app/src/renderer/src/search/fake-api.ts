@@ -70,4 +70,4 @@ export const answer = (
   total: number,
   groups: readonly SearchGroup[] = [],
   failed = 0,
-): SearchTextResult => ({ groups, next, total, failed });
+): SearchTextResult => ({ groups, next, total, failed, partial: 0 });
