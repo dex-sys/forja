@@ -352,6 +352,17 @@ lista), fichero y línea, y el `nodeId` de su campo en `R` si alguna clase del A
   filtro, selección) vive fuera de la vista, y el filtro va en trozos de 10 ms. Copiar usa el evento `copy`,
   porque la sesión deniega la API del portapapeles.
 
+**Resumen del APK, S2-14.** `apk/summary`, sin parámetros, lee el manifiesto que jadx decodifica y no decompila nada.
+Protocolo 0.23.
+- **`ApkSummary` es Java puro y el manifiesto es hostil:** StAX sin DTD ni entidades externas, solo cuenta un elemento
+  en su sitio, los atributos se buscan por su espacio de nombres y no por el prefijo, y hay límites (2.000 filas por
+  lista, 500 caracteres por texto).
+- **Exportado:** manda `android:exported`. Sin él, lo está si tiene un filtro propio; un proveedor, solo con target 16 o
+  menor. Son las reglas de Android; los tres APK del corpus dan lo mismo que `aapt2`.
+- **Los nombres:** en un manifiesto binario jadx escribe el alias de la clase, con un punto antes de una interna. El
+  motor busca por alias y devuelve el original y el id. `targetActivity` ya viene con el original.
+- **En la app** (`summary/`) el estado vive fuera de la vista, por proyecto, como el de la tabla de strings.
+
 **React Native y Hermes, S3-14.** Al abrir, `ReactNativeApp` mira los nombres de las entradas y los primeros
 512 bytes del bundle (`assets/index.android.bundle`, o un `.bundle`/`.hbc` de `assets/` que sea Hermes), y
 `project/open` devuelve `reactNative: {bundle, kind, version}`. `resource/content` responde `show: "hermes"`

@@ -324,6 +324,23 @@ se replanifica en su planning con la velocidad real)
 Fuera: las pestañas de grafos (issue aparte), los paneles, el historial de Atrás/Adelante, los resultados de
 búsqueda y el texto de Ctrl+F.
 
+### S2-14 · Criterios de aceptación
+
+1. View > "APK summary", o la paleta, abre una pestaña "Summary", una por proyecto, con el paquete, la versión y los SDK.
+2. Dice si la app se puede depurar, si permite copias y si puede usar HTTP sin cifrar, y si lo declara o es lo que
+   Android hace por defecto para su target.
+3. Lista los permisos que pide y los componentes que otras apps pueden alcanzar: por qué, y qué permiso exigen. Los que
+   dependen de un recurso (`@bool/…`) salen, y lo dicen.
+4. Cada componente abre su clase, también si es interna o está renombrada, y al volver el foco está donde estaba. Si la
+   clase no está en el APK, lo dice y no hay enlace. Los nombres son los originales, los que usa `adb`.
+5. Sin manifiesto, ilegible, demasiado grande o dañado: lo dice, y del dañado enseña lo que hay antes del fallo.
+6. Los textos del APK se pintan como texto, con sus caracteres raros marcados y cortados a 500. Hasta 2.000 permisos y
+   2.000 componentes; si hay más, dice cuántos.
+7. Se hace con el teclado y sin violaciones nuevas de axe.
+
+Fuera: la firma, los valores de `@string` y `@bool`, el contenido de la configuración de red, los componentes no
+exportados y recuperar la pestaña al reabrir el proyecto.
+
 ### S2-11 · Criterios de aceptación
 
 *(PO delegado, 2026-12-24)*
