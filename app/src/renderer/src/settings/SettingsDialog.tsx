@@ -29,6 +29,7 @@ import {
 } from '@shared/settings';
 import { overlayOpen } from '../shortcuts/overlay';
 import { matches } from '../shortcuts/shortcuts';
+import { formatBytes } from '../format';
 import { strings } from '../strings';
 import { applyCodeText } from '../ui/code-text';
 import { Button } from '../ui/Button';
@@ -92,20 +93,25 @@ function focusFirst(input: HTMLInputElement | null): void {
 function SettingsForm({
   view,
   onChange,
+  onClear,
 }: {
   readonly view: SettingsView;
   readonly onChange: (settings: Settings) => void;
+  readonly onClear: () => void;
 }) {
   const { settings } = view;
   const ligaturesHint = useId();
   const deobfuscationHint = useId();
   const inconsistentHint = useId();
+  const searchedHint = useId();
   const code = (change: Partial<CodeSettings>) => {
     onChange({ ...settings, code: { ...settings.code, ...change } });
   };
   const jadx = (change: Partial<JadxOptions>) => {
     onChange({ ...settings, jadx: { ...settings.jadx, ...change } });
   };
+  // A file with no code yet is a few bytes.
+  const hasSearched = view.searched.bytes >= 1000;
   // One from a file of a larger computer is not offered here, and not used.
   const memory =
     settings.memoryGb !== null && view.memoryGb.includes(settings.memoryGb)
@@ -212,6 +218,37 @@ function SettingsForm({
           />
         </Row>
       </section>
+      <section aria-label={s.search}>
+        <h3 className={cx(styles.subhead)}>{s.search}</h3>
+        <Row
+          label={s.keepSearched}
+          hint={s.keepSearchedHint(view.searched.folder)}
+          hintId={searchedHint}
+        >
+          <Switch
+            label={s.keepSearched}
+            describedBy={searchedHint}
+            isSelected={settings.keepSearched}
+            onChange={(keepSearched) => {
+              onChange({ ...settings, keepSearched });
+            }}
+          />
+        </Row>
+        <Row label={s.onDisk}>
+          <div className={cx(styles.disk)}>
+            <span role="status" aria-label={s.onDisk}>
+              {hasSearched ? formatBytes(view.searched.bytes) : s.nothingOnDisk}
+            </span>
+            {/* Never disabled: the keyboard is on it as the last of it goes. */}
+            <Button aria-label={s.clearSearchedLabel} onPress={onClear}>
+              {s.clearSearched}
+            </Button>
+          </div>
+          {view.searched.problem !== null && (
+            <p className={cx(styles.hint, styles.problem)}>{s.notCleared(view.searched.problem)}</p>
+          )}
+        </Row>
+      </section>
     </div>
   );
 }
@@ -286,6 +323,15 @@ export function SettingsDialog({
     close();
     void window.forja.project.reopen();
   };
+  const clear = () => {
+    const mine = ++turn.current;
+    void window.forja.settings.clearSearched().then(
+      (now) => {
+        if (mine === turn.current) setView(now);
+      },
+      () => undefined,
+    );
+  };
   const change = (settings: Settings) => {
     const mine = ++turn.current;
     setView((was) => was && { ...was, settings });
@@ -316,7 +362,7 @@ export function SettingsDialog({
               <X {...iconProps} size={14} />
             </AriaButton>
           </header>
-          {view && <SettingsForm view={view} onChange={change} />}
+          {view && <SettingsForm view={view} onChange={change} onClear={clear} />}
           {view && (
             <footer className={cx(styles.foot)}>
               {/* Out of what scrolls: it answers a change made anywhere above. */}

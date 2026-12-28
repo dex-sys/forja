@@ -14,7 +14,7 @@ import { AboutChannels, type AboutInfo } from '@shared/about';
 import { IpcChannels } from '@shared/engine-status';
 import { ProjectChannels } from '@shared/project';
 import { PROJECT_SUFFIX } from '@shared/project-file';
-import { formatProtocolVersion, PROTOCOL_VERSION } from '@shared/protocol';
+import { formatProtocolVersion, PROTOCOL_VERSION, type ProjectSummary } from '@shared/protocol';
 import { CodeChannels } from '@shared/code';
 import { CallsChannels } from '@shared/calls';
 import { TableChannels } from '@shared/table';
@@ -44,7 +44,9 @@ import {
   ProjectWork,
   type WorkDialogs,
 } from './project/project-work';
-import { RecentFiles, type RecentEntry } from './project/recents';
+import { displayFolder, RecentFiles, type RecentEntry } from './project/recents';
+import { writeReason } from './project/atomic-write';
+import { SearchedCode, searchedFolder } from './project/searched-code';
 import { characterNames, parseCharactersArgs } from './project/characters-service';
 import { CodeService } from './project/code-service';
 import {
@@ -152,6 +154,20 @@ const engineRuns = () => engine.status.state === 'ready' || engine.status.state 
 
 const engineOutdated = () => engineRuns() && startedHeapMb !== chosenHeapMb();
 
+// The code searched, kept by the engine for the next session (S3-08).
+const searched = new SearchedCode(searchedFolder(process.env, homedir()));
+const searchedShown = displayFolder(join(searched.folder, 'any'), homedir());
+/** Why the last clearing did not delete everything. */
+let clearProblem: string | null = null;
+async function clearSearched(): Promise<void> {
+  try {
+    await searched.clear();
+    clearProblem = null;
+  } catch (e) {
+    clearProblem = writeReason(e);
+  }
+}
+
 const recents = new RecentFiles(app.getPath('userData'), homedir());
 const remember = (entry: RecentEntry) => {
   void recents.add(entry).then(() => {
@@ -165,6 +181,7 @@ const project = new ProjectController({
   heapMb: () => startedHeapMb,
   engineOutdated,
   jadxOptions: () => settings.current.jadx,
+  cacheDir: () => (settings.current.keepSearched ? searched.folder : undefined),
 });
 const tree = new TreeService({ engine: project.projectEngine, state: () => project.state });
 const code = new CodeService({ engine: project.projectEngine, state: () => project.state });
@@ -219,11 +236,12 @@ function openWithOthers(): string | null {
   return same && !(state.engine === 'ready' && engineOutdated()) ? null : state.project.name;
 }
 
-const settingsView = (): SettingsView => ({
+const settingsView = async (): Promise<SettingsView> => ({
   settings: settings.current,
   memoryGb: memoryChoices(totalmem()),
   automaticMb: automaticMb(totalmem()),
   reopen: openWithOthers(),
+  searched: { bytes: await searched.bytes(), folder: searchedShown, problem: clearProblem },
   problem: settings.problem,
 });
 
@@ -499,7 +517,14 @@ handleFromApp(WindowChannels.close, appUrl, noArgs, () => {
 });
 handleFromApp(SettingsChannels.get, appUrl, noArgs, settingsView);
 handleFromApp(SettingsChannels.set, appUrl, parseSettingsArgs, async (changed) => {
+  const kept = settings.current.keepSearched;
   await settings.set(changed);
+  // Turned off, what there was goes too.
+  if (kept && !changed.keepSearched) await clearSearched();
+  return settingsView();
+});
+handleFromApp(SettingsChannels.clearSearched, appUrl, noArgs, async () => {
+  await clearSearched();
   return settingsView();
 });
 handleFromApp(AboutChannels.info, appUrl, noArgs, aboutInfo);
@@ -637,8 +662,14 @@ handleFromApp(ProjectChannels.removeRecent, appUrl, parseOpenArgs, async (path) 
 engine.onStatus((status) => {
   broadcast(IpcChannels.engineStatusChanged, status);
 });
+let lastOpened: ProjectSummary | null = null;
 project.onState((state) => {
   broadcast(ProjectChannels.stateChanged, state);
+  if (state.kind !== 'open' || state.project === lastOpened) return;
+  lastOpened = state.project;
+  // It was turned off while the APK was opening.
+  if (!settings.current.keepSearched) void clearSearched();
+  else void searched.trim(state.project.sha256);
 });
 
 app.on('second-instance', (_event, _argv, _cwd, data) => {

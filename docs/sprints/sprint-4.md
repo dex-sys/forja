@@ -73,6 +73,9 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-28 | **Cambiar una opción de jadx no reabre el APK por sí solo:** lo dice y ofrece un botón | Reabrir al momento: se perderían las búsquedas, los grafos y lo que se puede deshacer sin haberlo pedido | `SettingsDialog.tsx`, `ProjectWork.reopen` |
 | 2026-12-28 | **El código fuente de Temurin se adjunta a cada release** (unos 120 MB) | Una oferta por escrito: obliga a atender peticiones durante tres años. Solo un enlace a Adoptium: dependería de que no lo retiren | `release.yml`, `scripts/release/jre-source.mjs` |
 | 2026-12-28 | **Desofuscar no toca los paquetes** | Como jadx (`p000a`): el árbol diría una cosa y el código otra | `Deobfuscation.java` |
+| 2026-12-28 | **Caché en disco, activada de serie** (decisión del PO del 2026-12-25). Guarda solo el texto de la búsqueda y como mucho 512 MB entre todos los APK | Guardar también las clases abiertas: ya se abren a tiempo. Apagada de serie: casi nadie la encontraría | Ajustes, "Keep code on disk"; `searched-code.ts` |
+| 2026-12-28 | **Una clase que enseña un nombre del usuario no se guarda ni se lee del disco** | Guardarla con el nombre: al cambiarlo, la búsqueda enseñaría el viejo | `ProjectSearch.java` |
+| 2026-12-28 | **Apagar la caché borra lo que hay** | Dejarlo: quien la apaga no quiere ese código en su equipo | `main/index.ts` |
 
 ## Seguimiento
 
@@ -102,3 +105,4 @@ La fila de #36 está en el [Sprint 3](sprint-3.md#seguimiento), que es donde se 
 | 2026-12-28 | #25 Información de un símbolo | Hecho | Con el ratón sobre un nombre, o con I, sale su firma ([método](screens/sprint-4/s2-13-method.png)), la línea que declara una variable ([parámetro](screens/sprint-4/s2-13-parameter.png)) y el nombre del APK si es otro ([renombrado](screens/sprint-4/s2-13-renamed.png)). |
 | 2026-12-28 | #39 Importar de jadx-gui | Hecho | Los nombres y comentarios de un `.jadx` entran en el proyecto abierto, tras decir qué entra y qué no ([captura](screens/sprint-4/s3-13-imported.png)). El formato se ha comparado con las clases de jadx 1.5.6, que coloca los mismos comentarios en las mismas líneas; falta probarlo con un fichero guardado por la propia jadx-gui. |
 | 2026-12-28 | #33 Ajustes | Hecho | Ctrl+coma abre los Ajustes: el texto del código, tres opciones de jadx y la memoria del motor ([diálogo](screens/sprint-4/s3-07-settings.png)). "Reopen now" vuelve a abrir el APK con ellas y con el trabajo del usuario en su sitio ([desofuscado](screens/sprint-4/s3-07-deobfuscated.png)). |
+| 2026-12-28 | #34 Rendimiento, 3.ª parte | Hecho | El código buscado se guarda en disco: la primera búsqueda al volver a abrir Element baja de 172 a 2 s. En los Ajustes se ve cuánto ocupa, se borra y se apaga ([captura](screens/sprint-4/s3-08-searched-code.png)). RNF-01 y RNF-02 siguen sin cumplirse del todo ([cifras](../rendimiento.md)). |

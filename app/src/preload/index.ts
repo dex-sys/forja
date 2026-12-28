@@ -305,6 +305,9 @@ const api = {
     /** Answers once they are in the file, or could not be: `problem` says why. */
     set: (settings: Settings): Promise<SettingsView> =>
       ipcRenderer.invoke(SettingsChannels.set, settings) as Promise<SettingsView>,
+    /** Deletes the code searched that is on disk (S3-08). */
+    clearSearched: (): Promise<SettingsView> =>
+      ipcRenderer.invoke(SettingsChannels.clearSearched) as Promise<SettingsView>,
   },
   /** "About Forja" (S3-10): versions and licences. */
   about: {

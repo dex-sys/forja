@@ -35,6 +35,8 @@ export interface ProjectControllerDeps {
   readonly engineOutdated?: () => boolean;
   /** What the user has chosen of jadx, for the next open (S3-07). */
   readonly jadxOptions?: () => JadxOptions;
+  /** Where the engine keeps the code searched, now; undefined for nowhere (S3-08). */
+  readonly cacheDir?: () => string | undefined;
 }
 
 /** A crash this soon after a restart counts with the one before it. */
@@ -187,11 +189,13 @@ export class ProjectController {
 
     let result: OpenProjectResult;
     const options = this.#deps.jadxOptions?.();
+    const cacheDir = this.#deps.cacheDir?.();
     try {
       const params: OpenProjectParams = {
         path,
         progressToken: attempt.token,
         ...(options && { options }),
+        ...(cacheDir !== undefined && { cacheDir }),
       };
       result = await this.#deps.engine.request<OpenProjectResult>(
         Methods.projectOpen,
@@ -274,12 +278,14 @@ export class ProjectController {
       return true;
     }
     let result: OpenProjectResult;
+    const cacheDir = this.#deps.cacheDir?.();
     try {
       // Not those of now: the code on screen stays, and its places are of that code.
       const params: OpenProjectParams = {
         path: before.path,
         progressToken: attempt.token,
         ...(before.options && { options: before.options }),
+        ...(cacheDir !== undefined && { cacheDir }),
       };
       result = await this.#deps.engine.request<OpenProjectResult>(
         Methods.projectOpen,

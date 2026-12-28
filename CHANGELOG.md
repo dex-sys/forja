@@ -6,6 +6,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **La primera búsqueda ya no empieza de cero** (S3-08): Forja guarda en tu equipo el código que ha buscado, y al volver
+  a abrir un APK no lo decompila otra vez. Está en `~/.cache/forja` y solo lo puede leer tu usuario. En los Ajustes se
+  ve cuánto ocupa, se borra y se apaga. Los nombres que pones tú no se guardan ahí.
 - **Ajustes** (S3-07): Ctrl+coma, o File > "Settings…". Tamaño, interlineado y ligaduras del código; de jadx, desofuscar
   nombres, cuánto cuenta de su trabajo en el código y si enseña el que no pudo decompilar bien; y la memoria del motor.
   Lo de jadx y la memoria valen al abrir un APK: "Reopen now" vuelve a abrir el que tienes con tus notas, nombres y
