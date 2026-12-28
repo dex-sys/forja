@@ -66,7 +66,7 @@ class OversizedResourcesTest {
     @Test
     void aTableWhoseNamesTogetherAreTooLongDoesNotStopTheOpening() throws Exception {
         var builder = new ArscBuilder().stringType("t".repeat(4_000));
-        for (int i = 0; i < 60_000; i++) builder.string("", "s" + i, "v");
+        for (int i = 0; i < 300_000; i++) builder.string("", "s" + i, "v");
         try (var p = open(Map.of("resources.arsc", builder.build("com.forja.fixtures")))) {
             assertThat(p.resourceContent("res:resources.arsc").tooLarge()).isTrue();
             searchesTheCode(p);
@@ -78,7 +78,7 @@ class OversizedResourcesTest {
     void aSecondPackageWithTheSameIdsCountsToo() throws Exception {
         var small = new ArscBuilder();
         var large = new ArscBuilder().stringType("t".repeat(4_000));
-        for (int i = 0; i < 60_000; i++) {
+        for (int i = 0; i < 300_000; i++) {
             small.string("", "s" + i, "v");
             large.string("", "s" + i, "v");
         }
