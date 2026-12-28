@@ -45,6 +45,7 @@ class OversizedResourcesTest {
         try (var p = open(Map.of("resources.arsc", table, "assets/a.txt", text("hello")))) {
             assertThat(p.filter("a.txt", 10, () -> {}).matches()).isEqualTo(1);
             assertThat(p.children("res:")).extracting(TreeNode::name).contains("resources.arsc");
+            assertThat(p.resourceContent("res:resources.arsc").tooLarge()).isTrue();
             searchesTheCode(p);
         }
     }
@@ -56,6 +57,7 @@ class OversizedResourcesTest {
         for (int i = 0; i < 5_000; i++) builder.string("", "s" + i, "v");
         try (var p = open(Map.of("resources.arsc", builder.build("com.forja.fixtures")))) {
             assertThat(p.children("res:")).extracting(TreeNode::name).contains("resources.arsc");
+            assertThat(p.resourceContent("res:resources.arsc").tooLarge()).isTrue();
             searchesTheCode(p);
         }
     }
@@ -73,6 +75,36 @@ class OversizedResourcesTest {
             // The one after it is not written as if it were inside.
             assertThat(p.resourceContent("res:res/layout/a.xml").code())
                     .containsPattern("^<\\?xml [^>]*>\\s*<LinearLayout>\\s*<item value=\"a\"/>");
+        }
+    }
+
+    /** What is read of a file counts too, though none of it is written. */
+    @Test
+    void aManifestWhoseStringsAreAllTheSameLongOneIsTooLarge() throws Exception {
+        byte[] manifest = BinaryXml.pooling("manifest", LONG, 5_000);
+        assertThat(manifest).hasSizeLessThan(3_000_000);
+        try (var p = open(Map.of("AndroidManifest.xml", manifest))) {
+            assertThat(p.resourceContent("res:AndroidManifest.xml").tooLarge()).isTrue();
+            searchesTheCode(p);
+        }
+    }
+
+    /** Each within the limit, and together far from it. */
+    @Test
+    void manyTablesShareOneLimit() throws Exception {
+        byte[] table =
+                new ArscBuilder()
+                        .array("", "many", Collections.nCopies(40, LONG))
+                        .build("com.forja.fixtures");
+        var files = new LinkedHashMap<String, byte[]>();
+        for (int i = 0; i < 40; i++) files.put("assets/" + i + ".arsc", table);
+        try (var p = open(files)) {
+            long left =
+                    p.children("res:assets/").stream()
+                            .filter(n -> p.resourceContent(n.id()).tooLarge())
+                            .count();
+            assertThat(left).isGreaterThan(35);
+            searchesTheCode(p);
         }
     }
 

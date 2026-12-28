@@ -67,6 +67,23 @@ public final class BinaryXml {
         return out.assemble(0);
     }
 
+    /**
+     * A root with a namespace for each of {@code places} of the pool, all of them the same string.
+     */
+    public static byte[] pooling(String root, String value, int places) {
+        var out = new BinaryXml();
+        int top = out.string(root);
+        out.strings.add(value);
+        for (int i = 0; i < places; i++) out.node(0x0100, top, 1 + i);
+        out.node(0x0102, NONE, top, 20 | 20 << 16, 0, 0);
+        out.node(0x0103, NONE, top);
+        out.places = places;
+        return out.assemble(0);
+    }
+
+    /** How many places of the pool have its last string. */
+    private int places = 1;
+
     private void collectIds(Element element) {
         var attributes = element.getAttributes();
         for (int i = 0; i < attributes.getLength(); i++) {
@@ -133,11 +150,12 @@ public final class BinaryXml {
             b.putShort((short) length).put(s.getBytes(StandardCharsets.UTF_16LE));
             data.writeBytes(b.array());
         }
+        for (int i = 1; i < places; i++) offsets.add(offsets.getLast());
         while (data.size() % 4 != 0) data.write(0);
-        int start = 28 + 4 * strings.size();
+        int start = 28 + 4 * offsets.size();
         ByteBuffer pool = buffer(start + data.size());
         pool.putShort((short) 0x0001).putShort((short) 28).putInt(pool.capacity());
-        pool.putInt(strings.size()).putInt(0).putInt(0).putInt(start).putInt(0);
+        pool.putInt(offsets.size()).putInt(0).putInt(0).putInt(start).putInt(0);
         offsets.forEach(pool::putInt);
         pool.put(data.toByteArray());
         ByteBuffer map = buffer(8 + 4 * mapped);

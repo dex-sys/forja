@@ -7,6 +7,7 @@ import jadx.api.JadxDecompiler;
 import jadx.api.ResourceFile;
 import jadx.api.ResourcesLoader;
 import jadx.api.impl.AnnotatedCodeWriter;
+import jadx.core.dex.nodes.RootNode;
 import jadx.core.utils.exceptions.JadxException;
 import jadx.core.xmlgen.BinaryXMLParser;
 import jadx.core.xmlgen.BinaryXMLStrings;
@@ -17,7 +18,11 @@ import jadx.core.xmlgen.ResourceStorage;
 import jadx.core.xmlgen.XmlGenUtils;
 import jadx.core.xmlgen.entry.ResourceEntry;
 import jadx.core.xmlgen.entry.ValuesParser;
+import java.io.IOException;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -42,7 +47,8 @@ final class ResourceDecoder {
     /** What the thread may still write; null when it is not decoding a resource. */
     private static final ThreadLocal<@Nullable Budget> BUDGET = new ThreadLocal<>();
 
-    private static final class Budget {
+    /** The characters that may still be written. */
+    static final class Budget {
         private long left;
 
         Budget(long left) {
@@ -57,9 +63,6 @@ final class ResourceDecoder {
 
     private final JadxDecompiler jadx;
 
-    /** Not jadx's own: one stopped halfway goes on wrong with the next file, so it is let go. */
-    private @Nullable BinaryXMLParser xml;
-
     ResourceDecoder(JadxDecompiler jadx) {
         this.jadx = jadx;
     }
@@ -72,8 +75,9 @@ final class ResourceDecoder {
         });
     }
 
-    static long tableLimit() {
-        return Math.min(MAX_TABLE, Runtime.getRuntime().maxMemory() / 16);
+    /** For all the tables of a project: an APK can have many. */
+    static Budget forTables() {
+        return new Budget(Math.min(MAX_TABLE, Runtime.getRuntime().maxMemory() / 16));
     }
 
     /**
@@ -81,28 +85,37 @@ final class ResourceDecoder {
      *
      * @throws TooLargeException if it goes past {@code limit} characters
      */
-    synchronized ResContainer xml(ResourceFile file, long limit) {
-        BinaryXMLParser parser = xml != null ? xml : new BinaryXMLParser(jadx.getRoot());
-        xml = null;
-        ICodeInfo text = within(limit, b -> decode(file, (size, in) -> parser.parse(in)));
+    ResContainer xml(ResourceFile file, long limit) {
+        var budget = new Budget(limit);
+        // A new one each time: jadx's own goes on wrong after a file cut short.
+        ICodeInfo text =
+                within(
+                        budget,
+                        () -> decode(file, (size, in) -> new Xml(jadx.getRoot(), limit).parse(in)));
         // jadx's own way says in the text what failed.
-        if (text == null) return within(limit, b -> file.loadContent());
-        xml = parser;
+        if (text == null) return within(budget, file::loadContent);
         return ResContainer.textResource(file.getDeobfName(), text);
     }
 
     /**
      * The table and the {@code res/values} files jadx makes from it.
      *
-     * @throws TooLargeException if their text goes past {@code limit} characters
+     * @throws TooLargeException if their text goes past the {@code budget}
      */
-    ResContainer table(ResourceFile file, long limit) {
+    ResContainer table(ResourceFile file, Budget budget) {
         // Only the binary one shares its strings: an app bundle's has each where it is used.
         if (!file.getOriginalName().endsWith(".arsc")) return file.loadContent();
-        var table = decode(file, (size, in) -> jadx.getResourcesLoader().decodeTable(file, in));
-        if (!(table instanceof ResTableBinaryParser)) return file.loadContent();
-        return within(
-                limit, budget -> files(file, table.getResStorage(), table.getStrings(), budget));
+        Table table =
+                decode(
+                        file,
+                        (size, in) -> {
+                            var parser = new Table(jadx.getRoot(), budget.left);
+                            parser.setBaseFileName(file.getDeobfName());
+                            parser.decode(in);
+                            return parser;
+                        });
+        if (table == null) throw new IllegalStateException("The table is damaged");
+        return within(budget, () -> files(file, table.getResStorage(), table.getStrings(), budget));
     }
 
     /** As jadx's {@code ResTableBinaryParser.decodeFiles}, with the values counted. */
@@ -122,15 +135,10 @@ final class ResourceDecoder {
         return ResContainer.resourceTable(file.getDeobfName(), files, dump);
     }
 
-    private interface Decoding<T> {
-        T run(Budget budget);
-    }
-
-    private static <T> T within(long limit, Decoding<T> decoding) {
-        var budget = new Budget(limit);
+    private static <T> T within(Budget budget, Supplier<T> decoding) {
         BUDGET.set(budget);
         try {
-            return decoding.run(budget);
+            return decoding.get();
         } finally {
             BUDGET.remove();
         }
@@ -144,6 +152,68 @@ final class ResourceDecoder {
         } catch (JadxException e) {
             if (e.getCause() instanceof TooLargeException tooLarge) throw tooLarge;
             return null;
+        }
+    }
+
+    /** jadx's parser of XML, its strings counted as they are read. */
+    private static final class Xml extends BinaryXMLParser {
+        private final long limit;
+
+        Xml(RootNode root, long limit) {
+            super(root);
+            this.limit = limit;
+        }
+
+        @Override
+        protected BinaryXMLStrings parseStringPoolNoSize(long start, long end) throws IOException {
+            return new Strings(super.parseStringPoolNoSize(start, end), new Budget(limit));
+        }
+    }
+
+    /** jadx's parser of tables, the strings of its pools counted as they are read. */
+    private static final class Table extends ResTableBinaryParser {
+        private final Budget budget;
+
+        Table(RootNode root, long limit) {
+            super(root);
+            this.budget = new Budget(limit);
+        }
+
+        @Override
+        protected BinaryXMLStrings parseStringPoolNoSize(long start, long end) throws IOException {
+            return new Strings(super.parseStringPoolNoSize(start, end), budget);
+        }
+    }
+
+    /**
+     * A pool of strings. jadx keeps a copy of each it is asked for, and many places of a pool can
+     * be the same long string.
+     */
+    private static final class Strings extends BinaryXMLStrings {
+        private final BinaryXMLStrings pool;
+        private final Budget budget;
+        private final Set<Integer> read = new HashSet<>();
+
+        Strings(BinaryXMLStrings pool, Budget budget) {
+            this.pool = pool;
+            this.budget = budget;
+        }
+
+        @Override
+        public String get(int id) {
+            String s = pool.get(id);
+            if (read.add(id)) budget.take(s.length());
+            return s;
+        }
+
+        @Override
+        public void put(int id, String content) {
+            pool.put(id, content);
+        }
+
+        @Override
+        public int size() {
+            return pool.size();
         }
     }
 
