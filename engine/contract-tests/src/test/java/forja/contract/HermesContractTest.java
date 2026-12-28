@@ -250,6 +250,57 @@ class HermesContractTest {
         }
     }
 
+    /**
+     * With what React Native generates, and without its bridge: as its apps are made since 0.76.
+     */
+    @Test
+    void theCallGraphsKnowTheNewDesignToo() throws Exception {
+        List<Path> smali;
+        try (var files = Files.list(Path.of("src/test/resources/react-native"))) {
+            smali = files.sorted().toList();
+        }
+        try (var project =
+                JadxProject.open(smali, JadxProject.Options.defaults(), OpenListener.NONE)) {
+            var nodes = project.classCalls("Lcom/forja/rn/Vault;", () -> {}).nodes();
+            Map<String, List<String>> notes =
+                    nodes.stream()
+                            .filter(n -> n.classId().startsWith("Lcom/forja/rn/"))
+                            .filter(n -> !n.kind().equals("constructor"))
+                            .collect(Collectors.toMap(CallNode::name, CallNode::notes));
+            assertThat(notes)
+                    .containsOnly(
+                            entry("openSafe", List.of("fromJavaScript")),
+                            entry("send", List.of("toJavaScript")),
+                            entry("run", List.of("toJavaScript")),
+                            entry("log", List.of()));
+        }
+    }
+
+    @Test
+    void aFileReadInPartIsSaidToBeSearchedInPart() throws Exception {
+        try (var project = open(entries(BUNDLE, many(200_001, 1)))) {
+            SearchTextResult found = search(project, "no such thing", false);
+            assertThat(found.groups()).isEmpty();
+            assertThat(found.partial()).isEqualTo(1);
+            assertThat(found.failed()).isZero();
+        }
+        try (var project = open(entries(BUNDLE, sample()))) {
+            assertThat(search(project, "vault", false).partial()).isZero();
+        }
+    }
+
+    @Test
+    void aLargeBinaryNamedBundleIsNotOneThatFailed() throws Exception {
+        byte[] unity = java.util.Arrays.copyOf(text("UnityFS"), 9_000_000);
+        try (var project = open(entries("assets/level1.bundle", unity))) {
+            assertThat(search(project, "notes", false).failed()).isZero();
+        }
+        byte[] large = text("var a = 1;\n".repeat(900_000));
+        try (var project = open(entries("assets/level1.bundle", large))) {
+            assertThat(search(project, "notes", false).failed()).isEqualTo(1);
+        }
+    }
+
     @Test
     void plainJavaScriptIsTextAsBefore() throws Exception {
         try (var project = open(entries(BUNDLE, text("var a = 'ñ';\n".repeat(100))))) {

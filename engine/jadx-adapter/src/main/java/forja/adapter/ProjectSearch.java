@@ -123,10 +123,11 @@ final class ProjectSearch {
             IntFunction<Item> read,
             Runnable checkCancelled) {
         int end = Math.min(to, total);
-        if (from >= end) return new SearchTextResult(List.of(), total, total, 0);
+        if (from >= end) return new SearchTextResult(List.of(), total, total, 0, 0);
         long start = System.nanoTime();
         var groups = new ArrayList<SearchGroup>();
         int failed = 0;
+        int partial = 0;
         int places = 0;
         int i = from;
         do {
@@ -136,7 +137,11 @@ final class ProjectSearch {
                 if (item.failed()) failed++;
                 SearchGroup group = null;
                 if (item.text() != null) group = match(matcher, i, item, checkCancelled);
-                else if (item.hermes() != null) group = rows(matcher, i, item, checkCancelled);
+                else if (item.hermes() != null) {
+                    var found = rows(matcher, i, item, checkCancelled);
+                    if (found.partial()) partial++;
+                    group = found.group();
+                }
                 if (group != null) {
                     groups.add(group);
                     places += group.places().size();
@@ -149,7 +154,7 @@ final class ProjectSearch {
             }
             i++;
         } while (i < end && places < MAX_SLICE_PLACES && System.nanoTime() - start < SLICE_NANOS);
-        return new SearchTextResult(groups, i, total, failed);
+        return new SearchTextResult(groups, i, total, failed, partial);
     }
 
     private static @Nullable SearchGroup match(
@@ -167,19 +172,26 @@ final class ProjectSearch {
     }
 
     /**
+     * @param partial something of the file was not searched: it was cut when it was read, or the
+     *     time ended
+     */
+    private record Rows(@Nullable SearchGroup group, boolean partial) {}
+
+    /**
      * The rows of a Hermes file that match, each once: its strings, then its functions, both among
      * the places however many the other has.
      */
-    private static @Nullable SearchGroup rows(
-            TextMatcher matcher, int index, Item item, Runnable checkCancelled) {
+    private static Rows rows(TextMatcher matcher, int index, Item item, Runnable checkCancelled) {
         var strings = item.hermes().strings();
         var functions = item.hermes().functions();
         IntFunction<String> text = i -> strings.get(i).text();
         IntFunction<String> name = i -> functions.get(i).name();
-        var inStrings = matcher.rows(strings.size(), text, MAX_PLACES, checkCancelled);
-        var inFunctions = matcher.rows(functions.size(), name, MAX_PLACES, checkCancelled);
+        long end = matcher.deadline();
+        var inStrings = matcher.rows(strings.size(), text, MAX_PLACES, end, checkCancelled);
+        var inFunctions = matcher.rows(functions.size(), name, MAX_PLACES, end, checkCancelled);
+        boolean partial = item.hermes().cut() || inStrings.partial() || inFunctions.partial();
         int count = Math.min(inStrings.count() + inFunctions.count(), TextMatcher.MAX_COUNT);
-        if (count == 0) return null;
+        if (count == 0) return new Rows(null, partial);
         int functionRows = inFunctions.rows().size();
         int stringRows =
                 Math.min(
@@ -192,7 +204,7 @@ final class ProjectSearch {
         for (int i = 0; i < functionRows && places.size() < MAX_PLACES; i++) {
             places.add(row(inFunctions, i, name, UsagePlace.FUNCTIONS));
         }
-        return new SearchGroup(index, item.node(), places, count);
+        return new Rows(new SearchGroup(index, item.node(), places, count), partial);
     }
 
     /** The {@code i}th row found, with the line of its text the match is in. */

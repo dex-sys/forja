@@ -500,6 +500,8 @@ export interface SearchTextResult {
   readonly total: number;
   /** Items of this answer that could not be searched. */
   readonly failed: number;
+  /** Hermes files of this answer searched only in part: too large to read whole, or too slow. */
+  readonly partial: number;
 }
 
 /** The Unicode name of a character (`text/characters`, S2-21); `UNASSIGNED` for none. */

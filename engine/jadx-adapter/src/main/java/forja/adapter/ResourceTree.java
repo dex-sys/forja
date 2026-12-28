@@ -264,7 +264,9 @@ final class ResourceTree {
             return new Searchable(null, true, false);
         }
         boolean hermes = ResourceContentResult.SHOW_HERMES.equals(r.show());
-        return new Searchable(r.code(), r.tooLarge(), hermes);
+        // Unity's packages end in .bundle too: a large one that is not text was not to be searched.
+        boolean failed = r.tooLarge() && !(isBundle(e) && isBinary(e.file));
+        return new Searchable(r.code(), failed, hermes);
     }
 
     /** What jadx writes in place of a binary XML it could not decode. */
@@ -492,6 +494,16 @@ final class ResourceTree {
         } catch (Exception e) {
             return false; // read whole next, which says why it cannot be
         }
+    }
+
+    private static boolean isBinary(ResourceFile file) {
+        try {
+            byte[] head = ResourcesLoader.decodeStream(file, (size, in) -> in.readNBytes(SNIFF));
+            for (byte b : head) if (b == 0) return true;
+        } catch (Exception e) {
+            // Not known: it counts as one that could not be searched.
+        }
+        return false;
     }
 
     /**

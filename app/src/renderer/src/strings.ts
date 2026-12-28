@@ -654,6 +654,8 @@ export const strings = {
     stopped: 'Stopped.',
     capped: (n: string) => `Stopped at ${n} results. Narrow the query to see the rest.`,
     failedItems: (n: string) => `${n} could not be searched.`,
+    partialItems: (n: number, count: string) =>
+      `${count} Hermes ${n === 1 ? 'file was' : 'files were'} searched only in part.`,
     failed: (error: string) => `The search failed: ${error}`,
     intro: 'Search the names, the code and the resources of this APK.',
     introHint: 'Type what to look for and press Enter.',

@@ -592,6 +592,8 @@ final class Calls {
         var nodes = new ArrayList<CallNode>(drawn.size());
         for (Target t : drawn) {
             checkCancelled.run();
+            // Its notes say what its code does, also of one that is here only for being called.
+            if (t.mth != null) scan(t.mth);
             index.put(t.id, nodes.size());
             nodes.add(node(t, -1, -1));
         }

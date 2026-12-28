@@ -9,6 +9,7 @@ const run = (change: Partial<RunState>): RunState => ({
   code: null,
   resources: null,
   failed: 0,
+  partial: 0,
   error: null,
   invalid: null,
   ...change,

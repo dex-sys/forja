@@ -199,11 +199,11 @@ class TextMatcherTest {
     void theRowsOfATableAreFoundOnceEach() {
         var rows = List.of("a key", "nothing", "key of a key", "");
         var matcher = TextMatcher.compile("KEY", false, false, false);
-        var found = matcher.rows(rows.size(), rows::get, 1, () -> {});
+        var found = matcher.rows(rows.size(), rows::get, 1, matcher.deadline(), () -> {});
         assertThat(found.count()).isEqualTo(2);
         assertThat(found.rows()).containsExactly(0);
         assertThat(found.ranges()).containsExactly(new int[] {2, 5});
-        assertThat(matcher.rows(20_000, i -> "key", 100, () -> {}).count())
+        assertThat(matcher.rows(20_000, i -> "key", 100, matcher.deadline(), () -> {}).count())
                 .isEqualTo(TextMatcher.MAX_COUNT);
     }
 
@@ -212,7 +212,19 @@ class TextMatcherTest {
         // Each row is quick: it is all of them that are not.
         var matcher =
                 TextMatcher.compile("(a+)+b", true, false, true, TimeUnit.MILLISECONDS.toNanos(50));
-        assertThatThrownBy(() -> matcher.rows(200_000, i -> "a".repeat(18), 1, () -> {}))
-                .isInstanceOf(TextMatcher.TooSlowException.class);
+        // What was found before the time ended is not lost.
+        var found =
+                matcher.rows(
+                        200_000,
+                        i -> i == 0 ? "aab" : "a".repeat(18),
+                        1,
+                        matcher.deadline(),
+                        () -> {});
+        assertThat(found.partial()).isTrue();
+        assertThat(found.rows()).containsExactly(0);
+        // Another table after it has no time of its own.
+        var after = matcher.rows(10, i -> "aab", 1, System.nanoTime() - 1, () -> {});
+        assertThat(after.partial()).isTrue();
+        assertThat(after.count()).isZero();
     }
 }

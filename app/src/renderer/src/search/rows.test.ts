@@ -10,6 +10,7 @@ const run: RunState = {
   code: { groups: [group(1, 2, 5), group(2)], done: 2, total: 2 },
   resources: null,
   failed: 0,
+  partial: 0,
   error: null,
   invalid: null,
 };

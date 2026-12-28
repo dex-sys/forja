@@ -110,6 +110,19 @@ describe('the tables of a Hermes file', () => {
     expect(store.strings.current()).toBe(0);
   });
 
+  it('keeps everything selected when a row still to arrive does', async () => {
+    const store = new HermesStore(
+      api((_r, _i, from) => Promise.resolve(slice(from, 5, 5))),
+      'res:a',
+    );
+    store.show('strings', 1);
+    store.strings.selectAll();
+    store.run();
+    await settled(store, 'done');
+    expect(store.strings.snapshot().all).toBe(true);
+    expect(store.strings.takeShow()).toBe(false);
+  });
+
   it('says why it failed, and does not wait for an answer that will not come', async () => {
     const failing = new HermesStore(
       api(() => Promise.reject(new Error('cut short'))),

@@ -191,6 +191,7 @@ export class RowList<T> {
   }
 
   selectAll(): void {
+    this.#wanted = null;
     this.#set({ all: true, anchor: null });
   }
 
