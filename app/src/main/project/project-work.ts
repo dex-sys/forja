@@ -12,7 +12,14 @@ import {
   type NodeRenameResult,
   type RenamesCheckResult,
 } from '@shared/protocol';
-import { parseJadxProject, planImport, type JadxChecked, type JadxProject } from '@shared/jadx-project';
+import {
+  parseJadxProject,
+  planImport,
+  withImported,
+  withoutImported,
+  type JadxChecked,
+  type JadxProject,
+} from '@shared/jadx-project';
 import {
   applyMarks,
   applyRename,
@@ -110,6 +117,12 @@ interface Current {
 interface Pending {
   readonly apkPath: string;
   readonly loaded: Loaded;
+  /**
+   * The saver of the project it opens again as it is: what changes until the open is under way
+   * counts too, so the file is taken from it once it ends.
+   */
+  readonly from?: ProjectSaver;
+  ended?: Promise<unknown>;
 }
 
 /** The same names for the same symbols: the order of the entries says nothing by itself. */
@@ -529,12 +542,12 @@ export class ProjectWork {
     const over = () => {
       const { state } = controller;
       const now = this.#current;
-      if (!now || now.session !== session || turn !== this.#turn || state.kind !== 'open') {
-        return 'Another project was opened.';
-      }
+      if (!now || turn !== this.#turn || state.kind !== 'open') return 'Another project was opened.';
+      if (now.session !== session) return 'Your project was read again from its file. Import it again.';
       return state.engine === 'ready' ? null : 'The engine stopped.';
     };
-    if (!this.#current || over() !== null) return over();
+    if (!this.#current) return 'There is no project open to import it into.';
+    if (over() !== null) return over();
     if (this.#current.saver.blocked !== undefined) return 'Your project could not be saved first.';
     const { apk, jadx } = this.#current;
 
@@ -561,28 +574,47 @@ export class ProjectWork {
     const question = importQuestion(plan(this.#current.saver.file), parsed, apk.path);
     if (!(await dialogs.confirmImport(question))) return null;
 
+    // The names were checked against the APK as it was opened: another one there now is not it.
+    const sha256 = await sha256Of(apk.path).catch(() => null);
     if (over() !== null) return over();
+    if (sha256 === null) return 'The APK cannot be read any more.';
+    if (sha256 !== apk.sha256) return 'The APK has changed since it was opened. Open it again first.';
     await this.#deps.collect();
     await this.#renaming;
     if (over() !== null) return over();
     const { saver } = this.#current;
-    const saved = await saver.flush();
+    await saver.flush();
     // A conflict is asked about by itself: one question at a time.
     await this.#asking;
     if (over() !== null) return over();
-    if (!saved || this.#current.saver !== saver || saver.dirty) {
-      return 'Your project could not be saved first.';
-    }
-    // From here on nothing waits: what is there now is what stays.
-    const { file, names, notes } = plan(saver.file);
+    if (this.#current.saver !== saver || saver.dirty) return 'Your project could not be saved first.';
+    // Planned again, on what is there now, and on disk before the APK opens again: it may not.
+    const { added, names, notes } = plan(saver.file);
     if (names + notes === 0) return null;
-    await this.#openAgain(this.#current, {
-      path: saver.path,
-      file,
-      stamp: saver.stamp,
-      unwritten: true,
-      notice: `Imported ${importedText({ names, notes })}.`,
-    });
+    saver.change((file) => withImported(file, added));
+    const current = this.#current;
+    current.unsent = true;
+    if (!(await saver.flush())) {
+      saver.change((file) => withoutImported(file, added));
+      current.unsent = false;
+      return 'Your project could not be saved.';
+    }
+    const imported = `Imported ${importedText({ names, notes })}.`;
+    if (over() === null) {
+      const { path, file, stamp } = saver;
+      await this.#openAgain(this.#current, { path, file, stamp, notice: imported }, saver);
+      await this.#attaching;
+    }
+    // Still the old one, or none.
+    const now = this.fileState.session;
+    if (turn === this.#turn && (now === null || now === session)) {
+      await dialogs.confirmImport({
+        message: imported,
+        detail: 'The APK could not be opened again. They will be there when you open it.',
+        list: null,
+        some: false,
+      });
+    }
     return null;
   }
 
@@ -660,7 +692,8 @@ export class ProjectWork {
     if (!this.#current) return;
     const { saver } = this.#current;
     // What came after it was settled.
-    void saver.flush().then(() => saver.stop());
+    const ended = saver.flush().then(() => saver.stop());
+    if (this.#pending?.from === saver) this.#pending.ended = ended;
     this.#current = undefined;
     this.#emit();
   }
@@ -674,8 +707,13 @@ export class ProjectWork {
     await this.#pruned;
     let loaded;
     try {
-      loaded =
-        pending?.apkPath === state.path ? pending.loaded : await this.#deps.files.load(apk);
+      if (pending?.apkPath === state.path) {
+        const { from } = pending;
+        await pending.ended;
+        loaded = from
+          ? { ...pending.loaded, file: from.file, stamp: from.stamp, unwritten: from.dirty }
+          : pending.loaded;
+      } else loaded = await this.#deps.files.load(apk);
     } catch {
       // Without a project file the APK is still usable; nothing to show for it.
       return;
@@ -802,8 +840,8 @@ export class ProjectWork {
    * Opens the APK of the open project again, to show `loaded`. The old saver goes on until the
    * open is under way: it may be refused.
    */
-  async #openAgain(now: Current, loaded: Loaded): Promise<void> {
-    this.#pending = { apkPath: now.apk.path, loaded };
+  async #openAgain(now: Current, loaded: Loaded, from?: ProjectSaver): Promise<void> {
+    this.#pending = { apkPath: now.apk.path, loaded, ...(from && { from }) };
     const own = this.#deps.files.isOwn(loaded.path);
     await this.#deps.controller.open(now.apk.path, own ? undefined : loaded.path);
   }
@@ -821,7 +859,7 @@ export class ProjectWork {
     await this.#deps.collect();
     if (!(await saver.flush()) || this.#current !== now) return;
     now.unsent = false;
-    await this.#openAgain(now, { path: saver.path, file: saver.file, stamp: saver.stamp });
+    await this.#openAgain(now, { path: saver.path, file: saver.file, stamp: saver.stamp }, saver);
   }
 
   #emit(): void {

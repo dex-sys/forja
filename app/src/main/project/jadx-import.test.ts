@@ -38,6 +38,13 @@ describe('the question before importing', () => {
     expect(question.list?.trimEnd().split('\n')).toHaveLength(13);
   });
 
+  it('keeps the name in sight after a long id', () => {
+    const what = `La;->m(${'Ljava/lang/Object;'.repeat(30)})V as total`;
+    const line = lines({ left: [{ what, why: 'no' }] }).at(-1) ?? '';
+    expect(line).toMatch(/^La;->m\(.*….*\)V as total: no$/);
+    expect(line.length).toBeLessThan(210);
+  });
+
   it('writes out what would hide or reorder a text of the file', () => {
     expect(shownPath('a\u202Eb\nc')).toBe('a\\u{202e}b\\u{a}c');
     expect(lines({ left: [{ what: 'a\nb', why: 'no' }] })).toContain('a\\u{a}b: no');

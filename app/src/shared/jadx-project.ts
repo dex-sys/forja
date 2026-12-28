@@ -13,7 +13,9 @@ import {
   MAX_NOTE_TEXT,
   MAX_NOTES,
   notesOf,
+  renameOf,
   renamesOf,
+  withNotes,
   type Note,
   type ProjectFile,
   type Rename,
@@ -61,6 +63,7 @@ const WHY = {
   noNote: 'Forja has no notes there',
   gone: 'not in this APK',
   named: 'you already named it',
+  otherJadx: 'you named it with another version of jadx',
   noted: 'you already have a note there',
   twice: 'the file gives it another name too',
   long: `longer than ${MAX_NOTE_TEXT.toLocaleString('en')} characters`,
@@ -164,6 +167,7 @@ export function parseJadxProject(
     }
     const named = namedBy(ref);
     if ('why' in named) left.push({ what: label(ref), why: named.why });
+    else if (!isText(named.id)) left.push({ what: label(ref), why: WHY.invalid });
     else if (nameProblem(entry.newName, ref.kind === 'CLASS') !== null) {
       left.push({ what: label(ref), why: WHY.name });
     } else out.renames.push({ node: named.id, name: entry.newName });
@@ -200,8 +204,35 @@ export interface JadxChecked {
   readonly jadx: string;
 }
 
+/** What goes into the project's file. */
+export interface Imported {
+  readonly renames: readonly Rename[];
+  readonly notes: readonly Note[];
+}
+
+/** The imported names go last: of two that clash, the engine takes back the later one. */
+export const withImported = (file: ProjectFile, { renames, notes }: Imported): ProjectFile =>
+  withNotes(joinMarks(file, { notes: [], bookmarks: [], renames }), [
+    ...notesOf(file).notes,
+    ...notes,
+  ]);
+
+/** `file` with what was imported taken out again. */
+export function withoutImported(file: ProjectFile, { renames, notes }: Imported): ProjectFile {
+  const ids = new Set(notes.map((n) => n.id));
+  const names = new Map(renames.map((r) => [r.node, r.name]));
+  return {
+    ...file,
+    renames: file.renames.filter((raw) => {
+      const rename = renameOf(raw);
+      return !rename || names.get(rename.node) !== rename.name;
+    }),
+    notes: file.notes.filter((raw) => !isObject(raw) || !ids.has(String(raw.id))),
+  };
+}
+
 export interface ImportPlan {
-  readonly file: ProjectFile;
+  readonly added: Imported;
   /** How many go in. */
   readonly names: number;
   readonly notes: number;
@@ -212,7 +243,7 @@ export interface ImportPlan {
   readonly left: readonly Left[];
 }
 
-/** `file` with the names and comments of `parsed` it has nothing in place of: the user's stay. */
+/** The names and comments of `parsed` that `file` has nothing in place of: the user's stay. */
 export function planImport(
   file: ProjectFile,
   parsed: JadxProject,
@@ -224,6 +255,12 @@ export function planImport(
 
   const mine = renamesOf(file).renames;
   const given = new Map(mine.map((r) => [r.node, r.name]));
+  /** Variables another jadx numbered: their names are kept, and not applied. */
+  const held = new Set(
+    mine
+      .filter((r) => r.node.includes('#var:') && r.jadx !== undefined && r.jadx !== checked.jadx)
+      .map((r) => r.node),
+  );
   const coming = new Map<string, string>();
   const renames: Rename[] = [];
   parsed.renames.forEach(({ node: asked, name }, i) => {
@@ -241,7 +278,8 @@ export function planImport(
       ids.map((id) => names.get(id)).find((n) => n !== undefined);
     const has = inFile(given);
     const again = inFile(coming);
-    if (has !== undefined) {
+    if (held.has(check.node)) left.push({ what, why: WHY.otherJadx });
+    else if (has !== undefined) {
       if (has === name) same++;
       else left.push({ what, why: WHY.named });
     } else if (again !== undefined) {
@@ -293,8 +331,7 @@ export function planImport(
   }
 
   return {
-    // The imported names go last: of two that clash, the engine takes back the later one.
-    file: joinMarks(file, { notes, bookmarks: [], renames }),
+    added: { renames, notes },
     names: renames.length,
     notes: notes.length,
     locals: renames.filter((r) => r.node.includes('#var:')).length,

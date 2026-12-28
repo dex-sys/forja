@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   parseJadxProject,
   planImport,
+  withImported,
+  withoutImported,
   type JadxChecked,
   type JadxProject,
 } from './jadx-project';
@@ -129,6 +131,15 @@ describe('a jadx-gui project', () => {
   });
 });
 
+it('does not count a variable whose id is too long to be kept', () => {
+  const long = `m(${'I'.repeat(4096 - 'Lcom/a/B$C;->m()V'.length)})V`;
+  const found = parsed({
+    renames: [{ nodeRef: method(long), codeRef: at('MTH_ARG', 0), newName: 'n' }],
+  });
+  expect(found.renames).toEqual([]);
+  expect(found.left.map((l) => l.why)).toEqual(['not a valid entry']);
+});
+
 describe('the plan of an import', () => {
   const time = '2026-12-24T18:00:00.000Z';
   const empty = newProject(
@@ -170,7 +181,7 @@ describe('the plan of an import', () => {
     const base = { node: 'LBase;->a()V', name: 'theirs' };
     const family = { [base.node]: ['LSub;->a()V'] };
     const result = plan(file, { renames: [base, { node: 'LX;', name: 'X' }] }, { family });
-    expect(renamesOf(result.file).renames).toEqual([
+    expect(renamesOf(withImported(file, result.added)).renames).toEqual([
       { node: 'LSub;->a()V', name: 'mine' },
       { node: 'LX;', name: 'X' },
     ]);
@@ -188,7 +199,7 @@ describe('the plan of an import', () => {
         { node: 'La;->m()V', text: 'x'.repeat(4001) },
       ],
     });
-    expect(result.file.notes).toEqual([
+    expect(withImported(file, result.added).notes).toEqual([
       note('La;', 'mine'),
       { ...note('La;->m()V', 'one\ntwo', 3), id: 'new 1' },
     ]);
@@ -205,10 +216,35 @@ describe('the plan of an import', () => {
     };
     const first = plan(empty, file);
     expect(first).toMatchObject({ names: 2, notes: 1, locals: 1, same: 0, left: [] });
-    expect(first.file.renames[1]).toEqual({ node: 'La;->m()V#var:1:2', name: 'n', jadx: '1.5.6' });
-    const again = plan(first.file, file);
+    const after = withImported(empty, first.added);
+    expect(after.renames[1]).toEqual({ node: 'La;->m()V#var:1:2', name: 'n', jadx: '1.5.6' });
+    const again = plan(after, file);
     expect(again).toMatchObject({ names: 0, notes: 0, same: 3, left: [] });
-    expect(again.file).toEqual(first.file);
+    expect(withImported(after, again.added)).toEqual(after);
+    // And it can be taken out again, with what the user did after it left there.
+    const more = { ...after, notes: [...after.notes, note('Lz;', 'mine')] };
+    expect(withoutImported(more, first.added)).toEqual({ ...empty, notes: [note('Lz;', 'mine')] });
+  });
+
+  it('says that a variable has a name of another version of jadx, which is not applied', () => {
+    const node = 'La;->m()V#var:3:1';
+    const file = { ...empty, renames: [{ node, name: 'key', jadx: '1.5.0' }] };
+    for (const name of ['total', 'key']) {
+      expect(plan(file, { renames: [{ node, name }] })).toMatchObject({
+        names: 0,
+        same: 0,
+        left: [{ why: 'you named it with another version of jadx' }],
+      });
+    }
+  });
+
+  it('takes as many comments as fit without stopping the app', () => {
+    const comments = Array.from({ length: 10_000 }, (_, i) => ({ node: 'La;->m()V', offset: i, text: 'x' }));
+    const start = performance.now();
+    const file = withImported(empty, plan(empty, { comments }).added);
+    // One by one over the whole list it took seconds.
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(file.notes).toHaveLength(10_000);
   });
 
   it('lists what the APK does not have, and what goes over the limit', () => {

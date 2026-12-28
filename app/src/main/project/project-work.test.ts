@@ -1,5 +1,6 @@
 import { Methods, type NodeDescribeParams, type RenamesSetParams } from '@shared/protocol';
 import { chmod, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,6 +74,7 @@ describe('ProjectWork', () => {
         return same;
       },
       open: async (path: string) => {
+        onReopen();
         if (!(await checkOpenable(path)).ok) return;
         opened.push(path);
         set({ kind: 'opening', path, name: '', phase: null, startedAt: 0, cancelling: false });
@@ -124,6 +126,7 @@ describe('ProjectWork', () => {
     const checked: string[] = [];
     let onCollect: () => unknown = () => undefined;
     let onCheck: () => unknown = () => undefined;
+    let onReopen: () => void = () => undefined;
     const work = new ProjectWork({
       files,
       controller,
@@ -164,6 +167,10 @@ describe('ProjectWork', () => {
       },
       checks: (f: () => void) => {
         onCheck = f;
+      },
+      /** As the controller begins to open, with what was open still there. */
+      reopens: (f: () => void) => {
+        onReopen = f;
       },
     };
   }
@@ -308,6 +315,77 @@ describe('ProjectWork', () => {
       expect(opened).toEqual([apk, other]);
       expect((await session(work)).renames).toEqual([]);
       expect((await onDisk(path)).renames).toEqual([]);
+    });
+
+    it('keeps what changes while the APK is about to open again', async () => {
+      const { work, dialogs, reopens } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      const { session: id } = await session(work);
+      dialogs.chooseJadx.mockResolvedValue(await jadxFile());
+      // Between the import and the new session: the old one still takes changes.
+      reopens(() => {
+        work.changed(id, ui(77));
+      });
+      await work.importJadx();
+      const after = await session(work);
+      expect(after.session).not.toBe(id);
+      expect(after.ui.tabs[0]?.line).toBe(77);
+      expect(after.renames).toHaveLength(2);
+      expect(await work.settle('Quit anyway')).toBe(true);
+      expect(dialogs.conflict).not.toHaveBeenCalled();
+      expect((await onDisk(path)).ui.tabs[0]?.line).toBe(77);
+    });
+
+    it('does not go into another APK that is now in the place of the open one', async () => {
+      const { work, dialogs, opened } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      await session(work);
+      dialogs.chooseJadx.mockResolvedValue(await jadxFile());
+      await writeFile(apk, 'another');
+      await work.importJadx();
+      expect(dialogs.importFailed).toHaveBeenCalledWith(
+        'The APK has changed since it was opened. Open it again first.',
+      );
+      expect(opened).toHaveLength(1);
+      expect((await onDisk(path)).renames).toEqual([]);
+    });
+
+    it('is in the file, and said, if the APK does not open again', async () => {
+      const { work, dialogs, reopens } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      await session(work);
+      dialogs.chooseJadx.mockResolvedValue(await jadxFile());
+      reopens(() => {
+        rmSync(apk, { force: true });
+      });
+      await work.importJadx();
+      expect(dialogs.confirmImport.mock.lastCall?.[0]).toMatchObject({
+        message: 'Imported 2 names and 1 note.',
+        detail: 'The APK could not be opened again. They will be there when you open it.',
+        some: false,
+      });
+      expect(names(await onDisk(path))).toEqual(['Theirs', 'Other']);
+    });
+
+    it('goes on once a conflict is answered with "Keep mine"', async () => {
+      const { work, dialogs } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      const { session: id } = await session(work);
+      dialogs.chooseJadx.mockResolvedValue(await jadxFile());
+      dialogs.conflict.mockResolvedValue('keep');
+      dialogs.confirmImport.mockImplementation(async () => {
+        await writeFile(path, `${await readFile(path, 'utf8')} `);
+        work.changed(id, ui(3));
+        return true;
+      });
+      await work.importJadx();
+      expect(dialogs.conflict).toHaveBeenCalledTimes(1);
+      expect(dialogs.importFailed).not.toHaveBeenCalled();
+      expect(names(await onDisk(path))).toEqual(['Theirs', 'Other']);
     });
 
     it('says so if the engine stopped meanwhile', async () => {

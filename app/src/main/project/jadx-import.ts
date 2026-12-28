@@ -13,6 +13,13 @@ export function shownPath(path: string, max = 1000): string {
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`);
 }
 
+/** Cut in the middle: a long id is at the start, and the name it was to have at the end. */
+function short(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const half = Math.floor((max - 1) / 2);
+  return `${text.slice(0, half)}…${text.slice(-half)}`;
+}
+
 export interface ImportQuestion {
   readonly message: string;
   readonly detail: string;
@@ -36,7 +43,7 @@ export function importQuestion(
 ): ImportQuestion {
   const { left, locals, same } = plan;
   const some = plan.names + plan.notes > 0;
-  const item = (max: number) => (l: (typeof left)[number]) => `${shownPath(l.what, max)}: ${l.why}`;
+  const item = (max: number) => (l: (typeof left)[number]) => `${shownPath(short(l.what, max), max)}: ${l.why}`;
   const total = left.reduce((n, l) => n + (l.count ?? 1), 0);
   const first = left.slice(0, SHOWN);
   const more = total - first.reduce((n, l) => n + (l.count ?? 1), 0);
