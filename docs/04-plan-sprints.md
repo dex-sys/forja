@@ -147,7 +147,7 @@ llamadas; y dejo notas que se guardan."*
 ### Sprint 4: Sesión de análisis completa y v1.0.0 (59 pts)
 
 Añadido por el PO en la planning del Sprint 3 (2026-12-23), porque no cabía todo: S3-01, S3-03, S3-04, S3-06 a
-S3-14, S2-06, S2-11, S2-13 y S2-14. **Release:** `v1.0.0`.
+S3-14, S2-06, S2-11, S2-13 y S2-14. **Release:** `v1.0.0`, con la `v0.4.0` antes como versión intermedia.
 
 ### Sprint 5: Frida en vivo (58 pts)
 

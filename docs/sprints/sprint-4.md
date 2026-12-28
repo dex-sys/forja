@@ -11,7 +11,7 @@
 que encuentro."*
 
 **Milestone:** [Sprint 4](https://github.com/dex-sys/forja/milestone/4) · **Release prevista:** `v1.0.0`
-(#38), que publica el PO.
+(#38), que publica el PO. Antes, la `v0.4.0`, intermedia, con todo lo demás del sprint.
 
 | Orden | Issue | Historia | Pts | Prio |
 |---|---|---|---|---|
@@ -76,6 +76,7 @@ verde, su tabla de criterios, un control negativo, un e2e y capturas revisadas.
 | 2026-12-28 | **Caché en disco, activada de serie** (decisión del PO del 2026-12-25). Guarda solo el texto de la búsqueda y como mucho 512 MB entre todos los APK | Guardar también las clases abiertas: ya se abren a tiempo. Apagada de serie: casi nadie la encontraría | Ajustes, "Keep code on disk"; `searched-code.ts` |
 | 2026-12-28 | **Una clase que enseña un nombre del usuario no se guarda ni se lee del disco** | Guardarla con el nombre: al cambiarlo, la búsqueda enseñaría el viejo | `ProjectSearch.java` |
 | 2026-12-28 | **Apagar la caché borra lo que hay** | Dejarlo: quien la apaga no quiere ese código en su equipo | `main/index.ts` |
+| 2026-12-28 | **Una versión intermedia, la 0.4.0,** antes de la 1.0.0 (decisión del PO) | Esperar a la 1.0.0: los arreglos para APK hostiles tardarían en llegar a quien usa la 0.3.0 | #38 sigue abierto para la 1.0.0 |
 
 ## Seguimiento
 
