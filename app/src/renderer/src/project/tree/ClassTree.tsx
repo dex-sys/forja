@@ -233,18 +233,21 @@ const ITEM_ROW = '[role=row][data-key]';
  * could move on. With `onlyIfLost`, it gives up as soon as the focus is somewhere else (the user
  * moved it). `isSelectedShown` says whether an id is the tree's selection and has a row in it,
  * drawn or not. While the tree is filling (`isFilling`, S3-08) the row may be still to come: that
- * wait is not counted, and ends if the user moves the focus. Returns the cancel.
+ * wait is not counted, and ends if the user moves the focus or picks another row (`picks` counts
+ * those). Returns the cancel.
  */
 function focusWhenReady(
   treeRef: RefObject<HTMLDivElement | null>,
   id: string | null,
   isSelectedShown: (id: string) => boolean,
   isFilling: () => boolean,
+  picks: RefObject<number>,
   { onlyIfLost = false, waitForRow = true } = {},
 ): () => void {
   let frame = 0;
   let tries = 0;
   const from = document.activeElement;
+  const picksBefore = picks.current;
   let waited = false;
   const attempt = () => {
     const tree = treeRef.current;
@@ -252,6 +255,7 @@ function focusWhenReady(
     const now = document.activeElement;
     const elsewhere = now !== null && now !== document.body && !tree.contains(now);
     if (elsewhere && (onlyIfLost || (waited && now !== from))) return;
+    if (waited && picks.current !== picksBefore) return;
     const row = id ? tree.querySelector<HTMLElement>(`${ITEM_ROW}[data-key="${CSS.escape(id)}"]`) : null;
     const ready = tree.querySelector('[role=row]') !== null;
     if (row) row.focus();
@@ -262,7 +266,7 @@ function focusWhenReady(
     }
     // A selected row far down is not in the DOM even once the tree is ready: give up waiting.
     else if ((!waitForRow && ready) || ++tries > 10) {
-      focusInstead(tree, id !== null && !isFilling() && isSelectedShown(id));
+      focusInstead(tree, id !== null && isSelectedShown(id));
     }
     else frame = requestAnimationFrame(attempt);
   };
@@ -432,6 +436,12 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
   useEffect(() => {
     selectedRef.current = selected;
   });
+  // The rows the user has picked: what was asked before, and had to wait for its row, gives up.
+  const picks = useRef(0);
+  const pick = useCallback((id: string | null) => {
+    if (id !== selectedRef.current) picks.current++;
+    setSelected(id);
+  }, []);
   const inputRef = useRef<HTMLInputElement>(null);
   const treeRef = useRef<HTMLDivElement>(null);
 
@@ -463,7 +473,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
   useEffect(() => {
     if (!focusRequest) return;
     const { id, waitForRow } = focusRequest;
-    return focusWhenReady(treeRef, id, isSelectedShown, isFilling, { waitForRow });
+    return focusWhenReady(treeRef, id, isSelectedShown, isFilling, picks, { waitForRow });
   }, [focusRequest, isSelectedShown, isFilling]);
   const focusTree = (id: string | null) => {
     setFocusRequest({ id });
@@ -474,7 +484,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
   const focusInTree = useRef(false);
   // The latest show() wins: one still loading the levels of an earlier class gives up.
   const showCount = useRef(0);
-  const [scrollTo, setScrollTo] = useState<{ readonly id: string } | null>(null);
+  const [scrollTo, setScrollTo] = useState<{ readonly id: string; readonly picks: number } | null>(null);
   // The saved work arrived (S3-03): its selection and filter at once, its expansion after.
   const [taken, setTaken] = useState<SavedTree & { readonly replaces: boolean }>();
   if (saved && saved.session !== taken?.session) {
@@ -498,7 +508,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
   const toScroll = useRef<SavedTree>(undefined);
   useEffect(() => {
     const id = restored?.tree?.selected;
-    if (id !== undefined && selectedRef.current === id) setScrollTo({ id });
+    if (id !== undefined && selectedRef.current === id) setScrollTo({ id, picks: picks.current });
   }, [restored]);
   useEffect(() => {
     onWork?.();
@@ -561,7 +571,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
             return;
           }
           setSelected(found.row);
-          setScrollTo({ id: found.row });
+          setScrollTo({ id: found.row, picks: picks.current });
           setFocusRequest({ id: found.row });
         });
       },
@@ -576,16 +586,18 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
         const focused = had !== null && had !== undefined && had === document.activeElement;
         void store.refresh(node, changed).then(() => {
           // A renamed class moves among its siblings: in sight again, if the user is still on it.
-          if (focused && document.activeElement === row()) setScrollTo({ id: node });
+          if (focused && document.activeElement === row()) setScrollTo({ id: node, picks: picks.current });
         });
       },
       show: (classId) => {
         const count = ++showCount.current;
+        const before = picks.current;
         void store.pathTo(classId).then(async (found) => {
           if (!found || count !== showCount.current) return;
           if (!(await store.reveal(found.expand)) || count !== showCount.current) return;
+          if (picks.current !== before) return;
           setSelected(found.row);
-          setScrollTo({ id: found.row });
+          setScrollTo({ id: found.row, picks: picks.current });
         });
       },
     }),
@@ -599,7 +611,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
     let live = true;
     // The rows above it, filling, would move it.
     void store.filled().then(() => {
-      if (!live) return;
+      if (!live || scrollTo.picks !== picks.current) return;
       frame = requestAnimationFrame(() => {
         const tree = treeRef.current;
         const index = rowIndex(store, scrollTo.id);
@@ -624,7 +636,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
   useLayoutEffect(() => {
     const active = document.activeElement;
     if (!focusInTree.current || (active !== null && active !== document.body)) return;
-    return focusWhenReady(treeRef, selectedRef.current, isSelectedShown, isFilling, {
+    return focusWhenReady(treeRef, selectedRef.current, isSelectedShown, isFilling, picks, {
       onlyIfLost: true,
     });
   }, [shownTree, isSelectedShown, isFilling]);
@@ -640,12 +652,13 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
     const path = selected && answer?.result ? pathTo(answer.result.roots, selected) : null;
     const leave = ++leaveCount.current;
     const focusBefore = document.activeElement;
+    const picksBefore = picks.current;
     setQuery('');
     const rows = path && path.length > 0 ? store.reveal(path) : Promise.resolve(true);
     if (selected !== null) {
       // The whole tree comes back a part at a time: its row may be in the last one.
       void rows.then(() => store.filled()).then(() => {
-        if (!thenFocusTree || leave !== leaveCount.current) return;
+        if (!thenFocusTree || leave !== leaveCount.current || picks.current !== picksBefore) return;
         const now = document.activeElement;
         const waiting =
           now === focusBefore ||
@@ -672,7 +685,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
         const keep = selected && pathTo(filtered.roots, selected) !== null;
         const first = firstMatch(filtered.roots);
         if (!keep && first) target = first.node.id;
-        setSelected(target);
+        pick(target);
       }
       focusTree(target);
     }
@@ -771,7 +784,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
             roots={filtered.roots}
             query={answer.query}
             selected={selected}
-            onSelect={setSelected}
+            onSelect={pick}
             onOpen={open}
           />
         ) : (
@@ -788,7 +801,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
                   escapeKeyBehavior="none"
                   selectedKeys={selected ? [selected] : []}
                   onSelectionChange={(keys) => {
-                    setSelected(onlyKey(keys));
+                    pick(onlyKey(keys));
                   }}
                   expandedKeys={expanded}
                   onExpandedChange={(keys) => {
@@ -808,7 +821,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
 
 /** What the panel asks the filtered tree while it is shown. */
 interface FilteredRows {
-  /** Whether a class has a row in it, its branches open; drawn, scrolled to or still to come. */
+  /** Whether a class has a row in it already, its branches open; drawn or not. */
   readonly hasRow: (id: string) => boolean;
   /** Whether rows are still to come. */
   readonly filling: boolean;
@@ -851,7 +864,7 @@ function FilteredTree({
     rowsRef.current = {
       hasRow: (id) =>
         hasRow(
-          roots,
+          shown,
           (node) => node.node.id,
           (node) => node.children,
           expanded,
@@ -862,7 +875,7 @@ function FilteredTree({
     return () => {
       rowsRef.current = null;
     };
-  }, [rowsRef, roots, expanded, filling]);
+  }, [rowsRef, shown, expanded, filling]);
   const actions = useMemo<RowActions>(
     () => ({
       open: onOpen,

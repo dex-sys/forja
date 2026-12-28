@@ -1,3 +1,4 @@
+import type { ElectronApplication, Page } from '@playwright/test';
 import {
   code,
   expect,
@@ -59,12 +60,8 @@ test('the filter finds classes anywhere and Escape shows the pick in the tree', 
   await expect(page.getByText('No class or file name contains')).toBeVisible();
 });
 
-test('a package of thousands of classes comes in parts, in the tree and in the filter', async ({
-  launch,
-}) => {
-  const { app, page } = await launch();
-  await projectOpen(page);
-  // The largest package of Binary Eye, with invented classes: Many0000 … Many2638.
+/** The largest package of Binary Eye, with invented classes: Many0000 … Many2638. */
+async function manyClasses(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ ipcMain }) => {
     const handlers = (
       ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> }
@@ -88,8 +85,18 @@ test('a package of thousands of classes comes in parts, in the tree and in the f
       truncated: false,
     }));
   });
-  const row = (n: string) => treeRow(page, `Lcom/forja/Many${n};`);
-  const wholeHeight = () => tree(page).evaluate((el) => el.scrollHeight);
+}
+
+const many = (page: Page, n: string) => treeRow(page, `Lcom/forja/Many${n};`);
+const wholeHeight = (page: Page) => () => tree(page).evaluate((el) => el.scrollHeight);
+
+test('a package of thousands of classes comes in parts, in the tree and in the filter', async ({
+  launch,
+}) => {
+  const { app, page } = await launch();
+  await projectOpen(page);
+  await manyClasses(app);
+  const row = (n: string) => many(page, n);
 
   const root = treeRow(page, 'pkg:com.forja');
 
@@ -99,7 +106,7 @@ test('a package of thousands of classes comes in parts, in the tree and in the f
   await expect(row('0000').locator('mark')).toHaveText('Many');
   await filterField(page).press('ArrowDown');
   await expect(row('0000')).toBeFocused();
-  await expect.poll(wholeHeight).toBeGreaterThan(2639 * 24);
+  await expect.poll(wholeHeight(page)).toBeGreaterThan(2639 * 24);
   await row('0000').press('End');
   await expect(row('2638')).toBeFocused();
 
@@ -124,8 +131,36 @@ test('a package of thousands of classes comes in parts, in the tree and in the f
   await expect(root).toHaveAttribute('aria-expanded', 'false');
   await root.press('ArrowRight');
   await expect(row('0000')).toBeVisible();
-  await expect.poll(wholeHeight).toBeGreaterThan(2639 * 24);
+  await expect.poll(wholeHeight(page)).toBeGreaterThan(2639 * 24);
   // The last row of the tree is another root's: the class is just above.
   await root.press('End');
   await expect(row('2638')).toBeInViewport();
+});
+
+test('a row picked while the rest are still to come keeps the focus', async ({ launch }) => {
+  const { app, page } = await launch();
+  await projectOpen(page);
+  await manyClasses(app);
+  await filterField(page).fill('Many');
+  await expect(many(page, '0000').locator('mark')).toHaveText('Many');
+  await filterField(page).press('ArrowDown');
+  await expect(many(page, '0000')).toBeFocused();
+  await many(page, '0000').press('ArrowDown');
+  await expect(many(page, '0001')).toBeFocused();
+
+  // Each part takes its time, as in a slow machine.
+  await page.evaluate(() => {
+    const now = window.setTimeout.bind(window);
+    window.setTimeout = ((fn: () => void, ms?: number) =>
+      now(fn, ms === 0 ? 150 : ms)) as typeof window.setTimeout;
+  });
+  await many(page, '0001').press('Escape');
+  await expect(many(page, '0001')).toBeFocused();
+  await many(page, '0003').click();
+  expect(await wholeHeight(page)()).toBeLessThan(2639 * 24);
+  await expect.poll(wholeHeight(page)).toBeGreaterThan(2639 * 24);
+  await page.waitForTimeout(500);
+  await expect(many(page, '0003')).toBeFocused();
+  await expect(many(page, '0003')).toHaveAttribute('aria-selected', 'true');
+  await expect(many(page, '0003')).toBeInViewport();
 });

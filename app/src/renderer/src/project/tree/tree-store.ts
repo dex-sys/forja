@@ -404,7 +404,8 @@ export class TreeStore {
         this.#emit();
       }
     }
-    await this.#shown();
+    // Only its own: another large package may be still filling.
+    await this.#until(() => this.#held || !path.some((id) => this.#filling.has(id)));
     return true;
   }
 

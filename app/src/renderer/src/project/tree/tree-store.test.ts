@@ -545,6 +545,23 @@ describe('TreeStore, rows in parts (S3-08)', () => {
     expect(atEnd).toBe(1000);
   });
 
+  it('does not wait for the rows of another package', async () => {
+    const { store, timers, settle } = parts({
+      'pkg:p': [pkg('p.a'), pkg('p.b')],
+      'pkg:p.a': many('A', 10),
+      'pkg:p.b': many('B', 2639),
+    });
+    store.setExpanded(['pkg:p', 'pkg:p.a', 'pkg:p.b']);
+    const filling: boolean[] = [];
+    void store.reveal(['pkg:p', 'pkg:p.a']).then(() => filling.push(store.filling));
+    await settle();
+    for (let i = 0; i < 3; i++) {
+      timers.shift()?.();
+      await settle();
+    }
+    expect(filling).toEqual([true]);
+  });
+
   it('gives the same array while a part does not change', async () => {
     const { store, run, settle } = parts({ 'pkg:p': many('C', 1000) });
     store.setExpanded(['pkg:p']);
