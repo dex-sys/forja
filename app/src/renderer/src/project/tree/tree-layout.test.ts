@@ -49,4 +49,37 @@ describe('TreeLayout', () => {
     layout.layoutIfNeeded(inside);
     expect(seen).toEqual([inside]);
   });
+
+  it('lays out the whole tree for a focused row that has no place yet', () => {
+    const seen = spyOnBase();
+    const layout = new TreeLayout();
+    const state = layout as unknown as Exposed & Record<string, unknown>;
+    state.virtualizer = { persistedKeys: new Set(['last']) };
+    state.lastCollection = { getItem: (key: string) => (key === 'last' ? {} : null) };
+    state.contentSize = { width: 280, height: 63_000 };
+    state.layoutIfNeeded(new Rect(0, 0, 280, 600));
+    expect(seen.at(-1)?.maxY).toBe(63_000);
+    // Once it has one, or if the tree does not have the row, only what is around.
+    (state.layoutNodes as Map<string, unknown>).set('last', {});
+    state.layoutIfNeeded(new Rect(0, 0, 280, 600));
+    expect(seen.at(-1)?.maxY).toBe(600 + LAYOUT_AHEAD_PX);
+    state.virtualizer = { persistedKeys: new Set(['gone']) };
+    state.layoutIfNeeded(new Rect(0, 0, 280, 600));
+    expect(seen.at(-1)?.maxY).toBe(600 + LAYOUT_AHEAD_PX);
+  });
+
+  it('forgets the place of a row that is no longer laid out', () => {
+    const layout = new TreeLayout() as unknown as {
+      layoutNodes: Map<string, unknown>;
+      buildCollection(): unknown;
+    };
+    const row = (key: string) => ({ layoutInfo: { key } });
+    layout.layoutNodes = new Map([['first', row('first')], ['last', row('last')]]);
+    vi.spyOn(
+      ListLayout.prototype as unknown as { buildCollection: () => unknown },
+      'buildCollection',
+    ).mockReturnValue([row('first')]);
+    layout.buildCollection();
+    expect([...layout.layoutNodes.keys()]).toEqual(['first']);
+  });
 });
