@@ -881,6 +881,8 @@ export interface NodeDescription {
   readonly params: string | null;
   /** To sort those of one top-level class as its code declares them. */
   readonly order: number;
+  /** Its declaration on one line, types without their package (S2-13). */
+  readonly signature: string;
 }
 
 /** Answer of `node/describe`: one for each id, null for one the APK does not have. */
