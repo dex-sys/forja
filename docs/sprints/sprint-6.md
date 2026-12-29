@@ -76,4 +76,4 @@ Frida y `objection` ([ADR-0008, punto 6](../adr/0008-frida-en-forja.md#6-excepci
 
 | Fecha | Issue | Estado | Nota |
 |---|---|---|---|
-| 2026-12-29 | #147 S5-01 | A falta del visto bueno del PO a la maqueta | Probado en un emulador ([ADR-0008](../adr/0008-frida-en-forja.md)). Tres cosas no eran como se había decidido: sin servidor, Frida 17 no da error; una app `debuggable` no necesita root ni parche; y `su -c` no vale en todos los dispositivos. |
+| 2026-12-29 | #147 S5-01 | Hecho. El PO dio el visto bueno a la maqueta, con la terminal que pidió | Probado en un emulador ([ADR-0008](../adr/0008-frida-en-forja.md)). Tres cosas no eran como se había decidido: sin servidor, Frida 17 no da error; una app `debuggable` no necesita root ni parche; y `su -c` no vale en todos los dispositivos. |
