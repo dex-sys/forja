@@ -1,0 +1,142 @@
+/* Frida and the devices (S5-03): a bar with the device, and a card with what it says. */
+.pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-bg-editor);
+  outline: var(--size-focus-width) solid transparent;
+  outline-offset: calc(-1 * var(--size-focus-width));
+}
+.pane:focus-visible {
+  outline-color: var(--color-focus-ring);
+}
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+/* The same size as the code's bar. */
+.bar button {
+  min-height: 24px;
+}
+.device {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 420px;
+  height: 24px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  color: var(--color-fg-default);
+  font-family: var(--font-ui);
+  font-size: var(--size-xs);
+}
+.device:disabled {
+  color: var(--color-fg-muted);
+}
+.device:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-fg-strong);
+  font-size: var(--size-sm);
+}
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.dot[data-tone='ok'] {
+  background: var(--color-success);
+}
+.dot[data-tone='warn'] {
+  background: var(--color-warning);
+}
+.dot[data-tone='bad'] {
+  background: var(--color-danger);
+}
+.dot[data-tone='off'] {
+  box-shadow: inset 0 0 0 1.5px var(--color-fg-muted);
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-6);
+  color: var(--color-fg-default);
+  font-size: var(--size-sm);
+  user-select: text;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 620px;
+  padding: var(--space-5);
+  border: 1px solid var(--color-line-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  color: var(--color-fg-strong);
+  font-size: var(--size-md);
+  font-weight: var(--weight-semibold);
+}
+.text {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.copy {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  color: var(--color-fg-strong);
+  font-family: var(--font-code);
+  overflow-wrap: anywhere;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.said {
+  color: var(--color-fg-muted);
+}
+.facts {
+  max-width: 620px;
+  margin: var(--space-6) 0 0;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-1) 0;
+}
+.pair dt {
+  color: var(--color-fg-muted);
+}
+.pair dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.note {
+  color: var(--color-fg-muted);
+}

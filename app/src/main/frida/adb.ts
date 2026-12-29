@@ -1,0 +1,150 @@
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { delimiter, join } from 'node:path';
+import type { PanelDevice } from '@shared/frida';
+import { messageOf, printable } from '../child';
+import { find } from './locate';
+
+export interface Phone {
+  readonly id: string;
+  readonly link: PanelDevice['link'];
+}
+
+export interface ShellAnswer {
+  readonly ok: boolean;
+  readonly out: string;
+}
+
+export interface Watch {
+  stop(): void;
+}
+
+/** What the panel needs of adb. */
+export interface AdbTool {
+  /** False if there is no adb on this computer. */
+  readonly there: boolean;
+  /** Says which phones there are now, and each time that changes, until it is stopped or ends. */
+  watch(onPhones: (phones: Phone[]) => void, onEnd: (why: string) => void): Watch;
+  /** Runs a command of ours on the phone: nothing of the APK or the phone goes in it unchecked. */
+  shell(id: string, command: string): Promise<ShellAnswer>;
+}
+
+/** Beside the PATH: where Android's own tools leave it. */
+export function findAdb(env: NodeJS.ProcessEnv, home: string): string | undefined {
+  const sdks = [env.ANDROID_HOME, env.ANDROID_SDK_ROOT, join(home, 'Android', 'Sdk')];
+  return find('adb', [
+    ...(env.PATH ?? '').split(delimiter),
+    ...sdks.flatMap((sdk) => (sdk ? [join(sdk, 'platform-tools')] : [])),
+  ]);
+}
+
+const SHELL_TIMEOUT_MS = 5_000;
+const MAX_ANSWER = 256 * 1024;
+
+export class Adb implements AdbTool {
+  readonly #path: string | undefined;
+
+  constructor(path: string | undefined) {
+    this.#path = path;
+  }
+
+  get there(): boolean {
+    return this.#path !== undefined;
+  }
+
+  watch(onPhones: (phones: Phone[]) => void, onEnd: (why: string) => void): Watch {
+    let live = true;
+    const end = (why: string) => {
+      if (live) onEnd(why);
+      live = false;
+    };
+    // It waits for adb to say something: nobody asks it again and again.
+    const child: ChildProcessWithoutNullStreams = spawn(this.#path ?? '', ['track-devices'], { stdio: 'pipe' });
+    const read = phoneReader(
+      (phones) => {
+        if (live) onPhones(phones);
+      },
+      () => {
+        end('adb said something that is not a list of devices.');
+        child.kill();
+      },
+    );
+    let said = '';
+    child.stdin.on('error', () => undefined);
+    child.stdout.on('data', read);
+    child.stderr.on('data', (chunk: Buffer) => {
+      said = (said + chunk.toString('utf8')).slice(-2_000);
+    });
+    child.on('error', (e) => {
+      end(messageOf(e));
+    });
+    child.on('close', () => {
+      end(printable(said.trim().split('\n').at(-1) ?? '') || 'adb stopped.');
+    });
+    return {
+      stop: () => {
+        live = false;
+        child.kill();
+      },
+    };
+  }
+
+  shell(id: string, command: string): Promise<ShellAnswer> {
+    return new Promise((resolve) => {
+      execFile(
+        this.#path ?? '',
+        ['-s', id, 'shell', command],
+        { timeout: SHELL_TIMEOUT_MS, maxBuffer: MAX_ANSWER, encoding: 'utf8' },
+        (error, out, err) => {
+          resolve({ ok: error === null, out: out + err });
+        },
+      ).stdin?.end();
+    });
+  }
+}
+
+const MAX_LIST = 0xffff;
+const MAX_PHONES = 100;
+
+/** Reads what `adb track-devices` writes: four hexadecimal digits with a length, and the list. */
+export function phoneReader(
+  onPhones: (phones: Phone[]) => void,
+  onWrong: () => void,
+): (chunk: Buffer) => void {
+  let kept = Buffer.alloc(0);
+  let wrong = false;
+  return (chunk) => {
+    if (wrong) return;
+    kept = Buffer.concat([kept, chunk]);
+    while (kept.length >= 4) {
+      const digits = kept.toString('latin1', 0, 4);
+      if (!/^[\da-f]{4}$/i.test(digits)) {
+        wrong = true;
+        onWrong();
+        return;
+      }
+      const end = 4 + Math.min(Number.parseInt(digits, 16), MAX_LIST);
+      if (kept.length < end) return;
+      onPhones(phonesIn(kept.toString('utf8', 4, end)));
+      kept = kept.subarray(end);
+    }
+  };
+}
+
+function phonesIn(list: string): Phone[] {
+  const phones = new Map<string, Phone>();
+  for (const line of list.split('\n')) {
+    const [id = '', state = ''] = line.split('\t');
+    // A serial is given to adb and to Frida, and shown.
+    if (!/^[\w.:[\]%()-]{1,200}$/.test(id) || id.startsWith('-')) continue;
+    phones.set(id, { id, link: linkOf(state) });
+    if (phones.size === MAX_PHONES) break;
+  }
+  return [...phones.values()];
+}
+
+function linkOf(state: string): PanelDevice['link'] {
+  if (state === 'device') return 'ready';
+  if (state === 'unauthorized') return 'unauthorized';
+  if (state.startsWith('no permissions')) return 'forbidden';
+  return 'offline'; // also one that is starting, or in recovery
+}

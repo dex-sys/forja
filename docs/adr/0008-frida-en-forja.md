@@ -77,8 +77,8 @@ El panel lo muestra siempre, con lo que se puede hacer:
 | App con gadget, cerrada | El APK instalado es el que parcheó Forja (SHA-256) | Abrirla |
 | Nada en marcha | Frida responde con `access: jailed`: desde la 17 habla con `adb` sin servidor, y **no** da error | Arrancar el servidor o parchear. **Si hay root no se sabe hasta pulsar "Start frida-server"**; si no lo hay, se dice entonces |
 
-Se comprueba al abrir el panel, cuando Frida avisa de un cambio de dispositivo y con "Check again". No hay
-consultas continuas en segundo plano.
+Se comprueba al abrir el panel, cuando `adb track-devices` avisa de un cambio y con "Check again". No hay
+consultas continuas en segundo plano. (Hasta S5-03 el aviso iba a ser el de Frida, que no ve los móviles sin autorizar.)
 
 ### 5. Seguridad
 
@@ -147,6 +147,16 @@ Con el puente que se reparte, Frida 17.31.1, sobre un proceso del PC y en el mis
 - **Un mensaje con miles de niveles anidados** lo pierde el propio Frida antes de dárselo al puente: queda en el registro,
   pero no en la consola.
 - **Arrancar una app parada, cargar un script y seguir** funciona: el script ve la primera actividad.
+
+## Lo que se ha probado (S5-03, 2026-12-29, en el emulador)
+
+- **Frida recuerda la primera respuesta de un dispositivo:** un servidor arrancado o parado después no se ve hasta
+  preguntar con un gestor de dispositivos nuevo.
+- **La versión del servidor** no sale por la conexión. `ps` da el nombre del programa sin su carpeta, y `--version` responde
+  sin root.
+- **`run-as` dice si la app es `debuggable`** sin leer nada más del móvil.
+- **El fichero del gadget** se llama `gadget-android-arm64.so` también en un emulador `x86_64`: se mira por dentro para qué
+  procesador es.
 
 ## Consecuencias
 

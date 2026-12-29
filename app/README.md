@@ -57,7 +57,7 @@ FORJA_BENCH_DIR=<carpeta de los APK> npm run bench              # o: npm run ben
 `bridge/forja-frida.py` corre con el Python en el que el usuario tiene Frida
 ([ADR-0008](../docs/adr/0008-frida-en-forja.md)); `src/main/frida/` lo busca, lo lanza y habla con él: un JSON por línea.
 
-- **Solo lo arranca `FridaBridge.start()`,** que llamará el panel de Frida (S5-03). Hasta entonces no hay ningún proceso.
+- **Solo lo arranca el panel de Frida** (S5-03). Con el panel cerrado no hay ningún proceso.
 - **Qué Python:** el de la primera línea del `frida` del `PATH` o de `~/.local/bin`. `FORJA_FRIDA_PYTHON` dice otro.
 - **Nunca ofrece este PC.** Solo las pruebas, con un envoltorio que no se reparte (`__fixtures__/local-bridge.py`).
 - **`Java`** se añade en la primera línea del script, y solo si lo usa: así los errores conservan su línea. A los de esa
@@ -69,6 +69,20 @@ FORJA_BENCH_DIR=<carpeta de los APK> npm run bench              # o: npm run ben
   se avisa con el evento `interrupted`: quizá solo estaba ocupado.
 - **Pruebas de contrato** (`frida-contract.test.ts`): con un Frida de verdad y un proceso normal. Sin Frida se saltan; en
   CI es obligatorio (`FORJA_FRIDA_REQUIRED=1`, versión fijada en `bridge/requirements-test.txt`).
+
+## El panel de Frida (S5-03)
+
+View → Frida, o la paleta. Dice qué hay y qué falta, con una acción en cada estado.
+
+- **`main/frida/frida-panel.ts`** junta lo que dicen `adb` y el puente; `renderer/src/frida/frida-view.ts` decide qué se
+  enseña. Cerrar la pestaña, el proyecto o la app lo para todo menos el servidor de `adb`, que usan otros programas.
+- **No hay consultas continuas:** `adb track-devices` avisa de cada cambio, también de un móvil sin autorizar, que Frida no
+  ve. Lo que nadie avisa, como arrancar `frida-server` a mano, se ve con "Check again".
+- **Frida recuerda cómo contestó un dispositivo la primera vez.** Por eso el puente pregunta cada vez con un gestor nuevo.
+- **La versión de Frida del móvil** no la dice Frida: se busca su programa (`*frida-server*`) y se le pregunta. Con otro
+  nombre, "Not known".
+- **Lo que va en una orden de `adb`** (el paquete del APK, el nombre del programa) se comprueba antes: viene de fuera.
+- **Pruebas:** `e2e/devices.spec.ts`, con un `adb` y un Frida simulados (`e2e/fixtures/phone/`).
 
 ## Vista de código (S1-10)
 

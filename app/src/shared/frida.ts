@@ -95,5 +95,57 @@ export type FridaEvent =
       readonly crash: string | null;
     }
   /** A script that did not answer was cut short, to put a new version in its place. */
-  | { readonly kind: 'interrupted'; readonly session: number; readonly script: number }
-  | { readonly kind: 'devices-changed' };
+  | { readonly kind: 'interrupted'; readonly session: number; readonly script: number };
+
+export const FridaChannels = {
+  state: 'frida:state',
+  open: 'frida:open',
+  close: 'frida:close',
+  check: 'frida:check',
+  stateChanged: 'frida:state-changed',
+} as const;
+
+/** The open APK's app, where there is nothing of Frida running. */
+export interface FridaTarget {
+  readonly id: string;
+  readonly installed: boolean;
+  /** Frida can go into it without root and without a patch, given the gadget's file. */
+  readonly debuggable: boolean;
+  /** Where Frida looks for that file on this computer, and whether the right one is there. */
+  readonly gadgetFile: string;
+  readonly hasGadget: boolean;
+}
+
+/** What there is of Frida on a device (the states of ADR-0008). */
+export type FridaOnDevice =
+  | { readonly state: 'unknown' }
+  /** `version`: null when it cannot be told. */
+  | { readonly state: 'server'; readonly version: string | null }
+  | { readonly state: 'other-version'; readonly version: string | null }
+  /** A patched app is open, with Frida inside. */
+  | { readonly state: 'gadget' }
+  | { readonly state: 'none'; readonly target: FridaTarget | null }
+  | { readonly state: 'failed'; readonly message: string };
+
+export interface PanelDevice {
+  /** Its serial for adb, which is also its id for Frida. */
+  readonly id: string;
+  readonly link: 'ready' | 'unauthorized' | 'forbidden' | 'offline';
+  /** What the device says of itself; empty until it does. */
+  readonly name: string;
+  readonly android: string;
+  readonly arch: string;
+  readonly frida: FridaOnDevice;
+}
+
+export type AdbState =
+  | { readonly state: 'starting' | 'ready' | 'missing' }
+  | { readonly state: 'failed'; readonly message: string };
+
+export interface FridaPanelState {
+  readonly computer: FridaStatus;
+  readonly adb: AdbState;
+  readonly devices: readonly PanelDevice[];
+  /** Looking at the devices now: what is shown may change. */
+  readonly checking: boolean;
+}

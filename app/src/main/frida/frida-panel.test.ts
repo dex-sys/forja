@@ -1,0 +1,293 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import type { FridaApp, FridaDeviceInfo, FridaStatus } from '@shared/frida';
+import { type AdbTool, type Phone, phoneReader } from './adb';
+import { FridaError } from './frida-bridge';
+import { FridaPanel } from './frida-panel';
+import { gadgetFile } from './gadget-file';
+
+const READY: FridaStatus = { state: 'ready', info: { frida: '17.31.1', python: '3.13.5', java: true } };
+const PROPS = 'Google\nPixel 9\n14\narm64-v8a\n';
+const info = (access: 'full' | 'jailed'): FridaDeviceInfo => ({
+  access,
+  arch: 'arm64',
+  system: 'Android',
+  version: '14',
+  apiLevel: 34,
+});
+
+/** A panel whose computer, adb and devices do what the test says. */
+function setUp({
+  there = true,
+  packageName = 'com.example.app',
+}: { readonly there?: boolean; readonly packageName?: string | null } = {}) {
+  let status: FridaStatus = { state: 'stopped' };
+  let onStatus: (status: FridaStatus) => void = () => undefined;
+  let phones: (list: Phone[]) => void = () => undefined;
+  let end: (why: string) => void = () => undefined;
+  const become = (next: FridaStatus) => {
+    status = next;
+    onStatus(next);
+  };
+  const bridge = {
+    get status() {
+      return status;
+    },
+    start: vi.fn(() => {
+      become(READY);
+      return Promise.resolve(status);
+    }),
+    stop: vi.fn(() => {
+      become({ state: 'stopped' });
+      return Promise.resolve();
+    }),
+    onStatus: (listener: typeof onStatus) => {
+      onStatus = listener;
+      return () => undefined;
+    },
+    device: vi.fn<(id: string) => Promise<FridaDeviceInfo>>(() => Promise.resolve(info('jailed'))),
+    apps: vi.fn<(id: string) => Promise<FridaApp[]>>(() => Promise.resolve([])),
+  };
+  const answers = new Map<string, string>([['getprop', PROPS]]);
+  const shell = vi.fn((_id: string, command: string) => {
+    const out = [...answers].find(([start]) => command.startsWith(start))?.[1] ?? '';
+    return Promise.resolve({ ok: !out.startsWith('run-as:'), out });
+  });
+  const stop = vi.fn();
+  const watch = vi.fn((onPhones: typeof phones, onEnd: typeof end) => {
+    phones = onPhones;
+    end = onEnd;
+    return { stop };
+  });
+  const tool: AdbTool = { there, shell, watch };
+  const panel = new FridaPanel({
+    bridge,
+    adb: () => tool,
+    packageName: () => Promise.resolve(packageName),
+    gadget: () => ({ gadgetFile: '~/gadget.so', hasGadget: false }),
+  });
+  const frida = () => panel.state.devices[0]?.frida;
+  return {
+    panel, bridge, watch, shell, stop, answers, become, frida,
+    phones: (...list: Phone[]) => { phones(list); },
+    end: (why: string) => { end(why); },
+    settled: () => vi.waitFor(() => { expect(panel.state.checking).toBe(false); }),
+  };
+}
+const phone = (id = 'A1', link: Phone['link'] = 'ready'): Phone => ({ id, link });
+
+describe('FridaPanel', () => {
+  it('runs nothing until it is open, and nothing once it is closed', async () => {
+    const t = setUp();
+    t.panel.check();
+    expect(t.bridge.start).not.toHaveBeenCalled();
+    expect(t.watch).not.toHaveBeenCalled();
+
+    t.panel.open();
+    t.panel.open();
+    expect(t.bridge.start).toHaveBeenCalledTimes(1);
+    expect(t.watch).toHaveBeenCalledTimes(1);
+
+    t.phones(phone());
+    const seen: unknown[] = [];
+    t.panel.onState((state) => seen.push(state));
+    await t.panel.close();
+    expect(t.stop).toHaveBeenCalled();
+    expect(t.bridge.stop).toHaveBeenCalled();
+    await new Promise((done) => setTimeout(done, 10));
+    expect(seen).toEqual([]);
+    expect(t.panel.state.devices).toEqual([]);
+  });
+
+  it('asks a device once, when it can be asked', async () => {
+    const t = setUp();
+    t.panel.open();
+    t.phones(phone('A1', 'unauthorized'));
+    expect(t.shell).not.toHaveBeenCalled();
+    t.phones(phone());
+    t.phones(phone(), phone('B2', 'offline'));
+    await t.settled();
+    expect(t.bridge.device.mock.calls).toEqual([['A1']]);
+    expect(t.panel.state.devices).toMatchObject([
+      { id: 'A1', name: 'Google Pixel 9', android: '14', arch: 'arm64-v8a' },
+      { id: 'B2', link: 'offline', frida: { state: 'unknown' } },
+    ]);
+  });
+
+  it('leaves out an answer that comes after another look, or after the device has gone', async () => {
+    const t = setUp();
+    const late = Promise.withResolvers<FridaDeviceInfo>();
+    t.bridge.device.mockReturnValueOnce(late.promise);
+    t.panel.open();
+    t.phones(phone());
+    await vi.waitFor(() => { expect(t.bridge.device).toHaveBeenCalledTimes(1); });
+    t.panel.check();
+    await t.settled();
+    expect(t.frida()?.state).toBe('none');
+    late.resolve(info('full'));
+    await new Promise((done) => setTimeout(done, 10));
+    expect(t.frida()?.state).toBe('none');
+
+    t.panel.check();
+    t.phones();
+    expect(t.panel.state).toMatchObject({ devices: [], checking: false });
+  });
+
+  it.each([
+    ['frida-server-17.31.1-android-arm64 -D', '/data/local/tmp/frida-server-17.31.1-android-arm64', '17.31.1\n', '17.31.1'],
+    ['/data/fs/frida-server', '/data/fs/frida-server', '17.0.1', '17.0.1'],
+    ['/data/local/tmp/frida-server', '/data/local/tmp/frida-server', 'not a version', null],
+    ['renamed', null, '', null],
+    // Written by the device: it would go in a command.
+    ['frida-server;reboot', null, '', null],
+    ['$(reboot)frida-server', null, '', null],
+  ])('finds the version of the server: %s', async (program, asked, said, version) => {
+    const t = setUp();
+    t.answers.set('ps', `ARGS\ninit\n${program}\n`);
+    if (asked) t.answers.set(asked, said);
+    t.bridge.device.mockResolvedValue(info('full'));
+    t.panel.open();
+    t.phones(phone());
+    await t.settled();
+    expect(t.frida()).toEqual({ state: 'server', version });
+    const commands = t.shell.mock.calls.map(([, command]) => command).slice(2);
+    expect(commands).toEqual(asked ? [`${asked} --version`] : []);
+  });
+
+  it('tells another version, the gadget, and what failed', async () => {
+    const t = setUp();
+    t.panel.open();
+    t.bridge.device.mockRejectedValueOnce(new FridaError('protocol', 'major versions'));
+    t.phones(phone());
+    await t.settled();
+    expect(t.frida()).toEqual({ state: 'other-version', version: null });
+
+    t.bridge.device.mockRejectedValueOnce(new FridaError('transport', `closed\u001b[2J${'x'.repeat(900)}`));
+    t.panel.check();
+    await vi.waitFor(() => { expect(t.frida()?.state).toBe('failed'); });
+    const failed = t.frida();
+    expect(failed?.state === 'failed' && failed.message).toMatch(/^closed\\u\{1b\}\[2Jx{100,}$/);
+    expect(failed?.state === 'failed' && failed.message.length).toBe(500);
+
+    t.bridge.apps.mockResolvedValueOnce([{ id: 're.frida.Gadget', name: 'Gadget', pid: 9 }]);
+    t.panel.check();
+    await vi.waitFor(() => { expect(t.frida()).toEqual({ state: 'gadget' }); });
+  });
+
+  it.each([
+    ['', { installed: true, debuggable: true }],
+    ['run-as: package not debuggable: com.example.app', { installed: true, debuggable: false }],
+    ['run-as: unknown package: com.example.app', { installed: false, debuggable: false }],
+  ])('tells whether the app can be debugged: "%s"', async (said, expected) => {
+    const t = setUp();
+    t.answers.set('run-as', said);
+    t.panel.open();
+    t.phones(phone());
+    await t.settled();
+    expect(t.frida()).toEqual({
+      state: 'none',
+      target: { id: 'com.example.app', gadgetFile: '~/gadget.so', hasGadget: false, ...expected },
+    });
+  });
+
+  it.each([null, '', 'a.b;reboot', 'a.b c', '-u.x', 'com.example.app\nreboot', 'a.$(id)'])(
+    'puts in a command no name that is not one: %j',
+    async (packageName) => {
+      const t = setUp({ packageName });
+      t.panel.open();
+      t.phones(phone());
+      await t.settled();
+      expect(t.frida()).toEqual({ state: 'none', target: null });
+      expect(t.shell.mock.calls.some(([, command]) => command.includes('run-as'))).toBe(false);
+    },
+  );
+
+  it('says that adb is missing or has ended, and looks again when asked', async () => {
+    const missing = setUp({ there: false });
+    missing.panel.open();
+    expect(missing.panel.state.adb).toEqual({ state: 'missing' });
+    missing.panel.check();
+    expect(missing.watch).not.toHaveBeenCalled();
+
+    const t = setUp();
+    t.panel.open();
+    t.phones(phone());
+    t.end('killed');
+    expect(t.panel.state).toMatchObject({ adb: { state: 'failed', message: 'killed' }, devices: [], checking: false });
+    t.panel.check();
+    t.phones(phone());
+    await t.settled();
+    expect(t.panel.state.adb).toEqual({ state: 'ready' });
+  });
+
+  it('starts Frida again when asked, and then asks the devices', async () => {
+    const t = setUp();
+    t.panel.open();
+    t.become({ state: 'crashed', exitCode: 1, signal: null, stderrTail: [] });
+    t.phones(phone());
+    await t.settled();
+    expect(t.panel.state.devices[0]).toMatchObject({ name: 'Google Pixel 9', frida: { state: 'unknown' } });
+    t.panel.check();
+    await t.settled();
+    expect(t.frida()?.state).toBe('none');
+  });
+});
+
+describe('what adb says', () => {
+  const list = (text: string) => Buffer.from(Buffer.byteLength(text).toString(16).padStart(4, '0') + text);
+  function read(...chunks: Buffer[]) {
+    const seen: Phone[][] = [];
+    const wrong = vi.fn();
+    const reader = phoneReader((phones) => seen.push(phones), wrong);
+    chunks.forEach(reader);
+    return { seen, wrong: wrong.mock.calls.length };
+  }
+
+  it('is read however it is cut', () => {
+    const all = Buffer.concat([list(''), list('A1\tdevice\nemulator-5554\tunauthorized\n'), list('A1\toffline\n')]);
+    for (let at = 0; at <= all.length; at++) {
+      expect(read(all.subarray(0, at), all.subarray(at))).toEqual({
+        seen: [
+          [],
+          [phone(), phone('emulator-5554', 'unauthorized')],
+          [phone('A1', 'offline')],
+        ],
+        wrong: 0,
+      });
+    }
+  });
+
+  it('is not trusted', () => {
+    const odd = list('-s\tdevice\nA;reboot\tdevice\n\tdevice\nno tab\nB2\tno permissions (rules)\nB2\tno permissions\n');
+    expect(read(odd).seen).toEqual([[phone('B2', 'forbidden')]]);
+    const many = list(Array.from({ length: 500 }, (_, i) => `S${i}\tdevice\n`).join(''));
+    expect(read(many).seen[0]).toHaveLength(100);
+    expect(read(Buffer.from('error: no'), list('A1\tdevice\n'))).toEqual({ seen: [], wrong: 1 });
+  });
+});
+
+describe('gadgetFile', () => {
+  it('is only good for the processor it was made for', () => {
+    const home = mkdtempSync(join(tmpdir(), 'forja-gadget-'));
+    try {
+      const elf = Buffer.alloc(64);
+      elf.write('\x7fELF', 'latin1');
+      elf.writeUInt16LE(0x3e, 18);
+      mkdirSync(join(home, '.cache/frida'), { recursive: true });
+      const at = '~/.cache/frida/gadget-android-arm64.so';
+      expect(gadgetFile('x86_64', {}, home)).toEqual({ gadgetFile: at, hasGadget: false });
+      writeFileSync(join(home, '.cache/frida/gadget-android-arm64.so'), elf);
+      expect(gadgetFile('x86_64', {}, home)).toEqual({ gadgetFile: at, hasGadget: true });
+      expect(gadgetFile('arm64-v8a', { XDG_CACHE_HOME: '' }, home).hasGadget).toBe(false);
+      expect(gadgetFile('odd', {}, home).hasGadget).toBe(false);
+      expect(gadgetFile('x86_64', { XDG_CACHE_HOME: '/else' }, home)).toEqual({
+        gadgetFile: '/else/frida/gadget-android-arm64.so',
+        hasGadget: false,
+      });
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

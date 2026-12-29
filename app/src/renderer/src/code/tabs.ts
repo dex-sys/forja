@@ -5,10 +5,11 @@ import { classIdName, type CodeViewKind } from './code-model';
 
 /**
  * A tab beside the classes that is not a node of the tree: a graph (of a traced value, S3-16, a
- * method's flow, S2-17, or calls, S2-18) the strings table (S2-11) or the APK's summary (S2-14).
+ * method's flow, S2-17, or calls, S2-18) the strings table (S2-11) or the APK's summary (S2-14), or
+ * the Frida panel (S5-03).
  */
 export interface GraphNode {
-  readonly what: 'trace' | 'flow' | 'calls' | 'ego' | 'table' | 'summary';
+  readonly what: 'trace' | 'flow' | 'calls' | 'ego' | 'table' | 'summary' | 'frida';
   readonly id: `graph:${number}`;
   readonly kind: 'graph';
   /** The value's or the method's name, as the code writes it: from the APK. */

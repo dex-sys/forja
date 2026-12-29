@@ -39,6 +39,8 @@ MAX_NAME = 300
 MAX_LIST = 10_000
 # How long leaving the apps in order may take when Forja ends.
 LEAVE_SECONDS = 2
+# How long to look for a device that is connected.
+FIND_SECONDS = 1.5
 # How long a script may take to answer before it is taken for one in an endless loop.
 PATIENCE_SECONDS = 1
 
@@ -244,7 +246,8 @@ class Bridge:
         self._current = threading.local()
         self._closing = False
         self._java = None
-        self._watching = False
+        self._manager = None
+        self._retired = []
         self._methods = {
             "hello": self._hello,
             "devices": self._devices,
@@ -339,25 +342,49 @@ class Bridge:
         }
 
     def _devices(self, _params):
-        manager = frida.get_device_manager()
-        with self._lock:
-            watch, self._watching = not self._watching, True
-        if watch:
-            manager.on("changed", lambda: self._output.event("devices-changed", {}))
         return [
             {"id": name_of(d.id), "name": name_of(d.name)}
-            for d in manager.enumerate_devices()
+            for d in self._devices_now().enumerate_devices()
             if self._offered(d)
         ][:MAX_LIST]
 
+    def _devices_now(self):
+        with self._lock:
+            if self._manager is None:
+                self._manager = frida.DeviceManager()
+            return self._manager
+
     def _device(self, params):
-        wanted = text_of(params, "device")
-        for device in frida.get_device_manager().enumerate_devices():
-            if device.id == wanted and self._offered(device):
-                return device
-        raise Refused("no-device", "That device is not connected")
+        wanted, manager = text_of(params, "device"), self._devices_now()
+        end = time.monotonic() + FIND_SECONDS
+        while True:
+            for device in manager.enumerate_devices():
+                if device.id == wanted:
+                    if self._offered(device):
+                        return device
+                    raise Refused("no-device", "That device is not offered")
+            # One just made takes a moment to see them.
+            if time.monotonic() > end or self._given_up():
+                raise Refused("no-device", "That device is not connected")
+            time.sleep(0.02)
+
+    def _look_again(self):
+        """
+        Frida remembers how a device answered first: a server started, or stopped, after that is
+        never seen. Only somebody new sees it. The one before stays while a session is from it.
+        """
+        with self._lock:
+            if self._manager is not None:
+                self._retired.append(self._manager)
+            self._manager = frida.DeviceManager()
+            unused = [] if self._sessions or len(self._requests) > 1 else self._retired
+            if unused:
+                self._retired = []
+        for manager in unused:
+            quietly(manager.close)
 
     def _device_info(self, params):
+        self._look_again()
         said = self._device(params).query_system_parameters()
         system = said.get("os") if isinstance(said.get("os"), dict) else {}
         level = said.get("api-level")

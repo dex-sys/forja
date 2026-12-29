@@ -74,6 +74,7 @@ export const MENUS: readonly MenuSpec[] = [
       'separator',
       item('stringsTable'),
       { id: 'summary' },
+      { id: 'frida' },
       item('notes'),
       item('bookmarks'),
       item('closeUsages'),

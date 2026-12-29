@@ -5,6 +5,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Añadido
+- **Panel de Frida** (#149): el Frida de este equipo, los móviles y emuladores que ve `adb`, y qué falta para usarlo en cada
+  uno. No se ejecuta nada de Frida ni de `adb` hasta abrirlo, ni después de cerrarlo.
+
 ## [0.4.1] - 2026-12-29
 
 Quinta versión (Sprint 5): solo arreglos. Lo que ya hacía Forja lo hace mejor con ficheros dañados, nombres larguísimos,

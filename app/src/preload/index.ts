@@ -39,6 +39,7 @@ import { TableChannels } from '@shared/table';
 import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { CodeChannels, type UsagesSearch } from '@shared/code';
 import { NoteChannels } from '@shared/notes';
+import { FridaChannels, type FridaPanelState } from '@shared/frida';
 import { FlowChannels, type FlowAnswer, type FlowView } from '@shared/flow';
 import { TraceChannels, type TraceAnswer, type TraceExportAnswer } from '@shared/trace';
 import { SettingsChannels, type Settings, type SettingsView } from '@shared/settings';
@@ -246,6 +247,18 @@ const api = {
       ipcRenderer.invoke(TableChannels.summary, request) as Promise<ApkSummaryResult | null>,
     cancel: (request: number): Promise<void> =>
       ipcRenderer.invoke(TableChannels.cancel, request) as Promise<void>,
+  },
+  /** Frida and the devices (S5-03): between `open` and `close` there is a panel to see them in. */
+  frida: {
+    state: (): Promise<FridaPanelState> =>
+      ipcRenderer.invoke(FridaChannels.state) as Promise<FridaPanelState>,
+    open: (): Promise<void> => ipcRenderer.invoke(FridaChannels.open) as Promise<void>,
+    close: (): Promise<void> => ipcRenderer.invoke(FridaChannels.close) as Promise<void>,
+    check: (): Promise<void> => ipcRenderer.invoke(FridaChannels.check) as Promise<void>,
+    onState: (listener: (state: FridaPanelState) => void): (() => void) =>
+      subscribe(FridaChannels.stateChanged, (state) => {
+        listener(state as FridaPanelState);
+      }),
   },
   /** The calls of a class (S2-18). `null`: cancelled, or another project opened. */
   calls: {

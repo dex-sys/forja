@@ -85,6 +85,15 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     await expect(bridge.device('another')).rejects.toMatchObject({ code: 'no-device' });
   });
 
+  it('asks a device from the start each time, and the sessions go on', async () => {
+    await load(`setInterval(() => console.log('here'), 20);`);
+    for (let i = 0; i < 5; i++) expect(await bridge.device(local)).toMatchObject({ access: 'full' });
+    events = [];
+    await until(() => messages().length > 2);
+    expect(events.every((e) => e.kind === 'message')).toBe(true);
+    await bridge.unload(session, 1);
+  });
+
   it('never offers this computer as it ships, not even by its name', async () => {
     const shipped = new FridaBridge(() => real ?? { command: '', args: [], env: {} });
     try {
