@@ -156,7 +156,7 @@ salió del sprint el 2026-12-28 y queda sin fecha.
 Pedido por el PO el 2026-12-28, delante de Frida. **Release:** `v0.4.1`. Detalle en
 [`sprints/sprint-5.md`](sprints/sprint-5.md).
 
-### Sprint 6: Frida en vivo (58 pts)
+### Sprint 6: Frida en vivo (60 pts)
 
 **Objetivo:** *"Conecto el móvil, arranco Frida o meto el gadget en la app, y manejo mis scripts sin salir de
 Forja."* Pedido por el PO el 2026-12-24. Detalle en [`sprints/sprint-6.md`](sprints/sprint-6.md).

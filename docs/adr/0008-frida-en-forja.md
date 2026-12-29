@@ -84,6 +84,8 @@ consultas continuas en segundo plano.
 
 - **Ningún script se ejecuta solo.** Los de un proyecto que viene de fuera piden una revisión la primera vez,
   y cada vez que cambian. Lo aprobado se apunta en el perfil del usuario, no en el proyecto.
+- **En la terminal solo se ejecuta lo que el usuario escribe** y confirma con Intro. Nunca lo que llega del móvil o del
+  proyecto, tampoco el historial.
 - **Lo que llega del móvil es hostil,** como el APK (RNF-18): se valida en el proceso principal, se pinta
   como texto y se limita (1 MB por mensaje y 100.000 líneas de consola).
 - `adb` y el puente se lanzan con listas de argumentos, nunca a través de un intérprete de órdenes.

@@ -26,6 +26,7 @@
   .f-con div { padding: 0 var(--space-5); white-space: pre; } .f-con time { color: var(--color-fg-subtle); margin-right: 14px; }
   .f-con .err { color: var(--color-danger); } .f-con .in { color: var(--color-fg-muted); }
   .f-ask { display: flex; gap: var(--space-3); color: var(--color-accent-text); }
+  .ps { color: var(--color-accent-text); } .f-con .val { color: var(--syntax-string); } .f-con .num { color: var(--syntax-number); }
   .kbdline { color: var(--color-fg-muted); font-size: var(--size-xs); }
 </style>
 </head>
@@ -49,15 +50,15 @@
     <section class="f-work">
       <div class="f-tools"><span class="ident">accept-any-pin.js</span><span class="muted">Saved with the project</span><span class="grow"></span><button class="btn">Unload</button><button class="btn btn--primary">Reload <span class="kbdline" style="color:inherit">Ctrl+Enter</span></button></div>
       <div class="code"><div class="code__gutter"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div><div>10</div><div>11</div><div>12</div></div><div class="code__content"><div class="code__line"><span class="t-me">Java</span>.<span class="t-me">perform</span>(<span class="t-kw">function</span> () {</div><div class="code__line">  <span class="t-kw">const</span> <span class="t-ty">PinCheck</span> = <span class="t-me">Java</span>.<span class="t-me">use</span>(<span class="t-st">'com.forja.demo.PinCheck'</span>);</div><div class="code__line">  <span class="t-ty">PinCheck</span>.<span class="t-fi">isValid</span>.<span class="t-fi">implementation</span> = <span class="t-kw">function</span> (user, pin) {</div><div class="code__line">    <span class="t-kw">const</span> real = <span class="t-kw">this</span>.<span class="t-me">isValid</span>(user, pin);</div><div class="code__line">    console.<span class="t-me">log</span>(<span class="t-st">`isValid(${user}, ${pin}) = ${real}, now true`</span>);</div><div class="code__line">    <span class="t-kw">return</span> <span class="t-co">true</span>;</div><div class="code__line">  };</div><div class="code__line">});</div><div class="code__line"></div><div class="code__line">rpc.<span class="t-fi">exports</span> = {</div><div class="code__line">  <span class="t-me">ping</span>() { <span class="t-kw">return</span> <span class="t-st">`pong from ${</span>Process.<span class="t-fi">id</span><span class="t-st">}`</span>; },</div><div class="code__line">};</div></div></div>
-      <div class="panel-head" style="border-top:1px solid var(--color-line-subtle)">Console <span class="panel-head__meta">6 lines</span><span class="grow"></span><button class="btn btn--ghost">Clear</button></div>
+      <div class="panel-head" style="border-top:1px solid var(--color-line-subtle)">Console <span class="panel-head__meta">5 lines</span><span class="grow"></span><button class="btn btn--ghost">Full height</button><button class="btn btn--ghost">Clear</button></div>
       <div class="f-con">
         <div class="in"><time>14:28:31</time>Loaded accept-any-pin.js</div>
         <div><time>14:28:32</time>isValid(alice, 0000) = false, now true</div>
         <div><time>14:28:40</time>isValid(alice, 1234) = false, now true</div>
         <div class="err"><time>14:28:52</time>ReferenceError: 'boom' is not defined   <span class="t-link">log-network.js:3</span></div>
-        <div class="in"><time>14:29:03</time>&gt; ping()</div>
-        <div><time>14:29:03</time>pong from 4881</div>
-        <div class="f-ask" style="margin-top:14px">&gt; <span class="caret"></span><span class="muted">Call a function of accept-any-pin.js</span></div>
+        <div><span class="ps">com.forja.login ❯</span> Java.androidVersion</div>
+        <div class="val">"14"</div>
+        <div><span class="ps">com.forja.login ❯</span> <span class="caret"></span><span class="muted">Any JavaScript, in the app</span></div>
       </div>
     </section>
   </div>

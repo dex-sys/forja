@@ -9,7 +9,7 @@
 **Objetivo:** *"Conecto el móvil, arranco Frida o meto el gadget en la app, y manejo mis scripts sin salir de
 Forja."*
 
-**Milestone:** [Sprint 6](https://github.com/dex-sys/forja/milestone/5) · **Compromiso:** 58 puntos, y
+**Milestone:** [Sprint 6](https://github.com/dex-sys/forja/milestone/5) · **Compromiso:** 60 puntos, y
 3 opcionales. Los sprints 3 y 4 se planificaron con 61 y 59.
 
 ## Qué se pidió y qué se ha decidido
@@ -39,7 +39,7 @@ Los criterios de aceptación de cada una están en su issue.
 | 7 | [#153](https://github.com/dex-sys/forja/issues/153) | S5-07 · Arrancar frida-server | 5 | M |
 | 8 | [#154](https://github.com/dex-sys/forja/issues/154) | S5-08 · Parchear el APK con objection | 8 | M |
 | 9 | [#155](https://github.com/dex-sys/forja/issues/155) | S5-09 · Instalar y abrir con adb | 5 | M |
-| 10 | [#156](https://github.com/dex-sys/forja/issues/156) | S5-10 · Hablar con un script | 3 | M |
+| 10 | [#156](https://github.com/dex-sys/forja/issues/156) | S5-10 · Terminal de Frida, y hablar con un script | 5 | M |
 | 11 | [#157](https://github.com/dex-sys/forja/issues/157) | S5-11 · Hooks de una clase o de un rastreo entero | 3 | C |
 | Final | — | Release del sprint, que publica el PO | 1 | M |
 
@@ -70,6 +70,7 @@ Frida y `objection` ([ADR-0008, punto 6](../adr/0008-frida-en-forja.md#6-excepci
 |---|---|---|---|
 | 2026-12-29 | **Se empieza con el emulador** (decisión del PO) | Esperar al móvil: el PO no lo tiene a mano, y casi todo se puede hacer sin él. S5-08 y S5-09 no se dan por terminadas sin un móvil | — |
 | 2026-12-29 | **El depurador (#222) se aparta** (decisión del PO) | Terminar su spike ahora. Lo aprendido está en la issue | Ponerla en un sprint |
+| 2026-12-29 | **La consola es también la terminal de Frida** (lo pidió el PO al ver la maqueta): se escribe cualquier JavaScript y responde la app. S5-10 pasa de 3 a 5 puntos | Solo llamar a las funciones de un script, como estaba escrito: no es la sesión interactiva que se espera de Frida | S5-10 |
 
 ## Seguimiento
 
