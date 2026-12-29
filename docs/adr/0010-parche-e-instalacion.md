@@ -68,7 +68,12 @@ Con objection 1.12.5, apktool 3.0.3 y gadget 17.32.1 para `arm64-v8a`, sobre un 
 | Sin tener el gadget de esa arquitectura | Intenta ir a GitHub: Forja lo pide antes de empezar |
 | Un APK que `apktool` no sabe reconstruir | `objection` dice que ha ido bien, y no es verdad |
 
-**Sin probar:** instalarlo y abrirlo en un móvil, porque no había ninguno conectado (S5-01).
+**S5-01 (2026-12-29, emulador con Android 14):** la app parcheada sin red se instala, se abre y admite scripts. Encima de
+la original, Android la rechaza (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`), como se esperaba. Se repitió el parche malo que
+`objection` da por bueno. Si a `objection` se le cambia la carpeta personal, `apktool` tiene que conservar la suya, o no
+arranca.
+
+**Sin probar:** un móvil de verdad sin root.
 
 ## Consecuencias
 

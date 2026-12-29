@@ -17,6 +17,8 @@
 | Bienvenida | [`screens/welcome.png`](screens/welcome.png) | [`mockups/welcome.html`](mockups/welcome.html) |
 | Vista principal (árbol, código, usos) | [`screens/workbench.png`](screens/workbench.png) | [`mockups/workbench.html`](mockups/workbench.html) |
 | Rastreo de un dato (S3-15, PO delegado) | [`screens/trace.png`](screens/trace.png) | [`mockups/trace.html`](mockups/trace.html) |
+| Frida, sesión en vivo (S5-01, falta el visto bueno del PO) | [`screens/frida.png`](screens/frida.png) | [`mockups/frida.html`](mockups/frida.html) |
+| Frida, estados del panel (S5-01, falta el visto bueno del PO) | [`screens/frida-states.png`](screens/frida-states.png) | [`mockups/frida-states.html`](mockups/frida-states.html) |
 | Grafo de flujo de un método (S2-17) | — | [`mockups/flow.html`](mockups/flow.html) |
 | Especímenes: tokens, componentes y estados | [`screens/specimen.png`](screens/specimen.png) | [`mockups/specimen.html`](mockups/specimen.html) |
 

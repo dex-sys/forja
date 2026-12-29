@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forja · Frida, the states of the panel (mockup)</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* S5-01: lo que dice el panel en cada estado, y lo que se puede hacer. */
+  body { padding: 28px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: var(--color-fg-strong); } .lead { margin: 0 0 22px; color: var(--color-fg-muted); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { display: flex; flex-direction: column; gap: 8px; padding: 16px; background: var(--color-bg-editor); border: 1px solid var(--color-line-default); border-radius: var(--radius-md); }
+  .card h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 15px; color: var(--color-fg-strong); font-weight: var(--weight-semibold); }
+  .card p { margin: 0; color: var(--color-fg-default); line-height: 1.5; } .card .btns { display: flex; gap: 8px; margin-top: auto; padding-top: 6px; }
+  .cmd { padding: 5px 10px; background: var(--color-bg-sunken); border-radius: var(--radius-sm); font-family: var(--font-code); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--color-success); flex: none; }
+  .dot.warn { background: var(--syntax-jadx-warning); } .dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--color-fg-muted); } .dot.bad { background: var(--color-danger); }
+</style>
+</head>
+<body><h1>Frida: what the panel says</h1><p class="lead">Each state says what is missing, and offers the next step.</p><div class="grid"><div class="card"><h2><span class="dot bad"></span>Frida is not installed</h2><p>Forja uses the Frida of this computer, version 17 or later.</p><div class="cmd">pipx install frida-tools</div><div class="btns"><button class="btn">Copy the command</button><button class="btn">Check again</button></div></div><div class="card"><h2><span class="dot off"></span>No device</h2><p>Connect a phone with USB debugging on, or start an emulator.</p><div class="btns"><button class="btn">Check again</button></div></div><div class="card"><h2><span class="dot warn"></span>Not authorized</h2><p>Accept this computer’s key on the phone’s screen.</p><div class="btns"><button class="btn">Check again</button></div></div><div class="card"><h2><span class="dot off"></span>Frida is not running on the device</h2><p>This device has root: Forja can start frida-server, and stops it when you quit.</p><div class="btns"><button class="btn btn--primary">Start frida-server</button><button class="btn">Choose a file…</button></div></div><div class="card"><h2><span class="dot off"></span>This phone has no root</h2><p>Without a server, the app has to carry Frida inside. Forja makes a copy of the APK; yours is not touched.</p><div class="btns"><button class="btn btn--primary">Patch the APK…</button></div></div><div class="card"><h2><span class="dot "></span>This app can be debugged</h2><p>No root and no patch needed, only Frida’s gadget file on this computer.</p><div class="btns"><button class="btn btn--primary">Attach</button></div></div><div class="card"><h2><span class="dot bad"></span>Another version of Frida</h2><p>The device answers with a different major version. This computer has 17.31.1: the device needs a 17.</p><div class="btns"><button class="btn">Check again</button></div></div><div class="card"><h2><span class="dot "></span>Gadget ready</h2><p>The patched app is open and waiting. It goes on as soon as you attach.</p><div class="btns"><button class="btn btn--primary">Attach</button></div></div><div class="card"><h2><span class="dot off"></span>The patched app is closed</h2><p>Forja patched the copy that is installed. Open it to attach.</p><div class="btns"><button class="btn btn--primary">Open the app</button></div></div><div class="card"><h2><span class="dot "></span>frida-server ready</h2><p>Version 17.31.1. Forja did not start it, so it will not stop it.</p><div class="btns"><button class="btn btn--primary">Choose an app…</button></div></div></div></body></html>

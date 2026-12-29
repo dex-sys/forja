@@ -49,12 +49,17 @@ En este orden, el primero que valga:
    - la primera vez hace falta el fichero: el usuario elige uno que tenga, o pulsa "Download"
      ([punto 6](#6-excepción-a-cero-red-rnf-16)). Se comprueba que es para la arquitectura del móvil;
    - se copia a `/data/local/tmp/`, si no está ya el mismo (SHA-256);
-   - si `adb` ya entra como root, se lanza tal cual; si no, con `su -c`. Como `su` puede sacar un aviso en el
+   - si `adb` ya entra como root, se lanza tal cual; si no, con `su`, que se llama `su -c` o `su 0` según el dispositivo (el del emulador solo admite `su 0`). Como `su` puede sacar un aviso en el
      móvil, solo se prueba al pulsar el botón. Forja no ejecuta `adb root`, que reinicia la conexión;
    - escucha solo en `127.0.0.1` del móvil, **nunca en `0.0.0.0`**;
    - Forja guarda su PID y lo para con "Stop" o al salir.
 
-Sin root y sin gadget, el panel propone parchear el APK.
+Sin root y sin gadget, depende de la app (comprobado en S5-01):
+
+- **Si es `debuggable`, Frida entra sin servidor y sin parche,** por la depuración de Android. Solo necesita el fichero
+  del gadget en el PC, que se consigue como el del parche ([ADR-0010](0010-parche-e-instalacion.md)).
+- **Si no lo es,** el panel propone parchear el APK. Forja lo mira antes de conectar: con el gadget en el PC, Frida se
+  queda esperando y no da ningún error.
 
 ### 4. El estado de Frida en el cliente
 
@@ -65,11 +70,12 @@ El panel lo muestra siempre, con lo que se puede hacer:
 | Falta Frida o `adb` en el PC | No está, o es anterior a la 17 | La orden de instalación, para copiar |
 | Sin dispositivo | `adb` no ve ninguno | Conectar uno |
 | Sin autorizar o desconectado | Lo dice `adb` | Aceptar la clave en el móvil |
-| Servidor listo | Frida responde a través del móvil | Elegir una app |
+| Servidor listo | Frida responde con `access: full` | Elegir una app |
 | Servidor de otra versión | Frida rechaza la conexión, o cambia la versión mayor | Qué versión hace falta |
-| Gadget listo | El único proceso es "Gadget" (`re.frida.Gadget`) | Conectarse |
+| Gadget listo | En la lista de apps hay un "Gadget" (`re.frida.Gadget`), con el PID de la app | Conectarse a `Gadget` |
+| App depurable | Nada en marcha, y la app instalada es `debuggable` | Conectarse |
 | App con gadget, cerrada | El APK instalado es el que parcheó Forja (SHA-256) | Abrirla |
-| Nada en marcha | Conexión rechazada | Arrancar el servidor o parchear |
+| Nada en marcha | Frida responde con `access: jailed`: desde la 17 habla con `adb` sin servidor, y **no** da error | Arrancar el servidor o parchear |
 
 Se comprueba al abrir el panel, cuando Frida avisa de un cambio de dispositivo y con "Check again". No hay
 consultas continuas en segundo plano.
@@ -110,6 +116,24 @@ con su línea y una llamada a una función del script. Arranca en 68 ms y ve los
 
 **No se ha podido probar nada en un móvil:** no había ninguno conectado. El servidor (arrancarlo, pararlo y
 su root), el gadget y cómo se detecta cada estado se comprueban en S5-01, antes de programar el resto.
+
+## Lo que se ha probado (S5-01, 2026-12-29, en un emulador)
+
+Android 14 `x86_64`, Frida 17.31.1, `adb` sin ser root y una app de prueba propia.
+
+| Prueba | Resultado |
+|---|---|
+| Arrancar `frida-server` con `su 0` y pararlo por su PID | Bien. Escucha solo en `127.0.0.1`, y no queda ningún proceso |
+| Script que cambia un método, llamarle una función, quitarlo | Bien ([capturas](../sprints/screens/sprint-6/s5-01-script.png)). Conectarse tarda 0,24 s; al quitarlo, la app vuelve a lo suyo |
+| Error en un script | Llega con su línea |
+| Cerrar la app durante la sesión | Se avisa con `process-terminated` |
+| Servidor 16.7.19 | `ProtocolError`: pide que coincida la versión mayor |
+| App parcheada con `objection`, sin servidor | Bien ([captura](../sprints/screens/sprint-6/s5-01-gadget.png)). La app espera al abrirse hasta que alguien se conecta |
+| App `debuggable`, sin servidor ni parche | Bien, con el gadget en la caché de Frida del PC |
+| App sin `debuggable`, sin servidor ni parche | Sin el gadget en el PC, un error claro; con él, más de 30 s sin respuesta |
+
+**Sin probar:** un móvil de verdad, con y sin root; `adb` como root; `su -c`; y el estado "sin autorizar", que un emulador
+no da.
 
 ## Consecuencias
 

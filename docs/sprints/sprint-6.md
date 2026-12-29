@@ -1,6 +1,6 @@
 # Sprint 6: Frida en vivo
 
-> **Sin empezar.** El PO lo pidió el 2026-12-24, *"sí o sí para el siguiente sprint"*, y encargó al equipo
+> **En curso desde el 2026-12-29.** El PO lo pidió el 2026-12-24, *"sí o sí para el siguiente sprint"*, y encargó al equipo
 > tomar las decisiones y documentarlas antes de tocar nada. La planning lo confirma o lo cambia.
 >
 > **Era el Sprint 5.** El 2026-12-28 el PO puso delante uno de [mantenimiento](sprint-5.md). Las historias conservan su
@@ -63,3 +63,16 @@ Frida y `objection` ([ADR-0008, punto 6](../adr/0008-frida-en-forja.md#6-excepci
 | Dependencias | Cumplido: el orden de la tabla las respeta |
 | Maqueta aprobada | **Falta:** es parte de S5-01 |
 | Prioridad del PO | Cumplido para lo que pidió; S5-11 es propuesta del equipo |
+
+## Decisiones
+
+| Fecha | Decisión | Descartado y por qué | Cómo se revierte |
+|---|---|---|---|
+| 2026-12-29 | **Se empieza con el emulador** (decisión del PO) | Esperar al móvil: el PO no lo tiene a mano, y casi todo se puede hacer sin él. S5-08 y S5-09 no se dan por terminadas sin un móvil | — |
+| 2026-12-29 | **El depurador (#222) se aparta** (decisión del PO) | Terminar su spike ahora. Lo aprendido está en la issue | Ponerla en un sprint |
+
+## Seguimiento
+
+| Fecha | Issue | Estado | Nota |
+|---|---|---|---|
+| 2026-12-29 | #147 S5-01 | A falta del visto bueno del PO a la maqueta | Probado en un emulador ([ADR-0008](../adr/0008-frida-en-forja.md)). Tres cosas no eran como se había decidido: sin servidor, Frida 17 no da error; una app `debuggable` no necesita root ni parche; y `su -c` no vale en todos los dispositivos. |
