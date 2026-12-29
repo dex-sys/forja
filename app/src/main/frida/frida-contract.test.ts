@@ -308,16 +308,21 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
 
   it('leaves no program half open when it is given up', async () => {
     const before = new Set((await bridge.processes(local)).filter((p) => p.name === 'cat').map((p) => p.pid));
+    let asked = 0;
     for (const wait of [0, 1, 2, 4, 8, 12, 16, 24]) {
       const abort = new AbortController();
-      const opened = bridge.spawn(bridge.newSession(), local, '/bin/cat', abort.signal).catch(() => undefined);
+      const opened = bridge.spawn(bridge.newSession(), local, '/bin/cat', abort.signal).then(
+        () => true,
+        () => false,
+      );
       await new Promise((done) => setTimeout(done, wait));
       abort.abort();
-      await opened;
+      // Open before it was given up: it is there because it was asked for.
+      if (await opened) asked++;
     }
     const left = async () =>
       (await bridge.processes(local)).filter((p) => p.name === 'cat' && !before.has(p.pid)).length;
-    await expect.poll(left, { timeout: 4_000 }).toBe(0);
+    await expect.poll(left, { timeout: 4_000 }).toBe(asked);
   });
 
   it('ends with Forja, and leaves the process as it was', async () => {

@@ -439,12 +439,41 @@ class Bridge:
     def _spawn(self, params):
         number, app = self._free(params), text_of(params, "app")
         device = self._device(params)
-        pid = device.spawn(app)
+        pid = self._open(device, app)
         try:
             return self._join(number, device, pid, True)
         except BaseException:
             self._aside(quietly, device.kill, pid)  # nobody would ever let it go on
             raise
+
+    def _open(self, device, app):
+        """
+        Opens an app, stopped. Not cancelled half way: the first versions of Frida 17 may leave it
+        there without saying which it is. Given up, it is closed as soon as it is open.
+        """
+        opened, ended, given_up = [], threading.Event(), []
+
+        def run():
+            try:
+                opened.append(device.spawn(app))
+            except Exception as e:
+                opened.append(e)
+            with self._lock:
+                ended.set()
+                unwanted = bool(given_up)
+            if unwanted and not isinstance(opened[0], Exception):
+                quietly(device.kill, opened[0])
+
+        self._aside(run)
+        while not ended.wait(0.02):
+            if self._given_up():
+                with self._lock:
+                    if not ended.is_set():
+                        given_up.append(True)
+                        raise Refused("cancelled", "Cancelled")
+        if isinstance(opened[0], Exception):
+            raise opened[0]
+        return opened[0]
 
     def _join(self, number, device, pid, paused):
         session = device.attach(pid)
