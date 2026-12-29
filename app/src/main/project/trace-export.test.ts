@@ -90,6 +90,16 @@ describe('exportTrace', () => {
     expect(await exportTrace(dialog(inDir('plain')).show, DOC, 'x')).toBe('saved');
     expect(await readFile(inDir('plain.html'), 'utf8')).toBe(DOC);
 
+    // What comes after a dot may be no extension.
+    for (const name of ['login v1.2', 'com.example.Login']) {
+      await exportTrace(dialog(inDir(name)).show, DOC, 'x');
+      expect(await readdir(dir)).toContain(`${name}.html`);
+    }
+    for (const name of ['own.htm', 'OWN.HTML']) {
+      await exportTrace(dialog(inDir(name)).show, DOC, 'x');
+      expect(await readdir(dir)).toContain(name);
+    }
+
     await writeFile(inDir('kept.html'), 'old');
     const { asked, show } = dialog(inDir('kept'), null);
     expect(await exportTrace(show, DOC, 'x')).toBe('cancelled');

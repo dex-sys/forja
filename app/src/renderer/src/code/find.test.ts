@@ -1,10 +1,13 @@
-import { Text } from '@codemirror/state';
+import { EditorState, Text } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import {
   findMatches,
   matchAt,
   matchesIn,
+  findToward,
+  isMatch,
   matchToward,
+  MAX_MATCHES,
   NO_FIND,
   seedOf,
   type FindSpec,
@@ -121,5 +124,69 @@ describe('seedOf (S2-08)', () => {
       [2, 6],
       [12, 16],
     ]);
+  });
+});
+
+describe('past the last match counted (#201)', () => {
+  const line = 'to be or not\n'; // two "t", at 0 and 11
+  const text = line.repeat(6000);
+  const state = EditorState.create({ doc: text });
+  const t = spec('t');
+  const m = findMatches(state, t);
+  const end = 4999 * line.length + 11; // the last one counted
+  const toward = (from: number, to: number, dir: -1 | 0 | 1) =>
+    findToward(state, t, m, from, to, dir)?.[0];
+
+  it('goes on from the caret instead of back to the first one', () => {
+    expect(m.capped).toBe(true);
+    expect(m.ranges.at(-1)?.[0]).toBe(end);
+    const caret = 5500 * line.length + 3;
+    expect(toward(caret, caret, 0)).toBe(5500 * line.length + 11);
+    expect(toward(end, end + 1, 1)).toBe(5000 * line.length);
+    // At the end of the text, it does wrap.
+    const last = 5999 * line.length + 11;
+    expect(toward(last, last + 1, 1)).toBe(0);
+  });
+
+  it('goes back one by one, and from the first to the last of the text', () => {
+    const at = 5500 * line.length;
+    expect(toward(at, at + 1, -1)).toBe(5499 * line.length + 11);
+    expect(toward(5000 * line.length, 5000 * line.length + 1, -1)).toBe(end);
+    expect(toward(0, 1, -1)).toBe(5999 * line.length + 11);
+    expect(toward(11, 12, -1)).toBe(0);
+  });
+
+  it('finds whole matches there, and never what is between two', () => {
+    const words = '"one", "two";\n'.repeat(MAX_MATCHES);
+    const far = EditorState.create({ doc: words });
+    const at = 14 * (MAX_MATCHES - 1); // the last line
+    const word = spec('\\w+', { regexp: true });
+    const literal = spec('"[^"]*"', { regexp: true });
+    const go = (s: FindSpec, from: number, to: number, dir: -1 | 0 | 1) =>
+      findToward(far, s, findMatches(far, s), from, to, dir);
+    expect(go(word, at + 1, at + 4, 1)).toEqual([at + 8, at + 11]);
+    // From inside a word, the next one: not its tail.
+    expect(go(word, at + 2, at + 2, 0)).toEqual([at + 8, at + 11]);
+    expect(go(literal, at + 7, at + 12, -1)).toEqual([at, at + 5]);
+    expect(go(literal, at, at + 5, -1)).toEqual([at - 7, at - 2]);
+    expect(isMatch(far, word, at + 1, at + 4)).toBe(true);
+    expect(isMatch(far, word, at + 2, at + 4)).toBe(false);
+  });
+
+  it('ends when the caret is inside the last one counted, on several lines', () => {
+    const blocks = EditorState.create({ doc: '{\n\n  a }\n'.repeat(MAX_MATCHES + 5) });
+    const open = spec('\\{\\s+', { regexp: true });
+    const found = findMatches(blocks, open);
+    const [from, to] = found.ranges.at(-1) ?? [0, 0];
+    expect(to).toBeGreaterThan(from + 3);
+    expect(findToward(blocks, open, found, from + 1, from + 1, -1)).toEqual([from, to]);
+  });
+
+  it('knows the selection is a match there too', () => {
+    const at = 5500 * line.length;
+    expect(isMatch(state, t, at, at + 1)).toBe(true);
+    expect(isMatch(state, t, at + 1, at + 2)).toBe(false);
+    expect(isMatch(state, t, at, at)).toBe(false);
+    expect(isMatch(state, t, 0, 1)).toBe(true);
   });
 });

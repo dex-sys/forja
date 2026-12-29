@@ -16,7 +16,7 @@ export const NO_FIND: FindSpec = {
   regexp: false,
 };
 
-/** More than this many matches are not counted, nor marked: a `.` in regex mode. */
+/** More than this many matches are not counted, nor marked: a `.` in regex mode. F3 still goes to them. */
 export const MAX_MATCHES = 10_000;
 
 /** Where the search found the text: `from`, `to` pairs in document order. */
@@ -88,6 +88,68 @@ export function matchToward(matches: Matches, from: number, to: number, dir: -1 
   }
   const i = firstFrom(ranges, dir === 0 || from === to ? from : from + 1);
   return i < 0 ? 0 : i;
+}
+
+type Range = Matches['ranges'][number];
+
+/** As far as F3 goes, for a `.` in regex mode in a class of many megabytes. */
+const MAX_REACHED = 1_000_000;
+
+/** Past MAX_MATCHES, all of them: looked for once, when a step needs them. */
+const reached = new WeakMap<Matches, Matches>();
+
+function reachedFrom(state: EditorState, spec: FindSpec, matches: Matches): Matches {
+  let all = reached.get(matches);
+  if (!all) {
+    all = findMatches(state, spec, MAX_REACHED);
+    reached.set(matches, all);
+  }
+  return all;
+}
+
+/** The first match that starts at `pos` or after it; null with none. */
+function firstAfter(state: EditorState, spec: FindSpec, pos: number): Range | null {
+  const next = new SearchQuery({ ...spec, literal: true }).getCursor(state, pos).next();
+  return next.done ? null : [next.value.from, next.value.to];
+}
+
+/**
+ * The match to go to, as {@link matchToward} says, also past the last one counted. From the start of
+ * the text there too: a search begun anywhere else may find pieces of the matches (`\w+`), or what
+ * is between them.
+ */
+export function findToward(
+  state: EditorState,
+  spec: FindSpec,
+  matches: Matches,
+  from: number,
+  to: number,
+  dir: -1 | 0 | 1,
+): Range | null {
+  const { ranges, capped } = matches;
+  const first = ranges[0]?.[0] ?? 0;
+  const last = ranges.at(-1)?.[0] ?? 0;
+  // Between the first and the last counted, those are enough.
+  const near = dir === -1 ? from > first && from <= last : from < last;
+  if (capped && !near && dir !== -1 && !spec.regexp) {
+    // A plain text is found the same from anywhere, and at once: this runs at each letter typed.
+    const next = firstAfter(state, spec, dir === 0 || from === to ? from : to);
+    if (next) return next;
+    return ranges[0] ?? null;
+  }
+  const all = capped && !near ? reachedFrom(state, spec, matches) : matches;
+  return all.ranges[matchToward(all, from, to, dir)] ?? null;
+}
+
+/** Whether `from`–`to` is a match, counted or not. */
+export function isMatch(state: EditorState, spec: FindSpec, from: number, to: number): boolean {
+  if (from === to) return false;
+  const matches = findMatches(state, spec);
+  const all =
+    matches.capped && from > (matches.ranges.at(-1)?.[0] ?? 0)
+      ? reachedFrom(state, spec, matches)
+      : matches;
+  return matchAt(all, from, to) >= 0;
 }
 
 /** The matches that touch `from`–`to` (what is on screen), for the editor to draw. */

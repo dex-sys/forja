@@ -39,6 +39,7 @@ import {
   revealSpot,
   staleSpot,
   smaliClassPath,
+  writtenName,
   type CodeTarget,
   type ClassSymbol,
   type MethodSymbol,
@@ -445,7 +446,11 @@ export function CodePane({
     // The tab's name is the class's name in the Java; smali names it by its descriptor.
     const java = ready.view === 'java';
     const top = java ? declarationOf(result.annotations, result.classId) : null;
-    const name = top ? result.code.slice(top.from, top.to) : java ? classIdName(result.classId) : null;
+    const name = top
+      ? writtenName(result.code, top, result.classId)
+      : java
+        ? classIdName(result.classId)
+        : null;
     onArriveRef.current?.(node, result.classId, name, declared);
     if (ready.reveal === 'keep') onRefreshedRef.current?.(result.classId, result);
   }, [ready]);
