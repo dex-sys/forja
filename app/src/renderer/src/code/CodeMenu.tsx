@@ -33,6 +33,7 @@ interface CodeMenuProps {
   readonly onCalls: () => void;
   readonly onCallGraph: () => void;
   readonly onFridaHook: () => void;
+  readonly onAddHook: () => void;
   readonly onCopy: () => void;
   readonly onNote: () => void;
   readonly onRename: () => void;
@@ -47,7 +48,7 @@ interface CodeMenuProps {
  * that do not apply where it opened disabled but listed, so they are always where they were.
  * React Aria gives it the menu's keys, and the focus goes back to the code when it closes.
  */
-export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow, onCalls, onCallGraph, onFridaHook, onCopy, onNote, onRename, onBookmark, onShowTable, onClose }: CodeMenuProps) {
+export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow, onCalls, onCallGraph, onFridaHook, onAddHook, onCopy, onNote, onRename, onBookmark, onShowTable, onClose }: CodeMenuProps) {
   // The point it opens at: an empty box there, for the popover to place itself against.
   const anchor = useRef<HTMLDivElement>(null);
   const noteLabel = menu.note === 'edit' ? strings.code.menu.editNote : strings.code.menu.addNote;
@@ -62,7 +63,7 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
     ...(menu.canShowFlow ? [] : ['flow']),
     ...(menu.canShowCalls ? [] : ['calls']),
     ...(menu.canShowCallGraph ? [] : ['callGraph']),
-    ...(menu.canCopyFridaHook ? [] : ['fridaHook']),
+    ...(menu.canCopyFridaHook ? [] : ['fridaHook', 'addHook']),
     ...(menu.canRename ? [] : ['rename']),
     ...(menu.canCopy ? [] : ['copy']),
   ];
@@ -92,6 +93,7 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
             else if (key === 'calls') onCalls();
             else if (key === 'callGraph') onCallGraph();
             else if (key === 'fridaHook') onFridaHook();
+            else if (key === 'addHook') onAddHook();
             else if (key === 'copy') onCopy();
             else if (key === 'note') onNote();
             else if (key === 'rename') onRename();
@@ -148,6 +150,9 @@ export function CodeMenu({ menu, onGoToDefinition, onFindUsages, onTrace, onFlow
           <MenuItem id="fridaHook" textValue={strings.code.menu.fridaHook} className={cx(styles.item)}>
             <Text slot="label">{strings.code.menu.fridaHook}</Text>
             <Keyboard className={cx(styles.keys)}>{keysText('fridaHook')}</Keyboard>
+          </MenuItem>
+          <MenuItem id="addHook" textValue={strings.code.menu.addHook} className={cx(styles.item)}>
+            <Text slot="label">{strings.code.menu.addHook}</Text>
           </MenuItem>
         </Menu>
       </Popover>

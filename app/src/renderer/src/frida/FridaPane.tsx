@@ -15,12 +15,19 @@ import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import type { FridaStore } from './frida-store';
 import { cardOf, deviceLabels, factsOf, shownDevice } from './frida-view';
+import { ScriptsSide } from './ScriptsSide';
+import type { ScriptEditorHandle } from './ScriptEditor';
+import type { ScriptsStore } from './scripts-store';
+import { whyRefused } from './scripts-view';
+import { ScriptView } from './ScriptView';
+import { ProjectNotice } from '../project/ProjectNotice';
 import styles from './FridaPane.module.css';
 
 const s = strings.frida;
 
 interface FridaPaneProps {
   readonly store: FridaStore;
+  readonly scripts: ScriptsStore;
   /** Search is in front: the pane takes no focus. */
   readonly behind: boolean;
   /** Each change asks for the focus. */
@@ -30,17 +37,30 @@ interface FridaPaneProps {
   readonly onLeave: () => void;
 }
 
-export function FridaPane({ store, behind, focusRequest, history, onLeave }: FridaPaneProps) {
+export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, history, onLeave }: FridaPaneProps) {
   const { panel, chosen } = useSyncExternalStore(store.subscribe, store.snapshot);
+  const scripts = useSyncExternalStore(scriptsStore.subscribe, scriptsStore.snapshot);
+  const script = scripts.items.find((i) => i.state.id === scripts.chosen);
+  // Whose name is being typed: another one on screen ends it.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const editor = useRef<ScriptEditorHandle>(null);
+  const side = useRef<HTMLElement>(null);
+  const toList = () => {
+    const row = side.current?.querySelector<HTMLElement>('[role=option][aria-selected=true]');
+    (row ?? region.current)?.focus({ preventScroll: true });
+  };
   const region = useRef<HTMLElement>(null);
   // What was copied, and whether it could be: gone as soon as the card is about something else.
   const [copied, setCopied] = useState<{ readonly text: string; readonly done: boolean }>();
 
   useLayoutEffect(() => {
     store.run();
-  }, [store]);
+    scriptsStore.run();
+  }, [store, scriptsStore]);
 
   const onFocusAsked = useEffectEvent(() => {
+    // A hook just added takes it to its place in the editor.
+    if (scriptsStore.snapshot().reveal) return;
     region.current?.focus({ preventScroll: true });
   });
   useLayoutEffect(() => {
@@ -61,7 +81,7 @@ export function FridaPane({ store, behind, focusRequest, history, onLeave }: Fri
     if (inside.current && el && document.activeElement === document.body) {
       el.focus({ preventScroll: true });
     }
-  }, [card.title, copy?.text]);
+  }, [card.title, copy?.text, scripts]);
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.nativeEvent.defaultPrevented) return;
@@ -109,6 +129,43 @@ export function FridaPane({ store, behind, focusRequest, history, onLeave }: Fri
           {card.title}
         </span>
       </div>
+      <div className={cx(styles.main)}>
+        <ScriptsSide
+          ref={side}
+          store={scriptsStore}
+          scripts={scripts}
+          device={card}
+          onRename={() => {
+            setRenaming(scriptsStore.snapshot().chosen);
+          }}
+          onOpen={() => {
+            editor.current?.focus();
+          }}
+        />
+        <div className={cx(styles.shown)}>
+          {scripts.refusal && (
+            <ProjectNotice
+              message={`${scripts.refusal.file}: ${whyRefused(scripts.refusal)}`}
+              onDismiss={() => {
+                scriptsStore.dismiss();
+              }}
+            />
+          )}
+          {script ? (
+            <ScriptView
+              key={script.state.id}
+              editor={editor}
+              store={scriptsStore}
+              item={script}
+              reveal={behind ? null : scripts.reveal}
+              renaming={renaming === script.state.id}
+              onRename={(on) => {
+                setRenaming(on ? script.state.id : null);
+                if (!on) toList();
+              }}
+              onLeave={toList}
+            />
+          ) : (
       <div className={cx(styles.scroll)}>
         <div className={cx(styles.card)}>
           {/* Always there, with its text changing: that is what is read out. */}
@@ -166,6 +223,9 @@ export function FridaPane({ store, behind, focusRequest, history, onLeave }: Fri
             {s.noJava}
           </p>
         )}
+      </div>
+          )}
+        </div>
       </div>
     </section>
   );

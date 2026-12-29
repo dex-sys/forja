@@ -149,12 +149,12 @@ function guideRules(): Record<string, Record<string, string>> {
  * The selection is drawn under the text, so the active line's background, on top of it, would hide
  * a selection inside that line: the editor says it has one, and the line is not marked then.
  */
-const selectionClass = EditorView.editorAttributes.of((view) =>
+export const selectionClass = EditorView.editorAttributes.of((view) =>
   view.state.selection.ranges.some((r) => !r.empty) ? { class: 'cm-has-selection' } : null,
 );
 
 /** The look of the code (design system §2): everything from the tokens. */
-const theme = EditorView.theme(
+export const theme = EditorView.theme(
   {
     '&': {
       height: '100%',

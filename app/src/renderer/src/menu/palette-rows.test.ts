@@ -37,7 +37,8 @@ describe('the rows of the command palette', () => {
   it('answer to other words', () => {
     expect(found('xref')[0]).toBe('usages');
     expect(found('cfg')).toEqual(['flow']);
-    expect(found('hook')).toEqual(['fridaHook']);
+    expect(found('hook')).toEqual(['fridaHook', 'addHook']);
+    expect(found('snippet')).toEqual(['fridaHook']);
   });
 
   it('answer to their names in the shortcuts sheet', () => {
