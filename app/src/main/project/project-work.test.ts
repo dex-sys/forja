@@ -6,11 +6,17 @@ import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileState, ProjectState } from '@shared/project';
 import { newProject, serializeProject, type ProjectFile, type UiWork } from '@shared/project-file';
+import { ApprovedScripts } from './approved-scripts';
 import { checkOpenable } from './open-file';
 import { ProjectFiles } from './project-files';
 import {
   parseCollectedArgs,
+  parseEnableArgs,
   parseMarksArgs,
+  parseScriptArgs,
+  parseScriptsArgs,
+  parseScriptTextArgs,
+  parseWriteScriptArgs,
   parseWorkArgs,
   ProjectWork,
   sha256Of,
@@ -139,6 +145,7 @@ describe('ProjectWork', () => {
     let onReopen: () => void = () => undefined;
     const work = new ProjectWork({
       files,
+      approved: new ApprovedScripts(join(dir, 'approved')),
       controller,
       dialogs,
       request,
@@ -1375,9 +1382,13 @@ describe('ProjectWork', () => {
       readFile(join(folder(path), 'scripts', file), 'utf8');
     const add = async (work: ProjectWork, file: string, text = file) => {
       const answer = await work.addScript((await session(work)).session, file, text);
-      if (!answer || !('script' in answer)) throw new Error(JSON.stringify(answer));
-      return answer;
+      if (!answer || !('script' in answer) || !('text' in answer.script)) {
+        throw new Error(JSON.stringify(answer));
+      }
+      return { script: answer.script };
     };
+    const names = async (work: ProjectWork) =>
+      ((await work.scripts((await session(work)).session)) ?? []).map((s) => s.file);
     const there = (path: string) => stat(path).then(() => true, () => false);
     const listed = (file: ProjectFile) =>
       (file.frida?.scripts ?? []).map((s) => (s as { file: string }).file);
@@ -1427,12 +1438,146 @@ describe('ProjectWork', () => {
       const { work } = setup();
       const path = await saved();
       await work.openPath(path);
-      const { script, stamp } = await add(work, 'a.js');
+      const { script } = await add(work, 'a.js');
+      const { stamp } = script;
       const { session: now } = await session(work);
-      expect(await work.writeScript(now, script.id, 'two', stamp)).toMatchObject({ script });
+      expect(await work.writeScript(now, script.id, 'two', stamp)).toMatchObject({
+        script: { id: script.id, text: 'two', approved: true },
+      });
       expect(await scriptAt(path, 'a.js')).toBe('two');
       expect(await work.writeScript(now, script.id, 'three', stamp)).toEqual({ refused: 'changed' });
       expect(await scriptAt(path, 'a.js')).toBe('two');
+    });
+
+    it('makes again one that was taken away, and not over another', async () => {
+      const { work } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      const { script } = await add(work, 'a.js');
+      const { session: now } = await session(work);
+      expect(await work.writeScript(now, script.id, 'x', null)).toEqual({ refused: 'changed' });
+      await rm(folder(path), { recursive: true });
+      expect(await work.writeScript(now, script.id, 'x', script.stamp)).toEqual({ refused: 'changed' });
+      expect(await work.writeScript(now, script.id, 'x', null)).toMatchObject({
+        script: { file: 'a.js', text: 'x', approved: true },
+      });
+      expect(await scriptAt(path, 'a.js')).toBe('x');
+    });
+
+    it('renames one, and not to the name of another', async () => {
+      const { work } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      const { script } = await add(work, 'a.js');
+      await add(work, 'b.js');
+      const { session: now } = await session(work);
+      expect(await work.renameScript(now, script.id, '../x.js')).toEqual({ refused: 'name' });
+      expect(await work.renameScript(now, script.id, 'B.js')).toEqual({ refused: 'taken' });
+      // One the project does not know, too.
+      await writeFile(join(folder(path), 'scripts', 'mine.js'), 'mine');
+      expect(await work.renameScript(now, script.id, 'mine.js')).toEqual({ refused: 'taken' });
+      expect(await scriptAt(path, 'mine.js')).toBe('mine');
+      expect(await work.renameScript(now, script.id, 'A.js')).toMatchObject({
+        script: { id: script.id, file: 'A.js', text: 'a.js', approved: true },
+      });
+      await work.settle('Quit anyway');
+      expect(listed(await onDisk(path))).toEqual(['A.js', 'b.js']);
+      expect(await there(join(folder(path), 'scripts', 'a.js'))).toBe(false);
+    });
+
+    it('deletes one and puts it back where it was, as it was', async () => {
+      const { work } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      await add(work, 'a.js');
+      const { script } = await add(work, 'b.js');
+      await add(work, 'c.js');
+      const { session: now } = await session(work);
+      await work.enableScript(now, script.id, false);
+      await work.removeScript(now, script.id);
+      expect(await names(work)).toEqual(['a.js', 'c.js']);
+      expect(await there(join(folder(path), 'scripts', 'b.js'))).toBe(false);
+      expect(await work.restoreScript(now, script.id)).toMatchObject({
+        script: { id: script.id, file: 'b.js', text: 'b.js', enabled: false, approved: true },
+      });
+      expect(await names(work)).toEqual(['a.js', 'b.js', 'c.js']);
+      expect(await work.restoreScript(now, script.id)).toEqual({ refused: 'changed' });
+      // Its name was taken meanwhile.
+      await work.removeScript(now, script.id);
+      await add(work, 'b.js', 'another');
+      expect(await work.restoreScript(now, script.id)).toMatchObject({ script: { file: 'b-2.js' } });
+      expect(await scriptAt(path, 'b.js')).toBe('another');
+    });
+
+    it('takes off the list one it cannot read, and leaves its file', async () => {
+      const { work } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      const { script } = await add(work, 'a.js');
+      const file = join(folder(path), 'scripts', 'a.js');
+      await writeFile(file, Buffer.from([0xff, 0xfe]));
+      const { session: now } = await session(work);
+      expect(await work.removeScript(now, script.id)).toMatchObject({ script: { problem: 'notText' } });
+      expect(await names(work)).toEqual([]);
+      expect(await there(file)).toBe(true);
+      expect(await work.restoreScript(now, script.id)).toMatchObject({ script: { problem: 'notText' } });
+      expect(await names(work)).toEqual(['a.js']);
+    });
+
+    it('asks to read what the user did not write, and again if it changes', async () => {
+      const { work } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      const { script } = await add(work, 'a.js', 'mine');
+      const { session: now } = await session(work);
+      const one = async () => {
+        const [only] = (await work.scripts(now)) ?? [];
+        if (!only || !('text' in only)) throw new Error('No script');
+        return only;
+      };
+      expect((await one()).approved).toBe(true);
+      const file = join(folder(path), 'scripts', 'a.js');
+      await writeFile(file, 'someone else’s');
+      const theirs = await one();
+      expect(theirs.approved).toBe(false);
+      // Changing a letter of it is not reading it.
+      await work.writeScript(now, script.id, 'someone else’s.', theirs.stamp);
+      expect((await one()).approved).toBe(false);
+      // What was read is what it says now, or nothing is approved.
+      expect(await work.approveScript(now, script.id, 'other')).toEqual({ refused: 'changed' });
+      expect((await one()).approved).toBe(false);
+      await work.approveScript(now, script.id, 'someone else’s.');
+      expect((await one()).approved).toBe(true);
+      await writeFile(file, 'changed again');
+      expect((await one()).approved).toBe(false);
+      // Deleting it and back does not approve it.
+      await work.removeScript(now, script.id);
+      expect(await work.restoreScript(now, script.id)).toMatchObject({ script: { approved: false } });
+      await writeFile(file, 'mine');
+      expect((await one()).approved).toBe(true);
+    });
+
+    it('does not quit with a script that could not be written without asking', async () => {
+      const t = setup();
+      const path = await saved();
+      await t.work.openPath(path);
+      const { script } = await add(t.work, 'a.js');
+      const { session: now } = await session(t.work);
+      await writeFile(join(folder(path), 'scripts', 'a.js'), 'theirs');
+      t.collects(() => void t.work.writeScript(now, script.id, 'mine', script.stamp));
+      expect(await t.work.settle('Quit anyway')).toBe(false);
+      expect(t.dialogs.giveUp).toHaveBeenCalledWith(
+        'a.js has changes that are not saved: another program changed it.',
+        'Quit anyway',
+      );
+      t.dialogs.giveUp.mockResolvedValue(true);
+      expect(await t.work.settle('Quit anyway')).toBe(true);
+      expect(await scriptAt(path, 'a.js')).toBe('theirs');
+      // Settled in the window: nothing to ask.
+      t.collects(() => undefined);
+      t.dialogs.giveUp.mockClear();
+      expect(await t.work.settle('Quit anyway')).toBe(true);
+      expect(t.dialogs.giveUp).not.toHaveBeenCalled();
     });
 
     it('takes them along with "Save as", and leaves none in the profile', async () => {
@@ -1602,5 +1747,29 @@ describe('the notes and bookmarks the window sends', () => {
       expect(() => parseMarksArgs(bad)).toThrow();
     }
   });
-});
 
+  it('takes of a script only what each channel says', () => {
+    const stamp = { mtimeMs: 1.5, size: 2 };
+    expect(parseScriptsArgs([1])).toEqual([1]);
+    expect(parseScriptArgs([1, 'a'])).toEqual([1, 'a']);
+    expect(parseScriptTextArgs([1, 'a', ''])).toEqual([1, 'a', '']);
+    expect(parseEnableArgs([1, 'a', false])).toEqual([1, 'a', false]);
+    expect(parseWriteScriptArgs([1, 'a', 'x', { ...stamp, path: '/x' }])).toEqual([1, 'a', 'x', stamp]);
+    expect(parseWriteScriptArgs([1, 'a', 'x', null])).toEqual([1, 'a', 'x', null]);
+    const long = 'x'.repeat(5 * 1024 * 1024);
+    for (const [parse, args] of [
+      [parseScriptsArgs, []],
+      [parseScriptsArgs, ['1']],
+      [parseScriptArgs, [1, '']],
+      [parseScriptArgs, [1, 'a', 'b']],
+      [parseScriptTextArgs, [1, 'a', null]],
+      [parseScriptTextArgs, [1, 'a', long]],
+      [parseEnableArgs, [1, 'a', 1]],
+      [parseWriteScriptArgs, [1, 'a', 'x']],
+      [parseWriteScriptArgs, [1, 'a', 'x', {}]],
+      [parseWriteScriptArgs, [1, 'a', 'x', { mtimeMs: '1', size: 2 }]],
+    ] as const) {
+      expect(() => parse(args)).toThrow();
+    }
+  });
+});

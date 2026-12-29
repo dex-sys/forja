@@ -55,6 +55,11 @@ import {
   parseWorkArgs,
   ProjectWork,
   type WorkDialogs,
+  parseEnableArgs,
+  parseScriptArgs,
+  parseScriptsArgs,
+  parseScriptTextArgs,
+  parseWriteScriptArgs,
 } from './project/project-work';
 import { displayFolder, RecentFiles, type RecentEntry } from './project/recents';
 import { writeReason } from './project/atomic-write';
@@ -87,6 +92,9 @@ import {
   parseStringsCancelArgs,
   StringsService,
 } from './project/strings-service';
+import { ApprovedScripts } from './project/approved-scripts';
+import { ScriptWatch } from './project/script-watch';
+import { ScriptChannels } from '@shared/scripts';
 import {
   NotesService,
   parseAnchorArgs,
@@ -473,6 +481,7 @@ function collectWork(): Promise<void> {
 
 // Its listener before the one that tells the window, so that the work is being loaded by then.
 const work = new ProjectWork({
+  approved: new ApprovedScripts(app.getPath('userData')),
   request: project.projectEngine.request,
   files: new ProjectFiles(join(app.getPath('userData'), 'projects')),
   controller: project,
@@ -483,8 +492,17 @@ const work = new ProjectWork({
   remember,
   onFileState: (state) => {
     broadcast(ProjectChannels.fileStateChanged, state);
+    followScripts();
   },
 });
+
+// Another program may write the scripts while the window is beside it (S5-05).
+const scriptWatch = new ScriptWatch(() => {
+  broadcast(ScriptChannels.changed);
+});
+function followScripts(): void {
+  void scriptWatch.follow(work.scriptsFolder);
+}
 
 function zoom(win: BrowserWindow, command: ZoomCommand): void {
   win.webContents.setZoomFactor(nextZoomFactor(win.webContents.getZoomFactor(), command));
@@ -650,6 +668,30 @@ handleFromApp(ProjectChannels.save, appUrl, noArgs, () => work.save());
 handleFromApp(ProjectChannels.saveAs, appUrl, noArgs, () => work.saveAs());
 handleFromApp(ProjectChannels.retrySave, appUrl, noArgs, () => work.retry());
 handleFromApp(ProjectChannels.importJadx, appUrl, noArgs, () => work.importJadx());
+handleFromApp(ScriptChannels.list, appUrl, parseScriptsArgs, (session) => work.scripts(session));
+handleFromApp(ScriptChannels.add, appUrl, parseScriptTextArgs, async (session, file, text) => {
+  const answer = await work.addScript(session, file, text);
+  followScripts(); // the first one makes the folder
+  return answer;
+});
+handleFromApp(ScriptChannels.write, appUrl, parseWriteScriptArgs, (session, id, text, stamp) =>
+  work.writeScript(session, id, text, stamp),
+);
+handleFromApp(ScriptChannels.rename, appUrl, parseScriptTextArgs, (session, id, file) =>
+  work.renameScript(session, id, file),
+);
+handleFromApp(ScriptChannels.enable, appUrl, parseEnableArgs, (session, id, enabled) =>
+  work.enableScript(session, id, enabled),
+);
+handleFromApp(ScriptChannels.approve, appUrl, parseScriptTextArgs, (session, id, text) =>
+  work.approveScript(session, id, text),
+);
+handleFromApp(ScriptChannels.remove, appUrl, parseScriptArgs, (session, id) =>
+  work.removeScript(session, id),
+);
+handleFromApp(ScriptChannels.restore, appUrl, parseScriptArgs, (session, id) =>
+  work.restoreScript(session, id),
+);
 handleFromApp(TreeChannels.children, appUrl, parseNodeIdArgs, (id) => tree.children(id));
 handleFromApp(TreeChannels.filter, appUrl, parseFilterArgs, (query) => tree.filter(query));
 handleFromApp(CodeChannels.classCode, appUrl, parseNodeIdArgs, (id) => code.classCode(id));

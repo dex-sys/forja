@@ -10,13 +10,8 @@ import {
   scriptKey,
   type Script,
 } from '@shared/project-file';
+import type { ScriptProblem, ScriptRead } from '@shared/scripts';
 import { stampOf, temporaryName, writeAtomic, writeReason, type Stamp } from './atomic-write';
-
-export type ScriptProblem = 'missing' | 'link' | 'tooLarge' | 'notText' | 'unreadable';
-
-export type ScriptRead =
-  | { readonly text: string; readonly stamp: Stamp }
-  | { readonly problem: ScriptProblem };
 
 export const GITIGNORE = `# What a session says may have passwords in it, and a patched APK can be made again.
 sessions/
@@ -29,7 +24,7 @@ export interface Modes {
 }
 
 export const folderOf = (projectPath: string): string => resolve(projectPath).replace(/\.json$/i, '');
-const scriptsIn = (folder: string) => join(folder, 'scripts');
+export const scriptsIn = (folder: string) => join(folder, 'scripts');
 
 const codeOf = (e: unknown) => (e instanceof Error && 'code' in e ? String(e.code) : '');
 export const exists = (path: string): Promise<boolean> =>
@@ -39,7 +34,7 @@ export const exists = (path: string): Promise<boolean> =>
   );
 
 /** What is wrong with the folder, or with that of its scripts; null if they can be used. */
-async function folderProblem(folder: string): Promise<ScriptProblem | null> {
+export async function folderProblem(folder: string): Promise<ScriptProblem | null> {
   for (const path of [folder, scriptsIn(folder)]) {
     try {
       const info = await fs.lstat(path);
@@ -127,20 +122,71 @@ export async function createScript(
   for (let n = 1; ; n++) {
     const name = n === 1 ? file : numbered(stem, n);
     if (names.has(scriptKey(name))) continue;
-    const path = join(scriptsIn(folder), name);
-    try {
-      // Takes the name; the text goes in whole or not at all.
-      await fs.writeFile(path, '', { flag: 'wx', mode: modes.file });
-    } catch (e) {
-      if (codeOf(e) === 'EEXIST') continue;
-      throw e;
-    }
-    try {
-      return { file: name, stamp: await writeAtomic(path, text) };
-    } catch (e) {
-      await fs.rm(path, { force: true }).catch(() => undefined);
-      throw e;
-    }
+    const stamp = await writeNew(join(scriptsIn(folder), name), text, modes);
+    if (stamp) return { file: name, stamp };
+  }
+}
+
+/** Null if there is something called so already. */
+async function writeNew(path: string, text: string, modes: Modes): Promise<Stamp | null> {
+  if (!(await takeName(path, modes))) return null;
+  try {
+    // The text goes in whole or not at all.
+    return await writeAtomic(path, text);
+  } catch (e) {
+    await fs.rm(path, { force: true }).catch(() => undefined);
+    throw e;
+  }
+}
+
+async function takeName(path: string, modes: Modes): Promise<boolean> {
+  try {
+    await fs.writeFile(path, '', { flag: 'wx', mode: modes.file });
+    return true;
+  } catch (e) {
+    if (codeOf(e) === 'EEXIST') return false;
+    throw e;
+  }
+}
+
+/** Writes a script of the project that is not there any more, with the name it had. */
+export async function writeAgain(
+  folder: string,
+  file: string,
+  text: string,
+  modes: Modes,
+): Promise<Stamp | 'changed'> {
+  if (!isScriptFile(file)) return 'changed';
+  await makeFolder(folder, modes);
+  return (await writeNew(join(scriptsIn(folder), file), text, modes)) ?? 'changed';
+}
+
+/** Nothing that is there is written over: `taken` then. */
+export async function renameScript(
+  folder: string,
+  from: string,
+  to: string,
+  modes: Modes,
+): Promise<'done' | 'taken' | 'changed'> {
+  if (!isScriptFile(from) || !isScriptFile(to) || (await folderProblem(folder))) return 'changed';
+  const old = join(scriptsIn(folder), from);
+  const path = join(scriptsIn(folder), to);
+  const info = await fs.lstat(old).catch(() => null);
+  if (!info?.isFile()) return 'changed';
+  if (!(await takeName(path, modes))) {
+    // Only its capitals change, where they make no difference: it is the same file.
+    const there = await fs.lstat(path).catch(() => null);
+    const same = scriptKey(from) === scriptKey(to) && there?.ino === info.ino && there.dev === info.dev;
+    if (!same) return 'taken';
+    await fs.rename(old, path);
+    return 'done';
+  }
+  try {
+    await fs.rename(old, path);
+    return 'done';
+  } catch (e) {
+    await fs.rm(path, { force: true }).catch(() => undefined);
+    throw e;
   }
 }
 
