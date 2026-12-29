@@ -7,12 +7,14 @@ export function Switch({
   label,
   describedBy,
   isSelected,
+  isDisabled = false,
   onChange,
 }: {
   readonly label: string;
   /** The id of the text that explains it. */
   readonly describedBy?: string;
   readonly isSelected: boolean;
+  readonly isDisabled?: boolean;
   readonly onChange: (on: boolean) => void;
 }) {
   return (
@@ -20,6 +22,7 @@ export function Switch({
       aria-label={label}
       {...(describedBy !== undefined && { 'aria-describedby': describedBy })}
       isSelected={isSelected}
+      isDisabled={isDisabled}
       onChange={onChange}
     >
       <SwitchButton className={cx(styles.switch)}>

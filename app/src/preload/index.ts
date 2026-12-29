@@ -47,6 +47,8 @@ import {
   type FridaApps,
   type FridaLive,
   type FridaPanelState,
+  type PatchAction,
+  type PatchState,
   type SavedOutput,
   type ScriptFunctions,
   type ServerAction,
@@ -307,6 +309,18 @@ const api = {
     /** To go on with what is written up to the caret: `script`, or null in the terminal's own place. */
     names: (script: string | null, before: string): Promise<readonly string[]> =>
       ipcRenderer.invoke(FridaChannels.names, script, before) as Promise<readonly string[]>,
+  },
+  /** Frida's gadget, put in a copy of the open APK (S5-08). */
+  patch: {
+    state: (): Promise<PatchState> => ipcRenderer.invoke(FridaChannels.patchState) as Promise<PatchState>,
+    look: (arch: string | null): Promise<void> =>
+      ipcRenderer.invoke(FridaChannels.patchLook, arch) as Promise<void>,
+    act: (action: PatchAction): Promise<void> =>
+      ipcRenderer.invoke(FridaChannels.patchAct, action) as Promise<void>,
+    onState: (listener: (state: PatchState) => void): (() => void) =>
+      subscribe(FridaChannels.patchChanged, (state) => {
+        listener(state as PatchState);
+      }),
   },
   /** The Frida scripts of the project (S5-05). `null`: another project opened. */
   scripts: {

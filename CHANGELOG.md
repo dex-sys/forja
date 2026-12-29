@@ -26,8 +26,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - **Forja arranca `frida-server`** (#153) en un emulador o en un móvil con root, y lo para con "Stop", al cerrar la pestaña o
   al salir; uno que no arrancó Forja no se toca. Usa el fichero que elijas o lo descarga de GitHub con un botón que dice qué,
   cuánto y de dónde, y comprueba su SHA-256. Escucha solo dentro del dispositivo. Si no puede, dice por qué: sin root, sin
-  permiso, otro procesador, otra versión, el puerto ocupado o sin red. Es la única vez que Forja sale a internet, y solo si
-  lo pides.
+  permiso, otro procesador, otra versión, el puerto ocupado o sin red. Forja solo sale a internet para esta descarga y la del
+  gadget, y solo si lo pides.
+- **Parchear el APK para usar Frida sin root** (#154), con el `objection` de tu equipo: "Patch the APK…", en el panel de
+  Frida, mete el gadget en una copia y te dice antes qué falta y qué cambia. El original no se toca. Solo da por bueno el
+  resultado si ve el gadget dentro y la firma es válida, aunque `objection` diga que ha ido bien. Puede hacer que la app
+  espere a Forja al abrirse y que acepte tus certificados. Las apps repartidas en varios APK aún no se pueden parchear.
 
 ## [0.4.1] - 2026-12-29
 

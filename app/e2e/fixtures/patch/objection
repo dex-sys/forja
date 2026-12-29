@@ -1,0 +1,66 @@
+#!/usr/bin/env node
+// In place of objection: it does with app.apk what $FORJA_FAKE_PATCH, a JSON file, says in `does`.
+//   good: a ZIP with the gadget and its configuration    lies: says so, and it has none
+//   slow: starts another program, and neither ends        fails: ends with an error
+const { spawnSync } = require('node:child_process');
+const { existsSync, readFileSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+
+const args = process.argv.slice(2);
+const after = (name) => args[args.indexOf(name) + 1];
+const { does = 'good' } = JSON.parse(readFileSync(process.env.FORJA_FAKE_PATCH, 'utf8'));
+writeFileSync(`${process.env.FORJA_FAKE_PATCH}.args`, JSON.stringify(args));
+const abi = after('-a');
+const kept = join(process.env.HOME, '.objection');
+if (JSON.parse(readFileSync(join(kept, 'gadget_versions'), 'utf8'))[`android_${abi}`] !== after('-V')) {
+  console.log('Downloading from: https://example.com');
+  process.exit(1);
+}
+
+/** A ZIP that keeps its files as they are. */
+function zip(files) {
+  const [parts, directory] = [[], []];
+  let at = 0;
+  for (const [name, data] of files) {
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt32LE(data.length, 20);
+    entry.writeUInt32LE(data.length, 24);
+    entry.writeUInt16LE(name.length, 28);
+    entry.writeUInt32LE(at, 42);
+    parts.push(local, Buffer.from(name), data);
+    directory.push(entry, Buffer.from(name));
+    at += 30 + name.length + data.length;
+  }
+  const list = Buffer.concat(directory);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(list.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, list, end]);
+}
+
+console.log(`Unpacking ${after('-s')}`);
+if (does === 'fails') {
+  console.log('\u001b[31mException: Unable to determine launchable activity\u001b[0m');
+  process.exit(1);
+}
+if (does === 'slow') spawnSync('sleep', ['300']);
+console.log('Rebuilding the APK with the frida-gadget loaded...');
+const gadget = readFileSync(join(kept, 'android', abi, 'libfrida-gadget.so'));
+const all = [
+  ['classes.dex', Buffer.from('dex')],
+  [`lib/${abi}/libfrida-gadget.so`, gadget],
+  [`lib/${abi}/libfrida-gadget.config.so`, readFileSync(after('-c'))],
+];
+if (!existsSync(after('-s'))) process.exit(1);
+console.log('Performing zipalign');
+writeFileSync('app.objection.apk', zip(does === 'lies' ? all.slice(0, 1) : all));
+console.log('Signed the new APK');

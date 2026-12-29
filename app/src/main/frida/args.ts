@@ -1,5 +1,14 @@
 // What the window may ask of a live session (S5-06), checked before anybody uses it.
-import { ATTACH_HOWS, MAX_TALK, SERVER_ACTIONS, type AttachHow, type ServerAction, type Talk } from '@shared/frida';
+import {
+  ATTACH_HOWS,
+  MAX_TALK,
+  SERVER_ACTIONS,
+  type AttachHow,
+  type PatchAction,
+  type ServerAction,
+  type Talk,
+} from '@shared/frida';
+import { MACHINES } from './gadget-file';
 
 const isName = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 300;
 
@@ -48,4 +57,23 @@ export function parseServerArgs(args: readonly unknown[]): [string, ServerAction
   const [device, action] = args;
   const known = SERVER_ACTIONS.find((a) => a === action);
   return args.length === 2 && isName(device) && known ? [device, known] : refuse();
+}
+
+/** The processor of the device on screen, if there is one. */
+export function parsePatchLookArgs(args: readonly unknown[]): [string | null] {
+  const [arch] = args;
+  return args.length === 1 && (arch === null || arch === '' || isName(arch)) ? [arch === '' ? null : arch] : refuse();
+}
+
+export function parsePatchArgs(args: readonly unknown[]): [PatchAction] {
+  const [asked] = args;
+  if (args.length !== 1 || typeof asked !== 'object' || asked === null) return refuse();
+  const { do: what, abi, wait, certificates } = asked as Readonly<Record<string, unknown>>;
+  if (what === 'cancel' || what === 'show') return [{ do: what }];
+  if (typeof abi !== 'string' || !Object.hasOwn(MACHINES, abi)) return refuse();
+  if (what === 'download' || what === 'choose') return [{ do: what, abi }];
+  if (what === 'start' && typeof wait === 'boolean' && typeof certificates === 'boolean') {
+    return [{ do: what, abi, wait, certificates }];
+  }
+  return refuse();
 }

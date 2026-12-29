@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+// In place of aapt: what it says of the APK is in $FORJA_FAKE_PATCH.
+const { readFileSync } = require('node:fs');
+const { badging, manifest = '' } = JSON.parse(readFileSync(process.env.FORJA_FAKE_PATCH, 'utf8'));
+if (badging === undefined) {
+  console.error('ERROR: dump failed because no AndroidManifest.xml found');
+  process.exit(1);
+}
+console.log(process.argv[3] === 'badging' ? badging : manifest);

@@ -1,5 +1,5 @@
 /** An adb and a Frida that are not real, and the tab that shows them (S5-03). */
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { axeSource, expect } from './helpers';
@@ -73,16 +73,23 @@ export async function openFrida(page: Page) {
   await expect(region(page)).toBeFocused();
 }
 
-export async function violations(page: Page): Promise<string[]> {
+/** Of the Frida tab, or of what is over it. */
+export async function violations(page: Page, where = 'section[aria-label="Frida"]'): Promise<string[]> {
   if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axeSource());
-  return page.evaluate(async () => {
+  return page.evaluate(async (at) => {
     const { axe } = window as unknown as {
       axe: { run(context: Element, options: object): Promise<{ violations: { id: string; nodes: { target: unknown }[] }[] }> };
     };
-    const found = await axe.run(document.querySelector('section[aria-label="Frida"]') ?? document.body, {
+    const found = await axe.run(document.querySelector(at) ?? document.body, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
       preload: false,
     });
     return found.violations.map((v) => `${v.id} ${JSON.stringify(v.nodes.map((n) => n.target))}`);
-  });
+  }, where);
+}
+
+/** Where a program is, past its links: java looks for the rest beside itself. */
+export function onPath(name: string): string {
+  const folder = (process.env.PATH ?? '').split(':').find((f) => existsSync(join(f, name)));
+  return folder ? realpathSync(join(folder, name)) : name;
 }

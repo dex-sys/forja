@@ -220,6 +220,8 @@ Arrancar y parar `frida-server` 17.31.1, con Android 14 `x86_64` y `su 0`:
   elegir un fichero.
 - **No usa el proxy del sistema.** Detrás de uno hay que elegir un fichero.
 
+**En un móvil sin root** (Samsung, Android 14) dice que no hay root y no copia nada.
+
 **Sin probar en un móvil de verdad:** `su -c` y `adb` como root. Solo están probados con un `adb` simulado, así que la
 historia sigue abierta.
 

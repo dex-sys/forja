@@ -29,3 +29,6 @@
   outline: var(--size-focus-width) solid var(--color-focus-ring);
   outline-offset: 1px;
 }
+.switch[data-disabled] {
+  opacity: 0.5;
+}

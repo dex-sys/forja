@@ -15,6 +15,7 @@ import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import type { FridaStore } from './frida-store';
 import { cardOf, deviceLabels, factsOf, serverPart, shownDevice } from './frida-view';
+import { PatchDialog } from './PatchDialog';
 import { ScriptsSide } from './ScriptsSide';
 import type { ScriptEditorHandle } from './ScriptEditor';
 import type { ScriptsStore } from './scripts-store';
@@ -51,6 +52,7 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
   const script = scripts.items.find((i) => i.state.id === scripts.chosen);
   // Whose name is being typed: another one on screen ends it.
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [patching, setPatching] = useState(false);
   const editor = useRef<ScriptEditorHandle>(null);
   const side = useRef<HTMLElement>(null);
   const toList = () => {
@@ -240,6 +242,15 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
                 {copy.what === 'path' ? s.copyPath : s.copy}
               </Button>
             )}
+            {panel.computer.state === 'ready' && (
+              <Button
+                onPress={() => {
+                  setPatching(true);
+                }}
+              >
+                {s.patch.open}
+              </Button>
+            )}
             {!card.busy && (
               <Button
                 onPress={() => {
@@ -315,6 +326,14 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
           )}
         </div>
       </div>
+      {patching && (
+        <PatchDialog
+          arch={device ? device.arch : null}
+          onClose={() => {
+            setPatching(false);
+          }}
+        />
+      )}
     </section>
   );
 }
