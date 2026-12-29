@@ -1171,7 +1171,7 @@ export function App() {
         const done = id === null ? await to.add(file, text) : ((await to.append(id, text)) ?? { id });
         if (!done) return;
         if ('refused' in done) {
-          to.dismiss();
+          to.dismissRefusal();
           say(`${strings.code.hook.notAdded(name)} ${whyRefused(done)}`);
         } else showFridaRef.current?.();
       };

@@ -20,13 +20,14 @@ interface ScriptViewProps {
   readonly item: ScriptItem;
   readonly reveal: ScriptsSnapshot['reveal'];
   readonly renaming: boolean;
-  /** `done`: the focus was in the name. */
   readonly onRename: (renaming: boolean) => void;
+  /** The name is done with the keyboard: the focus was in it. */
+  readonly onNamed: () => void;
   /** Esc in the editor. */
   readonly onLeave: () => void;
 }
 
-export function ScriptView({ editor, store, item, reveal, renaming, onRename, onLeave }: ScriptViewProps) {
+export function ScriptView({ editor, store, item, reveal, renaming, onRename, onNamed, onLeave }: ScriptViewProps) {
   const { state, draft, conflict, failed } = item;
   const { id, file } = state;
   const text = textOf(item);
@@ -41,8 +42,9 @@ export function ScriptView({ editor, store, item, reveal, renaming, onRename, on
               const refused = await store.rename(id, name);
               return refused && whyRefused(refused);
             }}
-            onDone={() => {
+            onDone={(left) => {
               onRename(false);
+              if (!left) onNamed();
             }}
           />
         ) : (
@@ -98,7 +100,7 @@ export function ScriptView({ editor, store, item, reveal, renaming, onRename, on
           <Button onPress={() => void store.remove(id)}>{s.removeMissing}</Button>
         </div>
       ) : (
-        <ScriptEditor ref={editor} store={store} id={id} text={text} reveal={reveal} onLeave={onLeave} />
+        <ScriptEditor ref={editor} store={store} id={id} file={file} text={text} reveal={reveal} onLeave={onLeave} />
       )}
     </div>
   );
@@ -126,12 +128,12 @@ function Decide({
 }
 
 function Conflict({ store, item }: { readonly store: ScriptsStore; readonly item: ScriptItem }) {
-  const { state } = item;
+  const { state, failed } = item;
   const c = s.conflict;
   const gone = 'problem' in state && state.problem === 'missing';
   const wrong = 'problem' in state && state.problem !== 'missing' ? state.problem : null;
   return (
-    <Decide title={wrong ? c.wrong(s.problems[wrong]) : gone ? c.gone : c.changed} text={wrong ? '' : c.text}>
+    <Decide title={wrong ? c.wrong(s.problems[wrong]) : gone ? c.gone : c.changed} text={failed ? s.notSaved(whyRefused(failed)) : wrong ? '' : c.text}>
       {!wrong && (
         <Button onPress={() => void store.keepMine(state.id)}>{gone ? c.again : c.mine}</Button>
       )}
@@ -154,12 +156,15 @@ function NameField({
   readonly file: string;
   /** Why it cannot be called so, or null once it is. */
   readonly onName: (name: string) => Promise<string | null>;
-  readonly onDone: () => void;
+  /** `left`: the focus went elsewhere, and stays there. */
+  readonly onDone: (left: boolean) => void;
 }) {
   const [name, setName] = useState(file);
   const [wrong, setWrong] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const over = useRef(false);
+  const taking = useRef(false);
+  const left = useRef(false);
   useEffect(() => {
     input.current?.focus();
     // The ending stays: only what comes before it is typed over.
@@ -168,13 +173,15 @@ function NameField({
   }, []);
   const done = () => {
     over.current = true;
-    onDone();
+    onDone(left.current);
   };
-  const take = async (leaving: boolean) => {
-    if (over.current) return;
+  const take = async () => {
+    if (over.current || taking.current) return;
+    taking.current = true;
     const why = name.trim() === '' || name === file ? null : await onName(fileOf(name));
+    taking.current = false;
     // Left with a name that cannot be, it keeps the one it had.
-    if (why === null || leaving) done();
+    if (why === null || left.current) done();
     else setWrong(why);
   };
   return (
@@ -191,9 +198,15 @@ function NameField({
         isInvalid={wrong !== null}
         errorMessage={wrong ?? undefined}
         spellCheck="false"
-        onBlur={() => void take(true)}
+        onFocus={() => {
+          left.current = false;
+        }}
+        onBlur={() => {
+          left.current = true;
+          void take();
+        }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') void take(false);
+          if (e.key === 'Enter') void take();
           else if (e.key === 'Escape') done();
           else {
             e.continuePropagation();

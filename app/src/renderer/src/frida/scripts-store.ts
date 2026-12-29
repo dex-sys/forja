@@ -89,6 +89,8 @@ export class ScriptsStore {
   };
   /** The editor of each, with its undo, for when it is on screen again. */
   readonly editors = new Map<string, unknown>();
+  /** What a script said before a hook that its editor, not made yet, is to add as one more step. */
+  readonly #starts = new Map<string, string>();
 
   /** `before`: that of the session before. The same project read again keeps what was typed. */
   constructor(session: number, api: ScriptsApi, before?: ScriptsStore) {
@@ -239,18 +241,18 @@ export class ScriptsStore {
   }
 
   /**
-   * All that is typed goes to its file, before the project is saved or goes. Main is told of those
-   * in conflict too, so that it does not go without asking: it refuses them.
+   * All that is typed goes to its file, before the project is saved or goes. Main is told of what
+   * has no file to go to now too, so that it does not go without asking: it refuses it.
    */
   async writeAll(): Promise<void> {
     await Promise.all(
       this.#state.items.map(async ({ state: { id } }) => {
         await this.write(id);
         const item = this.item(id);
-        if (!item?.conflict || item.draft === null) return;
-        await this.#answered(
-          this.#api.write(this.#session, id, item.draft, { mtimeMs: -1, size: -1 }),
-        );
+        if (!item) return;
+        const { draft, conflict, state } = item;
+        if (draft === null || (!conflict && 'stamp' in state)) return;
+        await this.#answered(this.#api.write(this.#session, id, draft, { mtimeMs: -1, size: -1 }));
       }),
     );
   }
@@ -267,7 +269,10 @@ export class ScriptsStore {
     this.#change(id, { conflict: false });
     await this.#send(id, draft, 'stamp' in state ? state.stamp : null);
     const now = this.item(id);
-    if (own && now && !now.conflict && 'approved' in now.state && now.state.text === draft) {
+    // It could not be made again: there is still a choice to make.
+    if (!now) return;
+    if (now.draft !== null && 'problem' in now.state) this.#change(id, { conflict: true });
+    if (own && !now.conflict && 'approved' in now.state && now.state.text === draft) {
       await this.approve(id, draft);
     }
   }
@@ -300,13 +305,26 @@ export class ScriptsStore {
     return answer;
   }
 
+  /** What the editor of `id` is made with; what it says now goes in after. */
+  startOf(id: string): string {
+    const item = this.item(id);
+    const start = this.#starts.get(id) ?? (item && textOf(item)) ?? '';
+    this.#starts.delete(id);
+    return start;
+  }
+
   /** The caret is there. */
   revealed(): void {
     this.#set({ reveal: null });
   }
 
-  dismiss(): void {
-    this.#set({ refusal: null, deleted: null });
+  dismissRefusal(): void {
+    this.#set({ refusal: null });
+  }
+
+  /** It is not offered back any more. */
+  forgetDeleted(): void {
+    this.#set({ deleted: null });
   }
 
   /** A new script, on screen from then on, with the caret at `at`; null if the project is gone. */
@@ -342,6 +360,7 @@ export class ScriptsStore {
     const before = item && !item.conflict ? textOf(item) : null;
     if (before === null) return this.#refuse(item?.state.file ?? '', { refused: 'changed' });
     const start = before.trim() === '' ? '' : `${plain(before).trimEnd()}\n\n`;
+    if (!this.editors.has(id)) this.#starts.set(id, before);
     this.choose(id);
     this.type(id, start + text);
     this.#set({ reveal: { id, at: start.length } });
@@ -355,8 +374,11 @@ export class ScriptsStore {
     const item = this.item(id);
     if (!item) return;
     // What is typed could not be written: deleting it would lose it for good.
-    if (item.draft !== null) return;
     const { file } = item.state;
+    if (item.draft !== null) {
+      this.#refuse(file, item.failed ?? { refused: 'changed' });
+      return;
+    }
     const at = this.#state.items.indexOf(item);
     const answer = await this.#answered(this.#api.remove(this.#session, id));
     if (!answer) return;

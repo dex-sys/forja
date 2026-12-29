@@ -48,6 +48,17 @@ export class ScriptWatch {
   /** An editor writes a file in several steps: once they are over. */
   #soon(): void {
     clearTimeout(this.#timer);
-    this.#timer = setTimeout(this.#changed, QUIET_MS);
+    this.#timer = setTimeout(() => void this.#tell(), QUIET_MS);
+  }
+
+  /**
+   * Watched anew each time: if the folder was deleted and made again, the watch stays on the old one
+   * and says nothing. Told after, so that what is written meanwhile is read.
+   */
+  async #tell(): Promise<void> {
+    const folder = this.#folder;
+    this.stop();
+    await this.follow(folder);
+    if (folder === this.#folder) this.#changed();
   }
 }

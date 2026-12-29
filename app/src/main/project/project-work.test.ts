@@ -1459,7 +1459,8 @@ describe('ProjectWork', () => {
       await rm(folder(path), { recursive: true });
       expect(await work.writeScript(now, script.id, 'x', script.stamp)).toEqual({ refused: 'changed' });
       expect(await work.writeScript(now, script.id, 'x', null)).toMatchObject({
-        script: { file: 'a.js', text: 'x', approved: true },
+        // The window says so, if the user wrote it.
+        script: { file: 'a.js', text: 'x', approved: false },
       });
       expect(await scriptAt(path, 'a.js')).toBe('x');
     });
@@ -1573,6 +1574,15 @@ describe('ProjectWork', () => {
       t.dialogs.giveUp.mockResolvedValue(true);
       expect(await t.work.settle('Quit anyway')).toBe(true);
       expect(await scriptAt(path, 'a.js')).toBe('theirs');
+      // Opening another project settles twice, and asks once; another open asks again.
+      const other = join(dir, 'other.forja.json');
+      await writeFile(other, await readFile(path));
+      for (const times of [1, 2]) {
+        t.dialogs.giveUp.mockClear();
+        t.dialogs.giveUp.mockResolvedValue(times === 2);
+        await t.work.openPath(other);
+        expect(t.dialogs.giveUp).toHaveBeenCalledOnce();
+      }
       // Settled in the window: nothing to ask.
       t.collects(() => undefined);
       t.dialogs.giveUp.mockClear();
@@ -1757,6 +1767,8 @@ describe('the notes and bookmarks the window sends', () => {
     expect(parseWriteScriptArgs([1, 'a', 'x', { ...stamp, path: '/x' }])).toEqual([1, 'a', 'x', stamp]);
     expect(parseWriteScriptArgs([1, 'a', 'x', null])).toEqual([1, 'a', 'x', null]);
     const long = 'x'.repeat(5 * 1024 * 1024);
+    // Refused later, once it is known that there is something not saved.
+    expect(parseWriteScriptArgs([1, 'a', long, null])).toEqual([1, 'a', long, null]);
     for (const [parse, args] of [
       [parseScriptsArgs, []],
       [parseScriptsArgs, ['1']],
@@ -1766,6 +1778,7 @@ describe('the notes and bookmarks the window sends', () => {
       [parseScriptTextArgs, [1, 'a', long]],
       [parseEnableArgs, [1, 'a', 1]],
       [parseWriteScriptArgs, [1, 'a', 'x']],
+      [parseWriteScriptArgs, [1, 'a', null, null]],
       [parseWriteScriptArgs, [1, 'a', 'x', {}]],
       [parseWriteScriptArgs, [1, 'a', 'x', { mtimeMs: '1', size: 2 }]],
     ] as const) {

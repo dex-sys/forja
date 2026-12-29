@@ -218,6 +218,8 @@ export class ProjectWork {
   #filing: Promise<unknown> = Promise.resolve();
   /** The scripts whose last write was refused, and why: asked about before anything loses them. */
   readonly #unwritten = new Map<string, string>();
+  /** What the user let go of, to not ask twice in one open. */
+  #letGo = '';
   readonly #removed = new Map<string, Removed>();
   /** Counts the changes between open and not: a load that one overtakes is dropped. */
   #generation = 0;
@@ -480,7 +482,8 @@ export class ProjectWork {
 
   /**
    * What the user wrote in a script, unless its file is not the one of `stamp` any more; null: it is
-   * not there, and is made again. What was approved goes on so; what was not still has to be read.
+   * not there, and is made again. What was approved goes on so; what was not still has to be read,
+   * as what is made again: nobody knows here what it came from.
    */
   async writeScript(
     session: number,
@@ -494,7 +497,7 @@ export class ProjectWork {
       const { approved: known } = this.#deps;
       if (Buffer.byteLength(text) > MAX_SCRIPT_BYTES) return { refused: 'tooLarge' };
       const { folder, modes } = await this.#scriptsFolder(now.saver.path);
-      let approved = true;
+      let approved = false;
       let written;
       if (stamp) {
         const before = await this.#stateOf(now, script);
@@ -844,7 +847,11 @@ export class ProjectWork {
         return await this.#deps.dialogs.giveUp('Writing it took too long.', choice);
       }
       const unwritten = [...this.#unwritten.values()].join('\n');
-      if (unwritten && !(await this.#deps.dialogs.giveUp(unwritten, choice))) return false;
+      const asked = `${choice} ${String(this.#turn)} ${unwritten}`;
+      if (unwritten && asked !== this.#letGo) {
+        if (!(await this.#deps.dialogs.giveUp(unwritten, choice))) return false;
+        this.#letGo = asked;
+      }
       // A rename under way is part of what there is to save.
       const renamed = await this.#renamed();
       const saved = await this.#flushed(now, choice);
@@ -1424,7 +1431,10 @@ export function parseWriteScriptArgs(
   args: readonly unknown[],
 ): [number, string, string, ScriptStamp | null] {
   const [session, id, text, stamp] = args;
-  if (args.length !== 4 || !isSession(session) || !isId(id) || !isShort(text)) return refuseScript();
+  // Of any length: `writeScript` refuses it and remembers it, or it would be lost without a question.
+  if (args.length !== 4 || !isSession(session) || !isId(id) || typeof text !== 'string') {
+    return refuseScript();
+  }
   if (stamp === null) return [session, id, text, null];
   if (typeof stamp !== 'object' || !('mtimeMs' in stamp) || !('size' in stamp)) return refuseScript();
   const { mtimeMs, size } = stamp;

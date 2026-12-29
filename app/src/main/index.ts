@@ -668,7 +668,10 @@ handleFromApp(ProjectChannels.save, appUrl, noArgs, () => work.save());
 handleFromApp(ProjectChannels.saveAs, appUrl, noArgs, () => work.saveAs());
 handleFromApp(ProjectChannels.retrySave, appUrl, noArgs, () => work.retry());
 handleFromApp(ProjectChannels.importJadx, appUrl, noArgs, () => work.importJadx());
-handleFromApp(ScriptChannels.list, appUrl, parseScriptsArgs, (session) => work.scripts(session));
+handleFromApp(ScriptChannels.list, appUrl, parseScriptsArgs, (session) => {
+  followScripts(); // their folder may be there now
+  return work.scripts(session);
+});
 handleFromApp(ScriptChannels.add, appUrl, parseScriptTextArgs, async (session, file, text) => {
   const answer = await work.addScript(session, file, text);
   followScripts(); // the first one makes the folder

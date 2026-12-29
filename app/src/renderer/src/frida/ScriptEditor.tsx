@@ -39,13 +39,14 @@ interface ScriptEditorProps {
   readonly ref?: Ref<ScriptEditorHandle>;
   readonly store: ScriptsStore;
   readonly id: string;
+  readonly file: string;
   readonly text: string;
   readonly reveal: { readonly id: string; readonly at: number } | null;
   /** Esc. */
   readonly onLeave: () => void;
 }
 
-export function ScriptEditor({ ref, store, id, text, reveal, onLeave }: ScriptEditorProps) {
+export function ScriptEditor({ ref, store, id, file, text, reveal, onLeave }: ScriptEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const leave = useRef(onLeave);
@@ -94,10 +95,10 @@ export function ScriptEditor({ ref, store, id, text, reveal, onLeave }: ScriptEd
       }),
     ];
     const kept = store.editors.get(id);
-    const item = store.item(id);
+    const start = store.startOf(id);
     const state = kept
       ? EditorState.fromJSON(kept, { extensions }, KEPT)
-      : EditorState.create({ doc: (item && textOf(item)) ?? '', extensions });
+      : EditorState.create({ doc: start, extensions });
     const created = new EditorView({ parent: root, root, state });
     const onBlur = () => void store.write(id);
     created.contentDOM.addEventListener('blur', onBlur);
@@ -115,6 +116,11 @@ export function ScriptEditor({ ref, store, id, text, reveal, onLeave }: ScriptEd
       view.current = null;
     };
   }, [store, id]);
+
+  // Its name is asked for at each update.
+  useEffect(() => {
+    view.current?.dispatch({});
+  }, [file]);
 
   // From another program, or a hook added: what is typed is what the store has already.
   useLayoutEffect(() => {

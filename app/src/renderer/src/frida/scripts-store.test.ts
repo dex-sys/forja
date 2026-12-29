@@ -40,7 +40,7 @@ class Disk implements ScriptsApi {
     if (!f || (stamp === null ? f.text !== null : f.at !== stamp.mtimeMs)) {
       return { refused: 'changed' as const };
     }
-    if (f.text === null || this.approved.has(f.text)) this.approved.add(text);
+    if (f.text !== null && this.approved.has(f.text)) this.approved.add(text);
     this.files.set(id, { ...f, text, at: ++this.#clock });
     return { script: this.#state(id) };
   };
@@ -191,6 +191,36 @@ describe('the scripts in the window', () => {
     expect(store.item('a')).toMatchObject({ conflict: true, state: { problem: 'missing' } });
     await store.keepMine('a');
     expect(at('a')).toBe('mine');
+    expect(store.item('a')).toMatchObject({ state: { approved: true } });
+  });
+
+  it('does not approve one of another by making it again', async () => {
+    disk.put('a', 'theirs', false);
+    disk.changed();
+    await settled();
+    store.type('a', 'theirs!');
+    disk.put('a', null);
+    disk.changed();
+    await settled();
+    await store.keepMine('a');
+    expect(store.item('a')).toMatchObject({ state: { text: 'theirs!', approved: false } });
+  });
+
+  it('goes on asking when it could not be made again, and tells main', async () => {
+    store.type('a', 'mine');
+    disk.put('a', null);
+    disk.changed();
+    await settled();
+    disk.full = true;
+    await store.keepMine('a');
+    expect(store.item('a')).toMatchObject({
+      draft: 'mine',
+      conflict: true,
+      failed: { detail: 'The disk is full.' },
+    });
+    disk.writes.length = 0;
+    await store.writeAll();
+    expect(disk.writes).toEqual(['mine']);
   });
 
   it('tells main of a conflict before the project goes', async () => {
@@ -233,6 +263,7 @@ describe('the scripts in the window', () => {
     expect(store.item('a')).toMatchObject({ draft: 'mine', failed: { detail: 'The disk is full.' } });
     await store.remove('a');
     expect(disk.files.has('a')).toBe(true);
+    expect(store.snapshot().refusal).toMatchObject({ file: 'a.js', detail: 'The disk is full.' });
     disk.full = false;
     await store.writeAll();
     expect(store.item('a')).toMatchObject({ draft: null, failed: null });
@@ -295,6 +326,24 @@ describe('the scripts in the window', () => {
     expect(last.item('b')).toMatchObject({ state: { text: 'other', approved: true } });
     last.close();
     expect(new ScriptsStore(4, disk, last).inherits).toBe(false);
+  });
+
+  it('still offers a deleted one when the error of putting it back is closed', async () => {
+    await store.remove('a');
+    disk.restore = () => Promise.resolve({ refused: 'changed' as const });
+    store.undoRemove();
+    await settled();
+    expect(store.snapshot().refusal).not.toBeNull();
+    store.dismissRefusal();
+    expect(store.snapshot()).toMatchObject({ refusal: null, deleted: { id: 'a' } });
+    store.forgetDeleted();
+    expect(store.snapshot().deleted).toBeNull();
+  });
+
+  it('makes an editor with what there was before the hook', async () => {
+    await store.append('a', 'hook();\n');
+    expect(store.startOf('a')).toBe('one');
+    expect(store.startOf('a')).toBe('one\n\nhook();\n');
   });
 
   it('makes, renames and turns off', async () => {

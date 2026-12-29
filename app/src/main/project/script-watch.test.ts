@@ -34,6 +34,20 @@ describe('watching the scripts', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  it('goes on with a folder deleted and made again', async () => {
+    await make('a');
+    await watch.follow(join(dir, 'a'));
+    await fs.rm(join(dir, 'a', 'scripts'), { recursive: true });
+    await make('a');
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalledTimes(1);
+    }, 5000);
+    await fs.writeFile(join(dir, 'a', 'scripts', 'x.js'), '1');
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalledTimes(2);
+    }, 5000);
+  });
+
   it('starts once the folder is there, and does not follow a link', async () => {
     await watch.follow(join(dir, 'a'));
     await make('a');

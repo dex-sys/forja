@@ -87,6 +87,8 @@ export function ScriptsSide({ ref, store, scripts, device, onRename, onOpen }: S
           items={items.map((item) => ({ id: item.state.id, item }))}
           selectionMode="single"
           selectionBehavior="replace"
+          // Esc is of the pane: it goes to the tree.
+          escapeKeyBehavior="none"
           selectedKeys={chosen === null ? [] : [chosen]}
           onSelectionChange={(keys) => {
             const [id] = keys === 'all' ? [] : keys;
@@ -124,7 +126,7 @@ export function ScriptsSide({ ref, store, scripts, device, onRename, onOpen }: S
             <IconButton
               label={s.dismiss}
               onPress={() => {
-                store.dismiss();
+                store.forgetDeleted();
               }}
             >
               <X {...iconProps} />

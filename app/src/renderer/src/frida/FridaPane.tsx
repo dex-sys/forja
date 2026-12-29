@@ -81,7 +81,7 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
     if (inside.current && el && document.activeElement === document.body) {
       el.focus({ preventScroll: true });
     }
-  }, [card.title, copy?.text, scripts]);
+  }, [card.title, copy?.text, scripts, renaming]);
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.nativeEvent.defaultPrevented) return;
@@ -147,7 +147,7 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
             <ProjectNotice
               message={`${scripts.refusal.file}: ${whyRefused(scripts.refusal)}`}
               onDismiss={() => {
-                scriptsStore.dismiss();
+                scriptsStore.dismissRefusal();
               }}
             />
           )}
@@ -161,8 +161,8 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
               renaming={renaming === script.state.id}
               onRename={(on) => {
                 setRenaming(on ? script.state.id : null);
-                if (!on) toList();
               }}
+              onNamed={toList}
               onLeave={toList}
             />
           ) : (

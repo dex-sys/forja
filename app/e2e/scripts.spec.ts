@@ -53,9 +53,12 @@ test('makes a script, edits it, renames it, deletes it and puts it back', async 
   await page.keyboard.press('Control+Shift+Z');
   await expect.poll(() => read(folder, 'accept-any-pin.js')).toContain('login.PinCheck');
 
-  // Out of the editor with Esc, to its row; F2 there.
+  // Out of the editor with Esc, to its row, and to the tree.
   await page.keyboard.press('Escape');
   await expect(row(page, 'accept-any-pin.js')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(region(page).locator(':focus')).toHaveCount(0);
+  await row(page, 'accept-any-pin.js').click();
   await page.keyboard.press('F2');
   await expect(nameField(page)).toBeFocused();
   await page.keyboard.type('a/b');
@@ -67,6 +70,18 @@ test('makes a script, edits it, renames it, deletes it and puts it back', async 
   await page.keyboard.press('Enter');
   await expect(rows(page)).toHaveText(['pin.js']);
   expect(readdirSync(folder)).toEqual(['pin.js']);
+
+  // A name left by going to the editor: the keys stay there.
+  await button(page, 'Rename').click();
+  await page.keyboard.type('login');
+  await editor(page, 'pin.js').click();
+  await expect(rows(page)).toHaveText(['login.js']);
+  await expect(editor(page, 'login.js')).toBeFocused();
+  await row(page, 'login.js').click();
+  await page.keyboard.press('F2');
+  await page.keyboard.type('pin');
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'pin.js')).toBeFocused();
 
   await region(page).getByRole('switch', { name: 'Load when attached' }).press('Space');
   await expect(row(page, 'pin.js')).toContainText('Off');
@@ -125,6 +140,21 @@ test('adds the hook of a method to a new script, and to one that is there', asyn
   await expect.poll(() => read(folder, 'Greeter-greet.js')).toBe(`${one.trimEnd()}\n\n${one}`);
   // As if typed.
   await page.keyboard.press('Control+z');
+  await expect.poll(() => read(folder, 'Greeter-greet.js')).toBe(one);
+  await app.close();
+
+  // Also in one that has not been on screen since the project was opened.
+  const again = await launch({ home, file: join(home, 'login.forja.json'), env: phone.env });
+  await projectOpen(again.page);
+  const code2 = code(again.page, 'Greeter.java');
+  await caretIn(code2, 'greet');
+  await again.page.keyboard.press('Control+Shift+P');
+  await again.page.keyboard.type('add frida hook');
+  await again.page.keyboard.press('Enter');
+  await again.page.getByRole('option', { name: 'Greeter-greet.js' }).click();
+  await expect(editor(again.page, 'Greeter-greet.js')).toBeFocused();
+  await expect.poll(() => read(folder, 'Greeter-greet.js')).toBe(`${one.trimEnd()}\n\n${one}`);
+  await again.page.keyboard.press('Control+z');
   await expect.poll(() => read(folder, 'Greeter-greet.js')).toBe(one);
 });
 
