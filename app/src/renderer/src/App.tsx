@@ -1,11 +1,13 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from 'react';
 import { TabPanel } from 'react-aria-components';
 import type { TracePlaceResult, UsagePlace } from '@shared/protocol';
@@ -120,6 +122,7 @@ import { AppHeader } from './shell/AppHeader';
 import { Shell } from './shell/Shell';
 import { cx } from './ui/cx';
 import { deepActiveElement } from './ui/focus';
+import { useFocusBack } from './ui/useFocusBack';
 import { StatusBar } from './StatusBar';
 import { strings } from './strings';
 import { MenuBar, type MenuBarState } from './menu/MenuBar';
@@ -190,6 +193,15 @@ function BookmarkSaid({
   // Of the renames too (S3-01): anything done, undone or redone takes it away.
   const edits = useSyncExternalStore(store?.subscribe ?? noStore, () => store?.snapshot().edits);
   return said !== null && said.of === edits ? said.text : null;
+}
+
+/** A notice over the work: dismissed with the keyboard, the focus goes back where it was. */
+function NoticeRow({ children }: { readonly children: ReactNode }) {
+  return (
+    <div ref={useFocusBack()} className={styles.notice}>
+      {children}
+    </div>
+  );
 }
 
 /** A search over the app's own calls, for one project (S2-07). */
@@ -459,8 +471,13 @@ export function App() {
     });
   }
   // Back where the user was, in the code (S3-03): the pane holds the focus until it is there.
+  // Without a tab, in the tree, if the screen of opening left the focus nowhere (#198).
+  const onRestored = useEffectEvent(() => {
+    if (tabs && activeTab(tabs.set)) codePane.current?.focus();
+    else if (!deepActiveElement()) tree.current?.focus(undefined);
+  });
   useEffect(() => {
-    if (restored !== null) codePane.current?.focus();
+    if (restored !== null) onRestored();
   }, [restored]);
   // The tabs were saved with the names of then: jadx may give others now (S3-07).
   const restoredTabs = useRef<readonly string[]>([]);
@@ -724,6 +741,7 @@ export function App() {
         changeTabs((set) => closeTab(set, id));
         if (!next) {
           if (searchHere.open) focusSearch('restore');
+          else tree.current?.focus(undefined);
           return;
         }
         record(visit(historyHere, here, { node: next.node, target: next.target }));
@@ -782,9 +800,15 @@ export function App() {
         setUsages(undefined);
         setMarksOpen({ project: projectKey, side });
       };
+      /** To the work a panel is of: the strings table, the code, or the tree without a tab. */
+      const focusWork = () => {
+        if (table) tablePane.current?.focus();
+        else if (active) codePane.current?.focus();
+        else tree.current?.focus(undefined);
+      };
       const closePanel = () => {
         setMarksOpen(null);
-        codePane.current?.focus();
+        focusWork();
       };
       /** Its shortcut: a second time closes it; one panel at a time. */
       const togglePanel = (side: MarksSide) => {
@@ -1149,7 +1173,7 @@ export function App() {
           const inPanel = document.activeElement?.closest('[data-usages]') != null;
           setUsages(undefined);
           setMarksOpen(null);
-          if (inPanel) (table ? tablePane : codePane).current?.focus();
+          if (inPanel) focusWork();
           return true;
         },
         notes: () => togglePanel('notes'),
@@ -1306,17 +1330,17 @@ export function App() {
               {projectFile.notices
                 .filter((n) => !noticed.has(n.id))
                 .map((n) => (
-                  <div key={n.id} className={styles.notice}>
+                  <NoticeRow key={n.id}>
                     <ProjectNotice
                       message={n.text}
                       onDismiss={() => {
                         setNoticed((ids) => new Set([...ids, n.id]));
                       }}
                     />
-                  </div>
+                  </NoticeRow>
                 ))}
               {reactNative && projectFile.session !== rnNoticed && (
-                <div className={styles.notice}>
+                <NoticeRow>
                   <ReactNativeNotice
                     app={reactNative}
                     onOpen={openBundle}
@@ -1324,17 +1348,17 @@ export function App() {
                       setRnNoticed(projectFile.session);
                     }}
                   />
-                </div>
+                </NoticeRow>
               )}
               {failure && refusal !== dismissed && (
-                <div className={styles.notice}>
+                <NoticeRow>
                   <FailureNotice
                     failure={failure}
                     onDismiss={() => {
                       setDismissed(refusal);
                     }}
                   />
-                </div>
+                </NoticeRow>
               )}
             </>
           }
@@ -1675,9 +1699,7 @@ export function App() {
                       side={panelShown}
                       onSide={showPanel}
                       onOpen={openFromPanel}
-                      onLeave={() => {
-                        codePane.current?.focus();
-                      }}
+                      onLeave={focusWork}
                       onClose={closePanel}
                     />
                   ) : (
@@ -1691,12 +1713,10 @@ export function App() {
                         onOpenSmali={(classId, nodeId) => {
                           void openSmaliUse(classId, nodeId);
                         }}
-                        onLeave={() => {
-                          (table ? tablePane : codePane).current?.focus();
-                        }}
+                        onLeave={focusWork}
                         onClose={() => {
                           setUsages(undefined);
-                          (table ? tablePane : codePane).current?.focus();
+                          focusWork();
                         }}
                         onSearchEverywhere={() => {
                           setUsages({ project: projectKey, request: { ...usagesHere, everywhere: true } });

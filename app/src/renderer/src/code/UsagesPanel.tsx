@@ -18,6 +18,7 @@ import { cx, iconProps } from '../ui/cx';
 import { isGlyphKind, KindGlyph, type GlyphKind } from '../ui/KindGlyph';
 import { OddName } from '../ui/OddName';
 import { treeClass } from '../ui/TreeRow';
+import { useHandOffFocus } from '../ui/useHandOffFocus';
 import { countPlaces, type UsageGroup, type UsagesRequest } from './usages';
 import { GroupContent, PlaceContent, RESULT_LAYOUT } from './ResultRows';
 import styles from './UsagesPanel.module.css';
@@ -130,7 +131,8 @@ export function UsagesPanel({
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [hasRows]);
+    // Also when Stop goes away with the focus, which the panel takes.
+  }, [hasRows, running]);
 
   const total = countPlaces(groups);
   let status: string;
@@ -185,19 +187,15 @@ export function UsagesPanel({
             <OddName text={target.name} />
           </span>
         </h2>
-        <p className={cx(styles.status)} role="status">
+        {/* It changes with each class: shown, and announced only at the ends (#198). */}
+        <p className={cx(styles.status)} aria-hidden="true">
           {status}
         </p>
+        <p className="visually-hidden" role="status">
+          {running ? strings.usages.starting : status}
+        </p>
         <div className={cx(styles.actions)}>
-          {running && (
-            <Button
-              onPress={() => {
-                usages.stop();
-              }}
-            >
-              {strings.usages.stop}
-            </Button>
-          )}
+          {running && <StopButton onStop={usages.stop} />}
           <AriaButton className={cx(styles.close)} aria-label={strings.usages.close} onPress={onClose}>
             <X {...iconProps} size={14} />
           </AriaButton>
@@ -238,6 +236,17 @@ export function UsagesPanel({
         </Virtualizer>
       )}
     </section>
+  );
+}
+
+/** Stops the search. It goes with it, and the focus it may have goes to the panel (#198). */
+function StopButton({ onStop }: { readonly onStop: () => void }) {
+  const box = useRef<HTMLSpanElement>(null);
+  useHandOffFocus(box);
+  return (
+    <span ref={box}>
+      <Button onPress={onStop}>{strings.usages.stop}</Button>
+    </span>
   );
 }
 

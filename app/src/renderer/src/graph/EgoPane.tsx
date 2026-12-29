@@ -209,6 +209,8 @@ export function EgoPane({
             isDisabled={!state.canUndo}
             onPress={() => {
               store.undo();
+              // On its last step the button is off, and would lose the focus (#198).
+              if (!store.snapshot().canUndo) canvas.current?.focus();
             }}
           >
             <Undo2 {...iconProps} />
@@ -219,6 +221,7 @@ export function EgoPane({
             isDisabled={!state.canRedo}
             onPress={() => {
               store.redo();
+              if (!store.snapshot().canRedo) canvas.current?.focus();
             }}
           >
             <Redo2 {...iconProps} />

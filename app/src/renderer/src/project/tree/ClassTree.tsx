@@ -259,7 +259,8 @@ function focusWhenReady(
     const row = id ? tree.querySelector<HTMLElement>(`${ITEM_ROW}[data-key="${CSS.escape(id)}"]`) : null;
     const ready = tree.querySelector('[role=row]') !== null;
     if (row) row.focus();
-    else if (!id && ready) tree.focus();
+    // Not the tree itself: React Aria would select the row it picks, and nobody chose one (#198).
+    else if (!id && ready) focusInstead(tree, false);
     else if (id && waitForRow && isFilling()) {
       waited = true;
       frame = requestAnimationFrame(attempt);
@@ -946,6 +947,10 @@ function FilterStatus({ filter }: { readonly filter: ReturnType<typeof useTreeFi
       aria-live="polite"
     >
       {text}
+      {/* The tree says it on screen (#198). */}
+      {answer?.result?.matches === 0 && (
+        <span className="visually-hidden">{strings.tree.noMatches(answer.query)}</span>
+      )}
     </p>
   );
 }

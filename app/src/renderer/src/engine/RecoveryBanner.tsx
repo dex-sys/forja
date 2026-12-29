@@ -1,16 +1,14 @@
 // The open project without its engine (S3-11): what happened, "Restart engine" and, while the
 // APK is opened again, how far it is. The project stays on screen under it.
 import { TriangleAlert } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
 import type { EngineStop, ProjectState } from '@shared/project';
 import { formatElapsed } from '../format';
 import { useElapsed } from '../project/Opening';
-import { areaOf } from '../shortcuts/useAreaKeys';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { iconProps } from '../ui/cx';
-import { deepActiveElement, focusBack } from '../ui/focus';
 import { NamedIn } from '../ui/OddName';
+import { useFocusBack } from '../ui/useFocusBack';
 import styles from './EngineBanner.module.css';
 
 const s = strings.engine;
@@ -18,36 +16,6 @@ const s = strings.engine;
 const TOLD_FROM = 3;
 
 type OpenState = Extract<ProjectState, { kind: 'open' }>;
-
-/** Whether the user works there: the menu, the status bar and this banner only pass through. */
-function isPlace(el: Element | null): el is HTMLElement {
-  const area = areaOf(el)?.dataset.area;
-  return area !== undefined && area !== 'menu' && area !== 'status' && area !== 'banner';
-}
-
-/** The focus goes back to where it was once the banner, which may hold it, goes. */
-function useFocusBack() {
-  const banner = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const node = banner.current;
-    const at = deepActiveElement();
-    let home = isPlace(at) ? at : null;
-    const onFocus = (e: FocusEvent) => {
-      const el = e.composedPath()[0];
-      if (el instanceof HTMLElement && isPlace(el)) home = el;
-    };
-    document.addEventListener('focusin', onFocus, true);
-    return () => {
-      document.removeEventListener('focusin', onFocus, true);
-      if (!node?.contains(document.activeElement)) return;
-      const to = home?.isConnected
-        ? home
-        : document.querySelector<HTMLElement>('[role=tab][aria-selected=true]');
-      if (to) focusBack(to);
-    };
-  }, []);
-  return banner;
-}
 
 function Stopped({ name, stop }: { readonly name: string; readonly stop: EngineStop }) {
   const { exit, crashes, outOfMemoryMb, problem } = stop;
