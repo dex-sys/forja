@@ -1,9 +1,12 @@
-import type {
-  AdbState,
-  FridaOnDevice,
-  FridaPanelState,
-  FridaTarget,
-  PanelDevice,
+import {
+  GADGET,
+  type AdbState,
+  type FridaApp,
+  type FridaApps,
+  type FridaOnDevice,
+  type FridaPanelState,
+  type FridaTarget,
+  type PanelDevice,
 } from '@shared/frida';
 import { messageOf, printable } from '../child';
 import type { AdbTool, Phone, Watch } from './adb';
@@ -21,8 +24,6 @@ export interface FridaPanelDeps {
   readonly gadget: (arch: string) => Pick<FridaTarget, 'gadgetFile' | 'hasGadget'>;
 }
 
-/** What Frida's gadget calls itself among the apps. */
-const GADGET = 're.frida.Gadget';
 /** What names an app in Android: it goes in a command. */
 const PACKAGE = /^[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/;
 /**
@@ -97,6 +98,23 @@ export class FridaPanel {
     const { state } = this.#deps.bridge.status;
     if (state === 'ready') this.#lookAtAll();
     else if (state !== 'starting') void this.#deps.bridge.start();
+  }
+
+  /**
+   * The apps that can be attached to. Without a server, only the one that carries the gadget or the
+   * one that can be debugged: of any other Frida waits for ever, and says nothing (ADR-0008).
+   */
+  async apps(id: string): Promise<FridaApp[]> {
+    const frida = this.#devices.find((d) => d.id === id)?.frida;
+    const can = canJoin(frida);
+    if (!can) return [];
+    const apps = await this.#deps.bridge.apps(id);
+    return apps.filter((app) => (app.id === GADGET || isPackage(app.id)) && can(app.id));
+  }
+
+  async appsAndOwn(id: string): Promise<FridaApps> {
+    const [apps, own] = await Promise.all([this.apps(id), this.#deps.packageName().catch(() => null)]);
+    return { apps, own };
   }
 
   #watchPhones(): void {
@@ -185,7 +203,7 @@ export class FridaPanel {
   /** The open APK's app in that device. Android itself says whether it can be debugged. */
   async #target(tool: AdbTool, id: string, arch: string): Promise<FridaTarget | null> {
     const name = await this.#deps.packageName().catch(() => null);
-    if (name === null || name.length > 255 || !PACKAGE.test(name)) return null;
+    if (name === null || !isPackage(name)) return null;
     const { ok, out } = await tool.shell(id, `run-as ${name} true`);
     // An old adb always says that it went well: what it writes, too, has to be nothing.
     return {
@@ -201,6 +219,17 @@ export class FridaPanel {
     const { state } = this;
     for (const listener of this.#listeners) listener(state);
   }
+}
+
+const isPackage = (name: string): boolean => name.length <= 255 && PACKAGE.test(name);
+
+/** Which apps of a device can be attached to; null if none can. */
+function canJoin(frida: FridaOnDevice | undefined): ((app: string) => boolean) | null {
+  if (frida?.state === 'server') return () => true;
+  if (frida?.state === 'gadget') return (app) => app === GADGET;
+  if (frida?.state !== 'none' || !frida.target) return null;
+  const { id, installed, debuggable, hasGadget } = frida.target;
+  return installed && debuggable && hasGadget ? (app) => app === id : null;
 }
 
 /** What a device says goes on screen: one line, of a length, with nothing hidden in it. */

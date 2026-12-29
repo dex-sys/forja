@@ -1,7 +1,10 @@
 // The Frida panel (S5-03), outside React: coming back to its tab finds the same device chosen.
 import type { FridaPanelState } from '@shared/frida';
+import { canAttach } from './live-view';
+import { LiveStore, type LiveApi } from './live-store';
+import { shownDevice } from './frida-view';
 
-export interface FridaApi {
+export interface FridaApi extends LiveApi {
   state(): Promise<FridaPanelState>;
   open(): Promise<void>;
   close(): Promise<void>;
@@ -24,12 +27,15 @@ const NOTHING: FridaPanelState = {
 
 export class FridaStore {
   readonly #api: FridaApi;
+  /** The session in an app (S5-06). */
+  readonly live: LiveStore;
   readonly #listeners = new Set<() => void>();
   #stopListening: (() => void) | null = null;
   #state: FridaSnapshot = { panel: NOTHING, chosen: null };
 
   constructor(api: FridaApi) {
     this.#api = api;
+    this.live = new LiveStore(api);
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -44,6 +50,8 @@ export class FridaStore {
   #set(change: Partial<FridaSnapshot>): void {
     this.#state = { ...this.#state, ...change };
     for (const listener of this.#listeners) listener();
+    const device = shownDevice(this.#state.panel.devices, this.#state.chosen);
+    this.live.appsFor(canAttach(device) ? (device?.id ?? null) : null);
   }
 
   /** Its tab is on screen. From here on Frida and adb run, until `close`. */
@@ -52,6 +60,7 @@ export class FridaStore {
     this.#stopListening = this.#api.onState((panel) => {
       this.#set({ panel });
     });
+    this.live.run();
     void this.#api.open();
   }
 
@@ -70,5 +79,6 @@ export class FridaStore {
     this.#stopListening = null;
     void this.#api.close();
     this.#set({ panel: NOTHING });
+    this.live.close();
   }
 }

@@ -1,13 +1,68 @@
 #!/usr/bin/env node
 // In place of the Python with Frida: it speaks as app/bridge/forja-frida.py does, about the phones
 // of $FORJA_FAKE_PHONE.
-const { appendFileSync, readFileSync } = require('node:fs');
+const { appendFileSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const { createInterface } = require('node:readline');
 
 const file = process.env.FORJA_FAKE_PHONE;
 const read = () => JSON.parse(readFileSync(file, 'utf8'));
 appendFileSync(`${file}.log`, `frida [${process.pid}]\n`);
 const say = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
+
+// The session, and what its scripts do: each `console.log('…')` says it, `boom()` fails, `@@` is not
+// JavaScript, and `flood(1000, 5)` says a thousand things a second for five seconds.
+let app = null;
+const floods = new Map();
+const message = (script, what) =>
+  say({ event: 'message', params: { session: app.session, script, cut: false, ...what } });
+const log = (script, text, level = 'info') => message(script, { kind: 'log', level, text });
+function stopFlood(script) {
+  clearInterval(floods.get(script));
+  floods.delete(script);
+}
+function load({ script, source }) {
+  const lines = source.split('\n');
+  const wrong = lines.findIndex((l) => l.includes('@@'));
+  if (wrong >= 0) return { code: 'script', message: 'SyntaxError: unexpected token', line: wrong + 1 };
+  stopFlood(script);
+  lines.forEach((text, i) => {
+    for (const [, level, what] of text.matchAll(/console\.(log|warn|error)\('([^']*)'\)/g)) {
+      log(script, what, { log: 'info', warn: 'warning', error: 'error' }[level]);
+    }
+    if (text.includes('boom()')) {
+      const said = "ReferenceError: 'boom' is not defined";
+      message(script, { kind: 'error', text: said, stack: `${said}\n    at <anonymous> (/a.js:${i + 1}:3)`, line: i + 1, column: text.indexOf('boom') + 1 });
+    }
+    const flood = /flood\((\d+), (\d+)\)/.exec(text);
+    if (!flood) return;
+    const [every, total] = [Number(flood[1]) / 50, Number(flood[1]) * Number(flood[2])];
+    let n = 0;
+    floods.set(script, setInterval(() => {
+      for (let k = 0; k < every && n < total; k++) log(script, `call ${++n} of doFinal(AES/CBC/PKCS5Padding)`);
+      if (n >= total) stopFlood(script);
+    }, 20));
+  });
+  return null;
+}
+function leave() {
+  for (const script of [...floods.keys()]) stopFlood(script);
+  app = null;
+}
+/** The test closes the app, or pulls the cable, by changing the file. */
+setInterval(() => {
+  if (!app) return;
+  let phone;
+  try {
+    phone = read().phones.find((p) => p.id === app.device);
+  } catch {
+    return; // half written
+  }
+  const running = phone?.apps?.find((a) => a.pid === app.pid);
+  if (running) return;
+  const { session } = app;
+  leave();
+  say({ event: 'detached', params: { session, reason: phone ? 'process-terminated' : 'device-lost', crash: null } });
+}, 50);
 
 createInterface({ input: process.stdin })
   .on('line', (line) => {
@@ -18,6 +73,7 @@ createInterface({ input: process.stdin })
       else say({ id, error: { code: 'no-frida', message: "ModuleNotFoundError: No module named 'frida'" } });
       return;
     }
+    if (method === 'cancel') return;
     const phone = phones.find((p) => p.id === params.device);
     if (method === 'device') {
       const system = { arch: 'arm64', system: 'Android', version: '14', apiLevel: 34 };
@@ -25,7 +81,29 @@ createInterface({ input: process.stdin })
       else if (phone.frida === 'other') say({ id, error: { code: 'protocol', message: 'major versions' } });
       else say({ id, result: { access: phone.frida === 'server' ? 'full' : 'jailed', ...system } });
     } else if (method === 'apps') {
-      say({ id, result: phone.frida === 'gadget' ? [{ id: 're.frida.Gadget', name: 'Gadget', pid: 7 }] : [] });
+      const gadget = phone.frida === 'gadget' ? [{ id: 're.frida.Gadget', name: 'Gadget', pid: 7 }] : [];
+      say({ id, result: [...gadget, ...(phone.apps ?? [])] });
+    } else if (method === 'attach' || method === 'spawn') {
+      if (phone.stuck) return; // Frida waits for some apps for ever
+      const pid = params.pid ?? 4242;
+      // An app that is opened is running from now on.
+      if (method === 'spawn') {
+        const apps = phone.apps.map((a) => (a.id === params.app ? { ...a, pid } : a));
+        const all = phones.map((p) => (p === phone ? { ...p, apps } : p));
+        writeFileSync(`${file}.spawn`, JSON.stringify({ computer, phones: all }));
+        renameSync(`${file}.spawn`, file);
+      }
+      app = { session: params.session, device: phone.id, pid };
+      say({ id, result: { pid } });
+    } else if (method === 'load') {
+      const error = load(params);
+      say(error ? { id, error } : { id, result: {} });
+    } else if (method === 'unload') {
+      stopFlood(params.script);
+      say({ id, result: {} });
+    } else if (method === 'detach') {
+      leave();
+      say({ id, result: {} });
     } else say({ id, result: {} });
   })
   .on('close', () => process.exit(0));

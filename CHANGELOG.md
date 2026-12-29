@@ -13,7 +13,12 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - **Scripts de Frida** (#151), en la pestaña Frida: se crean, editan con colores de JavaScript, renombran, desactivan y
   borran, y borrar se deshace. "Add Frida hook to script…" sobre un método lo añade a uno nuevo o a uno que ya hay. Lo
   escrito se guarda solo. Si otro programa cambia un script se vuelve a leer, y si los dos lo cambiaron, Forja pregunta
-  cuál se queda. Uno que no se ha escrito aquí pide que se lea antes. Todavía no se ejecutan: llega con la sesión en vivo.
+  cuál se queda. Uno que no se ha escrito aquí pide que se lea antes.
+- **Sesión en vivo con Frida** (#152): te conectas a una app abierta, o la abres desde Forja con los scripts puestos desde
+  el arranque, y los cargas, recargas (Ctrl+Enter) y quitas sin cerrarla. La consola dice la hora, el script y el nivel,
+  se filtra, se copia y se limpia, y un error lleva a su línea. Aguanta 1.000 mensajes por segundo; si se pierde alguno, lo
+  dice. Si la app se cierra o el móvil se desconecta, dice por qué, y volver es un botón. La salida solo se guarda si lo
+  pides, en la carpeta `sessions/` del proyecto.
 
 ## [0.4.1] - 2026-12-29
 

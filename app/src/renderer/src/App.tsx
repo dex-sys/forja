@@ -137,6 +137,7 @@ import { FridaPane } from './frida/FridaPane';
 import { FridaStore } from './frida/frida-store';
 import { HookDialog } from './frida/HookDialog';
 import { ScriptsStore } from './frida/scripts-store';
+import { SessionSaid } from './frida/SessionBar';
 import { takesHook, whyRefused, type MadeHook } from './frida/scripts-view';
 import { onSaveDrafts } from './marks/drafts';
 import { SummaryPane } from './summary/SummaryPane';
@@ -657,6 +658,9 @@ export function App() {
     <StatusBar
       engine={engine}
       said={<BookmarkSaid store={marksOf?.store} said={bookmarkSaid} />}
+      frida={[...traced.fridas].map(([id, { live }]) => (
+        <SessionSaid key={id} store={live} />
+      ))}
       jadxVersion={project.kind === 'open' ? project.project.jadxVersion : undefined}
       onShortcuts={() => sheet.current?.open()}
       unsaved={

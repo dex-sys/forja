@@ -84,6 +84,11 @@ export const parseProcesses = listOf((value): FridaProcess => {
   return { pid: integer(f, 'pid'), name: text(f, 'name') };
 });
 
+export const parseAgain = (value: unknown): number[] => {
+  const { again } = fields(value);
+  return Array.isArray(again) ? again.filter((n): n is number => typeof n === 'number') : [];
+};
+
 export const parsePid = (value: unknown): number => integer(fields(value), 'pid');
 
 export function parseEvent(name: unknown, params: unknown): FridaEvent {

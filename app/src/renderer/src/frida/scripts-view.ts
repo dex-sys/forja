@@ -1,6 +1,7 @@
 // What the scripts say of themselves (S5-05). Pure.
 import { isScriptFile } from '@shared/project-file';
 import { strings } from '../strings';
+import type { LoadState } from './live-view';
 import { textOf, type Refused, type ScriptItem } from './scripts-store';
 
 /** The hook of a method, ready to go to a script. */
@@ -16,11 +17,12 @@ export const takesHook = (item: ScriptItem): boolean => !item.conflict && textOf
 
 export type ScriptTag = keyof typeof strings.scripts.tags;
 
-/** What stands out of a script in the list; the most pressing one. */
-export function tagOf({ state, conflict }: ScriptItem): ScriptTag | null {
+/** What stands out of a script in the list; the most pressing one. `load`: how it is in the app. */
+export function tagOf({ state, conflict }: ScriptItem, load: LoadState | null = null): ScriptTag | null {
   if (conflict) return 'conflict';
   if ('problem' in state) return state.problem === 'missing' ? 'missing' : 'wrong';
   if (!state.approved) return 'review';
+  if (load === 'loaded' || load === 'changed') return load;
   return state.enabled ? null : 'off';
 }
 

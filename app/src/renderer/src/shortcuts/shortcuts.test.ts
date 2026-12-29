@@ -22,7 +22,7 @@ const press = (key: string, mods: Mods = {}): KeyPress => ({
 /** The same keys on purpose: each does its own thing where its `where` says. */
 const SHARED: Readonly<Record<string, readonly ShortcutId[]>> = {
   Esc: ['cancelOpen', 'goToClose', 'findClose', 'stepBack'],
-  Enter: ['goToOpen', 'runSearch', 'findEnter', 'traceOpen', 'openRow'],
+  Enter: ['goToOpen', 'runSearch', 'findEnter', 'consolePlace', 'traceOpen', 'openRow'],
   // The same key there and back, as in IDA.
   Space: ['flow', 'flowOpen', 'callsFlow'],
   E: ['callsUnfold', 'traceExpand'],

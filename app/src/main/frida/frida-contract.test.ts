@@ -247,6 +247,44 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     await until(() => events.some((e) => e.kind === 'detached' && e.session === own));
   });
 
+  it('opens it with several scripts that use Java, whose lines do not move', async () => {
+    const own = bridge.newSession();
+    await bridge.spawn(own, local, '/bin/cat');
+    await bridge.load(own, 1, 'a.js', `'use strict'; console.log('a ' + Java.available + (function () { return this; })());`);
+    await bridge.load(own, 2, 'b.js', `Java.available; throw new Error('b')`);
+    await bridge.load(own, 1, 'a.js', `Java;\nconsole.log('again')`);
+    await bridge.resume(own);
+    await until(() => messages().length === 4);
+    expect(messages()).toMatchObject([
+      { script: 1, text: 'a falseundefined' },
+      { script: 2, kind: 'error', line: 1 },
+      { script: 2, kind: 'error', line: 1 },
+      { script: 1, text: 'again' },
+    ]);
+    // It has nothing to read, and may have ended by now.
+    await bridge.detach(own).catch(() => undefined);
+  });
+
+  it('takes out those that use Java in order, and puts the others back', async () => {
+    const own = bridge.newSession();
+    await bridge.attach(own, local, target.pid ?? 0);
+    const put = (n: number, java = true) =>
+      bridge.load(own, n, `${String(n)}.js`, `${java ? 'Java;' : ''} console.log('in ${String(n)}')`);
+    for (const n of [1, 2]) await put(n);
+    await put(3, false);
+    await put(4);
+    expect(await put(1)).toEqual([2, 4]);
+    // The last one is taken out on its own: the one that is being written is there.
+    expect(await put(1)).toEqual([]);
+    expect(await put(3, false)).toEqual([]);
+    expect(await bridge.unload(own, 4)).toEqual([1]);
+    expect(await bridge.unload(own, 3)).toEqual([]);
+    expect(await bridge.unload(own, 3)).toEqual([]);
+    await until(() => messages().length === 10);
+    expect(messages().map((m) => (m.kind === 'log' ? m.text.slice(3) : m.kind)).join('')).toBe('1234241131');
+    await bridge.detach(own);
+  });
+
   it('says what does not exist', async () => {
     const other = bridge.newSession();
     await expect(bridge.attach(other, local, 2 ** 30)).rejects.toMatchObject({ code: 'process-not-found' });

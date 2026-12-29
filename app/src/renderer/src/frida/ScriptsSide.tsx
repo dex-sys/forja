@@ -1,5 +1,7 @@
 // The left of the Frida tab (S5-05): the device, and the scripts of the project.
 import { FilePlus2, X } from 'lucide-react';
+import type { FridaLive } from '@shared/frida';
+import { loadOf } from './live-view';
 import { useRef, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
 import { ListBox, ListBoxItem, Text } from 'react-aria-components';
 import { formatCount } from '../format';
@@ -24,13 +26,14 @@ interface ScriptsSideProps {
   readonly scripts: ScriptsSnapshot;
   /** The colour of its dot, and what it says. */
   readonly device: { readonly tone: string; readonly title: string };
+  readonly live: FridaLive;
   /** The name of the one on screen is to be typed. */
   readonly onRename: () => void;
   /** Enter on a row: to what it opens. */
   readonly onOpen: () => void;
 }
 
-export function ScriptsSide({ ref, store, scripts, device, onRename, onOpen }: ScriptsSideProps) {
+export function ScriptsSide({ ref, store, scripts, device, live, onRename, onOpen }: ScriptsSideProps) {
   const { items, chosen, deleted, loaded } = scripts;
   const list = useRef<HTMLDivElement>(null);
 
@@ -84,7 +87,7 @@ export function ScriptsSide({ ref, store, scripts, device, onRename, onOpen }: S
           ref={list}
           aria-label={s.list}
           className={cx(styles.list)}
-          items={items.map((item) => ({ id: item.state.id, item }))}
+          items={items.map((item) => ({ id: item.state.id, item, load: loadOf(live, item) }))}
           selectionMode="single"
           selectionBehavior="replace"
           // Esc is of the pane: it goes to the tree.
@@ -96,15 +99,15 @@ export function ScriptsSide({ ref, store, scripts, device, onRename, onOpen }: S
           }}
           onAction={onOpen}
         >
-          {({ item }) => {
-            const tag = tagOf(item);
+          {({ item, load }) => {
+            const tag = tagOf(item, load);
             return (
               <ListBoxItem textValue={item.state.file} className={cx(styles.row)}>
                 <Text slot="label" className={cx(styles.file)}>
                   <OddName text={item.state.file} />
                 </Text>
                 {tag && (
-                  <Text slot="description" className={cx(styles.tag)} data-warn={tag !== 'off' || undefined}>
+                  <Text slot="description" className={cx(styles.tag)} data-warn={(tag !== 'off' && tag !== 'loaded') || undefined} data-in={tag === 'loaded' || undefined}>
                     {s.tags[tag]}
                   </Text>
                 )}

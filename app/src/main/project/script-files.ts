@@ -79,8 +79,8 @@ class NotAFolder extends Error {}
 export const scriptReason = (e: unknown): string =>
   e instanceof NotAFolder ? e.message : writeReason(e);
 
-async function makeFolder(folder: string, modes: Modes): Promise<void> {
-  for (const path of [folder, scriptsIn(folder)]) {
+async function makeFolder(folder: string, modes: Modes, inside = scriptsIn(folder)): Promise<void> {
+  for (const path of [folder, inside]) {
     await fs.mkdir(path, { mode: modes.folder }).catch((e: unknown) => {
       if (codeOf(e) !== 'EEXIST') throw e;
     });
@@ -146,6 +146,31 @@ async function takeName(path: string, modes: Modes): Promise<boolean> {
   } catch (e) {
     if (codeOf(e) === 'EEXIST') return false;
     throw e;
+  }
+}
+
+/**
+ * What a session said (S5-06), in a new file of `sessions/`, which git leaves out. Gives its path.
+ * `parts` is written as it comes: it may be long.
+ */
+export async function writeSession(
+  folder: string,
+  name: string,
+  parts: Iterable<string>,
+  modes: Modes,
+): Promise<string> {
+  const sessions = join(folder, 'sessions');
+  await makeFolder(folder, modes, sessions);
+  for (let n = 1; ; n++) {
+    const path = join(sessions, n === 1 ? `${name}.jsonl` : `${name}-${String(n)}.jsonl`);
+    if (!(await takeName(path, modes))) continue;
+    try {
+      await fs.writeFile(path, parts, { flush: true });
+      return path;
+    } catch (e) {
+      await fs.rm(path, { force: true }).catch(() => undefined);
+      throw e;
+    }
   }
 }
 

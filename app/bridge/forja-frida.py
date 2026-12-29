@@ -13,6 +13,7 @@ comes faster than Forja reads it.
 
 import base64
 import collections
+import contextlib
 import json
 import os
 import re
@@ -159,24 +160,96 @@ PACKAGE = "\U0001f4e6"
 SYNTAX = re.compile(r"script\(line (\d+)\): (.*)", re.DOTALL)
 
 
-def java_prefix(source, bridge):
+# In an app that is opened, `Java.perform` waits for Android to have the app's classes by putting its
+# own code in two methods of it. Two scripts that do so call each other for ever, and the app falls.
+# So only this one, of Forja, waits: the scripts leave in `box` whom to call, and it calls them there
+# and then, before the app does anything. In the box: how many, whether it is time, the class loader,
+# the two folders, and the functions.
+OPENING_SLOTS = 512
+# The one of an app that was already open: there is nothing to wait for (see `_first_of_java`).
+FIRST = "if (Java.available) Java.vm.perform(() => {});"
+# What a script has to reach Java, in seconds, before the app it waits for goes on.
+HEAD_START = 0.3
+OPENING = (
+    """
+const box = Memory.alloc(40 + 8 * SLOTS);
+rpc.exports = { box: () => box.toString() };
+if (Java.available) Java.perform(() => {
+  const { classFactory } = Java;
+  const given = [
+    Java.vm.getEnv().newGlobalRef(classFactory.loader.$h),
+    Memory.allocUtf8String(classFactory.cacheDir),
+    Memory.allocUtf8String(classFactory.codeCacheDir),
+  ];
+  globalThis.given = given;
+  given.forEach((what, i) => box.add(16 + 8 * i).writePointer(what));
+  box.add(8).writeU32(1);
+  for (let i = 0; i < box.readU32(); i++) {
+    const ready = box.add(40 + 8 * i).readPointer();
+    if (!ready.isNull()) new NativeFunction(ready, 'void', [])();
+  }
+});
+"""
+).replace("SLOTS", str(OPENING_SLOTS))
+# What goes before each script then. It has to be one line, as all that goes there.
+WAITS = " ".join(
+    line.strip()
+    for line in """
+(function (box, slots) {
+  const J = globalThis.Java;
+  if (!J.available) return;
+  const waiting = [];
+  const go = () => {
+    J.performNow(() => {
+      const [loader, cache, code] = [16, 24, 32].map((at) => box.add(at).readPointer());
+      J.classFactory.loader = J.cast(loader, J.use('java.lang.ClassLoader'));
+      J.classFactory.cacheDir = cache.readUtf8String();
+      J.classFactory.codeCacheDir = code.readUtf8String();
+    });
+    delete J.perform;
+    waiting.splice(0).forEach((run) => J.perform(run));
+  };
+  if (box.add(8).readU32() === 1) return go();
+  const n = box.readU32();
+  if (n >= slots) return;
+  const ready = new NativeCallback(go, 'void', []);
+  const slot = box.add(40 + 8 * n);
+  slot.writePointer(ready);
+  box.writeU32(n + 1);
+  Object.defineProperty(J, 'forjaReady', { value: ready });
+  Script.bindWeak(J, () => { slot.writePointer(NULL); });
+  J.perform = (run) => { waiting.push(run); };
+})(ptr('BOX'), SLOTS);
+""".strip().splitlines()
+).replace("SLOTS", str(OPENING_SLOTS))
+
+
+def java_prefix(source, bridge, box=None):
     """
     Goes before the script, in its first line, so that the lines of its errors do not move. A plain
-    property, not one read when asked for: a script may declare its own `Java`, and keeps it.
+    property, not one read when asked for: a script may declare its own `Java`, and keeps it. `box`:
+    that of `OPENING`, if the app was opened here.
     """
-    if bridge is None or source.startswith(PACKAGE) or not USES_JAVA.search(source):
+    if bridge is None or not uses_java(source):
         return ""
     code = json.dumps("(function(){" + bridge + "\nreturn bridge;})()")
     return (
         ("'use strict';" if STRICT.match(source) else "")
         + f"globalThis.Java||(globalThis.Java=Script.evaluate('/frida/bridges/java.js',{code}));"
+        + (WAITS.replace("BOX", box) if box else "")
     )
+
+
+def uses_java(source):
+    return not source.startswith(PACKAGE) and USES_JAVA.search(source) is not None
 
 
 class Loaded:
     """A script in an app, and what is needed to say where its errors are."""
 
-    def __init__(self, name, prefix):
+    def __init__(self, name, source, prefix):
+        self.name = name
+        self.source = source
         self.file = f"/{name}.js"
         self.prefix = prefix
         self.script = None
@@ -214,6 +287,11 @@ class Attached:
         self.pid = pid
         self.paused = paused
         self.scripts = {}
+        # The first script that uses Java, which is Forja's, and where the others say who they are if
+        # it is waiting for the app to have its classes.
+        self.first = None
+        self.box = None
+        self.late = False  # it went on before its scripts were all there
         self.lock = threading.Lock()  # one load or unload at a time
 
 
@@ -529,7 +607,7 @@ class Bridge:
         if attached.paused:
             attached.device.resume(attached.pid)
             attached.paused = False
-        return {}
+        return {"late": attached.late}
 
     def _detach(self, params):
         number, attached = self._session(params)
@@ -540,47 +618,128 @@ class Bridge:
     # Scripts
 
     def _load(self, params):
-        """Loads a script, or puts a new version in the place of the one with its number."""
+        """
+        Loads a script, or puts a new version in the place of the one with its number. Says which
+        others had to be loaded again.
+        """
         number, attached = self._session(params)
         which, source = number_of(params, "script"), text_of(params, "source")
         name = re.sub(r"[^\w.-]", "_", re.sub(r"\.js$", "", text_of(params, "name")))[:80] or "script"
-        loaded = Loaded(name, java_prefix(source, self._java))
         with attached.lock:
-            before = attached.scripts.get(which)
-            # Not even its syntax can be looked at while another is stuck. It may only be busy, so it is said.
-            if before is not None and unstick([before]):
-                self._output.event("interrupted", {"session": number, "script": which})
+            if self._java is not None and uses_java(source):
+                self._first_of_java(attached)
+            above = self._above(attached, which)
+            # Not even its syntax can be looked at while another is stuck.
+            self._unstick(number, attached, [which, *above] if which in attached.scripts else [])
             try:
-                script = attached.session.create_script(loaded.prefix + source, name=name)
+                loaded = self._create(number, attached, which, name, source)
             except frida.InvalidArgumentError as e:
                 # The version that was running stays.
                 wrong = SYNTAX.fullmatch(str(e))
                 if wrong is None:
                     raise
                 raise Refused("script", wrong[2], int(wrong[1])) from e
-            loaded.script = script
-            script.set_log_handler(lambda level, text: self._log(number, which, level, text))
-            script.on("message", lambda message, data: self._message(number, which, loaded, message, data))
-            attached.scripts[which] = loaded
             try:
-                if before is not None:
-                    before.script.unload()
-                script.load()
+                self._take_out(number, attached, which, above)
             except BaseException:
-                attached.scripts.pop(which, None)
                 self._aside(quietly, give_up, loaded)
                 raise
-        return {}
+            self._put_in(attached, which, loaded)
+        return {"again": above}
+
+    def _create(self, number, attached, which, name, source):
+        loaded = Loaded(name, source, java_prefix(source, self._java, attached.box))
+        loaded.script = attached.session.create_script(loaded.prefix + source, name=name)
+        loaded.script.set_log_handler(lambda level, text: self._log(number, which, level, text))
+        loaded.script.on(
+            "message", lambda message, data: self._message(number, which, loaded, message, data)
+        )
+        return loaded
+
+    def _put_in(self, attached, which, loaded):
+        attached.scripts[which] = loaded
+        try:
+            loaded.script.load()
+        except BaseException:
+            attached.scripts.pop(which, None)
+            self._aside(quietly, give_up, loaded)
+            raise
+
+    def _above(self, attached, which):
+        """
+        The scripts that use Java and went in after this one, if it uses it too. Each changes the
+        insides of Android over what the one before left, and puts back what it found: taken out in
+        any other order, the app falls.
+        """
+        numbers = list(attached.scripts)
+        if which not in attached.scripts or not uses_java(attached.scripts[which].source):
+            return []
+        after = numbers[numbers.index(which) + 1 :]
+        return [n for n in after if uses_java(attached.scripts[n].source)]
+
+    def _take_out(self, number, attached, which, above):
+        """Takes a script out, with those `above` it, which go in again. A new one is the last then."""
+        if which not in attached.scripts:
+            return
+        out = {n: attached.scripts.pop(n) for n in [which, *above]}
+        for n in reversed(out):
+            out[n].script.unload()
+        for n in above:
+            self._put_in(attached, n, self._create(number, attached, n, out[n].name, out[n].source))
+
+    def _unstick(self, number, attached, which):
+        """It may only be busy, so it is said."""
+        stuck = unstick([attached.scripts[n] for n in which])
+        for n in which:
+            if attached.scripts[n] in stuck:
+                self._output.event("interrupted", {"session": number, "script": n})
+
+    def _first_of_java(self, attached):
+        """
+        Before any script that uses Java, one of Forja's, that stays until the end: the first in is
+        whom Frida has Java's own things by, and if it goes before the others the app falls. In an
+        app that is stopped before its beginning, it is also the one that waits for its classes.
+        """
+        if attached.first is not None:
+            return
+        paused = attached.paused
+        code = OPENING if paused else FIRST
+        first = attached.session.create_script(java_prefix(code, self._java) + code, name="forja-first")
+        attached.first = first
+        with self._going_on(attached):
+            first.load()
+        if paused:
+            attached.box = first.exports_sync.box()
+
+    @contextlib.contextmanager
+    def _going_on(self, attached):
+        """
+        Without a server, Frida stops the app as a debugger does: nothing of Java answers until it
+        goes on, and what is loaded waits for ever. There it is let go while the first script that
+        uses Java goes in. That one waits at the door, so it is there almost from the start.
+        """
+        if not attached.paused or attached.device.query_system_parameters().get("access") != "jailed":
+            yield
+            return
+        attached.paused = False
+        attached.late = True
+        timer = threading.Timer(HEAD_START, quietly, (attached.device.resume, attached.pid))
+        timer.start()
+        try:
+            yield
+        finally:
+            timer.join()
 
     def _unload(self, params):
-        _, attached = self._session(params)
+        number, attached = self._session(params)
         which = number_of(params, "script")
         with attached.lock:
-            loaded = attached.scripts.pop(which, None)
-            if loaded is not None:
-                unstick([loaded])
-                loaded.script.unload()
-        return {}
+            above = self._above(attached, which)
+            if which in attached.scripts:
+                unstick([attached.scripts[which]])  # that one is going: nothing to say
+                self._unstick(number, attached, above)
+            self._take_out(number, attached, which, above)
+        return {"again": above}
 
     def _log(self, session, script, level, text):
         said, was_cut = cut(text)
@@ -645,17 +804,22 @@ class Bridge:
 def leave(attached):
     if attached.paused:
         quietly(attached.device.resume, attached.pid)
-    unstick(list(attached.scripts.values()))
+    scripts = list(attached.scripts.values())
+    unstick(scripts)
+    if attached.first is not None:
+        for loaded in reversed(scripts):
+            quietly(loaded.script.unload)
+        quietly(attached.first.unload)
     quietly(attached.session.detach)
 
 
 def unstick(scripts):
     """
     Interrupts the scripts that do not answer. One in an endless loop never lets anybody unload it,
-    detach, nor create another, and once that is asked there is no way back: this goes before. Says
-    whether there was any.
+    detach, nor create another, and once that is asked there is no way back: this goes before. Gives
+    those there were.
     """
-    stuck = False
+    stuck = []
     asked = [(s, threading.Thread(target=quietly, args=(answers, s), daemon=True)) for s in scripts]
     for _, thread in asked:
         thread.start()
@@ -664,7 +828,7 @@ def unstick(scripts):
         thread.join(max(0, end - time.monotonic()))
         if thread.is_alive():
             quietly(interrupt, loaded)
-            stuck = True
+            stuck.append(loaded)
     return stuck
 
 

@@ -20,6 +20,12 @@ import type { ScriptEditorHandle } from './ScriptEditor';
 import type { ScriptsStore } from './scripts-store';
 import { whyRefused } from './scripts-view';
 import { ScriptView } from './ScriptView';
+import { matches } from '../shortcuts/shortcuts';
+import { PanelSplitter } from '../ui/PanelSplitter';
+import { ConsoleView } from './ConsoleView';
+import { CONSOLE_HEIGHT } from './live-store';
+import { loadOf } from './live-view';
+import { SessionBar } from './SessionBar';
 import { ProjectNotice } from '../project/ProjectNotice';
 import styles from './FridaPane.module.css';
 
@@ -40,6 +46,8 @@ interface FridaPaneProps {
 export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, history, onLeave }: FridaPaneProps) {
   const { panel, chosen } = useSyncExternalStore(store.subscribe, store.snapshot);
   const scripts = useSyncExternalStore(scriptsStore.subscribe, scriptsStore.snapshot);
+  const session = useSyncExternalStore(store.live.subscribe, store.live.snapshot);
+  const attached = session.live.session.state === 'attached';
   const script = scripts.items.find((i) => i.state.id === scripts.chosen);
   // Whose name is being typed: another one on screen ends it.
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -81,7 +89,15 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
     if (inside.current && el && document.activeElement === document.body) {
       el.focus({ preventScroll: true });
     }
-  }, [card.title, copy?.text, scripts, renaming]);
+  }, [card.title, copy?.text, scripts, renaming, session]);
+
+  // Before the editor, that would add a line.
+  const onRunKey = (e: ReactKeyboardEvent) => {
+    if (!script || !attached || !matches(e.nativeEvent, 'runScript')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) void store.live.load(scriptsStore, script.state.id);
+  };
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.nativeEvent.defaultPrevented) return;
@@ -97,6 +113,7 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
       aria-label={s.region}
       tabIndex={-1}
       data-area="main"
+      onKeyDownCapture={onRunKey}
       onKeyDown={onKeyDown}
       onFocus={() => {
         inside.current = true;
@@ -128,6 +145,7 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
           <span className={cx(styles.dot)} data-tone={card.tone} aria-hidden="true" />
           {card.title}
         </span>
+        <SessionBar store={store.live} scripts={scriptsStore} device={device} />
       </div>
       <div className={cx(styles.main)}>
         <ScriptsSide
@@ -135,6 +153,7 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
           store={scriptsStore}
           scripts={scripts}
           device={card}
+          live={session.live}
           onRename={() => {
             setRenaming(scriptsStore.snapshot().chosen);
           }}
@@ -143,6 +162,8 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
           }}
         />
         <div className={cx(styles.shown)}>
+          {session.begun && session.full ? null : (
+          <>
           {scripts.refusal && (
             <ProjectNotice
               message={`${scripts.refusal.file}: ${whyRefused(scripts.refusal)}`}
@@ -157,6 +178,11 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
               editor={editor}
               store={scriptsStore}
               item={script}
+              load={attached ? { state: loadOf(session.live, script) } : null}
+              onLoad={() => void store.live.load(scriptsStore, script.state.id)}
+              onUnload={() => {
+                store.live.unload(script.state.id);
+              }}
               reveal={behind ? null : scripts.reveal}
               renaming={renaming === script.state.id}
               onRename={(on) => {
@@ -224,6 +250,41 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
           </p>
         )}
       </div>
+          )}
+          </>
+          )}
+          {session.begun && (
+            <>
+              {!session.full && (
+                <PanelSplitter
+                  orientation="horizontal"
+                  reversed
+                  size={session.height}
+                  min={CONSOLE_HEIGHT.min}
+                  max={CONSOLE_HEIGHT.max}
+                  defaultSize={CONSOLE_HEIGHT.initial}
+                  onSizeChange={(height) => {
+                    store.live.layout({ height });
+                  }}
+                  label={s.console.resize}
+                />
+              )}
+              <div
+                className={cx(styles.console)}
+                data-full={session.full || undefined}
+                style={session.full ? undefined : { height: session.height }}
+              >
+                <ConsoleView
+                  live={store.live}
+                  scripts={scriptsStore}
+                  onPlace={(id, line, column) => {
+                    if (session.full) store.live.layout({ full: false });
+                    scriptsStore.goTo(id, line, column);
+                  }}
+                  onLeave={toList}
+                />
+              </div>
+            </>
           )}
         </div>
       </div>

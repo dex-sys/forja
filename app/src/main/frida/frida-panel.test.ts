@@ -22,7 +22,12 @@ const info = (access: 'full' | 'jailed'): FridaDeviceInfo => ({
 function setUp({
   there = true,
   packageName = 'com.example.app',
-}: { readonly there?: boolean; readonly packageName?: string | null } = {}) {
+  hasGadget = false,
+}: {
+  readonly there?: boolean;
+  readonly packageName?: string | null;
+  readonly hasGadget?: boolean;
+} = {}) {
   let status: FridaStatus = { state: 'stopped' };
   let onStatus: (status: FridaStatus) => void = () => undefined;
   let phones: (list: Phone[]) => void = () => undefined;
@@ -66,7 +71,7 @@ function setUp({
     bridge,
     adb: () => tool,
     packageName: () => Promise.resolve(packageName),
-    gadget: () => ({ gadgetFile: '~/gadget.so', hasGadget: false }),
+    gadget: () => ({ gadgetFile: '~/gadget.so', hasGadget }),
   });
   const frida = () => panel.state.devices[0]?.frida;
   return {
@@ -193,6 +198,26 @@ describe('FridaPanel', () => {
       state: 'none',
       target: { id: 'com.example.app', gadgetFile: '~/gadget.so', hasGadget: false, ...expected },
     });
+  });
+
+  it.each([
+    ['with a server, any app', 'full', '', false, ['com.example.app', 'com.other']],
+    ['with nothing, the one that can be debugged', 'jailed', '', true, ['com.example.app']],
+    ['none if the file of the gadget is missing', 'jailed', '', false, []],
+    ['none if it cannot be debugged', 'jailed', 'run-as: package not debuggable: x', true, []],
+  ] as const)('offers to attach to %s', async (_what, access, said, hasGadget, expected) => {
+    const t = setUp({ hasGadget });
+    const app = (id: string): FridaApp => ({ id, name: id, pid: 0 });
+    t.answers.set('run-as', said);
+    t.bridge.device.mockResolvedValue(info(access));
+    t.bridge.apps.mockResolvedValue([app('com.example.app'), app('com.other'), app('not a package')]);
+    expect(await t.panel.apps('A1')).toEqual([]);
+    t.panel.open();
+    t.phones(phone());
+    await t.settled();
+    const { apps, own } = await t.panel.appsAndOwn('A1');
+    expect(apps.map(({ id }) => id)).toEqual(expected);
+    expect(own).toBe('com.example.app');
   });
 
   it.each([null, '', 'a.b;reboot', 'a.b c', '-u.x', 'com.example.app\nreboot', 'a.$(id)'])(

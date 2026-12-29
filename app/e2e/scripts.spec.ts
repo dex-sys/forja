@@ -167,6 +167,7 @@ test('a script changed outside is read again, asks if both changed, and has to b
   const folder = await saveAs(first.app, first.page, project);
   await openFrida(first.page);
   await button(first.page, 'New script').click();
+  await expect(nameField(first.page)).toBeFocused();
   await first.page.keyboard.type('mine');
   await first.page.keyboard.press('Enter');
   await expect(rows(first.page)).toHaveText(['mine.js']);
