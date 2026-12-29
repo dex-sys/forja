@@ -822,7 +822,7 @@ class Bridge:
             raise Refused("no-script", "That script is not in the app")
         return number, attached, which, loaded
 
-    def _ask(self, loaded, *what):
+    def _ask(self, loaded, *what, door=DOOR):
         """
         Asks the script, for as long as it takes. Frida goes on waiting even if it is given up, so
         that is done aside.
@@ -831,7 +831,7 @@ class Bridge:
 
         def run():
             try:
-                said.append(getattr(loaded.script.exports_sync, DOOR)(*what))
+                said.append(getattr(loaded.script.exports_sync, door)(*what))
             except Exception as e:
                 said.append(e)
             ended.set()
@@ -846,10 +846,15 @@ class Bridge:
 
     def _wait_for(self, number, which, loaded, *what):
         """What the user asks of a script. One that is given up may be in an endless loop: it is cut."""
-        if is_package(loaded.source):
-            raise Refused("package", "It is a package of frida-compile: the terminal cannot get into it")
         try:
-            kind, text = self._ask(loaded, *what)
+            if not is_package(loaded.source):
+                kind, text = self._ask(loaded, *what)
+            elif what[0] == "call":
+                # It has no door: as Frida does it, and what it gives as JSON.
+                given = self._ask(loaded, *what[2], door=what[1])
+                kind, text = "object", json.dumps(given, ensure_ascii=False, default=repr)
+            else:
+                raise Refused("package", "It is a package of frida-compile: the terminal cannot get into it")
         except Refused:
             self._aside(self._cut_short, number, which, loaded)
             raise

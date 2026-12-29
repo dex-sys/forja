@@ -198,7 +198,8 @@ La terminal, con Frida 17.31.1 (con `frida-server` y sin él) y, sobre un proces
   calcula sí la ejecuta, como en la terminal de Frida.
 - **Abandonar una llamada** la suelta siempre. Si el script estaba en un bucle sin fin, además se interrumpe, y conserva lo
   que tenía. Con Frida 17.0.0 no se puede interrumpir.
-- **Un script de `frida-compile`** no lleva la puerta: se puede cargar, pero no hablar con él desde la terminal.
+- **Un script de `frida-compile`** no lleva la puerta: se llaman sus funciones y recibe mensajes, pero no se puede ejecutar
+  JavaScript dentro de él.
 
 ## Consecuencias
 

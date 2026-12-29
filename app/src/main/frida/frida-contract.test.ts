@@ -384,6 +384,17 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     expect(await call('other')).toMatchObject({ text: '2' });
   });
 
+  it('calls the functions of a package of frida-compile, that it cannot get into', async () => {
+    const code = `rpc.exports = { sum: (a, b) => ({ sum: a + b }), bad() { throw new Error('no'); } };\n`;
+    await load(`📦\n${String(code.length)} /mine.js\n✄\n${code}`);
+    expect(await bridge.functions(session, 1)).toEqual(['sum', 'bad']);
+    const { signal } = new AbortController();
+    expect(await bridge.call(session, 1, 'sum', [1, 2], signal)).toMatchObject({ text: '{"sum": 3}' });
+    await expect(bridge.call(session, 1, 'bad', [], signal)).rejects.toThrow('no');
+    await expect(run('1')).rejects.toMatchObject({ code: 'package' });
+    expect(await bridge.names(session, 1, [], 'P')).toEqual([]);
+  });
+
   it('completes names, and calls nothing', async () => {
     await load(`const deep = { a: { b: { count: 1, run() { console.log('called'); } } } };`);
     expect(await bridge.names(session, 1, ['Process'], 'enumerateM')).toEqual(['enumerateMallocRanges', 'enumerateModules']);
