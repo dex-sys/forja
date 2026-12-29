@@ -266,10 +266,10 @@ function newMarks(
 }
 
 /** The Frida scripts of one project (S5-05), read again as the window comes to the front. */
-function newScripts(session: number): ScriptsStore {
-  return new ScriptsStore(session, {
+function newScripts(session: number, before: ScriptsStore | undefined): ScriptsStore {
+  const api = {
     ...window.forja.scripts,
-    onChanged: (listener) => {
+    onChanged: (listener: () => void) => {
       window.addEventListener('focus', listener);
       const stop = window.forja.scripts.onChanged(listener);
       return () => {
@@ -277,7 +277,8 @@ function newScripts(session: number): ScriptsStore {
         stop();
       };
     },
-  });
+  };
+  return new ScriptsStore(session, api, before);
 }
 
 /** The bookmarks the APK has, in the order of the panel; empty while their names are unknown. */
@@ -505,7 +506,7 @@ export function App() {
     setMarks({
       project: openProject,
       store: newMarks(work.session, work, relay),
-      scripts: newScripts(work.session),
+      scripts: newScripts(work.session, marksOf?.scripts),
     });
     setTabs({ project: openProject, set });
     setHistory({
@@ -518,6 +519,7 @@ export function App() {
   const scriptsNow = marksOf?.scripts;
   useEffect(() => {
     if (!scriptsNow) return;
+    if (scriptsNow.inherits) scriptsNow.run();
     const forget = onSaveDrafts(() => scriptsNow.writeAll());
     return () => {
       forget();
@@ -1865,9 +1867,9 @@ export function App() {
                 setHookFor(null);
                 void takeHook(scripts, hookFor.hook, id, hookFor.say);
               }}
-              onClose={() => {
+              onClose={(from) => {
                 setHookFor(null);
-                codePane.current?.focus();
+                giveFocusBack(from);
               }}
             />
           )}

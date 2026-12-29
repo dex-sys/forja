@@ -277,6 +277,26 @@ describe('the scripts in the window', () => {
     expect(store.snapshot()).toMatchObject({ chosen: null, items: [] });
   });
 
+  it('keeps what was typed when the project is read again', async () => {
+    store.type('a', 'mine');
+    store.type('b', 'other');
+    disk.put('b', 'theirs', false);
+    const next = new ScriptsStore(2, disk, store);
+    store.close();
+    expect(next.inherits).toBe(true);
+    // Read again before its list was: nothing is lost on the way.
+    const last = new ScriptsStore(3, disk, next);
+    last.run();
+    await settled();
+    expect(at('a')).toBe('mine');
+    expect(last.item('b')).toMatchObject({ draft: 'other', conflict: true });
+    expect(at('b')).toBe('theirs');
+    await last.keepMine('b');
+    expect(last.item('b')).toMatchObject({ state: { text: 'other', approved: true } });
+    last.close();
+    expect(new ScriptsStore(4, disk, last).inherits).toBe(false);
+  });
+
   it('makes, renames and turns off', async () => {
     expect(await store.add('new.js', 'x', 1)).toEqual({ id: 'new' });
     expect(store.snapshot()).toMatchObject({ chosen: 'new', reveal: { id: 'new', at: 1 } });

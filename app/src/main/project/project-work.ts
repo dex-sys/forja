@@ -1287,9 +1287,6 @@ export class ProjectWork {
   /** "Reload it": the file's work in place of ours. False if the file cannot be used. */
   async #reload(now: Current): Promise<boolean> {
     const { files, dialogs } = this.#deps;
-    // What is written in the scripts is not part of what is left: they are files of their own.
-    if (!this.#settling) await this.#deps.collect();
-    await this.#inTime(this.#filing);
     const opened = await files.open(now.saver.path);
     if (!opened.ok) {
       await dialogs.failed(opened.message);

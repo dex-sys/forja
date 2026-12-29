@@ -1,4 +1,5 @@
 // "Add Frida hook to script…" (S5-05): to a new script, or to one of the project's.
+import { useState } from 'react';
 import {
   Dialog,
   Heading,
@@ -9,6 +10,7 @@ import {
 } from 'react-aria-components';
 import { strings } from '../strings';
 import { cx } from '../ui/cx';
+import { deepActiveElement } from '../ui/focus';
 import { OddName } from '../ui/OddName';
 import styles from './Scripts.module.css';
 
@@ -21,17 +23,19 @@ interface HookDialogProps {
   readonly scripts: readonly { readonly id: string; readonly file: string }[];
   /** Null: a new one. */
   readonly onChoose: (id: string | null) => void;
-  readonly onClose: () => void;
+  /** Closed without choosing: with what had the focus before. */
+  readonly onClose: (from: HTMLElement | null) => void;
 }
 
 export function HookDialog({ name, scripts, onChoose, onClose }: HookDialogProps) {
+  const [from] = useState(() => deepActiveElement());
   const rows = [{ id: NEW, file: null }, ...scripts.map(({ id, file }) => ({ id: `s:${id}`, file }))];
   return (
     <ModalOverlay
       isOpen
       isDismissable
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) onClose(from);
       }}
       className={cx(styles.overlay)}
     >

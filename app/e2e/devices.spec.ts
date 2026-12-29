@@ -1,60 +1,9 @@
 /** Frida and the devices (S5-03), with the keyboard only, and an adb and a Frida that are not real. */
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { axeSource, expect, projectOpen, screen, SUMMARY_APK, tabs, test } from './helpers';
-
-const FAKES = resolve(__dirname, 'fixtures/phone');
-
-interface FakePhone {
-  readonly id: string;
-  readonly state: string;
-  readonly frida?: 'none' | 'server' | 'other' | 'gadget' | 'dies';
-  readonly server?: string;
-  readonly programs?: readonly string[];
-  readonly debuggable?: boolean;
-  readonly props?: readonly string[];
-}
-const PIXEL: FakePhone = {
-  id: '0A1B2C3D',
-  state: 'device',
-  frida: 'none',
-  props: ['Google', 'Pixel 9', '14', 'arm64-v8a'],
-};
-const SERVER = {
-  frida: 'server',
-  server: '17.31.1',
-  programs: ['/system/bin/adbd', 'frida-server-17.31.1-android-arm64 -D'],
-} as const;
-
-/** A folder with the tools and the file that says which phones there are. */
-function fakes(dir: string) {
-  const bin = join(dir, 'bin');
-  mkdirSync(bin, { recursive: true });
-  for (const name of ['adb', 'frida-python']) {
-    copyFileSync(join(FAKES, name), join(bin, name));
-    chmodSync(join(bin, name), 0o755);
-  }
-  const file = join(dir, 'phones.json');
-  const put = (phones: readonly FakePhone[], computer: string | null = '17.31.1') => {
-    writeFileSync(`${file}.new`, JSON.stringify({ computer, phones }));
-    renameSync(`${file}.new`, file);
-  };
-  const runs = () => (existsSync(`${file}.log`) ? readFileSync(`${file}.log`, 'utf8').trim().split('\n') : []);
-  put([]);
-  return {
-    put,
-    runs,
-    /** The processes started here that are still running. */
-    alive: () =>
-      runs().filter((run) => existsSync(`/proc/${/\[(\d+)\]$/.exec(run)?.[1] ?? ''}`)),
-    env: {
-      PATH: `${bin}:${process.env.PATH ?? ''}`,
-      FORJA_FRIDA_PYTHON: join(bin, 'frida-python'),
-      FORJA_FAKE_PHONE: file,
-    },
-  };
-}
+import { expect, projectOpen, screen, SUMMARY_APK, tabs, test } from './helpers';
+import { FAKES, fakes, openFrida, PIXEL, region, SERVER, violations } from './phones';
 
 /** Where a program is, past its links: java looks for the rest beside itself. */
 function onPath(name: string): string {
@@ -62,32 +11,9 @@ function onPath(name: string): string {
   return folder ? realpathSync(join(folder, name)) : name;
 }
 
-const region = (page: Page) => page.getByRole('region', { name: 'Frida' });
-const says = (page: Page) => region(page).getByRole('heading');
+const says = (page: Page) => region(page).getByRole('status').getByRole('heading');
 const fact = (page: Page, name: string) =>
   region(page).locator('dl > div').filter({ has: page.getByText(name, { exact: true }) }).locator('dd');
-
-async function openFrida(page: Page) {
-  await page.keyboard.press('Control+Shift+P');
-  await page.keyboard.type('emulator');
-  await expect(page.getByRole('option', { name: /Frida/ })).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(region(page)).toBeFocused();
-}
-
-async function violations(page: Page): Promise<string[]> {
-  if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axeSource());
-  return page.evaluate(async () => {
-    const { axe } = window as unknown as {
-      axe: { run(context: Element, options: object): Promise<{ violations: { id: string }[] }> };
-    };
-    const found = await axe.run(document.querySelector('section[aria-label="Frida"]') ?? document.body, {
-      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
-      preload: false,
-    });
-    return found.violations.map((v) => v.id);
-  });
-}
 
 test('follows the phone by itself: connected, authorized, with a server, gone', async ({ launch }, info) => {
   const phone = fakes(info.outputPath());
@@ -124,7 +50,8 @@ test('follows the phone by itself: connected, authorized, with a server, gone', 
 
   // Started by hand: nobody says so, it is asked.
   phone.put([{ ...PIXEL, ...SERVER }]);
-  await page.keyboard.press('Tab');
+  // Past the list of the scripts.
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
   await expect(region(page).getByRole('button', { name: 'Check again' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(says(page)).toHaveText('frida-server ready');
@@ -193,6 +120,8 @@ test('says what each device needs, and keeps the one chosen', async ({ launch },
   phone.put([{ ...PIXEL, id: 'DEBUG', debuggable: true }]);
   await expect(region(page).locator('code')).toHaveText('~/.cache/frida/gadget-android-arm64.so');
   await device.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(region(page).getByText('Copied')).toBeVisible();
   await page.keyboard.press('Tab');

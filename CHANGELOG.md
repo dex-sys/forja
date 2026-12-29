@@ -10,6 +10,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   uno. No se ejecuta nada de Frida ni de `adb` hasta abrirlo, ni después de cerrarlo.
 - **El proyecto puede guardar scripts de Frida** (#150), como ficheros normales en una carpeta a su lado. "Save as" se los
   lleva, y al abrir se dice cuáles faltan. Un proyecto con scripts no lo abre un Forja anterior; los demás, como siempre.
+- **Scripts de Frida** (#151), en la pestaña Frida: se crean, editan con colores de JavaScript, renombran, desactivan y
+  borran, y borrar se deshace. "Add Frida hook to script…" sobre un método lo añade a uno nuevo o a uno que ya hay. Lo
+  escrito se guarda solo. Si otro programa cambia un script se vuelve a leer, y si los dos lo cambiaron, Forja pregunta
+  cuál se queda. Uno que no se ha escrito aquí pide que se lea antes. Todavía no se ejecutan: llega con la sesión en vivo.
 
 ## [0.4.1] - 2026-12-29
 

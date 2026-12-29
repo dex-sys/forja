@@ -50,7 +50,7 @@ export function ScriptView({ editor, store, item, reveal, renaming, onRename, on
             <OddName text={file} />
           </h2>
         )}
-        {!renaming && !problem && (
+        {!renaming && !problem && !conflict && (
           <span className={cx(styles.said)} data-bad={failed !== null || undefined} role="status">
             {failed ? s.notSaved(whyRefused(failed)) : draft === null ? s.saved : s.writing}
           </span>

@@ -1158,7 +1158,7 @@ export const strings = {
     },
     /** "Add Frida hook to script…". */
     choose: {
-      title: (name: string) => `Add the hook of ${name} to…`,
+      title: (name: string) => `Add the hook of ${name} to`,
       list: 'Scripts',
       new: 'New script',
       hint: 'Enter adds it, Esc cancels',

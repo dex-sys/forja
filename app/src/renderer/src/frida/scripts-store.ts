@@ -76,6 +76,8 @@ export class ScriptsStore {
   readonly #writing = new Map<string, Promise<void>>();
   /** Those whose draft began over a text that was approved: "Keep mine" does not ask to read it. */
   readonly #own = new Set<string>();
+  /** What was typed in the session before, until the list is read. */
+  #inherited: ReadonlyMap<string, ScriptItem>;
   #stopListening: (() => void) | null = null;
   #state: ScriptsSnapshot = {
     loaded: false,
@@ -88,9 +90,16 @@ export class ScriptsStore {
   /** The editor of each, with its undo, for when it is on screen again. */
   readonly editors = new Map<string, unknown>();
 
-  constructor(session: number, api: ScriptsApi) {
+  /** `before`: that of the session before. The same project read again keeps what was typed. */
+  constructor(session: number, api: ScriptsApi, before?: ScriptsStore) {
     this.#session = session;
     this.#api = api;
+    const typed = [
+      ...(before?.snapshot().items ?? []).filter((i) => i.draft !== null),
+      ...(before ? before.#inherited.values() : []),
+    ];
+    this.#inherited = new Map(typed.map((i) => [i.state.id, i]));
+    for (const id of before ? before.#own : []) this.#own.add(id);
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -124,6 +133,11 @@ export class ScriptsStore {
     void this.refresh();
   }
 
+  /** Something typed waits for the list to be read. */
+  get inherits(): boolean {
+    return this.#inherited.size > 0;
+  }
+
   /** Its project is gone. */
   close(): void {
     this.#stopListening?.();
@@ -135,7 +149,9 @@ export class ScriptsStore {
   async refresh(): Promise<void> {
     const states = await this.#api.list(this.#session).catch(() => null);
     if (!states) return;
-    const before = new Map(this.#state.items.map((i) => [i.state.id, i]));
+    const inherited = this.#inherited;
+    this.#inherited = new Map();
+    const before = new Map([...inherited, ...this.#state.items.map((i) => [i.state.id, i] as const)]);
     const items = states.map((state) => {
       const old = before.get(state.id);
       return old ? merged(old, state) : { state, draft: null, conflict: false, failed: null };
@@ -146,6 +162,7 @@ export class ScriptsStore {
       items,
       chosen: items.some((i) => i.state.id === chosen) ? chosen : null,
     });
+    for (const id of inherited.keys()) void this.write(id);
   }
 
   choose(id: string | null): void {

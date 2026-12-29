@@ -78,36 +78,40 @@ export function ScriptsSide({ ref, store, scripts, device, onRename, onOpen }: S
         }
       />
       {loaded && items.length === 0 && <p className={cx(styles.empty)}>{s.empty}</p>}
-      <ListBox
-        ref={list}
-        aria-label={s.list}
-        className={cx(styles.list)}
-        items={items.map((item) => ({ id: item.state.id, item }))}
-        selectionMode="single"
-        selectionBehavior="replace"
-        selectedKeys={chosen === null ? [] : [chosen]}
-        onSelectionChange={(keys) => {
-          const [id] = keys === 'all' ? [] : keys;
-          if (typeof id === 'string') store.choose(id);
-        }}
-        onAction={onOpen}
-      >
-        {({ item }) => {
-          const tag = tagOf(item);
-          return (
-            <ListBoxItem textValue={item.state.file} className={cx(styles.row)}>
-              <Text slot="label" className={cx(styles.file)}>
-                <OddName text={item.state.file} />
-              </Text>
-              {tag && (
-                <Text slot="description" className={cx(styles.tag)} data-warn={tag !== 'off' || undefined}>
-                  {s.tags[tag]}
+      {/* Without rows it would be a stop of the Tab key with nothing in it. */}
+      {items.length > 0 && (
+        <ListBox
+          ref={list}
+          aria-label={s.list}
+          className={cx(styles.list)}
+          items={items.map((item) => ({ id: item.state.id, item }))}
+          selectionMode="single"
+          selectionBehavior="replace"
+          selectedKeys={chosen === null ? [] : [chosen]}
+          onSelectionChange={(keys) => {
+            const [id] = keys === 'all' ? [] : keys;
+            if (typeof id === 'string') store.choose(id);
+          }}
+          onAction={onOpen}
+        >
+          {({ item }) => {
+            const tag = tagOf(item);
+            return (
+              <ListBoxItem textValue={item.state.file} className={cx(styles.row)}>
+                <Text slot="label" className={cx(styles.file)}>
+                  <OddName text={item.state.file} />
                 </Text>
-              )}
-            </ListBoxItem>
-          );
-        }}
-      </ListBox>
+                {tag && (
+                  <Text slot="description" className={cx(styles.tag)} data-warn={tag !== 'off' || undefined}>
+                    {s.tags[tag]}
+                  </Text>
+                )}
+              </ListBoxItem>
+            );
+          }}
+        </ListBox>
+      )}
+      {items.length === 0 && <span className={cx(styles.grow)} />}
       <div role="status">
         {deleted && (
           <div className={cx(styles.deleted)}>
