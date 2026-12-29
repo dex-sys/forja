@@ -49,10 +49,13 @@ interface TerminalInputProps {
 }
 
 export function TerminalInput({ store, app, loaded, scripts: scriptsStore, onLeave }: TerminalInputProps) {
-  const { mode, place, functions, chosen, waiting, refused } = useSyncExternalStore(store.subscribe, store.snapshot);
+  const { mode, place, functions, chosen, waiting, refused, back } = useSyncExternalStore(store.subscribe, store.snapshot);
   const { items } = useSyncExternalStore(scriptsStore.subscribe, scriptsStore.snapshot);
   const fileOf = (id: string) => items.find((i) => i.state.id === id)?.state.file ?? id;
-  const some = functions.filter((f) => f.names.length > 0);
+  // One that is going in again does not say what it has: the chosen one is there all the same.
+  const some = functions
+    .map(({ script, names }) => ({ script, names: names ?? (chosen?.script === script ? [chosen.name] : []) }))
+    .filter((f) => f.names.length > 0);
   return (
     <div className={cx(styles.terminal)}>
       <div className={cx(styles.bar)}>
@@ -82,7 +85,7 @@ export function TerminalInput({ store, app, loaded, scripts: scriptsStore, onLea
               store.choose({ script, name });
             }}
           >
-            {!chosen && <option value="">{s.noFunctions}</option>}
+            {!chosen && <option value="">{some.length > 0 ? s.choose : s.noFunctions}</option>}
             {some.map(({ script, names }) => (
               <optgroup key={script} label={fileOf(script)}>
                 {names.map((name) => (
@@ -147,6 +150,7 @@ export function TerminalInput({ store, app, loaded, scripts: scriptsStore, onLea
         store={store}
         mode={mode}
         before={`${{ run: app, call: chosen?.name ?? s.fn, post: s.message }[mode]} ${PROMPT}`}
+        back={back}
         onLeave={onLeave}
       />
     </div>
@@ -157,10 +161,11 @@ interface LineProps {
   readonly store: TerminalStore;
   readonly mode: Mode;
   readonly before: string;
+  readonly back: { readonly text: string } | null;
   readonly onLeave: () => void;
 }
 
-function Line({ store, mode, before, onLeave }: LineProps) {
+function Line({ store, mode, before, back, onLeave }: LineProps) {
   const host = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -317,6 +322,13 @@ function Line({ store, mode, before, onLeave }: LineProps) {
     // `complete` only uses what is in the refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, mode]);
+
+  // Unless something else is being written.
+  useLayoutEffect(() => {
+    if (back && view.current?.state.doc.length === 0) {
+      view.current.dispatch({ changes: { from: 0, insert: back.text }, selection: { anchor: back.text.length } });
+    }
+  }, [back]);
 
   const chosen = choice?.names[choice.at];
   return (

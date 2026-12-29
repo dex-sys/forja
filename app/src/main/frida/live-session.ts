@@ -190,6 +190,7 @@ export class LiveSession {
     const joining = this.#state.state === 'joining';
     this.#run = undefined;
     this.#loaded = [];
+    run.asking?.abort();
     this.#become({ state: 'none' });
     if (joining) {
       run.given.abort();
@@ -206,6 +207,7 @@ export class LiveSession {
     this.#run = undefined;
     this.#loaded = [];
     run?.given.abort();
+    run?.asking?.abort();
     this.#log.clear();
     this.#become({ state: 'none' });
   }
@@ -254,7 +256,7 @@ export class LiveSession {
     const run = this.#attached();
     if (!run || run.asking) return null;
     const number = this.#place(run, asked.script);
-    if (number === null) return { refused: 'That script is not in the app any more.' };
+    if (number === null) return { refused: 'That script is not in the app now.' };
     const script = run.files.get(number) ?? null;
     let ask: (signal: AbortSignal) => Promise<FridaAnswer | null>;
     let text: string;
@@ -306,7 +308,7 @@ export class LiveSession {
     this.#run?.asking?.abort();
   }
 
-  /** What each script lets call, now. One that does not answer has none. */
+  /** What each script lets call, now. */
   async functions(): Promise<readonly ScriptFunctions[]> {
     const run = this.#attached();
     if (!run) return [];
@@ -314,8 +316,9 @@ export class LiveSession {
     return Promise.all(
       this.#loaded.map(async ({ id }) => {
         const number = this.#place(run, id);
-        const names = number === null ? [] : this.#deps.bridge.functions(run.number, number, signal);
-        return { script: id, names: await Promise.resolve(names).catch(() => []) };
+        const names =
+          number === null ? null : await this.#deps.bridge.functions(run.number, number, signal).catch(() => null);
+        return { script: id, names };
       }),
     );
   }
@@ -459,6 +462,7 @@ export class LiveSession {
     this.#run = undefined;
     this.#loaded = [];
     run.given.abort();
+    run.asking?.abort();
     this.#problem(`${endText(run.app, why)} The session has ended.`, 'warning');
     this.#become({ state: 'ended', device: run.device, app: run.app, why });
   }

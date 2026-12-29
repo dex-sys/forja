@@ -427,9 +427,23 @@ describe('the terminal', () => {
     expect(lines(t)).toEqual([]);
   });
 
+  it.each(['detach', 'close', 'end'] as const)('gives up what is asked when the session is over: %s', async (how) => {
+    const t = await inApp(script('a'));
+    let given: AbortSignal | undefined;
+    t.bridge.run.mockImplementationOnce((_s, _n, _source, signal) => {
+      given = signal;
+      return new Promise(() => undefined);
+    });
+    void t.live.talk({ kind: 'run', script: null, source: 'while (true) {}' });
+    if (how === 'detach') void t.live.detach();
+    else if (how === 'close') t.live.close();
+    else t.say({ kind: 'detached', session: 1, reason: 'process-terminated', crash: null });
+    expect(given?.aborted).toBe(true);
+  });
+
   it('gives the functions of each script, and the names to go on', async () => {
     const t = await inApp(script('a', { text: 'const Pin = 1;\nfunction Print() {\n  const Pinned = 1;\n}' }), script('b'));
-    expect(await t.live.functions()).toEqual([{ script: 'a', names: ['check'] }, { script: 'b', names: [] }]);
+    expect(await t.live.functions()).toEqual([{ script: 'a', names: ['check'] }, { script: 'b', names: null }]);
     expect(await t.live.names('a', 'f(P')).toEqual(['PZ', 'Pin', 'Print']);
     expect(await t.live.names(null, 'P')).toEqual(['PZ']);
     expect(await t.live.names('a', 'x = Process.enumerateM')).toEqual(['enumerateMx']);

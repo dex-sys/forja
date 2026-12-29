@@ -1279,6 +1279,8 @@ export const strings = {
       message: 'Message',
       noFunctions: 'No script exports functions',
       noFunction: 'Choose a function first.',
+      choose: 'Choose a function',
+      tooLong: 'It is too long: put it in a script.',
       waiting: 'Waiting for the app…',
       stop: 'Stop waiting',
       completions: 'Names to complete with',

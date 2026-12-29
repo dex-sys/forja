@@ -196,6 +196,7 @@ La terminal, con Frida 17.31.1 (con `frida-server` y sin él) y, sobre un proces
   se calculan salen como `[Getter]`, sin ejecutarlas.
 - **Tab solo sigue nombres** (`Process.enumerateM`), sin llamar a nada: detrás de `f().` no propone. Leer una propiedad que se
   calcula sí la ejecuta, como en la terminal de Frida.
+- **Un bucle en la terminal** no deja entrar a ningún script: al cargar otro se corta, y se dice.
 - **Abandonar una llamada** la suelta siempre. Si el script estaba en un bucle sin fin, además se interrumpe, y conserva lo
   que tenía. Con Frida 17.0.0 no se puede interrumpir.
 - **Un script de `frida-compile`** no lleva la puerta: se llaman sus funciones y recibe mensajes, pero no se puede ejecutar

@@ -325,6 +325,17 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     expect(await said('q')).toBe('string "a\\nb"');
     expect(await said(`{ user: 'alice', tries: 3 }`)).toBe('object { user: "alice", tries: 3 }');
     expect(await said('await Promise.resolve([1, -0, 2n, null])')).toBe('object [1, -0, 2n, null]');
+    // Only what waits outside of a function is wrapped in one.
+    expect(await said('async function later() { await 1; return 5; }')).toBe('undefined undefined');
+    expect(await said('later()')).toBe('number 5');
+    expect(await said('class A { async m() { return await (3); } }')).toBe('undefined undefined');
+    expect(await said('new A().m()')).toBe('number 3');
+    expect(await said('await (later())')).toBe('number 5');
+    expect(await said('[await (later())]')).toBe('object [5]');
+    expect(await said('const waited = await later();')).toBe('undefined undefined');
+    expect(await said('waited + 1')).toBe('number 6');
+    expect(await said('"await " + waited')).toBe('string "await 5"');
+    expect(await said('if (await later()) 1')).toMatch(/^error SyntaxError: await has to be/);
     expect(await said('ptr(4)')).toBe('object ptr("0x4")');
     expect(await said('({ get a() { console.log("run"); return 1; } })')).toBe('object { a: [Getter] }');
     expect(await said('const loop = {}; loop.me = loop; loop')).toBe('object { me: [Circular] }');
@@ -385,11 +396,13 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
   });
 
   it('calls the functions of a package of frida-compile, that it cannot get into', async () => {
-    const code = `rpc.exports = { sum: (a, b) => ({ sum: a + b }), bad() { throw new Error('no'); } };\n`;
+    const code = `rpc.exports = { sum: (a, b) => ({ sum: a + b }), dump_keys: () => 1, tryPin: () => 2, bad() { throw new Error('no'); } };\n`;
     await load(`📦\n${String(code.length)} /mine.js\n✄\n${code}`);
-    expect(await bridge.functions(session, 1)).toEqual(['sum', 'bad']);
+    expect(await bridge.functions(session, 1)).toEqual(['sum', 'dump_keys', 'tryPin', 'bad']);
     const { signal } = new AbortController();
     expect(await bridge.call(session, 1, 'sum', [1, 2], signal)).toMatchObject({ text: '{"sum": 3}' });
+    expect(await bridge.call(session, 1, 'dump_keys', [], signal)).toMatchObject({ text: '1' });
+    expect(await bridge.call(session, 1, 'tryPin', [], signal)).toMatchObject({ text: '2' });
     await expect(bridge.call(session, 1, 'bad', [], signal)).rejects.toThrow('no');
     await expect(run('1')).rejects.toMatchObject({ code: 'package' });
     expect(await bridge.names(session, 1, [], 'P')).toEqual([]);
@@ -429,6 +442,30 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     await expect(run('while (true) {}', script, abort.signal)).rejects.toMatchObject({ code: 'cancelled' });
     await until(() => events.some((e) => e.kind === 'interrupted' && e.script === script));
     expect(await said('n', script)).toBe('number 1');
+  });
+
+  it('gives the right column of what the terminal defines in its place', async () => {
+    await run(`function g() { throw new Error('q'); }`, OWN_SCRIPT);
+    expect(await said('g()', OWN_SCRIPT)).toMatch(OLDEST ? /terminal\.js:1\)$/ : /terminal\.js:1:(2\d|3\d)\)$/);
+  });
+
+  it.skipIf(OLDEST)('loads a script while the terminal is in a loop, that is cut', async () => {
+    await load(`setInterval(() => console.log('old'), 20);`);
+    const looping = said('while (true) {}', OWN_SCRIPT);
+    await new Promise((done) => setTimeout(done, 100));
+    await load(`console.log('new');`);
+    expect(await looping).toBe('error InternalError: interrupted');
+    expect(events).toContainEqual({ kind: 'interrupted', session, script: OWN_SCRIPT });
+    expect(await said('1', OWN_SCRIPT)).toBe('number 1');
+  });
+
+  it.skipIf(OLDEST)('refuses to get into a package that is busy, and leaves it be', async () => {
+    const code = `setTimeout(() => { const end = Date.now() + 1500; while (Date.now() < end); console.log('done'); }, 50);\n`;
+    await load(`📦\n${String(code.length)} /mine.js\n✄\n${code}`);
+    await new Promise((done) => setTimeout(done, 200));
+    await expect(run('1')).rejects.toMatchObject({ code: 'package' });
+    await until(() => messages().length === 1);
+    expect(events.some((e) => e.kind === 'interrupted')).toBe(false);
   });
 
   it.skipIf(OLDEST)('leaves an app whose terminal is in a loop', async () => {

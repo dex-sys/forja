@@ -76,7 +76,15 @@ describe('TerminalStore', () => {
     api.talk.mockResolvedValueOnce({ refused: 'gone' });
     store.submit('');
     await settled();
-    expect(store.snapshot()).toMatchObject({ refused: 'gone', waiting: false });
+    expect(store.snapshot()).toMatchObject({ refused: 'gone', waiting: false, back: { text: '' } });
+    store.setMode('run');
+    expect(store.submit('x'.repeat(200_001))).toBe(false);
+    expect(store.snapshot().refused).toContain('too long');
+    api.talk.mockResolvedValueOnce({ refused: 'gone' });
+    store.submit('1 + 1');
+    await settled();
+    expect(store.snapshot().back).toEqual({ text: '1 + 1' });
+    expect(store.snapshot().waiting).toBe(false);
   });
 
   it('keeps the function that is chosen while it is there', async () => {
@@ -87,14 +95,19 @@ describe('TerminalStore', () => {
     store.choose({ script: 'b', name: 'y' });
     await store.look();
     expect(store.snapshot().chosen).toEqual({ script: 'b', name: 'y' });
-    state.functions = [{ script: 'a', names: ['z'] }];
-    store.follow([loaded('a')]);
+    // It is going in again, and does not say what it has.
+    state.functions = [{ script: 'a', names: ['z'] }, { script: 'b', names: null }];
+    store.follow([loaded('a'), loaded('b', true)]);
     await settled();
-    expect(store.snapshot().chosen).toEqual({ script: 'a', name: 'z' });
-    state.functions = [];
-    store.follow([]);
+    expect(store.snapshot().chosen).toEqual({ script: 'b', name: 'y' });
+    // Gone, no other takes its place: nobody chose it.
+    state.functions = [{ script: 'a', names: ['z'] }, { script: 'b', names: ['x'] }];
+    store.follow([loaded('a'), loaded('b')]);
     await settled();
     expect(store.snapshot().chosen).toBeNull();
+    await store.look();
+    expect(store.snapshot().chosen).toBeNull();
+    expect(store.submit('')).toBe(false);
   });
 
   it('leaves a script that is not in the app any more', () => {
@@ -108,6 +121,19 @@ describe('TerminalStore', () => {
     store.type('secret');
     store.forget();
     expect(store.text).toBe('');
+  });
+
+  it('waits for nothing of a session that is over', async () => {
+    const { store, api } = setUp();
+    const { promise, resolve } = Promise.withResolvers<null>();
+    api.talk.mockReturnValueOnce(promise);
+    store.submit('old');
+    store.forget();
+    expect(store.snapshot().waiting).toBe(false);
+    store.submit('new');
+    resolve(null);
+    await settled();
+    expect(api.talk).toHaveBeenCalledTimes(2);
   });
 
   it('knows what names begin by', () => {

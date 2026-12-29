@@ -228,7 +228,8 @@ export const MAX_TALK = 200_000;
 /** What a script lets call: its `rpc.exports`, now. */
 export interface ScriptFunctions {
   readonly script: string;
-  readonly names: readonly string[];
+  /** Null: it is going in, or it does not answer. */
+  readonly names: readonly string[] | null;
 }
 
 /** What the app answers; `error`: what it says went wrong. */

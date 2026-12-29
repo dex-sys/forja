@@ -145,31 +145,60 @@
     return [value === null ? 'null' : typeof value, text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text];
   }
 
+  /** Only read, not run. */
+  const reads = (source, before = '') =>
+    attempt(() => {
+      new Function(`${before}${source}\n${before ? '}' : ''}`);
+      return true;
+    }, false);
+  const inAsync = (source) => reads(source, 'return async () => {');
+
   /**
-   * `{ a: 1 }` is a block for JavaScript, and an object for who writes it; and `await` is only for
-   * the inside of a function. Tried by reading it, not by running it.
+   * Whether it waits outside of any function, where JavaScript only lets a module do it. After
+   * `await void` nothing can be read as a call to something named `await`.
    */
-  function meant(source) {
-    const waits = /\bawait\b/.test(source);
-    if (!waits && !/^\s*\{/.test(source)) return source;
-    const wrapped = waits ? `(async () => (${source}\n))()` : `(${source}\n)`;
-    return attempt(() => {
-      new Function(`return ${wrapped}`);
-      return wrapped;
-    }, source);
+  function waits(source) {
+    if (!/\bawait\b/.test(source)) return false;
+    const marked = source.replace(/\bawait\b/g, 'await void');
+    return !reads(marked) && inAsync(marked);
+  }
+
+  const DECLARATION = /^\s*(const|let|var)\s+([\p{ID_Start}$_][\p{ID_Continue}$]*)\s*=([^]*?);?\s*$/u;
+  const run = (source) => evaluate('/forja-terminal.js', source);
+
+  /** What the user writes. `{ a: 1 }` is a block for JavaScript, and an object for who writes it. */
+  async function written(source) {
+    if (!waits(source)) {
+      const object = `(${source}\n)`;
+      return run(/^\s*\{/.test(source) && reads(`return ${object}`) ? object : source);
+    }
+    const [, kind, name, given] = DECLARATION.exec(source) || [];
+    const whole = kind ? given : source;
+    if (!inAsync(`return (${whole}\n)`)) {
+      throw new SyntaxError('await has to be in one expression, or in const x = await …');
+    }
+    const value = await run(`(async () => (${whole}\n))()`);
+    if (!kind) return value;
+    // The only way to declare it for the lines that follow is from the outside.
+    defineProperty(globalThis, door, { value, configurable: true });
+    try {
+      return run(`${kind} ${name} = globalThis[${quote(door)}]`);
+    } finally {
+      delete globalThis[door];
+    }
   }
 
   /** What went wrong, down to where the user's part ends. */
   function problem(e) {
     if (!attempt(() => e instanceof Error, false)) return `Thrown: ${answer(e)[1]}`;
     const text = attempt(() => String(e.message), '');
-    const read = /^could not parse '\/terminal\.js' line (\d+): ([^]*)$/.exec(text);
+    const read = /^could not parse '\/forja-terminal\.js' line (\d+): ([^]*)$/.exec(text);
     if (read) return `SyntaxError: ${read[2]}${read[1] === '1' ? '' : ` (line ${read[1]})`}`;
     const said = `${attempt(() => String(e.name), 'Error')}: ${text}`;
     const frames = attempt(() => String(e.stack), '').split('\n').filter((l) => /^\s+at /.test(l));
     const end = frames.findIndex((l) => l.includes('/forja-talk.js') || l.includes('at evaluate (native)'));
     const theirs = (end < 0 ? frames : frames.slice(0, end)).filter(
-      (l) => !l.includes('at <eval> (/terminal.js') && !l.includes('(/frida/bridges/java.js'),
+      (l) => !l.includes('at <eval> (/forja-terminal.js') && !l.includes('(/frida/bridges/java.js'),
     );
     return [said, ...theirs].join('\n').slice(0, MAX_TEXT);
   }
@@ -220,7 +249,7 @@
   }
 
   const does = {
-    run: (source) => tried(() => evaluate('/terminal.js', meant(source))),
+    run: (source) => tried(() => written(source)),
     call: (name, args) =>
       tried(() => {
         const { exports } = rpc;

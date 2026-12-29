@@ -1,6 +1,6 @@
 // The terminal of a live session (S5-10), outside React: what is being written, what was run before
 // and where. Its history is only of this window, and going through it runs nothing.
-import type { LoadedScript, ScriptFunctions, Talk, TalkAnswer } from '@shared/frida';
+import { MAX_TALK, type LoadedScript, type ScriptFunctions, type Talk, type TalkAnswer } from '@shared/frida';
 import { argumentsOf, jsonOf } from '@shared/terminal';
 import { strings } from '../strings';
 
@@ -31,6 +31,8 @@ export interface TerminalSnapshot {
   readonly waiting: boolean;
   /** Why it was not asked. */
   readonly refused: string | null;
+  /** What was refused after it was asked, to be written again. */
+  readonly back: { readonly text: string } | null;
 }
 
 /** How many of those before are kept, for each thing it does. */
@@ -56,6 +58,8 @@ export class TerminalStore {
   #written = nothing();
   #loaded = '';
   #asked = 0;
+  /** Goes up with each thing asked, and when nobody waits for it any more. */
+  #talks = 0;
   #snapshot: TerminalSnapshot = {
     mode: 'run',
     place: null,
@@ -63,6 +67,7 @@ export class TerminalStore {
     chosen: null,
     waiting: false,
     refused: null,
+    back: null,
   };
 
   constructor(api: TerminalApi) {
@@ -87,7 +92,8 @@ export class TerminalStore {
   forget(): void {
     this.#written = nothing();
     this.#asked++;
-    this.#set({ mode: 'run', place: null, functions: [], chosen: null, refused: null });
+    this.#talks++;
+    this.#set({ mode: 'run', place: null, functions: [], chosen: null, waiting: false, refused: null, back: null });
   }
 
   /** The scripts that are in the app now. */
@@ -101,8 +107,8 @@ export class TerminalStore {
   }
 
   setMode(mode: Mode): void {
-    this.#set({ mode, refused: null });
-    if (mode === 'call') void this.look();
+    this.#set({ mode, refused: null, back: null });
+    if (mode === 'call') void this.look(true);
   }
 
   setPlace(place: string | null): void {
@@ -113,20 +119,24 @@ export class TerminalStore {
     this.#set({ chosen, refused: null });
   }
 
-  /** What the scripts export may change at any time. */
-  async look(): Promise<void> {
+  /**
+   * What the scripts export may change at any time. `first`: chooses one if there is none. Never in
+   * the place of one that is gone: the next Enter would call what nobody chose.
+   */
+  async look(first = false): Promise<void> {
     const asked = ++this.#asked;
     const functions = await this.#api.functions().catch(() => []);
     if (asked !== this.#asked) return;
     const { chosen } = this.#snapshot;
-    const there = (c: ChosenFunction) =>
-      functions.some((f) => f.script === c.script && f.names.includes(c.name));
-    const first = functions.find((f) => f.names.length > 0);
-    const [name] = first?.names ?? [];
-    this.#set({
-      functions,
-      chosen: chosen && there(chosen) ? chosen : first && name !== undefined ? { script: first.script, name } : null,
-    });
+    if (chosen) {
+      const there = functions.some(
+        ({ script, names }) => script === chosen.script && (names?.includes(chosen.name) ?? true),
+      );
+      this.#set({ functions, chosen: there ? chosen : null });
+      return;
+    }
+    const [one = null] = functions.flatMap(({ script, names }) => (names ?? []).map((name) => ({ script, name })));
+    this.#set({ functions, chosen: first ? one : null });
   }
 
   /** What was left written. */
@@ -168,18 +178,22 @@ export class TerminalStore {
     if (written.before.length > MAX_HISTORY) written.before.shift();
     written.draft = '';
     written.at = written.before.length;
-    this.#set({ waiting: true, refused: null });
+    this.#set({ waiting: true, refused: null, back: null });
+    const talk = ++this.#talks;
     void this.#api
       .talk(asked)
       .catch((e: unknown) => ({ refused: e instanceof Error ? e.message : String(e) }))
       .then((answer) => {
-        this.#set({ waiting: false, refused: answer?.refused ?? null });
+        if (talk !== this.#talks) return;
+        if (!answer) this.#set({ waiting: false });
+        else this.#set({ waiting: false, refused: answer.refused, back: { text } });
       });
     return true;
   }
 
   #toAsk(mode: Mode, text: string): Talk | { readonly refused: string } | null {
     const { place, chosen } = this.#snapshot;
+    if (text.length > MAX_TALK) return { refused: s.tooLong };
     if (mode === 'call') {
       if (!chosen) return { refused: s.noFunction };
       const args = argumentsOf(text);

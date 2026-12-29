@@ -284,7 +284,10 @@ class Loaded:
     def __init__(self, name, source, prefix, java):
         self.name = name
         self.source = source
-        self.java = java  # it has it, from its start or since the terminal asked for it
+        # Whether it has Java, from its start or since the terminal asked for it; and whether it may
+        # have, that is what its place among the others depends on.
+        self.has_java = java
+        self.java = java
         self.file = f"/{name}.js"
         self.prefix = prefix
         self.script = None
@@ -329,6 +332,7 @@ class Attached:
         self.late = False  # it went on before its scripts were all there
         self.lock = threading.Lock()  # one load or unload at a time
         self.leaving = False  # nothing else goes in
+        self.asked = {}  # what the terminal waits for, and in which script
 
 
 def text_of(params, key):
@@ -748,10 +752,15 @@ class Bridge:
                 )
 
     def _unstick(self, number, attached, which):
-        """It may only be busy, so it is said."""
-        stuck = unstick([attached.scripts[n] for n in which])
-        for n in which:
-            if attached.scripts[n] in stuck:
+        """
+        Also those where the terminal waits: one in a loop holds up all that goes in. It may only be
+        busy, so it is said.
+        """
+        with self._lock:
+            looked = {**{n: attached.scripts[n] for n in which}, **dict(attached.asked.values())}
+        stuck = unstick(list(looked.values()))
+        for n, loaded in looked.items():
+            if loaded in stuck:
                 self._output.event("interrupted", {"session": number, "script": n})
 
     def _first(self, number, attached):
@@ -763,7 +772,7 @@ class Bridge:
         """
         if attached.first is not None:
             return attached.first
-        loaded = Loaded("terminal", OPENING, prefix_of(OPENING, self._java), self._java is not None)
+        loaded = Loaded("forja-first", OPENING, prefix_of(OPENING, self._java), self._java is not None)
         loaded.script = attached.session.create_script(loaded.prefix + OPENING, name="forja-first")
         self._listen(number, OWN, loaded)
         try:
@@ -822,7 +831,7 @@ class Bridge:
             raise Refused("no-script", "That script is not in the app")
         return number, attached, which, loaded
 
-    def _ask(self, loaded, *what, door=DOOR):
+    def _ask(self, loaded, *what, name=DOOR):
         """
         Asks the script, for as long as it takes. Frida goes on waiting even if it is given up, so
         that is done aside.
@@ -831,7 +840,8 @@ class Bridge:
 
         def run():
             try:
-                said.append(getattr(loaded.script.exports_sync, door)(*what))
+                # Not by `exports_sync`, that changes the names that have a `_`.
+                said.append(loaded.script._rpc_request(["call", name, list(what)]))
             except Exception as e:
                 said.append(e)
             ended.set()
@@ -844,20 +854,27 @@ class Bridge:
             raise said[0]
         return said[0]
 
-    def _wait_for(self, number, which, loaded, *what):
+    def _wait_for(self, number, attached, which, loaded, *what):
         """What the user asks of a script. One that is given up may be in an endless loop: it is cut."""
+        package = is_package(loaded.source)
+        if package and what[0] != "call":
+            raise Refused("package", "It is a package of frida-compile: the terminal cannot get into it")
+        request = object()
+        with self._lock:
+            attached.asked[request] = (which, loaded)
         try:
-            if not is_package(loaded.source):
-                kind, text = self._ask(loaded, *what)
-            elif what[0] == "call":
+            if package:
                 # It has no door: as Frida does it, and what it gives as JSON.
-                given = self._ask(loaded, *what[2], door=what[1])
+                given = self._ask(loaded, *what[2], name=what[1])
                 kind, text = "object", json.dumps(given, ensure_ascii=False, default=repr)
             else:
-                raise Refused("package", "It is a package of frida-compile: the terminal cannot get into it")
+                kind, text = self._ask(loaded, *what)
         except Refused:
             self._aside(self._cut_short, number, which, loaded)
             raise
+        finally:
+            with self._lock:
+                del attached.asked[request]
         said, was_cut = cut(text)
         return {"kind": name_of(kind), "text": loaded.stack(said), "cut": was_cut}
 
@@ -869,21 +886,24 @@ class Bridge:
         """Runs what the user has written in the terminal."""
         number, attached, which, loaded = self._target(params)
         source = text_of(params, "source")
-        if self._java is not None and not loaded.java and uses_java(source) and not is_package(loaded.source):
+        if self._java is not None and not loaded.has_java and uses_java(source) and not is_package(loaded.source):
             self._give_java(number, attached, which, loaded)
-        return self._wait_for(number, which, loaded, "run", source)
+        return self._wait_for(number, attached, which, loaded, "run", source)
 
     def _give_java(self, number, attached, which, loaded):
         """To a script that did not use it. From now on it is the last of those that do."""
         with attached.lock:
             self._first(number, attached)
-            if attached.scripts.get(which) is not loaded or loaded.java:
+            if attached.scripts.get(which) is not loaded or loaded.has_java:
                 return
-            attached.scripts[which] = attached.scripts.pop(which)
-            loaded.java = True
+            if not loaded.java:
+                attached.scripts[which] = attached.scripts.pop(which)
+                loaded.java = True
         kind, text = self._ask(loaded, "run", java_code(self._java, attached.box) + "undefined")
         if kind == "error":
+            loaded.java = False
             raise Refused("failed", f"Java did not go in: {cut(text, 1000)[0]}")
+        loaded.has_java = True
 
     def _functions(self, params):
         *_, loaded = self._target(params)
@@ -891,11 +911,11 @@ class Bridge:
         return [name_of(n) for n in names[:MAX_LIST] if isinstance(n, str)]
 
     def _call(self, params):
-        number, _, which, loaded = self._target(params)
+        number, attached, which, loaded = self._target(params)
         name, args = text_of(params, "name"), params.get("args")
         if not isinstance(args, list):
             raise Refused("bad-request", "'args' has to be a list")
-        return self._wait_for(number, which, loaded, "call", name, args)
+        return self._wait_for(number, attached, which, loaded, "call", name, args)
 
     def _names(self, params):
         *_, loaded = self._target(params)
