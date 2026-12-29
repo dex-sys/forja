@@ -35,8 +35,14 @@ import {
   parseUiWork,
   PROJECT_SUFFIX,
   renamesOf,
+  isScriptFile,
+  MAX_SCRIPT_BYTES,
+  MAX_SCRIPTS,
+  scriptsOf,
+  withScripts,
   type MarkChange,
   type ProjectFile,
+  type Script,
   type UiWork,
 } from '@shared/project-file';
 import { writeAtomic, writeReason, type Stamp } from './atomic-write';
@@ -46,6 +52,16 @@ import { inputPathFor, readText, type Apk, type Loaded, type ProjectFiles } from
 import { ProjectSaver, textOf, type SaverState } from './project-saver';
 import type { RecentEntry } from './recents';
 import { setAll, type EngineRequest } from './rename-service';
+import {
+  createScript,
+  folderOf,
+  readScript,
+  removeScript,
+  scriptReason,
+  scriptsNotice,
+  writeScript,
+  type ScriptRead,
+} from './script-files';
 
 /** How long quitting, or opening something else, waits for a write. */
 export const FLUSH_TIMEOUT_MS = 3000;
@@ -107,6 +123,8 @@ interface Current {
   readonly classCount: number;
   readonly session: number;
   readonly notice?: Notice | undefined;
+  /** The scripts of its list that are not there, or cannot be used. */
+  readonly missing?: Notice | undefined;
   /**
    * Names of the file the engine does not have. Changed in place, as `unsent`: a "Save as" under
    * way knows its project by the object.
@@ -118,6 +136,17 @@ interface Current {
   unsent?: boolean;
 }
 
+/** A script of the project, and what its file says or why it cannot be used. */
+export type ScriptState = Script & ScriptRead;
+
+export type ScriptAnswer =
+  | { readonly script: Script; readonly stamp: Stamp }
+  | {
+      /** `changed`: another program wrote it, or took it away. */
+      readonly refused: 'name' | 'tooLarge' | 'full' | 'changed' | 'failed';
+      readonly detail?: string;
+    };
+
 /** A project the user chose, waiting for its APK to open. */
 interface Pending {
   readonly apkPath: string;
@@ -128,6 +157,8 @@ interface Pending {
    */
   readonly from?: ProjectSaver;
   ended?: Promise<unknown>;
+  /** It is the open project now. */
+  used?: boolean;
 }
 
 /** The same names for the same symbols: the order of the entries says nothing by itself. */
@@ -170,6 +201,8 @@ export class ProjectWork {
   #renameNow: AbortController | undefined;
   /** A question or a "Save as" write under way, which settling waits for. */
   #asking: Promise<unknown> | undefined;
+  /** One thing at a time with the folder of the scripts: also "Save as", which copies it. */
+  #filing: Promise<unknown> = Promise.resolve();
   /** Counts the changes between open and not: a load that one overtakes is dropped. */
   #generation = 0;
   /** While settling, a conflict is asked about there and not twice. */
@@ -201,6 +234,7 @@ export class ProjectWork {
       ...saver.state,
       notices: [
         ...(now.notice ? [now.notice] : []),
+        ...(now.missing ? [now.missing] : []),
         ...(now.unapplied > 0 ? [{ id: now.unappliedId, text: notApplied(now.unapplied) }] : []),
       ],
     };
@@ -249,6 +283,19 @@ export class ProjectWork {
 
   #cancelNow(): void {
     this.#renameNow?.abort();
+  }
+
+  /** Whether `done` ends before too long. */
+  async #inTime(done: Promise<unknown>): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((end) => {
+      timer = setTimeout(() => {
+        end(false);
+      }, this.#deps.flushTimeoutMs ?? FLUSH_TIMEOUT_MS);
+    });
+    const ended = await Promise.race([done.then(() => true), late]);
+    clearTimeout(timer);
+    return ended;
   }
 
   /** Whether the renames under way are done: one may wait for minutes (#195). */
@@ -311,6 +358,79 @@ export class ProjectWork {
   marksChanged(session: number, change: MarkChange): void {
     if (this.#current?.session !== session) return;
     this.#current.saver.change((file) => applyMarks(file, change));
+  }
+
+  #filed<T>(run: () => Promise<T>): Promise<T> {
+    const done = this.#filing.then(run);
+    this.#filing = done.catch(() => undefined);
+    return done;
+  }
+
+  /** The scripts of the project, read now: another program may have changed them. */
+  scripts(session: number): Promise<readonly ScriptState[] | null> {
+    return this.#filed(async () => {
+      const now = this.#current;
+      if (now?.session !== session) return null;
+      const states: ScriptState[] = [];
+      for (const script of scriptsOf(now.saver.file).scripts) {
+        states.push({ ...script, ...(await readScript(folderOf(now.saver.path), script.file)) });
+      }
+      return states;
+    });
+  }
+
+  /** A new script, with another name if there is one called so. Its file first: a cut loses nothing. */
+  addScript(session: number, file: string, text: string): Promise<ScriptAnswer | null> {
+    return this.#filed(async () => {
+      const now = this.#current;
+      if (now?.session !== session) return null;
+      const { path, blocked } = now.saver;
+      if (blocked !== undefined) return { refused: 'failed', detail: blocked };
+      if (!isScriptFile(file)) return { refused: 'name' };
+      if (Buffer.byteLength(text) > MAX_SCRIPT_BYTES) return { refused: 'tooLarge' };
+      const { scripts } = scriptsOf(now.saver.file);
+      if (scripts.length >= MAX_SCRIPTS) return { refused: 'full' };
+      const { files } = this.#deps;
+      let made;
+      try {
+        if (files.isOwn(path)) await fs.mkdir(files.dir, { recursive: true, mode: 0o700 });
+        made = await createScript(folderOf(path), file, text, scripts, files.modesFor(path));
+      } catch (e) {
+        return { refused: 'failed', detail: scriptReason(e) };
+      }
+      // The names are taken again by "Reload it": the project of now, if it is still the same.
+      const after = this.#current;
+      if (after?.session !== session) {
+        await removeScript(folderOf(path), made.file).catch(() => undefined);
+        return null;
+      }
+      const createdAt = new Date().toISOString();
+      const script = { id: randomUUID(), file: made.file, enabled: true, createdAt };
+      after.saver.change((f) => withScripts(f, [...scriptsOf(f).scripts, script]));
+      return { script, stamp: made.stamp };
+    });
+  }
+
+  /** What the user wrote in a script, unless its file is not the one of `stamp` any more. */
+  writeScript(
+    session: number,
+    id: string,
+    text: string,
+    stamp: Stamp,
+  ): Promise<ScriptAnswer | null> {
+    return this.#filed(async () => {
+      const now = this.#current;
+      if (now?.session !== session) return null;
+      const script = scriptsOf(now.saver.file).scripts.find((s) => s.id === id);
+      if (!script) return { refused: 'changed' };
+      if (Buffer.byteLength(text) > MAX_SCRIPT_BYTES) return { refused: 'tooLarge' };
+      try {
+        const written = await writeScript(folderOf(now.saver.path), script.file, text, stamp);
+        return written === 'changed' ? { refused: 'changed' } : { script, stamp: written };
+      } catch (e) {
+        return { refused: 'failed', detail: writeReason(e) };
+      }
+    });
   }
 
   /** The dialog, a drop, a recent file and the command line: an APK, or a project (RF-41). */
@@ -447,13 +567,41 @@ export class ProjectWork {
       const theirs = await this.#deps.files.load({ path, sha256, size }).catch(() => null);
       if (turn !== this.#turn) return;
       if (theirs?.stamp === null && !theirs.blocked) {
-        this.#pending = {
-          apkPath: path,
-          loaded: { ...theirs, file: now.saver.file, unwritten: true },
-        };
+        await this.#openWithWork(now, path, theirs, turn);
+        return;
       }
     }
     await controller.open(path);
+  }
+
+  /** Opens another version of the APK with the work of `now`, its scripts too. */
+  async #openWithWork(now: Current, apkPath: string, theirs: Loaded, turn: number): Promise<void> {
+    const { files, controller, dialogs } = this.#deps;
+    let pending: Pending | undefined;
+    let undo = () => Promise.resolve();
+    try {
+      await this.#filed(async () => {
+        undo = await files.takeScripts(now.saver.path, theirs.path, scriptsOf(now.saver.file).scripts);
+        if (turn !== this.#turn) return;
+        // Here, where no script is added: the list is the one of what was copied.
+        pending = { apkPath, loaded: { ...theirs, file: now.saver.file, unwritten: true } };
+        this.#pending = pending;
+      });
+    } catch (e) {
+      await dialogs.failed(writeReason(e));
+      return;
+    }
+    if (pending) {
+      await controller.open(apkPath);
+      await this.#attaching;
+      if (pending.used) return;
+    }
+    // It did not open: nothing of it stays, unless it is there by another way.
+    await this.#filed(async () => {
+      if (this.#pending === pending) this.#pending = undefined;
+      const used = [this.#current?.saver.path, this.#pending?.loaded.path].includes(theirs.path);
+      if (!used) await undo().catch(() => undefined);
+    });
   }
 
   async #openProject(path: string, turn: number): Promise<void> {
@@ -535,6 +683,9 @@ export class ProjectWork {
     if (!now) return true;
     this.#settling = true;
     try {
+      if (!(await this.#inTime(this.#filing))) {
+        return await this.#deps.dialogs.giveUp('Writing it took too long.', choice);
+      }
       // A rename under way is part of what there is to save.
       const renamed = await this.#renamed();
       const saved = await this.#flushed(now, choice);
@@ -590,6 +741,7 @@ export class ProjectWork {
     const { saver } = now;
     if (saver.blocked !== undefined) {
       const loaded = await this.#deps.files.load(now.apk);
+      const missing = await scriptsNotice(loaded.path, scriptsOf(loaded.file));
       await this.#renamed(); // one still waiting goes to the saver of then
       if (this.#current !== now) return;
       if (loaded.blocked !== undefined) {
@@ -614,6 +766,7 @@ export class ProjectWork {
         saver: next,
         session: ++this.#sessions,
         notice: this.#tell(loaded.notice),
+        missing: this.#tell(missing),
         unsent: differs,
       };
       this.#current = current;
@@ -663,7 +816,7 @@ export class ProjectWork {
         await dialogs.failed('Choose a folder outside Forja’s own.');
       } else break;
     }
-    const writing = this.#moveTo(now, path);
+    const writing = this.#filed(() => this.#moveTo(now, path));
     this.#asking = writing.finally(() => {
       this.#asking = undefined;
     });
@@ -793,10 +946,14 @@ export class ProjectWork {
       await dialogs.failed(made.problem);
       return;
     }
+    const { scripts } = scriptsOf(file);
+    let undo = () => Promise.resolve();
     let stamp;
     try {
+      undo = await files.takeScripts(old.path, path, scripts);
       stamp = await writeAtomic(path, made.text);
     } catch (e) {
+      await undo().catch(() => undefined);
       old.resume();
       await dialogs.failed(writeReason(e));
       return;
@@ -805,12 +962,19 @@ export class ProjectWork {
     try {
       const moved = files.isOwn(old.path) && old.blocked === undefined;
       await files.writeLink(now.apk.sha256, path, moved);
+      if (moved) await files.leaveScripts(old.path, path, scripts).catch(() => undefined);
     } catch {
       notice = `Saved. Opening the APK alone will not open ${basename(path)}: Forja could not note it.`;
     }
+    // The same as before, already closed or not, of the folder it has now.
+    // One that was there as it opened, and could not be copied, is news.
+    const text = await scriptsNotice(path, scriptsOf(file));
+    const before = now.missing && (await scriptsNotice(old.path, scriptsOf(file)));
+    const same = now.missing && before === now.missing.text;
+    const missing = text !== undefined && same ? { id: now.missing.id, text } : this.#tell(text);
     if (this.#current !== now) return;
     const saver = this.#saverFor(now.apk, now.jadx, { path, file, stamp });
-    this.#current = { ...now, saver, notice: this.#tell(notice) };
+    this.#current = { ...now, saver, notice: this.#tell(notice), missing };
     // What changed while it was being written.
     saver.change((f) => ({
       ...f,
@@ -889,7 +1053,10 @@ export class ProjectWork {
       left = unread + renames.length;
     }
     if (generation !== this.#generation) return;
+    const missing = await scriptsNotice(loaded.path, scriptsOf(loaded.file));
+    if (generation !== this.#generation) return;
     const saver = this.#saverFor(apk, jadx, loaded);
+    if (pending) pending.used = true;
     this.#current = {
       saver,
       apk,
@@ -897,6 +1064,7 @@ export class ProjectWork {
       classCount: state.project.classCount,
       session: ++this.#sessions,
       notice: this.#tell(loaded.notice),
+      missing: this.#tell(missing),
       unapplied: left,
       unappliedId: ++this.#notices,
     };
@@ -967,6 +1135,7 @@ export class ProjectWork {
     }
     const changed = opened.file.inputs[0].sha256 !== now.apk.sha256;
     if (changed && !(await dialogs.confirmChanged())) return false;
+    const missing = await scriptsNotice(now.saver.path, scriptsOf(opened.file));
     // Of the work the user leaves for the file's.
     if (!(await this.#renamed())) this.#cancelNow();
     await this.#renaming;
@@ -991,6 +1160,7 @@ export class ProjectWork {
       saver,
       session: ++this.#sessions,
       notice: undefined,
+      missing: this.#tell(missing),
       unsent: differs,
     };
     this.#emit();

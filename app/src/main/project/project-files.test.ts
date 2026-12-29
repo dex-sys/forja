@@ -13,7 +13,13 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { applyMarks, newProject, serializeProject, type ProjectFile } from '@shared/project-file';
+import {
+  applyMarks,
+  newProject,
+  serializeProject,
+  withScripts,
+  type ProjectFile,
+} from '@shared/project-file';
 import { writeAtomic } from './atomic-write';
 import { inputPathFor, KEPT_UNUSED, ProjectFiles } from './project-files';
 
@@ -24,6 +30,8 @@ const project = (sha256 = SHA, path = 'a.apk'): ProjectFile => ({
   ...newProject({ path, sha256, size: 3 }, made),
   ui: { tabs: [{ node: 'La;', kind: 'class', name: 'a', view: 'java', fixed: true }], active: 0 },
 });
+
+const script = { id: 's1', file: 'a.js', enabled: true, createdAt: '2026-12-29T10:00:00.000Z' };
 
 describe('inputPathFor', () => {
   it('is relative inside one tree, and absolute across trees', () => {
@@ -92,7 +100,7 @@ describe('ProjectFiles', () => {
     const saved = join(dir, 'mine.forja.json');
     await files.writeLink(SHA, saved, true);
     const link = await read(own());
-    const newer = JSON.stringify({ ...project(), formatVersion: 2 });
+    const newer = JSON.stringify({ ...project(), formatVersion: 3 });
     await writeFile(saved, newer);
     const loaded = await files.load(apk);
     expect(loaded).toMatchObject({ path: own(), stamp: null });
@@ -112,8 +120,21 @@ describe('ProjectFiles', () => {
     expect(await read(`${own()}.damaged.2`)).toBe('{"second');
   });
 
+  it('keeps the folder of a damaged project with it, called the same', async () => {
+    const folder = join(files.dir, `${SHA}.forja`);
+    for (const content of ['{"first', '{"second']) {
+      await writeFile(own(), content);
+      await mkdir(join(folder, 'scripts'), { recursive: true });
+      await writeFile(join(folder, 'scripts', 'a.js'), content);
+      expect((await files.load(apk)).notice).toContain('was damaged');
+    }
+    expect(await read(join(`${folder}.damaged`, 'scripts', 'a.js'))).toBe('{"first');
+    expect(await read(join(`${folder}.damaged.2`, 'scripts', 'a.js'))).toBe('{"second');
+    expect(await listed()).toHaveLength(4);
+  });
+
   it('writes nothing over a newer project of its own, or one it cannot read', async () => {
-    const newer = JSON.stringify({ ...project(), formatVersion: 2 });
+    const newer = JSON.stringify({ ...project(), formatVersion: 3 });
     await writeFile(own(), newer);
     expect((await files.load(apk)).blocked).toContain('newer Forja');
     expect(await read(own())).toBe(newer);
@@ -147,8 +168,8 @@ describe('ProjectFiles', () => {
       [Buffer.from('{"format":'), 'This project is damaged: it is not complete JSON.'],
       [Buffer.from([0x7b, 0xff, 0x7d]), 'This project is damaged: it is not UTF-8.'],
       [
-        Buffer.from(JSON.stringify({ ...project(), formatVersion: 2 })),
-        'This project was made by a newer Forja (format 2); this one reads format 1.',
+        Buffer.from(JSON.stringify({ ...project(), formatVersion: 3 })),
+        'This project was made by a newer Forja (format 3); this one reads format 2.',
       ],
       [Buffer.from('{"name":"x"}'), 'This is not a Forja project.'],
     ];
@@ -187,6 +208,10 @@ describe('ProjectFiles', () => {
           remove: [],
         } }),
       ),
+      // Its scripts, a patched APK alone, or only its folder.
+      'hooks.forja.json': serializeProject(withScripts(project(), [script])),
+      'patched.forja.json': serializeProject({ ...project(), frida: { scripts: [], patched: [{}] } }),
+      'folder.forja.json': serializeProject(project()),
       'marked.forja.json': serializeProject({ ...project(), bookmarks: [{}] }),
       'newer.forja.json': JSON.stringify({ ...project(), formatVersion: 9 }),
       'broken.forja.json': '{',
@@ -199,6 +224,7 @@ describe('ProjectFiles', () => {
       await writeFile(join(files.dir, file), content);
       await utimes(join(files.dir, file), old, old);
     }
+    await mkdir(join(files.dir, 'folder.forja'));
     const outside = join(dir, 'p.forja.json');
     await writeFile(outside, serializeProject(project()));
     await utimes(outside, old, old);
@@ -206,6 +232,7 @@ describe('ProjectFiles', () => {
     expect(await listed()).toEqual(
       [
         ...Object.keys(keep),
+        'folder.forja',
         ...Array.from({ length: KEPT_UNUSED }, (_, i) => name(i + 3)),
       ].sort(),
     );

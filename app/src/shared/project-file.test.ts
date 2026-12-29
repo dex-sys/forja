@@ -31,6 +31,9 @@ import {
   withNotes,
   applyRename,
   renamesOf,
+  isScriptFile,
+  scriptsOf,
+  withScripts,
 } from './project-file';
 
 const SHA = 'a'.repeat(64);
@@ -127,7 +130,7 @@ describe('parseProjectFile', () => {
     for (const content of ['null', '[]', '{}', '3', '{"format":"forja-link"}']) {
       expect(refusal(content)).toBe('notAProject');
     }
-    expect(parsed({ ...full, formatVersion: 2 })).toEqual({ refused: 'newer', detail: '2' });
+    expect(parsed({ ...full, formatVersion: 3 })).toEqual({ refused: 'newer', detail: '3' });
     for (const version of [0, 1.5, '1', undefined]) {
       expect(refusal(JSON.stringify({ ...full, formatVersion: version }))).toBe('damaged');
     }
@@ -164,7 +167,7 @@ describe('parseProjectFile', () => {
     expect(parseProjectFile(serializeProject(full), { version: 3, migrations: {} })).toMatchObject({
       refused: 'damaged',
     });
-    expect(FORMAT_VERSION).toBe(1);
+    expect(FORMAT_VERSION).toBe(2);
   });
 });
 
@@ -210,7 +213,7 @@ describe('docs/forja-project.schema.json', () => {
 
   it('refuses what the app refuses', () => {
     for (const [what, value] of bad) expect(valid(value), what).toBe(false);
-    expect(valid({ ...full, formatVersion: 2 })).toBe(false);
+    expect(valid({ ...full, formatVersion: 3 })).toBe(false);
     expect(valid({ ...full, ui: undefined })).toBe(false);
   });
 });
@@ -559,5 +562,75 @@ describe('renames', () => {
     // Only a variable's id depends on the jadx that made it.
     const local = applyRename(minimal, 'La;->f()V#var:1:2', [], 'v', '1.5.6').file;
     expect(local.renames).toEqual([{ ...rename('La;->f()V#var:1:2', 'v'), jadx: '1.5.6' }]);
+  });
+});
+
+describe('the scripts of a file', () => {
+  const script = (id: string, file = `${id}.js`) => ({
+    id,
+    file,
+    enabled: true,
+    createdAt: '2026-12-29T10:00:00.000Z',
+  });
+  const valid = new Ajv().compile(
+    JSON.parse(
+      readFileSync(new URL('../../../docs/forja-project.schema.json', import.meta.url), 'utf8'),
+    ) as object,
+  );
+  const read = (file: ProjectFile) => {
+    const again = parseProjectFile(serializeProject(file));
+    if (!('file' in again)) throw new Error(again.detail);
+    return again.file;
+  };
+
+  it('make it of format 2, and only while there is something of Frida', () => {
+    const version = (file: ProjectFile) =>
+      (JSON.parse(serializeProject(file)) as ProjectFile).formatVersion;
+    expect(version(read(full))).toBe(1);
+    const hooked = withScripts(full, [script('a')]);
+    expect(version(hooked)).toBe(2);
+    expect(valid(JSON.parse(serializeProject(hooked))), JSON.stringify(valid.errors)).toBe(true);
+    expect(read(hooked)).toEqual(hooked);
+    expect(serializeProject(withScripts(hooked, []))).toBe(serializeProject(full));
+    expect(version(read({ ...full, frida: { scripts: [], patched: [{ file: 'x.apk' }] } }))).toBe(2);
+    expect(version(read({ ...full, formatVersion: 2, frida: { scripts: [] } }))).toBe(1);
+  });
+
+  it('keep what a newer Forja added, and what is not a script', () => {
+    const file = {
+      ...full,
+      frida: { scripts: [{ ...script('a'), more: 1 }, { file: '../x.js' }], target: { package: 'a.b' } },
+    };
+    expect(scriptsOf(read(file))).toEqual({ scripts: [script('a')], unread: 1 });
+    const next = withScripts(read(file), [{ ...script('a'), enabled: false }, script('b')]);
+    expect(next.frida).toEqual({
+      scripts: [{ ...script('a'), enabled: false, more: 1 }, script('b'), { file: '../x.js' }],
+      target: { package: 'a.b' },
+    });
+  });
+
+  it('are left out one by one when they are hostile', () => {
+    const names = [
+      '../a.js', 'a/b.js', 'a\\b.js', '/etc/a.js', '..js', '.js', '.hidden.js', 'a.txt', 'a.js\n',
+      'a\0.js', 'a\u202esj.js', 'a:b.js', ' a.js', `${'a'.repeat(98)}.js`, '', 3, null,
+    ];
+    for (const name of names) expect(isScriptFile(name), String(name)).toBe(false);
+    for (const name of ['a.js', 'mi gancho ñ.js', 'a.b-c_1.js']) expect(isScriptFile(name)).toBe(true);
+    const good = script('good');
+    const scripts = [
+      ...names.map((file, i) => ({ ...script(`n${String(i)}`), file })),
+      { ...good, enabled: 'yes' },
+      { ...good, createdAt: 'now' },
+      good,
+      script('good', 'other.js'), // the same id
+      script('upper', 'GOOD.js'), // the same file in some systems
+    ];
+    const file = read({ ...full, frida: { scripts } });
+    expect(scriptsOf(file)).toEqual({ scripts: [good], unread: scripts.length - 1 });
+    for (const frida of [3, null, [], { scripts: {} }, { scripts: Array(1501).fill(0) }]) {
+      expect(parseProjectFile(JSON.stringify({ ...full, frida }))).toMatchObject({ refused: 'damaged' });
+    }
+    const many = Array.from({ length: 501 }, (_, i) => script(String(i)));
+    expect(scriptsOf(read({ ...full, frida: { scripts: many } }))).toMatchObject({ unread: 1 });
   });
 });

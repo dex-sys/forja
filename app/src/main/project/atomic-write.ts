@@ -24,7 +24,7 @@ export interface WriteOptions {
   readonly files?: AtomicFiles;
 }
 
-const temporaryName = () => `.${randomUUID()}.tmp`;
+export const temporaryName = () => `.${randomUUID()}.tmp`;
 /** What a write leaves beside the file if the app is killed in the middle of it. */
 export const isTemporaryName = (name: string): boolean => /^\.[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}\.tmp$/.test(name);
 

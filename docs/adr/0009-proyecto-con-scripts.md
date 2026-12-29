@@ -65,3 +65,14 @@ En el JSON se añade un solo campo:
 
 - (+) No se rompe ni se convierte ningún proyecto, y los scripts se versionan línea a línea.
 - (−) Quien mueva solo el `.forja.json` pierde de vista los scripts. Forja lo avisa al abrirlo.
+
+## Al implementarlo (S5-04, 2026-12-29)
+
+- **Lo que se aparta lleva el mismo final:** `p.forja.json.kept` y `p.forja.kept`. Quitándolo de los dos, vuelve.
+- **"Save as" copia primero a una carpeta temporal** y le pone el nombre cuando está todo. Si no se puede escribir el
+  proyecto, todo queda como estaba.
+- **Al guardar por primera vez fuera del perfil,** los scripts de allí se quitan si la copia es idéntica. Lo que "Save as"
+  no copia (sesiones, APK parcheados) se queda apartado.
+- **Un script nuevo se escribe antes que el proyecto.** Un corte entre los dos deja un fichero que el proyecto no conoce, y
+  que nadie sobrescribe.
+- **La carpeta es la que está junto al fichero que se abre.** Si se abre a través de un enlace, se busca junto al enlace.

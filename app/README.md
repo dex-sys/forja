@@ -376,6 +376,10 @@ menú nativo de Electron sigue quitado.
 - **Proyecto** (S3-02, [ADR-0004](../docs/adr/0004-formato-proyecto.md)): `shared/project-file.ts`
   analiza y escribe el `.forja.json`; en `src/main/project/`, `project-work.ts` decide qué pasa al
   abrir, guardar y salir, y la ventana le manda sus pestañas (`renderer/src/project/work.ts`).
+- **Los scripts del proyecto** (S5-04, [ADR-0009](../docs/adr/0009-proyecto-con-scripts.md)): `script-files.ts` lee y
+  escribe la carpeta `p.forja/` que va al lado de `p.forja.json`. No sigue enlaces, y nunca escribe sobre un fichero que
+  no esté en la lista. `ProjectWork` hace una cosa cada vez con ella: también "Save as", que la copia. Aún no la usa
+  ninguna pantalla: la lista y el editor son S5-05.
 
 ## Seguridad del proceso de renderizado (S1-07)
 
