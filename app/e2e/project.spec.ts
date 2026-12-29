@@ -202,8 +202,8 @@ test('a damaged project and a newer one are refused and left as they are', async
     ['cut.forja.json', '{"format": "forja-project",', 'This project is damaged: it is not complete JSON.'],
     [
       'new.forja.json',
-      '{"format": "forja-project", "formatVersion": 2}',
-      'This project was made by a newer Forja (format 2); this one reads format 1.',
+      '{"format": "forja-project", "formatVersion": 3}',
+      'This project was made by a newer Forja (format 3); this one reads format 2.',
     ],
     ['other.forja.json', '{"name": "x"}', 'This is not a Forja project.'],
   ] as const;
