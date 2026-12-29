@@ -182,6 +182,24 @@ la app está dentro de un método que él cambia puede cerrarla.
 
 **Sin probar:** un móvil de verdad. Que se suelte el cable solo se ha simulado.
 
+## Lo que se ha probado (S5-10, 2026-12-29, en el emulador)
+
+La terminal, con Frida 17.31.1 (con `frida-server` y sin él) y, sobre un proceso del PC, con la 17.0.0:
+
+- **Cada script lleva una puerta de Forja** en su primera línea (`bridge/forja-talk.js`), sin mover sus errores de sitio ni
+  salir en `rpc.exports`. Por ella se ejecuta lo escrito, con `Script.evaluate`: así un `let` sigue ahí en la línea siguiente.
+- **"In no script"** es el script de Forja que ya entraba el primero. Recargar otro nunca lo reinicia, y por eso es donde
+  empieza la terminal. Lo definido dentro de un script del usuario se pierde al recargarlo.
+- **Un script que no usa `Java` lo recibe** la primera vez que se le pide desde la terminal, y desde entonces cuenta como el
+  último de los que lo usan.
+- **Los valores se leen en el móvil,** no en Forja: hasta 4 niveles, 100 elementos y 200.000 caracteres. Las propiedades que
+  se calculan salen como `[Getter]`, sin ejecutarlas.
+- **Tab solo sigue nombres** (`Process.enumerateM`), sin llamar a nada: detrás de `f().` no propone. Leer una propiedad que se
+  calcula sí la ejecuta, como en la terminal de Frida.
+- **Abandonar una llamada** la suelta siempre. Si el script estaba en un bucle sin fin, además se interrumpe, y conserva lo
+  que tenía. Con Frida 17.0.0 no se puede interrumpir.
+- **Un script de `frida-compile`** no lleva la puerta: se puede cargar, pero no hablar con él desde la terminal.
+
 ## Consecuencias
 
 - (+) Ni un MB más en el AppImage, y siempre la versión de Frida que el usuario usa fuera de Forja.

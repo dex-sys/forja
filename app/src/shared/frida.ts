@@ -117,6 +117,10 @@ export const FridaChannels = {
   clear: 'frida:clear',
   save: 'frida:save',
   showSaved: 'frida:show-saved',
+  talk: 'frida:talk',
+  giveUp: 'frida:give-up',
+  functions: 'frida:functions',
+  names: 'frida:names',
 } as const;
 
 /** What Frida's gadget calls itself among the apps. */
@@ -207,8 +211,36 @@ export interface FridaLive {
   readonly loaded: readonly LoadedScript[];
 }
 
-/** `note`: Forja says it, not a script. */
-export type ConsoleLevel = LogLevel | 'note';
+/** What is asked from the terminal (S5-10). `script`: its id; null: the terminal's own place. */
+export type Talk =
+  | { readonly kind: 'run'; readonly script: string | null; readonly source: string }
+  /** `args`: as they are written between the brackets, in JSON. */
+  | { readonly kind: 'call'; readonly script: string; readonly name: string; readonly args: string }
+  /** `message`: JSON, for its `recv()`. */
+  | { readonly kind: 'post'; readonly script: string | null; readonly message: string };
+
+/** `refused`: why nothing was asked, to be put right where it was written. */
+export type TalkAnswer = { readonly refused: string } | null;
+
+/** How long what is written may be. */
+export const MAX_TALK = 200_000;
+
+/** What a script lets call: its `rpc.exports`, now. */
+export interface ScriptFunctions {
+  readonly script: string;
+  readonly names: readonly string[];
+}
+
+/** What the app answers; `error`: what it says went wrong. */
+export interface FridaAnswer {
+  readonly kind: string;
+  /** Hostile (RNF-18). */
+  readonly text: string;
+  readonly cut: boolean;
+}
+
+/** `note`: Forja says it, not a script. `input` and `value`: of the terminal, asked and answered. */
+export type ConsoleLevel = LogLevel | 'note' | 'input' | 'value';
 
 export interface ConsoleLine {
   /** When Forja had it, in ms. */

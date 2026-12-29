@@ -7,9 +7,13 @@ import {
   type FridaApps,
   type FridaLive,
   type SavedOutput,
+  type ScriptFunctions,
+  type Talk,
+  type TalkAnswer,
 } from '@shared/frida';
 import { ConsoleStore } from './console-store';
 import type { ScriptsStore } from './scripts-store';
+import { TerminalStore } from './terminal-store';
 
 export interface LiveApi {
   apps(device: string): Promise<FridaApps>;
@@ -24,6 +28,10 @@ export interface LiveApi {
   clear(): Promise<void>;
   save(project: number): Promise<SavedOutput>;
   showSaved(): Promise<void>;
+  talk(asked: Talk): Promise<TalkAnswer>;
+  giveUp(): Promise<void>;
+  functions(): Promise<readonly ScriptFunctions[]>;
+  names(script: string | null, before: string): Promise<readonly string[]>;
 }
 
 export interface LiveSnapshot {
@@ -48,12 +56,13 @@ const NOTHING: FridaLive = { session: { state: 'none' }, loaded: [] };
 /** Between one batch and the next: what comes meanwhile is drawn at once. */
 export const OUTPUT_EVERY_MS = 50;
 
-export const CONSOLE_HEIGHT = { min: 90, initial: 230, max: 700 };
+export const CONSOLE_HEIGHT = { min: 150, initial: 270, max: 700 };
 
 export class LiveStore {
   readonly #api: LiveApi;
   readonly #listeners = new Set<() => void>();
   readonly console: ConsoleStore;
+  readonly terminal: TerminalStore;
   #stops: (() => void)[] = [];
   #timer: ReturnType<typeof setTimeout> | undefined;
   /** Goes up with each "Clear": what was on its way then is of before. */
@@ -76,6 +85,7 @@ export class LiveStore {
   constructor(api: LiveApi, console = new ConsoleStore()) {
     this.#api = api;
     this.console = console;
+    this.terminal = new TerminalStore(api);
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -101,6 +111,7 @@ export class LiveStore {
         this.#set({ live, begun: this.#state.begun || state !== 'none' });
         // What is running has changed with it.
         if (state !== before && state !== 'joining') void this.refreshApps();
+        this.terminal.follow(live.loaded);
       }),
       this.#api.onOutput(() => {
         this.#takeSoon();
@@ -115,6 +126,7 @@ export class LiveStore {
     this.#timer = undefined;
     this.#cleared++;
     this.console.clear();
+    this.terminal.forget();
     this.#set({ live: NOTHING, apps: [], appsOf: null, begun: false, saved: null, full: false });
   }
 

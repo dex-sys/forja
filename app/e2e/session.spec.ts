@@ -267,3 +267,120 @@ test('a thousand messages a second never hold the window up', async ({ launch },
   await page.keyboard.press('Control+Home');
   await expect(line(page, 'Attached to')).toBeInViewport();
 });
+
+test('the terminal runs what is written, calls functions and sends messages', async ({ launch }, info) => {
+  const phone = fakes(info.outputPath());
+  phone.put([phoneWith(4881)]);
+  const { app, page } = await launch({ env: phone.env });
+  await projectOpen(page);
+  await openFrida(page);
+  await newScript(page, 'accept-any-pin', 'const Pin = 1;\nrpc.exports = {\n  check(user, pin) { // exported\n  },\n};\n');
+  await expect(saved(page)).toBeVisible();
+  await picker(page).selectOption(APP);
+  const terminal = region(page).getByRole('textbox', { name: 'Terminal' });
+  await expect(terminal).toHaveCount(0);
+  await button(page, 'Attach').click();
+  await expect(row(page, 'accept-any-pin')).toContainText('Loaded');
+  await terminal.click();
+  await page.keyboard.type('Process.arch');
+  await expect(line(page, '❯')).toHaveCount(0); // nothing until it is confirmed
+  await page.keyboard.press('Enter');
+  await expect(line(page, '❯ Process.arch')).toHaveText(/^\d\d:\d\d:\d\d {2}❯ Process\.arch$/);
+  await expect(line(page, '"arm64"')).toHaveCount(1);
+  await expect(terminal).toHaveText('Any JavaScript, in the app');
+
+  // In a script, with more than one line.
+  const place = region(page).getByRole('combobox', { name: 'Where' });
+  await place.selectOption('in accept-any-pin.js');
+  await terminal.click();
+  await page.keyboard.type('if (Pin)');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('go()');
+  await page.keyboard.press('Enter');
+  await expect(line(page, 'accept-any-pin.js  ❯ if (Pin)')).toHaveCount(1);
+  await expect(line(page, '… ').filter({ hasText: 'go()' })).toHaveCount(1);
+  await page.keyboard.type('nope');
+  await page.keyboard.press('Enter');
+  await expect(line(page, "error  ReferenceError: 'nope' is not defined")).toHaveCount(1);
+
+  // Pasted, it waits to be confirmed.
+  await app.evaluate(({ clipboard }) => clipboard.writeText("console.log('pasted');\n"));
+  await page.keyboard.press('Control+v');
+  await expect(terminal).toContainText("console.log('pasted');");
+  await page.waitForTimeout(200);
+  await expect(line(page, 'pasted')).toHaveCount(0);
+  await page.keyboard.press('Control+c');
+  await expect(terminal).toHaveText('Any JavaScript, in the app');
+
+  // The history runs nothing by itself.
+  for (const was of ['nope', 'if (Pin)go()']) {
+    await page.keyboard.press('ArrowUp');
+    await expect(terminal).toHaveText(was.startsWith('if') ? /^if \(Pin\)\s*go\(\)$/ : was);
+  }
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ArrowUp');
+  await expect(terminal).toHaveText('Process.arch');
+  await expect(line(page, '❯')).toHaveCount(3);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(terminal).toHaveText('Any JavaScript, in the app');
+
+  // Tab completes, as far as it is sure, and then lets choose.
+  await page.keyboard.type('Pi');
+  await page.keyboard.press('Tab');
+  await expect(terminal).toHaveText('Pin');
+  await page.keyboard.press('Control+c');
+  await page.keyboard.type('Process.en');
+  await page.keyboard.press('Tab');
+  const names = region(page).getByRole('listbox', { name: 'Names to complete with' });
+  await expect(terminal).toHaveText('Process.enumerateM');
+  await expect(names.getByRole('option')).toHaveText(['enumerateMallocRanges', 'enumerateModules']);
+  await screen(page, 's5-10-complete');
+  expect(await violations(page)).toEqual([]);
+  await page.keyboard.press('Tab');
+  await expect(names.getByRole('option', { selected: true })).toHaveText('enumerateModules');
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveCount(0);
+  await expect(terminal).toHaveText('Process.enumerateModules');
+  await page.keyboard.press('Control+c');
+
+  // What never answers is given up.
+  await page.keyboard.type('never()');
+  await page.keyboard.press('Enter');
+  await expect(region(page).getByText('Waiting for the app…')).toBeVisible();
+  await screen(page, 's5-10-waiting');
+  await page.keyboard.press('Control+c');
+  await expect(line(page, 'Stopped waiting for the answer.')).toHaveCount(1);
+  await expect(button(page, 'Stop waiting')).toHaveCount(0);
+
+  // What the script exports.
+  const mode = region(page).getByRole('combobox', { name: 'What to do' });
+  await mode.selectOption('Call a function');
+  await expect(region(page).getByRole('combobox', { name: 'Function' })).toContainText('check');
+  await terminal.click();
+  await page.keyboard.type('alice');
+  await page.keyboard.press('Enter');
+  await expect(region(page).getByText('The arguments have to be JSON')).toBeVisible();
+  await page.keyboard.press('Control+c');
+  await page.keyboard.insertText('"alice", [1, null]');
+  await page.keyboard.press('Enter');
+  await expect(line(page, '❯ check("alice", [1, null])')).toHaveCount(1);
+  await expect(line(page, 'check [\\"alice\\",[1,null]]')).toHaveCount(1);
+  await screen(page, 's5-10-call');
+  await mode.selectOption('Send a message');
+  await terminal.click();
+  await page.keyboard.insertText('{"type": "go"}');
+  await page.keyboard.press('Enter');
+  await expect(line(page, 'got {"type":"go"}')).toHaveCount(1);
+
+  await button(page, 'Full height').click();
+  await expect(terminal).toBeVisible();
+  await button(page, 'Show the script').click();
+  await terminal.click();
+  await page.keyboard.press('Escape');
+  await expect(row(page, 'accept-any-pin')).toBeFocused();
+  await terminal.click();
+  await button(page, 'Detach').click();
+  await expect(terminal).toHaveCount(0);
+});

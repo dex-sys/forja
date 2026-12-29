@@ -23,6 +23,10 @@ function setUp() {
     clear: vi.fn(() => Promise.resolve()),
     save: vi.fn(() => Promise.reject(new Error('full'))),
     showSaved: vi.fn(() => Promise.resolve()),
+    talk: vi.fn(() => Promise.resolve(null)),
+    giveUp: vi.fn(() => Promise.resolve()),
+    functions: vi.fn(() => Promise.resolve([])),
+    names: vi.fn(() => Promise.resolve([])),
     onLive: (l: typeof onLive) => ((onLive = l), () => undefined),
     onOutput: (l: typeof onOutput) => ((onOutput = l), () => undefined),
   } satisfies LiveApi;

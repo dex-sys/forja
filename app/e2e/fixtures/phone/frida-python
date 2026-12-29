@@ -44,7 +44,31 @@ function load({ script, source }) {
   });
   return null;
 }
+// The terminal knows one thing: `1 + 1`, `never()`, that is given up, and what each script declares.
+const sources = new Map();
+let given = null;
+function talk(id, method, { script, source, name, args, path, start, message: sent }) {
+  const answer = (kind, text) => say({ id, result: { kind, text, cut: false } });
+  const known = sources.get(script) ?? '';
+  if (method === 'functions') {
+    say({ id, result: [...known.matchAll(/^\s*(\w+)\(.*\) \{ \/\/ exported/gm)].map((m) => m[1]) });
+  } else if (method === 'names') {
+    const all = path[0] === 'Process' ? ['arch', 'enumerateMallocRanges', 'enumerateModules'] : ['Process', 'Java'];
+    say({ id, result: all.filter((n) => n.startsWith(start)) });
+  } else if (method === 'post') {
+    say({ id, result: {} });
+    log(script, `got ${JSON.stringify(sent)}`);
+  } else if (method === 'call') answer('string', JSON.stringify(`${name} ${JSON.stringify(args)}`));
+  else if (source === 'never()') given = id;
+  else if (source === 'Process.arch') answer('string', '"arm64"');
+  else if (source.startsWith('console.log(')) {
+    log(script, /'(.*)'/.exec(source)[1]);
+    answer('undefined', 'undefined');
+  } else if (source.includes('nope')) answer('error', "ReferenceError: 'nope' is not defined");
+  else answer('number', String(source.split('\n').length));
+}
 function leave() {
+  sources.clear();
   for (const script of [...floods.keys()]) stopFlood(script);
   app = null;
 }
@@ -73,7 +97,11 @@ createInterface({ input: process.stdin })
       else say({ id, error: { code: 'no-frida', message: "ModuleNotFoundError: No module named 'frida'" } });
       return;
     }
-    if (method === 'cancel') return;
+    if (method === 'cancel') {
+      if (params.request === given) say({ id: given, error: { code: 'cancelled', message: 'Cancelled' } });
+      return;
+    }
+    if (['run', 'call', 'names', 'functions', 'post'].includes(method)) return talk(id, method, params);
     const phone = phones.find((p) => p.id === params.device);
     if (method === 'device') {
       const system = { arch: 'arm64', system: 'Android', version: '14', apiLevel: 34 };
@@ -97,6 +125,7 @@ createInterface({ input: process.stdin })
       say({ id, result: { pid } });
     } else if (method === 'load') {
       const error = load(params);
+      if (!error) sources.set(params.script, params.source);
       say(error ? { id, error } : { id, result: {} });
     } else if (method === 'unload') {
       stopFlood(params.script);

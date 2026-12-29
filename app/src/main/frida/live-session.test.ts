@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FridaApp, FridaEvent, FridaStatus } from '@shared/frida';
+import type { FridaAnswer, FridaApp, FridaEvent, FridaStatus } from '@shared/frida';
 import type { ScriptState } from '@shared/scripts';
-import { parseAttachArgs, parseDeviceArgs } from './args';
+import { parseAttachArgs, parseDeviceArgs, parseNamesArgs, parseTalkArgs } from './args';
 import { FridaError } from './frida-bridge';
 import { LiveSession } from './live-session';
 
@@ -40,6 +40,17 @@ function setUp(scripts: ScriptState[] = [], apps: FridaApp[] = [{ id: APP, name:
     detach: vi.fn(() => did('detach')),
     load: vi.fn<(s: number, n: number, name: string, source: string) => Promise<number[]>>((_s, n, name) => did(`load ${String(n)} ${name}`).then(() => [])),
     unload: vi.fn<(s: number, n: number) => Promise<number[]>>((_s, n) => did(`unload ${String(n)}`).then(() => [])),
+    run: vi.fn<(s: number, n: number, source: string, signal: AbortSignal) => Promise<FridaAnswer>>((_s, n, source) =>
+      did(`run ${String(n)} ${source}`).then(() => ({ kind: 'number', text: '7', cut: false })),
+    ),
+    call: vi.fn((_s: number, n: number, name: string, args: readonly unknown[]) =>
+      did(`call ${String(n)} ${name} ${JSON.stringify(args)}`).then(() => ({ kind: 'string', text: '"ok"', cut: true })),
+    ),
+    functions: vi.fn((_s: number, n: number) => (n === 1 ? Promise.resolve(['check']) : Promise.reject(new Error('gone')))),
+    names: vi.fn((_s: number, _n: number, path: readonly string[], start: string) =>
+      Promise.resolve(path.length > 0 ? [`${start}x`] : [`${start}Z`]),
+    ),
+    post: vi.fn((_s: number, n: number, message: unknown) => did(`post ${String(n)} ${JSON.stringify(message)}`)),
   };
   const state = { scripts: scripts as ScriptState[] | null };
   const live = new LiveSession({
@@ -328,5 +339,122 @@ describe('what the window may ask', () => {
       expect(() => parseAttachArgs(args)).toThrow();
     }
     for (const args of [[], [1], [''], ['a', 'b']]) expect(() => parseDeviceArgs(args)).toThrow();
+  });
+});
+
+describe('the terminal', () => {
+  const lines = (t: ReturnType<typeof setUp>) =>
+    t.live.take().lines.map(({ level, script: from, text }) => `${from?.file ?? '-'} ${level} ${text}`);
+  async function inApp(...scripts: ScriptState[]) {
+    const t = setUp(scripts);
+    await t.attach();
+    t.order.length = 0;
+    t.live.take();
+    return t;
+  }
+
+  it('runs what is written where it is said, and says both', async () => {
+    const t = await inApp(script('a'));
+    expect(await t.live.talk({ kind: 'run', script: null, source: '3 + 4' })).toBeNull();
+    await t.live.talk({ kind: 'run', script: 'a', source: 'x' });
+    await t.live.talk({ kind: 'call', script: 'a', name: 'check', args: ' "alice", [1] ' });
+    await t.live.talk({ kind: 'post', script: 'a', message: '{"type":"go"}' });
+    expect(t.order).toEqual(['run 0 3 + 4', 'run 1 x', 'call 1 check ["alice",[1]]', 'post 1 {"type":"go"}']);
+    expect(lines(t)).toEqual([
+      '- input 3 + 4', '- value 7',
+      'a.js input x', 'a.js value 7',
+      'a.js input check("alice", [1])', 'a.js value "ok"…',
+      'a.js input post({"type":"go"})',
+    ]);
+  });
+
+  it('asks for nothing that cannot be asked', async () => {
+    const t = setUp([script('a')]);
+    expect(await t.live.talk({ kind: 'run', script: null, source: '1' })).toBeNull();
+    expect(await t.live.functions()).toEqual([]);
+    expect(await t.live.names(null, 'P')).toEqual([]);
+    await t.attach();
+    t.order.length = 0;
+    t.live.take();
+    expect(await t.live.talk({ kind: 'call', script: 'a', name: 'f', args: 'alice' })).toHaveProperty('refused');
+    expect(await t.live.talk({ kind: 'call', script: 'a', name: 'f', args: '1],[2' })).toHaveProperty('refused');
+    expect(await t.live.talk({ kind: 'post', script: 'a', message: '{type: 1}' })).toHaveProperty('refused');
+    expect(await t.live.talk({ kind: 'run', script: 'b', source: '1' })).toHaveProperty('refused');
+    expect(t.order).toEqual([]);
+    expect(lines(t)).toEqual([]);
+  });
+
+  it('waits for as long as it takes, one thing at a time, until it is given up', async () => {
+    const t = await inApp(script('a'));
+    t.bridge.run.mockImplementationOnce(
+      (_s, _n, _source, signal) =>
+        new Promise((_done, reject) => {
+          signal.addEventListener('abort', () => { reject(new FridaError('cancelled', 'Cancelled.')); });
+        }),
+    );
+    const asked = t.live.talk({ kind: 'run', script: null, source: 'slow' });
+    await t.live.talk({ kind: 'run', script: null, source: 'other' });
+    t.live.giveUp();
+    await asked;
+    expect(lines(t)).toEqual(['- input slow', '- note Stopped waiting for the answer.']);
+    await t.live.talk({ kind: 'run', script: null, source: 'next' });
+    expect(t.order).toEqual(['run 0 next']);
+  });
+
+  it('says what the app says went wrong, and what Frida does', async () => {
+    const t = await inApp(script('a'));
+    t.bridge.run.mockResolvedValueOnce({ kind: 'error', text: 'TypeError: not a function', cut: false });
+    await t.live.talk({ kind: 'run', script: null, source: 'f()' });
+    t.bridge.run.mockRejectedValueOnce(new FridaError('invalid-operation', 'script has been destroyed'));
+    await t.live.talk({ kind: 'run', script: 'a', source: 'g()' });
+    expect(lines(t)).toEqual([
+      '- input f()', '- error TypeError: not a function', 'a.js input g()', 'a.js error script has been destroyed',
+    ]);
+    t.say({ kind: 'interrupted', session: 1, script: 0 });
+    t.say(log(1, 'from the terminal', 0));
+    expect(lines(t)).toEqual(['- warning The terminal did not answer, and was interrupted.', '- info from the terminal']);
+  });
+
+  it('forgets the answer of a session that has ended', async () => {
+    const t = await inApp(script('a'));
+    const { promise, resolve } = Promise.withResolvers<FridaAnswer>();
+    t.bridge.run.mockReturnValueOnce(promise);
+    const asked = t.live.talk({ kind: 'run', script: null, source: 'late' });
+    await t.live.detach();
+    t.live.take();
+    resolve({ kind: 'number', text: '1', cut: false });
+    await asked;
+    expect(lines(t)).toEqual([]);
+  });
+
+  it('gives the functions of each script, and the names to go on', async () => {
+    const t = await inApp(script('a', { text: 'const Pin = 1;\nfunction Print() {\n  const Pinned = 1;\n}' }), script('b'));
+    expect(await t.live.functions()).toEqual([{ script: 'a', names: ['check'] }, { script: 'b', names: [] }]);
+    expect(await t.live.names('a', 'f(P')).toEqual(['PZ', 'Pin', 'Print']);
+    expect(await t.live.names(null, 'P')).toEqual(['PZ']);
+    expect(await t.live.names('a', 'x = Process.enumerateM')).toEqual(['enumerateMx']);
+    expect(t.bridge.names).toHaveBeenLastCalledWith(1, 1, ['Process'], 'enumerateM', expect.anything());
+    expect(await t.live.names('a', 'f().')).toEqual([]);
+    // What the terminal declares, until the script begins again.
+    await t.live.talk({ kind: 'run', script: 'a', source: 'let Pocket = 1' });
+    expect(await t.live.names('a', 'Po')).toEqual(['PoZ', 'Pocket']);
+    await t.live.load(1, 'a');
+    expect(await t.live.names('a', 'Po')).toEqual(['PoZ']);
+  });
+
+  it('takes from the window only what it may ask', () => {
+    const run = { kind: 'run', script: null, source: '1' };
+    expect(parseTalkArgs([{ ...run, more: 1 }])).toEqual([run]);
+    expect(parseTalkArgs([{ kind: 'call', script: 'a', name: 'f', args: '' }])).toHaveLength(1);
+    expect(parseTalkArgs([{ kind: 'post', script: null, message: '1' }])).toHaveLength(1);
+    expect(parseNamesArgs([null, 'P'])).toEqual([null, 'P']);
+    const long = 'x'.repeat(200_001);
+    for (const args of [
+      [], [null], [run, 1], [{ ...run, source: long }], [{ ...run, script: 1 }], [{ ...run, kind: 'eval' }],
+      [{ kind: 'call', script: null, name: 'f', args: '' }], [{ kind: 'call', script: 'a', name: '', args: '' }],
+    ]) {
+      expect(() => parseTalkArgs(args)).toThrow();
+    }
+    for (const args of [[], [null], [1, ''], [null, long]]) expect(() => parseNamesArgs(args)).toThrow();
   });
 });

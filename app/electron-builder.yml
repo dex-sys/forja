@@ -31,7 +31,7 @@ extraResources:
   # Run by the Python in which the user has Frida (ADR-0008).
   - from: bridge
     to: bridge
-    filter: ["forja-frida.py"]
+    filter: ["forja-frida.py", "forja-talk.js"]
   # LICENSE, NOTICE and the third-party notices (scripts/third-party-notices.mjs).
   - from: build/licenses
     to: licenses

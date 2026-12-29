@@ -1,0 +1,120 @@
+/* The terminal under the console (S5-10): what to do and where, and the line that is written. */
+.terminal {
+  flex: none;
+  border-top: 1px solid var(--color-line-subtle);
+  background: var(--color-bg-sunken);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+  padding: var(--space-1) var(--space-3) 0 var(--space-5);
+}
+.pick {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 220px;
+  height: 24px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  color: var(--color-fg-default);
+  font-family: var(--font-ui);
+  font-size: var(--size-xs);
+}
+.pick:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.said {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+.said[data-wrong] {
+  color: var(--color-danger);
+}
+/* Most answers come at once: it is not to blink. */
+.waiting {
+  animation: appear 0s linear 400ms both;
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+.hints {
+  display: flex;
+  flex: none;
+  gap: var(--space-5);
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+  white-space: nowrap;
+}
+@container (max-width: 620px) {
+  .hints {
+    display: none;
+  }
+}
+.line {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-5) var(--space-3);
+  font-family: var(--font-code);
+  font-size: var(--code-size);
+}
+.prompt {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-accent-text);
+  line-height: var(--code-line-height);
+}
+.input {
+  flex: 1;
+  min-width: 0;
+}
+.names {
+  position: absolute;
+  bottom: 100%;
+  z-index: 5;
+  width: 260px;
+  max-height: 176px;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  border: 1px solid var(--color-line-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+  color: var(--color-fg-default);
+  list-style: none;
+}
+.names li {
+  padding: 0 var(--space-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 22px;
+  cursor: pointer;
+}
+.names li[aria-selected='true'] {
+  background: var(--color-bg-selected);
+  color: var(--color-fg-strong);
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

@@ -134,6 +134,11 @@ export const MENUS: readonly MenuSpec[] = [
 export const NOT_IN_MENU: Partial<Record<ShortcutId, string>> = {
   runScript: 'a button of the script on screen, in the Frida tab',
   consolePlace: 'a key of the Frida console',
+  terminalRun: 'a key of the Frida terminal',
+  terminalLine: 'a key of the Frida terminal',
+  terminalComplete: 'a key of the Frida terminal',
+  terminalHistory: 'a key of the Frida terminal',
+  terminalStop: 'a key of the Frida terminal',
   cancelOpen: 'the Cancel button of the opening screen, the only thing on it',
   goToChoose: 'a key inside the Go to box',
   goToOpen: 'a key inside the Go to box',
