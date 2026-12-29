@@ -168,11 +168,13 @@ final class MethodCode {
             paramTypes.add(TypeGen.signature(t));
         }
         paramRegs = new int[paramTypes.size()];
-        ICodeReader reader = mth.getCodeReader();
-        if (reader == null) {
+        ICodeReader shared = mth.getCodeReader();
+        if (shared == null) {
             unreadable = false;
             return;
         }
+        // Other threads may be reading it: even asking it for the registers moves its place.
+        ICodeReader reader = shared.copy();
         int reg = reader.getArgsStartReg();
         if (reg < 0) { // a dex's come in the last registers
             reg = reader.getRegistersCount();
@@ -182,7 +184,7 @@ final class MethodCode {
             paramRegs[i] = reg;
             reg += width(paramTypes.get(i));
         }
-        unreadable = !read(reader.copy());
+        unreadable = !read(reader);
     }
 
     private boolean read(ICodeReader reader) {
