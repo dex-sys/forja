@@ -16,6 +16,8 @@ dependencies {
     // javac warns about the missing annotation class (and -Werror fails the build).
     compileOnly(libs.jetbrains.annotations)
     testCompileOnly(libs.jetbrains.annotations)
+    // A .smali written by the test is a dex to jadx: no Android SDK needed.
+    testRuntimeOnly(libs.jadx.smali.input)
 }
 
 // The load benchmark (RNF-02): in its own source set, so no test or check run takes it. It runs
