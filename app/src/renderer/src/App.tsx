@@ -1674,6 +1674,9 @@ export function App() {
                         onOpen={(classId: string, place: UsagePlace) => {
                           openAt(classId, { at: place.start });
                         }}
+                        onOpenSmali={(classId) => {
+                          openAt(classId, { at: 0, view: 'smali' });
+                        }}
                         onLeave={() => {
                           (table ? tablePane : codePane).current?.focus();
                         }}

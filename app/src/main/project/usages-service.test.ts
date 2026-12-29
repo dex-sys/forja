@@ -55,7 +55,7 @@ describe('UsagesService', () => {
       method: 'node/usages',
       params: { nodeId: 'Lcom/a/A;->f:I', everywhere: false },
     });
-    calls[0]?.resolve({ classes: [A], partial: true });
+    calls[0]?.resolve({ classes: [A], partial: true, used: [A.id] });
     const search = await found;
     expect(search?.classes).toEqual([A]);
     expect(search?.partial).toBe(true);

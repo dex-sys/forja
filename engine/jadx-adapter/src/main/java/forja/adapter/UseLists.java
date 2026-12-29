@@ -4,9 +4,13 @@ import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.FieldNode;
 import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.RootNode;
+import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The methods that use each method and field, as jadx found them when it opened the APK. Its own
@@ -40,6 +44,28 @@ final class UseLists {
 
     List<MethodNode> of(FieldNode fld) {
         return fields.getOrDefault(fld, List.of());
+    }
+
+    /**
+     * {@code users}, and who calls those the compiler made ({@code access$…}, a lambda's body):
+     * they are written where they are used. As jadx found it when it opened the APK and as it says
+     * now.
+     */
+    Set<MethodNode> withCallers(Collection<MethodNode> users) {
+        var out = new LinkedHashSet<MethodNode>();
+        var pending = new ArrayDeque<>(users);
+        while (!pending.isEmpty()) {
+            MethodNode mth = pending.removeFirst();
+            if (!out.add(mth) || !isMadeByCompiler(mth)) continue;
+            pending.addAll(of(mth));
+            pending.addAll(mth.getUseIn());
+        }
+        return out;
+    }
+
+    static boolean isMadeByCompiler(MethodNode mth) {
+        var flags = mth.getAccessFlags();
+        return flags.isSynthetic() || flags.isBridge() || mth.getName().startsWith("lambda$");
     }
 
     /** The classes that use a class. */

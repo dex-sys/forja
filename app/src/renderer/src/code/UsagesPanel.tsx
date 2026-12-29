@@ -9,7 +9,7 @@ import {
   Virtualizer,
   type Key,
 } from 'react-aria-components';
-import type { UsagePlace } from '@shared/protocol';
+import type { TreeNode, UsagePlace } from '@shared/protocol';
 import { formatCount, packageName } from '../format';
 import { TreeLayout } from '../project/tree/tree-layout';
 import { strings } from '../strings';
@@ -27,6 +27,8 @@ interface UsagesPanelProps {
   readonly request: UsagesRequest;
   /** Open a usage: its class, with the caret on it. */
   readonly onOpen: (classId: string, place: UsagePlace) => void;
+  /** Open the smali of a class whose Java does not show the use. */
+  readonly onOpenSmali: (classId: string) => void;
   /** Esc: the focus goes back to the code; the panel stays. */
   readonly onLeave: () => void;
   readonly onClose: () => void;
@@ -35,8 +37,13 @@ interface UsagesPanelProps {
 }
 
 type Row =
+  | { readonly id: string; readonly unwritten: number; readonly children: readonly Row[] }
+  | { readonly id: string; readonly smaliOf: TreeNode; readonly children: readonly Row[] }
   | { readonly id: string; readonly group: UsageGroup; readonly children: readonly Row[] }
   | { readonly id: string; readonly classId: string; readonly place: UsagePlace; readonly children: readonly Row[] };
+
+/** The row over the classes that use it only in the bytecode; no class has such an id. */
+const UNWRITTEN = '#unwritten';
 
 const GLYPH: Record<string, GlyphKind> = {
   class: 'class',
@@ -53,18 +60,19 @@ const GLYPH: Record<string, GlyphKind> = {
 export function UsagesPanel({
   request,
   onOpen,
+  onOpenSmali,
   onLeave,
   onClose,
   onSearchEverywhere,
 }: UsagesPanelProps) {
   const usages = useUsages(request);
-  const { groups, progress, failed, partial } = usages;
+  const { groups, progress, failed, partial, unwritten } = usages;
   // Every class opens as it arrives, unless the user closed it.
   const [collapsed, setCollapsed] = useState<ReadonlySet<Key>>(new Set());
 
   const rows = useMemo<Row[]>(
-    () =>
-      groups.map((group) => ({
+    () => [
+      ...groups.map((group) => ({
         id: group.classNode.id,
         group,
         children: group.places.map((place) => ({
@@ -74,7 +82,21 @@ export function UsagesPanel({
           children: [],
         })),
       })),
-    [groups],
+      ...(unwritten.length > 0
+        ? [
+            {
+              id: UNWRITTEN,
+              unwritten: unwritten.length,
+              children: unwritten.map((node) => ({
+                id: `${UNWRITTEN}${node.id}`,
+                smaliOf: node,
+                children: [],
+              })),
+            },
+          ]
+        : []),
+    ],
+    [groups, unwritten],
   );
   const expanded = useMemo(
     () => new Set(rows.map((r) => r.id).filter((id) => !collapsed.has(id))),
@@ -131,6 +153,9 @@ export function UsagesPanel({
               classes: formatCount(groups.length),
             }) + (progress.kind === 'stopped' ? ` ${strings.usages.stopped}` : '');
   }
+  if (unwritten.length > 0) {
+    status += ` ${strings.usages.andUnwritten(unwritten.length, formatCount(unwritten.length))}`;
+  }
   if (failed > 0) status += ` ${strings.usages.notSearched(formatCount(failed))}`;
   const running = progress.kind === 'starting' || progress.kind === 'searching';
   const { target } = request;
@@ -183,7 +208,7 @@ export function UsagesPanel({
           <Button onPress={onSearchEverywhere}>{strings.usages.searchEverywhere}</Button>
         </div>
       )}
-      {progress.kind === 'done' && total === 0 ? (
+      {progress.kind === 'done' && rows.length === 0 ? (
         !partial && <p className={cx(styles.hint)}>{strings.usages.noneHint}</p>
       ) : (
         <Virtualizer layout={TreeLayout} layoutOptions={RESULT_LAYOUT}>
@@ -203,6 +228,7 @@ export function UsagesPanel({
               for (const r of rows) {
                 const leaf = r.children.find((c) => c.id === key);
                 if (leaf && 'place' in leaf) onOpen(leaf.classId, leaf.place);
+                else if (leaf && 'smaliOf' in leaf) onOpenSmali(leaf.smaliOf.id);
               }
             }}
           >
@@ -215,6 +241,50 @@ export function UsagesPanel({
 }
 
 function renderRow(row: Row) {
+  if ('unwritten' in row) {
+    const { unwritten, unwrittenWhy } = strings.usages;
+    return (
+      <TreeItem
+        id={row.id}
+        textValue={`${unwritten}: ${unwrittenWhy}`}
+        hasChildItems
+        className={treeClass.row}
+      >
+        <TreeItemContent>
+          {({ level }) => (
+            <GroupContent
+              level={level}
+              glyph={null}
+              name={unwritten}
+              where={unwrittenWhy}
+              count={formatCount(row.unwritten)}
+              plain
+            />
+          )}
+        </TreeItemContent>
+        <Collection items={row.children}>{renderRow}</Collection>
+      </TreeItem>
+    );
+  }
+  if ('smaliOf' in row) {
+    const { id, name, kind } = row.smaliOf;
+    return (
+      <TreeItem id={row.id} textValue={name} className={treeClass.row}>
+        <TreeItemContent>
+          {({ level }) => (
+            <GroupContent
+              level={level}
+              twisty={null}
+              glyph={<KindGlyph kind={isGlyphKind(kind) ? kind : 'class'} />}
+              name={name}
+              where={packageName(id)}
+              count=""
+            />
+          )}
+        </TreeItemContent>
+      </TreeItem>
+    );
+  }
   if ('group' in row) {
     const { classNode, places } = row.group;
     // Usages are in classes: any other kind would be the engine's mistake.

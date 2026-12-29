@@ -69,6 +69,13 @@ class UsagesContractTest {
     }
 
     @Test
+    void aSuperCallIsWritten() {
+        String ctor = PKG + "Animal;-><init>(Ljava/lang/String;)V";
+        assertThat(project.usages(ctor).used()).contains(PKG + "Dog;");
+        assertThat(places(ctor, PKG + "Dog;", "super")).hasSize(1);
+    }
+
+    @Test
     void aConstructorIsUsedByNew() {
         String ctor = PKG + "Outer$Inner;-><init>()V";
         assertThat(users(ctor)).contains(PKG + "Holder;");

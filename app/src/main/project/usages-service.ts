@@ -61,7 +61,7 @@ export class UsagesService {
     this.#project = state.project;
     const answer = await this.#ask<UsagesResult>(Methods.nodeUsages, { nodeId, everywhere }, abort);
     return answer && search === this.#search
-      ? { search, classes: answer.classes, partial: answer.partial }
+      ? { search, classes: answer.classes, partial: answer.partial, used: answer.used }
       : null;
   }
 

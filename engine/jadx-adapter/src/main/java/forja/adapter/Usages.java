@@ -32,8 +32,13 @@ final class Usages {
 
     private Usages() {}
 
-    /** The classes to search, and whether jadx's lists may have missed some. */
-    record Found(List<ClassNode> classes, boolean partial) {}
+    /**
+     * The classes to search, and whether jadx's lists may have missed some.
+     *
+     * @param used those of {@code classes} whose bytecode uses it: if their Java does not name it,
+     *     that is to be said (#100)
+     */
+    record Found(List<ClassNode> classes, boolean partial, List<ClassNode> used) {}
 
     /**
      * The top-level classes whose code may use {@code nodeId}, by full name: those jadx lists, and
@@ -49,14 +54,17 @@ final class Usages {
             PackageTree tree,
             Function<ClassNode, ClassNode> listed,
             RootNode root,
+            UseLists uses,
             String nodeId,
             boolean everywhere) {
         Set<ClassNode> users = new LinkedHashSet<>();
+        // The methods that use it, by way of a function of the compiler too (#193).
+        Set<MethodNode> direct = new LinkedHashSet<>();
         boolean partial;
         int arrow = nodeId.indexOf("->");
         if (arrow < 0) {
             ClassNode cls = tree.clazz(nodeId);
-            classUsers(users, cls);
+            classUsers(users, direct, uses, cls);
             partial = holdsConstant(cls, globalConstants(root));
         } else {
             ClassNode cls = tree.clazz(nodeId.substring(0, arrow));
@@ -65,18 +73,26 @@ final class Usages {
             MethodNode mth = cls.searchMethodByShortId(member);
             FieldNode fld = mth == null ? cls.searchFieldByShortId(member) : null;
             if (mth == null && fld == null) throw new UnknownNodeException(nodeId);
-            for (MethodNode m : mth != null ? mth.getUseIn() : fld.getUseIn()) {
-                users.add(m.getParentClass());
-            }
+            direct.addAll(mth != null ? uses.of(mth) : uses.of(fld));
+            direct.addAll(mth != null ? mth.getUseIn() : fld.getUseIn());
             if (mth != null) {
                 for (MethodNode parent : overridden(mth)) {
                     // Its class too: jadx does not list every use a class makes of its own members.
                     users.add(parent.getParentClass());
-                    for (MethodNode m : parent.getUseIn()) users.add(m.getParentClass());
+                    Set<MethodNode> calls = new LinkedHashSet<>(uses.of(parent));
+                    calls.addAll(parent.getUseIn());
+                    for (MethodNode m : uses.withCallers(calls)) users.add(m.getParentClass());
                 }
             }
             partial = fld != null && globalConstants(root).contains(fld.getFieldInfo());
         }
+        Set<ClassNode> used = new HashSet<>();
+        for (MethodNode m : uses.withCallers(direct)) {
+            users.add(m.getParentClass());
+            if (!UseLists.isMadeByCompiler(m)) used.add(listed.apply(m.getParentClass()));
+        }
+        // A class names itself all the time, and jadx leaves its own name out.
+        if (arrow < 0) used.remove(listed.apply(tree.clazz(nodeId)));
         Set<ClassNode> tops = new LinkedHashSet<>();
         if (everywhere) tops.addAll(tree.topLevel());
         else for (ClassNode c : users) tops.add(listed.apply(c));
@@ -85,7 +101,8 @@ final class Usages {
                 tops.stream()
                         .sorted(Comparator.comparing(c -> c.getClassInfo().getFullName()))
                         .toList();
-        return new Found(sorted, partial && !everywhere);
+        return new Found(
+                sorted, partial && !everywhere, sorted.stream().filter(used::contains).toList());
     }
 
     /**
@@ -177,11 +194,14 @@ final class Usages {
      * The classes that use {@code cls} or any class inside it: the code names an outer class
      * whenever it names an inner one ({@code R.id.share}), and jadx records only the inner one.
      */
-    private static void classUsers(Set<ClassNode> users, ClassNode cls) {
+    private static void classUsers(
+            Set<ClassNode> users, Set<MethodNode> direct, UseLists uses, ClassNode cls) {
         users.add(cls);
+        users.addAll(uses.of(cls));
         users.addAll(cls.getUseIn());
-        for (MethodNode m : cls.getUseInMth()) users.add(m.getParentClass());
-        for (ClassNode inner : cls.getInnerClasses()) classUsers(users, inner);
+        direct.addAll(uses.methodsUsing(cls));
+        direct.addAll(cls.getUseInMth());
+        for (ClassNode inner : cls.getInnerClasses()) classUsers(users, direct, uses, inner);
     }
 
     /**

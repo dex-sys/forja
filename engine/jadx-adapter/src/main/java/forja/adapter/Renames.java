@@ -614,18 +614,7 @@ final class Renames {
                 default -> throw new IllegalStateException(node.toString());
             }
         }
-        var seen = new HashSet<MethodNode>();
-        while (!methods.isEmpty()) {
-            MethodNode mth = methods.removeFirst();
-            if (!seen.add(mth)) continue;
-            classes.add(mth.getParentClass());
-            // What the compiler made (access$, a lambda's body) is written where it is used.
-            var flags = mth.getAccessFlags();
-            if (flags.isSynthetic() || flags.isBridge() || mth.getName().startsWith("lambda$")) {
-                methods.addAll(uses.of(mth));
-                methods.addAll(mth.getUseIn());
-            }
-        }
+        for (MethodNode mth : uses.withCallers(methods)) classes.add(mth.getParentClass());
         var tops = new LinkedHashSet<ClassNode>();
         for (ClassNode cls : classes) {
             ClassNode top = cls.getTopParentClass();

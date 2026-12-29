@@ -17,6 +17,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - Las clases, los métodos y los ficheros con nombres larguísimos se abren como los demás, con sus grafos, su rastreo y sus
   notas (#189). Antes salían en el árbol, pero no se podían abrir, y una nota en un método así se perdía sin avisar.
 - Un rastreo o un grafo de llamadas ya no puede estropear el Java de un método que se esté decompilando a la vez (#192).
+- "Find usages" encuentra los usos de un campo o método privado desde otra clase a través de una función del compilador,
+  y da la misma lista antes y después de abrir esas clases (#193).
+- "Find usages" ya no calla las clases que usan un símbolo sin que su Java lo muestre, como un `super()` que jadx omite:
+  salen al final, en "Only in the smali", y llevan a su smali (#100).
 
 ## [0.4.0] - 2026-12-28
 

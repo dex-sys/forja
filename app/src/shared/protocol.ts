@@ -485,6 +485,11 @@ export interface UsagesResult {
    * class finds those.
    */
   readonly partial: boolean;
+  /**
+   * Of `classes`, the ids of those whose bytecode uses the symbol: if the Java of one does not
+   * name it, the panel says so (#100).
+   */
+  readonly used: readonly string[];
 }
 
 /** One use of a symbol in a class's code. */

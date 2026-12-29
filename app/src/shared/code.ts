@@ -42,4 +42,6 @@ export interface UsagesSearch {
   readonly classes: readonly TreeNode[];
   /** Some uses may be missing (see UsagesResult.partial); searching everywhere finds them. */
   readonly partial: boolean;
+  /** The ids of the classes whose bytecode uses it, whatever their Java says. */
+  readonly used: readonly string[];
 }

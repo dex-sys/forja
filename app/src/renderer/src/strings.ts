@@ -682,6 +682,11 @@ export const strings = {
     partial:
       'jadx writes constants by name where javac had copied their values, and it does not list those uses.',
     searchEverywhere: 'Search all classes',
+    /** The classes that use it only in the bytecode: the last group, and what the status says. */
+    unwritten: 'Only in the smali',
+    unwrittenWhy: 'their Java does not show this use',
+    andUnwritten: (n: number, formatted: string) =>
+      n === 1 ? '1 class uses it only in the smali.' : `${formatted} classes use it only in the smali.`,
     line: (n: number) => `Line ${String(n)}`,
   },
   /** Global search (S2-07): Ctrl+Shift+F, in a tab of the editor. */
