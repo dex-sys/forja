@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 final class Headers {
 
     /** Types inside types: the APK writes them, and can nest thousands. */
-    private static final int MAX_DEPTH = 8;
+    static final int MAX_DEPTH = 8;
 
     private Headers() {}
 
@@ -120,9 +120,15 @@ final class Headers {
                 case SUPER -> "? super " + type(root, type.getWildcardType(), depth + 1);
             };
         }
-        if (!type.isObject() || type.isGenericType()) return type.toString();
+        // Its name alone: jadx's toString() writes the bounds of a `T` after it.
+        if (type.isGenericType()) return type.getObject();
+        if (!type.isObject()) return type.toString();
         ClassNode cls = root.resolveClass(type);
         String name = cls != null ? name(cls) : shortName(type.getObject());
+        ArgType outer = type.getOuterType();
+        if (outer != null) { // `Outer<String>.Inner`
+            name = type(root, outer, depth + 1) + name.substring(name.lastIndexOf('.'));
+        }
         List<ArgType> generics = type.getGenericTypes();
         if (generics == null || generics.isEmpty()) return name;
         return name + "<" + types(root, generics, depth + 1) + ">";

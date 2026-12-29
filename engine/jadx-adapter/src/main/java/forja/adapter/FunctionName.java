@@ -3,6 +3,7 @@ package forja.adapter;
 import forja.protocol.TraceNode;
 import jadx.core.dex.info.ClassInfo;
 import jadx.core.dex.instructions.args.ArgType;
+import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.RootNode;
 
@@ -28,13 +29,14 @@ record FunctionName(String kind, String name, String owner, String packageName, 
 
     /** A function that is not in the APK: what the bytecode writes is all there is. */
     static FunctionName of(RootNode root, MethodCode.Ref ref) {
-        String type = ref.owner();
-        String full =
-                type.startsWith("L")
-                        ? type.substring(1, type.length() - 1).replace('/', '.')
-                        : ArgType.parse(type).toString(); // an array's clone()
+        ArgType type = ArgType.parse(ref.owner()); // of an array, its clone()
+        String owner = Headers.type(root, type);
+        ArgType element = type.isArray() ? type.getArrayRootElement() : type;
+        // One of the APK, when what it calls is what that class has from outside.
+        ClassNode cls = element.isObject() ? root.resolveClass(element) : null;
+        String full = element.isObject() ? element.getObject() : "";
         int dot = full.lastIndexOf('.');
-        String owner = full.substring(dot + 1).replace('$', '.');
+        String pkg = dot < 0 ? "" : full.substring(0, dot);
         String kind = kind(ref.name());
         return new FunctionName(
                 kind,
@@ -42,7 +44,7 @@ record FunctionName(String kind, String name, String owner, String packageName, 
                         ? owner.substring(owner.lastIndexOf('.') + 1)
                         : ref.name(),
                 owner,
-                dot < 0 ? "" : full.substring(0, dot),
+                cls != null ? cls.getClassInfo().getAliasPkg() : pkg,
                 Headers.parameters(root, ref.args().stream().map(ArgType::parse).toList()));
     }
 
