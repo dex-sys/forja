@@ -105,6 +105,17 @@ function method(count: number, seed: number) {
   return { nodes, edges };
 }
 
+/** `count` blocks one after another, each with a line to every one of the handlers after them. */
+function inTry(count: number, handlers: number) {
+  const nodes = Array.from({ length: count + handlers }, () => box());
+  const edges: FlowLink[] = [];
+  for (let i = 0; i < count; i++) {
+    if (i + 1 < count) edges.push(link(i, i + 1, { rank: 1 }));
+    for (let h = 0; h < handlers; h++) edges.push(link(i, count + h, { rank: 4, throws: true }));
+  }
+  return { nodes, edges };
+}
+
 describe('the layout of a flow graph', () => {
   it('puts each block a row below its longest way from the entry', () => {
     // 0 → 1 → 2 → 3, and 0 → 3 past them.
@@ -208,6 +219,52 @@ describe('the layout of a flow graph', () => {
       check(nodes, edges, layoutFlow(nodes, edges));
     }
   });
+
+  it('keeps them with its lines joined too (#197)', () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const next = random(seed + 5000);
+      const at = (n: number) => Math.floor(next() * n);
+      const count = 2 + at(14);
+      const nodes = Array.from({ length: count }, () => box(96 + at(300), 34 + at(6) * 18));
+      const edges = Array.from({ length: at(count * 3 + 1) }, () => {
+        const [from, to] = [at(count), at(count)];
+        return link(from, to, { back: to <= from, rank: at(4), throws: next() < 0.5 });
+      });
+      check(nodes, edges, layoutFlow(nodes, edges, at(6)));
+    }
+  });
+
+  it('joins the lines to a handler, and only when there are too many (#197)', () => {
+    const { nodes, edges } = inTry(40, 1);
+    const apart = laid(nodes, edges);
+    const out = layoutFlow(nodes, edges, 100);
+    check(nodes, edges, out);
+    const ends = (l: FlowLayout) =>
+      new Set(edges.flatMap((e, i) => (e.throws ? [l.edges[i]?.at(-1)?.x] : []))).size;
+    expect(ends(apart)).toBeGreaterThan(5);
+    // The one of the block just above the handler goes straight to it.
+    expect(ends(out)).toBeLessThanOrEqual(2);
+    // The method itself is drawn as without the try: one block under the other.
+    expect(new Set(out.nodes.slice(0, 40).map((n) => n.x)).size).toBe(1);
+  });
+
+  it('lays out hundreds of blocks inside a try in under a second (#197)', () => {
+    for (const [count, handlers] of [
+      [500, 1],
+      [500, 4],
+      [1000, 4],
+    ] as const) {
+      const { nodes, edges } = inTry(count, handlers);
+      const before = performance.now();
+      const out = layoutFlow(nodes, edges);
+      const took = performance.now() - before;
+      process.stdout.write(
+        `layout: ${String(count)} blocks in a try, ${String(handlers)} handlers, ${took.toFixed(0)} ms\n`,
+      );
+      expect(took).toBeLessThan(1000);
+      check(nodes, edges, out);
+    }
+  }, 30_000);
 
   it('lays out 500 blocks in under 300 ms', () => {
     const { nodes, edges } = method(500, 1);

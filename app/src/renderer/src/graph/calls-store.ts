@@ -17,6 +17,7 @@ export interface CallsDrawer {
     graph: string,
     filter: CallsFilter,
     open: ReadonlySet<string>,
+    signal: AbortSignal,
   ) => Promise<CallsDrawing>;
 }
 
@@ -55,6 +56,8 @@ export class CallsStore {
   /** The request on its way. */
   #asking: number | null = null;
   #run = 0;
+  /** Of the drawing being made: one nobody waits for holds back those of other graphs. */
+  #making = new AbortController();
   /** The engine's answer: drawing it again asks for nothing. */
   #graph: string | null = null;
   /** A name changed after it was asked for (#163). */
@@ -117,7 +120,8 @@ export class CallsStore {
         }
         this.#graph = answer.graph;
       }
-      const drawing = await this.#drawer.draw(this.#graph, this.#state.filter, this.#open);
+      const { filter } = this.#state;
+      const drawing = await this.#drawer.draw(this.#graph, filter, this.#open, this.#making.signal);
       if (run === this.#run) this.#show(drawing);
     } catch (e) {
       if (run !== this.#run) return;
@@ -217,6 +221,8 @@ export class CallsStore {
   /** Cancels what is on its way. */
   #drop(): void {
     this.#run++;
+    this.#making.abort();
+    this.#making = new AbortController();
     if (this.#asking !== null) void this.#api.cancel(this.#asking);
     this.#asking = null;
   }

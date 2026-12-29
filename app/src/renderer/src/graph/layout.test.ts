@@ -91,4 +91,24 @@ describe('the layout', () => {
     ];
     check(two, lines, layoutGraph(two, lines, options));
   });
+
+  it('shares the gaps of the edges of one node when there are too many (#197)', () => {
+    const chain = (count: number) => ({
+      nodes: [...Array.from({ length: count }, (_, i) => box(`n${String(i)}`, i)), box('lib', count)],
+      edges: Array.from({ length: count }, (_, i) => `n${String(i)}`).flatMap((from, i) => [
+        ...(i + 1 < count ? [{ from, to: `n${String(i + 1)}` }] : []),
+        { from, to: 'lib' },
+      ]),
+    });
+    const small = chain(12);
+    check(small.nodes, small.edges, layoutGraph(small.nodes, small.edges, options, 10));
+    check(nodes, edges, layoutGraph(nodes, edges, options, 0));
+    const big = chain(700);
+    const before = performance.now();
+    const out = layoutGraph(big.nodes, big.edges, options);
+    const took = performance.now() - before;
+    process.stdout.write(`layout: 700 functions that call one, ${took.toFixed(0)} ms\n`);
+    expect(took).toBeLessThan(1000);
+    expect(out.edges).toHaveLength(big.edges.length);
+  });
 });

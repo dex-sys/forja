@@ -5,6 +5,10 @@
 // lane of its own in each one, so it never runs under a block, and a line that goes back up (a loop)
 // climbs by lanes too. Between two rows, each line that has to move sideways does it at a height of
 // its own. Every line leaves a block from below and enters one from above.
+//
+// The lanes of a method of hundreds of blocks inside a `try` are hundreds of thousands: each block
+// has a line to each handler, past all the blocks between. Over a budget, the lines to a block are
+// joined into one that goes beside the whole drawing, which takes no lanes (#197).
 import { placeRows, sortColumns, type Point, type Slot } from './layout';
 
 export interface FlowNode {
@@ -21,6 +25,8 @@ export interface FlowLink {
   readonly back: boolean;
   /** Which of two ways out goes on the left when nothing else decides: the lower one. */
   readonly rank: number;
+  /** It leads to a handler: the first to be joined with others. */
+  readonly throws?: boolean;
   /** It has a label: the ways out of its block keep further apart. */
   readonly labelled: boolean;
 }
@@ -88,10 +94,58 @@ function rowsOf(count: number, edges: readonly FlowLink[]): number[] {
   return rows;
 }
 
-export function layoutFlow(nodes: readonly FlowNode[], edges: readonly FlowLink[]): FlowLayout {
+/** Lanes to order and place: what takes some 300 ms at most. */
+const MAX_LANES = 20_000;
+
+/**
+ * The lines that are joined, as the group of each, or -1: those that go to one block, the ones to
+ * its handler apart. None within the budget; over it, those of handlers first, and then the groups
+ * that save most.
+ */
+function joinedLines(edges: readonly FlowLink[], spans: readonly number[], budget: number): number[] {
+  const joined = new Array<number>(edges.length).fill(-1);
+  let total = spans.reduce((sum, n) => sum + n, 0);
+  if (total <= budget) return joined;
+  const groups = new Map<string, { readonly throws: boolean; readonly lines: number[]; cost: number }>();
+  edges.forEach((e, i) => {
+    const span = spans[i] ?? 0;
+    if (span === 0) return;
+    const key = `${String(e.to)} ${String(e.throws ?? false)}`;
+    const group = groups.get(key) ?? { throws: e.throws ?? false, lines: [], cost: 0 };
+    group.lines.push(i);
+    group.cost += span;
+    groups.set(key, group);
+  });
+  const order = [...groups.values()].sort(
+    (a, b) => Number(b.throws) - Number(a.throws) || b.cost - a.cost,
+  );
+  for (const [g, { lines, cost }] of order.entries()) {
+    if (total <= budget) break;
+    for (const i of lines) joined[i] = g;
+    total -= cost;
+  }
+  return joined;
+}
+
+export function layoutFlow(
+  nodes: readonly FlowNode[],
+  edges: readonly FlowLink[],
+  budget = MAX_LANES,
+): FlowLayout {
   if (nodes.length === 0) return { nodes: [], edges: [], width: 0, height: 0 };
   const rowOf = rowsOf(nodes.length, edges);
   const climbs = edges.map((e) => (rowOf[e.to] ?? 0) <= (rowOf[e.from] ?? 0));
+
+  /** The rows line `i` goes past: `[first, last]`, with none if `last` is before `first`. */
+  const past = (i: number): [number, number] => {
+    const [a, b] = [rowOf[edges[i]?.from ?? 0] ?? 0, rowOf[edges[i]?.to ?? 0] ?? 0];
+    return climbs[i] ? [b, a] : [a + 1, b - 1];
+  };
+  const spans = edges.map((_, i) => {
+    const [first, last] = past(i);
+    return Math.max(0, last - first + 1);
+  });
+  const joined = joinedLines(edges, spans, budget);
 
   // The order within a row is the trace's, lying down: a slot's `y` and `height` are x and width.
   const rows: Slot[][] = [];
@@ -110,8 +164,8 @@ export function layoutFlow(nodes: readonly FlowNode[], edges: readonly FlowLink[
   const place = (i: number) => {
     blocks[i] = slot(i, rowOf[i] ?? 0, nodes[i]?.width ?? 0);
     for (const e of outs[i] ?? []) {
-      const [a, b] = [rowOf[i] ?? 0, rowOf[edges[e]?.to ?? 0] ?? 0];
-      const [first, last] = climbs[e] ? [b, a] : [a + 1, b - 1];
+      if ((joined[e] ?? -1) >= 0) continue;
+      const [first, last] = past(e);
       for (let r = first; r <= last; r++) lanes[e]?.push(slot(-1, r, 0));
     }
   };
@@ -125,6 +179,7 @@ export function layoutFlow(nodes: readonly FlowNode[], edges: readonly FlowLink[
     }
   }
   edges.forEach((e, i) => {
+    if ((joined[i] ?? -1) >= 0) return;
     const via = lanes[i] ?? [];
     // A climbing line's lanes are joined among themselves; its ends turn around.
     const chain = climbs[i] ? via : [blocks[e.from], ...via, blocks[e.to]];
@@ -152,8 +207,30 @@ export function layoutFlow(nodes: readonly FlowNode[], edges: readonly FlowLink[
   const at = (s: Slot | undefined) => snap((s?.y ?? 0) - left);
   const xs = nodes.map((n, i) => snap((blocks[i]?.y ?? 0) - n.width / 2 - left));
 
+  // The joined lines go down, or up, beside all the rest: those that share no height, in one place.
+  const beside = new Map<number, { x: number; from: number; to: number; first: number }>();
+  edges.forEach((e, i) => {
+    const group = joined[i] ?? -1;
+    if (group < 0) return;
+    const [a, b] = [(rowOf[e.from] ?? 0) + 1, rowOf[e.to] ?? 0];
+    const line = beside.get(group) ?? { x: 0, from: Infinity, to: -Infinity, first: i };
+    line.from = Math.min(line.from, a, b);
+    line.to = Math.max(line.to, a, b);
+    beside.set(group, line);
+  });
+  const taken: [number, number][][] = [];
+  for (const line of [...beside.values()].sort((p, q) => p.to - p.from - (q.to - q.from))) {
+    let k = 0;
+    while (taken[k]?.some(([from, to]) => from <= line.to && line.from <= to)) k++;
+    (taken[k] ??= []).push([line.from, line.to]);
+    line.x = snap(right - left) + GAP.block + k * GAP.lane;
+  }
+  const lineOf = (i: number) => beside.get(joined[i] ?? -1);
+
   // Where each line leaves and enters its blocks: side by side, in the order of where they go.
   const towards = edges.map((e, i) => {
+    const line = lineOf(i);
+    if (line) return { down: line.x, up: line.x };
     const via = lanes[i] ?? [];
     const [first, last] = climbs[i] ? [via.at(-1), via[0]] : [via[0], via.at(-1)];
     return { down: at(first ?? blocks[e.to]), up: at(last ?? blocks[e.from]) };
@@ -165,22 +242,52 @@ export function layoutFlow(nodes: readonly FlowNode[], edges: readonly FlowLink[
     rank,
     (node, count) => spread(nodes[node]?.width ?? 0, count, wide.has(node) ? LABEL_PORT : PORT),
   ).map((dx, i) => snap((xs[edges[i]?.from ?? 0] ?? 0) + dx));
-  const enter = ports(
-    edges.map((e, i) => ({ node: e.to, towards: towards[i]?.up ?? 0 })),
-    rank,
+  // Joined lines are one by then: they enter where the first of them does.
+  const enters = edges.flatMap((_, i) => ((lineOf(i)?.first ?? i) === i ? [i] : []));
+  const into = new Map<number, number>();
+  ports(
+    enters.map((i) => ({ node: edges[i]?.to ?? 0, towards: towards[i]?.up ?? 0 })),
+    enters.map((i) => rank[i] ?? 0),
     (node, count) => spread(nodes[node]?.width ?? 0, count, PORT, nodes[node]?.clear),
-  ).map((dx, i) => snap((xs[edges[i]?.to ?? 0] ?? 0) + dx));
+  ).forEach((dx, k) => {
+    const i = enters[k] ?? 0;
+    into.set(i, snap((xs[edges[i]?.to ?? 0] ?? 0) + dx));
+  });
+  const enter = edges.map((_, i) => into.get(lineOf(i)?.first ?? i) ?? 0);
 
   // What moves sideways between two rows: channel r is above row r.
   const channels: Move[][] = Array.from({ length: rows.length + 1 }, () => []);
-  const turns = edges.map((e, i) => {
+  /** The moves joined lines share, by group and channel. */
+  const shared = new Map<string, Move>();
+  const share = (group: number, channel: number, a: number, b: number): Move => {
+    const key = `${String(group)} ${String(channel)}`;
+    let m = shared.get(key);
+    if (!m) {
+      m = { a, b, track: 0, channel };
+      shared.set(key, m);
+      channels[channel]?.push(m);
+    }
+    // As long as the longest: the line is to the right of every block.
+    m.a = Math.min(m.a, a);
+    return m;
+  };
+  const turns = edges.map((e, i): Turn[] => {
     const via = (lanes[i] ?? []).map(at);
     const [from, to] = [rowOf[e.from] ?? 0, rowOf[e.to] ?? 0];
-    const moves: Move[] = [];
+    const line = lineOf(i);
+    if (line) {
+      const [a, b] = [leave[i] ?? 0, enter[i] ?? 0];
+      const group = joined[i] ?? -1;
+      return [
+        { move: share(group, from + 1, a, line.x), a, b: line.x },
+        { move: share(group, to, b, line.x), a: line.x, b },
+      ];
+    }
+    const moves: Turn[] = [];
     const move = (channel: number, a: number, b: number) => {
       if (a === b) return;
       const m = { a, b, track: 0, channel };
-      moves.push(m);
+      moves.push({ move: m, a, b });
       channels[channel]?.push(m);
     };
     const [out, into] = [leave[i] ?? 0, enter[i] ?? 0];
@@ -219,14 +326,14 @@ export function layoutFlow(nodes: readonly FlowNode[], edges: readonly FlowLink[
     edges: edges.map((e, i) => {
       const bottom = (tops[rowOf[e.from] ?? 0] ?? 0) + (nodes[e.from]?.height ?? 0);
       const points = [{ x: leave[i] ?? 0, y: bottom }];
-      for (const m of turns[i] ?? []) {
-        const turn = (starts[m.channel] ?? 0) + GAP.below + m.track * GAP.track;
-        points.push({ x: m.a, y: turn }, { x: m.b, y: turn });
+      for (const { move, a, b } of turns[i] ?? []) {
+        const turn = (starts[move.channel] ?? 0) + GAP.below + move.track * GAP.track;
+        points.push({ x: a, y: turn }, { x: b, y: turn });
       }
       points.push({ x: enter[i] ?? 0, y: tops[rowOf[e.to] ?? 0] ?? 0 });
       return points;
     }),
-    width: snap(right - left),
+    width: snap(right - left) + (taken.length > 0 ? GAP.block + taken.length * GAP.lane : 0),
     height: y,
   };
 }
@@ -236,10 +343,17 @@ const channelHeight = (tracks: number) =>
 
 /** A line that crosses a channel from `a` to `b`, at the height of its track. */
 interface Move {
-  readonly a: number;
+  a: number;
   readonly b: number;
   readonly channel: number;
   track: number;
+}
+
+/** What of a move one line goes along: all of it, unless it is shared. */
+interface Turn {
+  readonly move: Move;
+  readonly a: number;
+  readonly b: number;
 }
 
 /** Gives a track to each move so that no two of a track touch; returns how many tracks. */

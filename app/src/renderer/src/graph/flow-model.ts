@@ -219,6 +219,7 @@ export function buildFlow(result: MethodCfgResult): FlowDrawing {
     back: edge.back,
     rank: RANK[kinds[i] ?? 'plain'],
     labelled: labelled(kinds[i] ?? 'plain'),
+    throws: kinds[i] === 'throws',
   }));
   const layout = layoutFlow(
     sized.map((box) => ({

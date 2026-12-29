@@ -218,4 +218,30 @@ describe('the store of a flow graph', () => {
     await settle();
     expect(store.snapshot()).toMatchObject({ status: 'done', view: 'java', reveal: false });
   });
+
+  it('stops the drawing being made when its tab closes, or another view is asked for (#197)', async () => {
+    const signals: AbortSignal[] = [];
+    const store = new FlowStore(
+      METHOD,
+      null,
+      {
+        get: (_request, _id, view) => Promise.resolve({ graph: JSON.stringify(graph(view)) }),
+        cancel: () => Promise.resolve(),
+      },
+      {
+        draw: (_text, signal) => {
+          signals.push(signal);
+          return new Promise(() => undefined);
+        },
+      },
+    );
+    void store.load();
+    await settle();
+    void store.show('smali');
+    await settle();
+    expect(signals.map((s) => s.aborted)).toEqual([true, false]);
+    store.close();
+    expect(signals.map((s) => s.aborted)).toEqual([true, true]);
+    expect(store.snapshot()).toMatchObject({ status: 'failed', error: null });
+  });
 });

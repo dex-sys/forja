@@ -54,6 +54,13 @@ Layout **propio**, por filas y de arriba abajo, con líneas en ángulo recto. La
 largo desde la entrada. Una línea que salta filas tiene su propio carril, así que nunca pasa por debajo de una
 caja, y la de un bucle sube por otro. Corre en el mismo *Web Worker* que el dibujo del rastreo.
 
+**Añadido el 2026-12-29 (#197).** Con cientos de bloques en un `try`, cada uno tiene una línea a cada manejador, y los
+carriles crecen como bloques × filas × manejadores: 500 bloques y 4 manejadores tardaban 27 s. Si hacen falta más de
+20.000 carriles, las líneas que van a un mismo bloque se juntan en una que baja por fuera del dibujo y no ocupa
+ninguno; primero las de excepción. El mismo método tarda ahora unos 40 ms, y los grafos por debajo del límite se
+dibujan igual que antes. El grafo de llamadas comparte huecos con la misma regla. Cerrar la pestaña detiene el dibujo:
+se cierra el *worker* y el siguiente empieza en otro.
+
 Los cuatro métodos más grandes de Binary Eye:
 
 | Bloques | dagre 3.1 (MIT) | elkjs 0.12 (EPL-2.0, 1,6 MB) | Propio (270 líneas) |

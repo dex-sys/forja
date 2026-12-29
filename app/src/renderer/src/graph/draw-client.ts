@@ -20,29 +20,46 @@ import type { Drawing } from './model';
 import type { Drawer } from './trace-store';
 
 interface Waiting {
+  readonly message: Asked;
   readonly resolve: (answer: DrawAnswer | PictureAnswer) => void;
   readonly reject: (error: Error) => void;
 }
 
-const waiting = new Map<number, Waiting>();
+/** What is asked for, in order. The worker has only the first: the rest can be taken back. */
+const queue: Waiting[] = [];
+let drawing: Waiting | null = null;
 let worker: Worker | null = null;
 let count = 0;
 
 function start(): Worker {
   const made = new Worker(new URL('./draw.worker.ts', import.meta.url), { type: 'module' });
   made.onmessage = (e: MessageEvent<DrawAnswer | PictureAnswer>) => {
-    // An answer nobody waits for is dropped.
-    waiting.get(e.data.request)?.resolve(e.data);
-    waiting.delete(e.data.request);
+    drawing?.resolve(e.data);
+    drawing = null;
+    next();
   };
   // It did not load, or it threw: whoever waits hears it, and the next drawing gets a new one.
   made.onerror = () => {
-    for (const w of waiting.values()) w.reject(new Error('The graph could not be drawn.'));
-    waiting.clear();
-    made.terminate();
-    worker = null;
+    drawing?.reject(new Error('The graph could not be drawn.'));
+    stop();
+    next();
   };
   return made;
+}
+
+/** The worker cannot leave a drawing halfway: it ends, and the next drawing has a new one. */
+function stop(): void {
+  worker?.terminate();
+  worker = null;
+  drawing = null;
+}
+
+function next(): void {
+  if (drawing) return;
+  drawing = queue.shift() ?? null;
+  if (!drawing) return;
+  worker ??= start();
+  worker.postMessage({ request: ++count, ...drawing.message });
 }
 
 type Asked =
@@ -52,16 +69,42 @@ type Asked =
   | Omit<EgoRequest, 'request'>
   | Omit<PictureRequest, 'request'>;
 
-const post = (message: Asked) =>
+/** `signal` stops it: nobody waits for the drawing any more, and the others must not (#197). */
+const post = (message: Asked, signal?: AbortSignal) =>
   new Promise<DrawAnswer | PictureAnswer>((resolve, reject) => {
-    worker ??= start();
-    const request = ++count;
-    waiting.set(request, { resolve, reject });
-    worker.postMessage({ request, ...message });
+    const cancelled = () => new Error('The drawing was cancelled.');
+    if (signal?.aborted) {
+      reject(cancelled());
+      return;
+    }
+    const onAbort = () => {
+      reject(cancelled());
+      const at = queue.indexOf(asked);
+      if (at >= 0) queue.splice(at, 1);
+      else if (drawing === asked) {
+        stop();
+        next();
+      }
+    };
+    const over = () => signal?.removeEventListener('abort', onAbort);
+    const asked: Waiting = {
+      message,
+      resolve: (answer) => {
+        over();
+        resolve(answer);
+      },
+      reject: (error) => {
+        over();
+        reject(error);
+      },
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    queue.push(asked);
+    next();
   });
 
-const ask = async (message: Exclude<Asked, { picture: unknown }>) =>
-  ((await post(message)) as DrawAnswer).text;
+const ask = async (message: Exclude<Asked, { picture: unknown }>, signal?: AbortSignal) =>
+  ((await post(message, signal)) as DrawAnswer).text;
 
 /** The image of a graph (S2-19). */
 export async function pictureInWorker(
@@ -85,8 +128,8 @@ export const drawInWorker: Drawer = {
 
 /** The flow graphs (S2-17), on the same worker. */
 export const flowInWorker: FlowDrawer = {
-  draw: async (graph) => {
-    const drawing = JSON.parse(await ask({ flow: graph })) as FlowDrawing;
+  draw: async (graph, signal) => {
+    const drawing = JSON.parse(await ask({ flow: graph }, signal)) as FlowDrawing;
     await new Promise((resolve) => setTimeout(resolve, 0));
     return drawing;
   },
@@ -94,8 +137,8 @@ export const flowInWorker: FlowDrawer = {
 
 /** The calls graphs (S2-18), on the same worker. */
 export const callsInWorker: CallsDrawer = {
-  draw: async (graph, filter, open) => {
-    const drawing = JSON.parse(await ask({ calls: graph, filter, open })) as CallsDrawing;
+  draw: async (graph, filter, open, signal) => {
+    const drawing = JSON.parse(await ask({ calls: graph, filter, open }, signal)) as CallsDrawing;
     await new Promise((resolve) => setTimeout(resolve, 0));
     return drawing;
   },
@@ -103,8 +146,8 @@ export const callsInWorker: CallsDrawer = {
 
 /** The call graphs (S2-19), on the same worker. */
 export const egoInWorker: EgoDrawer = {
-  draw: async (input) => {
-    const drawing = JSON.parse(await ask({ ego: input })) as EgoDrawing;
+  draw: async (input, signal) => {
+    const drawing = JSON.parse(await ask({ ego: input }, signal)) as EgoDrawing;
     await new Promise((resolve) => setTimeout(resolve, 0));
     return drawing;
   },
