@@ -42,6 +42,11 @@ const devices = {
   },
   wrongShape: (id) => say({ id, result: [{ id: 'com.example', name: 'Example', pid: '12' }] }),
   silent: () => undefined,
+  /** Asked to end, it takes a while. */
+  slowEnd(id) {
+    flags.push('--slow-end');
+    say({ id, result: [] });
+  },
   cancelled: (id) => say({ id, result: [{ id: 'cancelled', name: '', pid: cancelled }] }),
   fails: (id) => say({ id, error: { code: 'protocol', message: 'other version', line: 4 } }),
   failsOddly: (id) => say({ id, error: 'no' }),
@@ -61,6 +66,7 @@ createInterface({ input: process.stdin })
     } else devices[params.device]?.(id);
   })
   .on('close', () => {
-    if (!flags.includes('--stays')) process.exit(0);
+    if (flags.includes('--slow-end')) setTimeout(() => process.exit(0), 200);
+    else if (!flags.includes('--stays')) process.exit(0);
   });
 if (flags.includes('--stays')) setInterval(() => undefined, 1000);

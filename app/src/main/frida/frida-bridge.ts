@@ -72,6 +72,8 @@ export class FridaBridge {
   #status: FridaStatus = { state: 'stopped' };
   #run: Run | undefined;
   #starting: Promise<FridaStatus> | undefined;
+  /** Goes up with each `stop`: a start that was waiting then does not go on. */
+  #stops = 0;
   #nextRequest = 1;
   #nextSession = 1;
   readonly #statusListeners = new Set<(status: FridaStatus) => void>();
@@ -106,8 +108,9 @@ export class FridaBridge {
   /** Starts it if it is not running, looking for Frida again; resolves with how it went. */
   start(): Promise<FridaStatus> {
     if (this.#starting) return this.#starting;
-    if (this.#run) return Promise.resolve(this.#status);
-    this.#starting = this.#start().finally(() => {
+    const run = this.#run;
+    if (run && !run.exitStatus) return Promise.resolve(this.#status);
+    this.#starting = this.#startAfter(run).finally(() => {
       this.#starting = undefined;
     });
     return this.#starting;
@@ -115,9 +118,11 @@ export class FridaBridge {
 
   /** Leaves the apps in order, and kills the process if that takes too long. */
   async stop(): Promise<void> {
-    const run = this.#run;
-    if (run) await this.#end(run, { state: 'stopped' });
-    await this.#starting;
+    this.#stops++;
+    // Not one asked for from now on.
+    const starting = this.#starting;
+    if (this.#run) await this.#end(this.#run, { state: 'stopped' });
+    await starting;
   }
 
   async restart(): Promise<FridaStatus> {
@@ -234,16 +239,24 @@ export class FridaBridge {
     });
   }
 
+  /** After the one that is ending, if any: asked to start while it stops, it starts again. */
+  async #startAfter(ending: Run | undefined): Promise<FridaStatus> {
+    const stops = this.#stops;
+    await ending?.exited;
+    return stops === this.#stops ? this.#start() : this.#status;
+  }
+
   async #start(): Promise<FridaStatus> {
     this.#publish({ state: 'starting' });
-    let command: FridaCommand;
+    let child: ChildProcessWithoutNullStreams;
     try {
-      command = this.#resolveCommand();
+      const command = this.#resolveCommand();
+      // It throws for what is not even a command; one that cannot run is said by 'error'.
+      child = spawn(command.command, [...command.args], { stdio: 'pipe', env: command.env });
     } catch (e) {
       const reason = e instanceof FridaUnavailableError ? e.reason : 'broken';
       return this.#publish({ state: 'unavailable', reason, message: messageOf(e) });
     }
-    const child = spawn(command.command, [...command.args], { stdio: 'pipe', env: command.env });
     // Attached now, not once it has started: nothing it says is lost, and stopping can reach it.
     const run = this.#attachTo(child);
     try {

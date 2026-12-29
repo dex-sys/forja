@@ -3,6 +3,7 @@
 // says that it has to be there (CI).
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -146,6 +147,35 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     expect(messages().map((m) => m.kind === 'log' && m.text)).toEqual(['false', 'true', 'undefined']);
   });
 
+  it.each([
+    ['var', `var Java = 7; console.log(Java);`, '7'],
+    ['function', `console.log(Java()); function Java() { return 8; }`, '8'],
+    ['const', `const Java = 9; console.log(Java);`, '9'],
+  ])('leaves the script its own Java: %s', async (_what, source, said) => {
+    await load(source);
+    await until(() => messages().length === 1);
+    expect(messages()).toMatchObject([{ kind: 'log', text: said }]);
+  });
+
+  it('is not held by how a script begins', async () => {
+    await load(`${'/* licence */\n'.repeat(5000)}/* * ** */ // x\n'use strict'; Java; console.log(this === globalThis);`);
+    await until(() => messages().length === 1);
+    expect(messages()).toMatchObject([{ kind: 'log', text: 'true' }]);
+  });
+
+  it('can load a script again after giving up a reload', async () => {
+    await load(`rpc.exports = { dispose() { const end = Date.now() + 1500; while (Date.now() < end); } };`);
+    const abort = new AbortController();
+    const given = bridge.load(session, 1, 'mine.js', `console.log('never')`, abort.signal);
+    setTimeout(() => {
+      abort.abort();
+    }, 500);
+    await expect(given).rejects.toMatchObject({ code: 'cancelled' });
+    await load(`console.log('again')`);
+    await until(() => messages().some((m) => m.kind === 'log' && m.text === 'again'));
+    expect(messages()).toHaveLength(1);
+  });
+
   it('does not touch the running script when the new version cannot be read', async () => {
     await load(`setInterval(() => console.log('old'), 20);`);
     await expect(load(`Java;\nlet a;\nlet a;`)).rejects.toMatchObject({ code: 'script', line: 3 });
@@ -181,6 +211,7 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     if (how === 'unload') await bridge.unload(session, 1);
     else if (how === 'reload') await load(`console.log('new')`);
     else await bridge.detach(session);
+    expect(events.filter((e) => e.kind === 'interrupted')).toHaveLength(how === 'reload' ? 1 : 0);
     expect(target.exitCode ?? target.signalCode).toBeNull();
   });
 
@@ -241,6 +272,40 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
       .toBe(total + 1);
     expect(dropped()).toBeGreaterThan(0);
   }, 30_000);
+
+  it('leaves the apps when Forja dies, also with a script that does not stop talking', async () => {
+    // As the system leaves it when Forja is killed: its two ends of the pipes close at once.
+    const run = spawn(real?.command ?? '', [LOCAL, ...(real?.args ?? [])], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const ask = (id: number, method: string, params: object) =>
+      run.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
+    let said = '';
+    run.stdout.on('data', (chunk: Buffer) => (said += chunk.toString()));
+    ask(1, 'spawn', { session: 1, device: local, app: '/bin/true' });
+    await until(() => said.includes('"id":1'));
+    const pid = Number(/"pid":(\d+)/.exec(said)?.[1]);
+    ask(2, 'load', { session: 1, script: 1, name: 'x', source: `setInterval(() => console.log('x'), 1)` });
+    await until(() => said.includes('"message"'));
+    expect(existsSync(`/proc/${pid}`)).toBe(true);
+    run.stdin.destroy();
+    run.stdout.destroy();
+    await once(run, 'exit');
+    // Paused no more: it has ended by itself.
+    await until(() => !existsSync(`/proc/${pid}`));
+  });
+
+  it('leaves no program half open when it is given up', async () => {
+    const before = new Set((await bridge.processes(local)).filter((p) => p.name === 'cat').map((p) => p.pid));
+    for (const wait of [0, 1, 2, 4, 8, 12, 16, 24]) {
+      const abort = new AbortController();
+      const opened = bridge.spawn(bridge.newSession(), local, '/bin/cat', abort.signal).catch(() => undefined);
+      await new Promise((done) => setTimeout(done, wait));
+      abort.abort();
+      await opened;
+    }
+    const left = async () =>
+      (await bridge.processes(local)).filter((p) => p.name === 'cat' && !before.has(p.pid)).length;
+    await expect.poll(left, { timeout: 4_000 }).toBe(0);
+  });
 
   it('ends with Forja, and leaves the process as it was', async () => {
     const own = new FridaBridge(() => ({

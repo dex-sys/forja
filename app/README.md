@@ -65,7 +65,8 @@ FORJA_BENCH_DIR=<carpeta de los APK> npm run bench              # o: npm run ben
 - **Límites:** 1 MB de texto y 64 KB de binario por mensaje; lo que llega más rápido de lo que Forja lee se descarta, y se
   dice cuánto.
 - **Un script atascado en un bucle** no deja quitarlo ni cargar otro. Antes de tocarlo se le pregunta algo que Frida
-  contesta siempre; si no responde en 1 s, se interrumpe.
+  contesta siempre; si no responde en 1 s, se interrumpe. Al recargar
+  se avisa con el evento `interrupted`: quizá solo estaba ocupado.
 - **Pruebas de contrato** (`frida-contract.test.ts`): con un Frida de verdad y un proceso normal. Sin Frida se saltan; en
   CI es obligatorio (`FORJA_FRIDA_REQUIRED=1`, versión fijada en `bridge/requirements-test.txt`).
 

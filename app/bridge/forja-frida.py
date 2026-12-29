@@ -117,6 +117,7 @@ class Output:
         return json.dumps(said, separators=(",", ":")).encode("ascii") + b"\n"
 
     def _run(self):
+        gone = False
         while True:
             with self._ready:
                 while not self._waiting:
@@ -125,11 +126,13 @@ class Output:
                 self._bytes -= len(line)
                 if self._dropped and not self._waiting:
                     line += self._said_dropped()  # nothing else may come to say it
+            if gone:
+                continue
             try:
                 self._stream.write(line)
                 self._stream.flush()
             except (OSError, ValueError):
-                os._exit(0)  # Forja is gone
+                gone = True  # Forja is not there: stdin has ended too, and that leaves the apps
 
 
 def java_bridge():
@@ -148,7 +151,7 @@ def java_bridge():
 
 USES_JAVA = re.compile(r"\bJava\b")
 # A "use strict" only counts before anything else: it has to go before what is added.
-STRICT = re.compile(r"""(?:\s|//[^\n]*\n|/\*.*?\*/)*(['"])use strict\1""", re.DOTALL)
+STRICT = re.compile(r"""(?:\s|//[^\n]*\n|/\*(?:[^*]|\*(?!/))*\*/)*(['"])use strict\1""")
 # What frida-compile writes: a package of files, not JavaScript.
 PACKAGE = "\U0001f4e6"
 SYNTAX = re.compile(r"script\(line (\d+)\): (.*)", re.DOTALL)
@@ -156,18 +159,15 @@ SYNTAX = re.compile(r"script\(line (\d+)\): (.*)", re.DOTALL)
 
 def java_prefix(source, bridge):
     """
-    Goes before the script, in its first line, so that the lines of its errors do not move. `Java`
-    is only read when the script asks for it.
+    Goes before the script, in its first line, so that the lines of its errors do not move. A plain
+    property, not one read when asked for: a script may declare its own `Java`, and keeps it.
     """
     if bridge is None or source.startswith(PACKAGE) or not USES_JAVA.search(source):
         return ""
     code = json.dumps("(function(){" + bridge + "\nreturn bridge;})()")
     return (
         ("'use strict';" if STRICT.match(source) else "")
-        + "Object.defineProperty(globalThis,'Java',{configurable:true,enumerable:true,get(){"
-        + f"const value=Script.evaluate('/frida/bridges/java.js',{code});"
-        + "Object.defineProperty(globalThis,'Java',"
-        + "{value,configurable:true,enumerable:true,writable:true});return value;}});"
+        + f"globalThis.Java||(globalThis.Java=Script.evaluate('/frida/bridges/java.js',{code}));"
     )
 
 
@@ -239,7 +239,10 @@ class Bridge:
         self._offered = offered
         self._sessions = {}
         self._requests = {}
+        self._working = []
         self._lock = threading.Lock()
+        self._current = threading.local()
+        self._closing = False
         self._java = None
         self._watching = False
         self._methods = {
@@ -292,9 +295,21 @@ class Bridge:
         cancellable = frida.Cancellable()
         with self._lock:
             self._requests[request] = cancellable
-        threading.Thread(target=self._answer, args=(request, run, params, cancellable), daemon=True).start()
+        self._aside(self._answer, request, run, params, cancellable)
+
+    def _aside(self, run, *args):
+        """In a thread that the end waits for, and that cancelling the request does not reach."""
+        thread = threading.Thread(target=run, args=args, daemon=True)
+        with self._lock:
+            self._working = [t for t in self._working if t.is_alive()]
+            thread.start()
+            self._working.append(thread)
+
+    def _given_up(self):
+        return self._closing or self._current.cancellable.is_cancelled
 
     def _answer(self, request, run, params, cancellable):
+        self._current.cancellable = cancellable
         try:
             with cancellable:
                 result = run(params)
@@ -387,8 +402,7 @@ class Bridge:
         try:
             return self._join(number, device, pid, True)
         except BaseException:
-            # Nobody would ever let it go on. Without the cancelling of the request.
-            threading.Thread(target=quietly, args=(device.kill, pid), daemon=True).start()
+            self._aside(quietly, device.kill, pid)  # nobody would ever let it go on
             raise
 
     def _join(self, number, device, pid, paused):
@@ -399,6 +413,10 @@ class Bridge:
         session.on("detached", lambda *why: self._lost(number, attached, *why))
         if session.is_detached:
             self._lost(number, attached, "process-terminated")
+        # Given up just as it joined: whoever asked has already been told that it did not.
+        if self._given_up() and self._forget(number, attached):
+            self._aside(quietly, session.detach)
+            raise Refused("cancelled", "Cancelled")
         return {"pid": pid}
 
     def _lost(self, number, attached, reason="unknown", crash=None, *_more):
@@ -448,16 +466,17 @@ class Bridge:
         """Loads a script, or puts a new version in the place of the one with its number."""
         number, attached = self._session(params)
         which, source = number_of(params, "script"), text_of(params, "source")
-        name = re.sub(r"[^\w.-]", "_", text_of(params, "name").removesuffix(".js"))[:80] or "script"
+        name = re.sub(r"[^\w.-]", "_", re.sub(r"\.js$", "", text_of(params, "name")))[:80] or "script"
         loaded = Loaded(name, java_prefix(source, self._java))
         with attached.lock:
             before = attached.scripts.get(which)
-            if before is not None:
-                unstick([before])
+            # Not even its syntax can be looked at while another is stuck. It may only be busy, so it is said.
+            if before is not None and unstick([before]):
+                self._output.event("interrupted", {"session": number, "script": which})
             try:
                 script = attached.session.create_script(loaded.prefix + source, name=name)
             except frida.InvalidArgumentError as e:
-                # The version that was running stays: nothing has been touched.
+                # The version that was running stays.
                 wrong = SYNTAX.fullmatch(str(e))
                 if wrong is None:
                     raise
@@ -465,15 +484,14 @@ class Bridge:
             loaded.script = script
             script.set_log_handler(lambda level, text: self._log(number, which, level, text))
             script.on("message", lambda message, data: self._message(number, which, loaded, message, data))
-            if before is not None:
-                before.script.unload()
             attached.scripts[which] = loaded
             try:
+                if before is not None:
+                    before.script.unload()
                 script.load()
             except BaseException:
                 attached.scripts.pop(which, None)
-                # Without the cancelling of the request.
-                threading.Thread(target=quietly, args=(give_up, loaded), daemon=True).start()
+                self._aside(quietly, give_up, loaded)
                 raise
         return {}
 
@@ -529,14 +547,22 @@ class Bridge:
 
     def close(self):
         """Leaves the apps as they would be without Forja, in a limited time."""
+        self._closing = True
         with self._lock:
             attached, self._sessions = list(self._sessions.values()), {}
-        leaving = [threading.Thread(target=leave, args=(a,), daemon=True) for a in attached]
-        for thread in leaving:
-            thread.start()
+            running = list(self._requests.values())
+        for a in attached:
+            self._aside(leave, a)
+        for cancellable in running:
+            cancellable.cancel()
+        # Also what is started meanwhile: an app that was being opened is closed by its request.
         end = time.monotonic() + LEAVE_SECONDS
-        for thread in leaving:
-            thread.join(max(0, end - time.monotonic()))
+        while time.monotonic() < end:
+            with self._lock:
+                working = [t for t in self._working if t.is_alive()]
+            if not working:
+                break
+            working[0].join(end - time.monotonic())
 
 
 def leave(attached):
@@ -549,8 +575,10 @@ def leave(attached):
 def unstick(scripts):
     """
     Interrupts the scripts that do not answer. One in an endless loop never lets anybody unload it,
-    detach, nor create another, and once that is asked there is no way back: this goes before.
+    detach, nor create another, and once that is asked there is no way back: this goes before. Says
+    whether there was any.
     """
+    stuck = False
     asked = [(s, threading.Thread(target=quietly, args=(answers, s), daemon=True)) for s in scripts]
     for _, thread in asked:
         thread.start()
@@ -559,6 +587,8 @@ def unstick(scripts):
         thread.join(max(0, end - time.monotonic()))
         if thread.is_alive():
             quietly(interrupt, loaded)
+            stuck = True
+    return stuck
 
 
 def answers(loaded):
@@ -594,7 +624,7 @@ def main(offered=is_offered):
     nothing = os.open(os.devnull, os.O_RDONLY)
     os.dup2(nothing, 0)
     bridge = Bridge(Output(stdout), offered)
-    while line := stdin.readline(MAX_REQUEST):
+    for line in iter(lambda: stdin.readline(MAX_REQUEST), b""):
         if not line.endswith(b"\n"):
             break  # cut by the end of Forja, or no request at all
         if line.strip():

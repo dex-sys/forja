@@ -79,6 +79,11 @@ describe('fridaCommand', () => {
     },
   );
 
+  it('takes an empty variable as one that is not there', () => {
+    program('bin', 'frida', '#!/venv/bin/python\n');
+    expect(locate({ PATH: join(root, 'bin'), FORJA_FRIDA_PYTHON: '' }).command).toBe('/venv/bin/python');
+  });
+
   it('takes the Python it is told, and the bridge from where it is packaged', () => {
     const env = { FORJA_FRIDA_PYTHON: '/mine/python' };
     expect(locate(env)).toEqual({ command: '/mine/python', args: ['/app/bridge/forja-frida.py'], env });

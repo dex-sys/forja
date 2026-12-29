@@ -94,4 +94,6 @@ export type FridaEvent =
       readonly reason: string;
       readonly crash: string | null;
     }
+  /** A script that did not answer was cut short, to put a new version in its place. */
+  | { readonly kind: 'interrupted'; readonly session: number; readonly script: number }
   | { readonly kind: 'devices-changed' };

@@ -100,6 +100,8 @@ export function parseEvent(name: unknown, params: unknown): FridaEvent {
         reason: text(f, 'reason'),
         crash: orNull(text, f, 'crash'),
       };
+    case 'interrupted':
+      return { kind: 'interrupted', session: integer(f, 'session'), script: integer(f, 'script') };
     case 'devices-changed':
       return { kind: 'devices-changed' };
     default:

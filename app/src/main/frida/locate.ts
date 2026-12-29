@@ -32,7 +32,9 @@ export interface LocateFridaOptions {
  */
 export function fridaCommand(o: LocateFridaOptions): FridaCommand {
   const script = join(o.isPackaged ? o.resourcesPath : o.appPath, 'bridge', 'forja-frida.py');
-  return { command: o.env.FORJA_FRIDA_PYTHON ?? pythonOfFrida(o), args: [script], env: o.env };
+  const told = o.env.FORJA_FRIDA_PYTHON;
+  const command = told === undefined || told === '' ? pythonOfFrida(o) : told;
+  return { command, args: [script], env: o.env };
 }
 
 function pythonOfFrida(o: LocateFridaOptions): string {

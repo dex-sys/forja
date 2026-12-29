@@ -121,6 +121,31 @@ describe('FridaBridge', () => {
     expect(b.status).toEqual({ state: 'stopped' });
   });
 
+  it('starts again when it is asked to while it stops, and not if it is stopped after', async () => {
+    const b = fake();
+    await b.start();
+    await b.apps('slowEnd');
+    const seen: string[] = [];
+    b.onStatus((status) => seen.push(status.state));
+
+    const stopping = b.stop();
+    const starting = b.start();
+    await stopping;
+    expect(await starting).toMatchObject({ state: 'ready' });
+    expect(await b.apps('cancelled')).toHaveLength(1);
+    expect(seen).toEqual(['stopped', 'starting', 'ready']);
+
+    await b.apps('slowEnd');
+    const last = [b.stop(), b.start(), b.stop()];
+    await Promise.all(last);
+    expect(b.status).toEqual({ state: 'stopped' });
+  });
+
+  it('says that what it is told to run is not even a command', async () => {
+    bridge = new FridaBridge(() => ({ command: '', args: [], env: {} }));
+    expect(await bridge.start()).toMatchObject({ state: 'unavailable', reason: 'broken' });
+  });
+
   it('gives up what takes too long, or what is cancelled, in the bridge too', async () => {
     const b = fake([], { requestTimeoutMs: 200 });
     await b.start();
