@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { FridaTarget } from '@shared/frida';
 
 /** The processor a Linux program is for, in its header (`e_machine`). */
-const MACHINES: Readonly<Record<string, number>> = {
+export const MACHINES: Readonly<Record<string, number>> = {
   'arm64-v8a': 0xb7,
   x86_64: 0x3e,
   'armeabi-v7a': 0x28,
@@ -30,7 +30,7 @@ export function gadgetFile(
 }
 
 /** -1 if it is not a program, or cannot be read. */
-function machineOf(file: string): number {
+export function machineOf(file: string): number {
   let fd: number | undefined;
   try {
     fd = openSync(file, 'r');

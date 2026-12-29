@@ -3,8 +3,9 @@
 // says that it has to be there (CI).
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, rmSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MIN_FRIDA, type FridaEvent, type FridaMessage } from '@shared/frida';
@@ -33,6 +34,8 @@ const required = process.env.FORJA_FRIDA_REQUIRED === '1';
 it.runIf(required)('there is a Frida to test with', () => {
   expect(real).toBeDefined();
 });
+
+const PACKED_HELLO = '/Td6WFoAAATm1rRGAgAhARYAAAB0L+WjAQAEaGVsbG8AAAAAsTe52+XaHpsAAR0FuC2Arx+2830BAAAAAARZWg==';
 
 /** With the first Frida 17, which cannot interrupt a script, nor says the column of an error. */
 const OLDEST = process.env.FORJA_FRIDA_OLDEST === '1';
@@ -110,6 +113,25 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
       }
     } finally {
       await shipped.stop();
+    }
+  });
+
+  it('takes a file out of its .xz, and says that one is damaged', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'forja-xz-'));
+    try {
+      const [from, to] = [join(dir, 'a.xz'), join(dir, 'a')];
+      // `hello`, packed with xz.
+      const packed = Buffer.from(PACKED_HELLO, 'base64');
+      writeFileSync(from, packed);
+      await bridge.unpack(from, to);
+      expect(readFileSync(to, 'utf8')).toBe('hello');
+      writeFileSync(from, packed.subarray(0, -8));
+      await expect(bridge.unpack(from, to)).rejects.toMatchObject({ code: 'damaged' });
+      packed[30] = (packed[30] ?? 0) ^ 0xff;
+      writeFileSync(from, packed);
+      await expect(bridge.unpack(from, to)).rejects.toMatchObject({ code: 'damaged' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

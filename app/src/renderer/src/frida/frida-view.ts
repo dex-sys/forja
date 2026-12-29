@@ -1,5 +1,6 @@
 // What the Frida panel says in each state (ADR-0008), and what can be done. Pure.
-import type { FridaPanelState, FridaStatus, PanelDevice } from '@shared/frida';
+import type { DeviceServer, FridaPanelState, FridaStatus, PanelDevice, ServerAction } from '@shared/frida';
+import { formatCount } from '../format';
 import { strings } from '../strings';
 
 const s = strings.frida.states;
@@ -69,7 +70,7 @@ function adbCard({ adb }: FridaPanelState, device: PanelDevice | null): FridaCar
   }
 }
 
-function deviceCard({ computer }: FridaPanelState, device: PanelDevice | null): FridaCard {
+function deviceCard({ computer, servers }: FridaPanelState, device: PanelDevice | null): FridaCard {
   if (!device) return { tone: 'off', ...s.noDevice };
   switch (device.link) {
     case 'unauthorized':
@@ -86,7 +87,14 @@ function deviceCard({ computer }: FridaPanelState, device: PanelDevice | null): 
     case 'unknown':
       return { tone: 'off', ...s.asking, busy: true };
     case 'server':
-      return { tone: 'ok', ...s.server, text: strings.frida.serverText(frida.version) };
+      return {
+        tone: 'ok',
+        ...s.server,
+        text: strings.frida.serverText(
+          frida.version,
+          servers.some((v) => v.id === device.id && v.own.state === 'on'),
+        ),
+      };
     case 'other-version': {
       const here = computer.state === 'ready' ? computer.info.frida : '';
       return { tone: 'bad', ...s.otherVersion, text: strings.frida.otherText(here, frida.version) };
@@ -108,6 +116,44 @@ function deviceCard({ computer }: FridaPanelState, device: PanelDevice | null): 
           };
     }
   }
+}
+
+export interface ServerPart {
+  readonly text: string;
+  readonly wrong: boolean;
+  readonly actions: readonly { readonly action: ServerAction; readonly label: string; readonly first: boolean }[];
+}
+
+const megabytes = (bytes: number): string => formatCount(Math.round(bytes / 1_000_000));
+
+/** The server that Forja can start in a device (S5-07); null where there is nothing to do with it. */
+export function serverPart(server: DeviceServer | undefined, device: PanelDevice | null): ServerPart | null {
+  if (!server || device?.link !== 'ready') return null;
+  const t = strings.frida.server;
+  const { own, file, offer } = server;
+  if (own.state === 'busy') {
+    const text =
+      own.step === 'download' && own.total > 0
+        ? t.downloading(megabytes(own.done), megabytes(own.total))
+        : t.steps[own.step];
+    return { text, wrong: false, actions: [{ action: 'stop', label: t.cancel, first: false }] };
+  }
+  if (own.state === 'on') {
+    return { text: '', wrong: false, actions: [{ action: 'stop', label: t.stop, first: false }] };
+  }
+  // With another there, or the gadget, there is nothing to start.
+  if (device.frida.state !== 'none') return null;
+  const actions: ServerPart['actions'] = [
+    ...(file ? [{ action: 'start', label: t.start, first: true } as const] : []),
+    ...(!file && offer ? [{ action: 'download', label: t.download(offer.megabytes), first: true } as const] : []),
+    { action: 'choose', label: file ? t.chooseOther : t.choose, first: false },
+  ];
+  if (own.state === 'failed') {
+    const { why, detail } = own;
+    return { text: [t.problems[why], detail].filter(Boolean).join(' '), wrong: true, actions };
+  }
+  if (file) return { text: t.has(file.version), wrong: false, actions };
+  return { text: offer ? t.offer(offer.version, offer.arch, offer.megabytes) : t.needs, wrong: false, actions };
 }
 
 /** The facts of the panel: what this computer and the device have. */

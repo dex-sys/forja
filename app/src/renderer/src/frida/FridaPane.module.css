@@ -131,6 +131,17 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.server {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.server:empty {
+  display: none;
+}
+.server[data-wrong] {
+  color: var(--color-danger);
+}
 .copy {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-sm);

@@ -1,8 +1,11 @@
 /** Frida and the devices (S5-03), with the keyboard only, and an adb and a Frida that are not real. */
-import { copyFileSync, existsSync, mkdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, projectOpen, screen, SUMMARY_APK, tabs, test } from './helpers';
+import { answerOpenDialog, expect, projectOpen, screen, SUMMARY_APK, tabs, test } from './helpers';
 import { FAKES, fakes, openFrida, PIXEL, region, SERVER, violations } from './phones';
 
 /** Where a program is, past its links: java looks for the rest beside itself. */
@@ -50,8 +53,8 @@ test('follows the phone by itself: connected, authorized, with a server, gone', 
 
   // Started by hand: nobody says so, it is asked.
   phone.put([{ ...PIXEL, ...SERVER }]);
-  // Past the list of the scripts.
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  // Past the list of the scripts, and what gets a server.
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
   await expect(region(page).getByRole('button', { name: 'Check again' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(says(page)).toHaveText('frida-server ready');
@@ -120,8 +123,8 @@ test('says what each device needs, and keeps the one chosen', async ({ launch },
   phone.put([{ ...PIXEL, id: 'DEBUG', debuggable: true }]);
   await expect(region(page).locator('code')).toHaveText('~/.cache/frida/gadget-android-arm64.so');
   await device.press('Tab');
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+  await expect(region(page).getByRole('button', { name: 'Copy the path' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(region(page).getByText('Copied')).toBeVisible();
   await page.keyboard.press('Tab');
@@ -182,4 +185,124 @@ test('says that adb is missing, and finds it once it is there', async ({ launch 
   copyFileSync(join(FAKES, 'adb'), join(only, 'adb'));
   await region(page).getByRole('button', { name: 'Check again' }).press('Enter');
   await expect(says(page)).toHaveText('Frida is not running on the device');
+});
+
+/** The start of a program of Android; 183 is arm64, 62 x86_64. */
+function program(machine: number): Buffer {
+  const data = Buffer.alloc(300_000);
+  data.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
+  data.writeUInt16LE(3, 16);
+  data.writeUInt16LE(machine, 18);
+  return data;
+}
+
+/** In place of what Frida publishes in GitHub. */
+async function published() {
+  const file = Buffer.concat([Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]), program(183)]);
+  const it = { sum: createHash('sha256').update(file).digest('hex'), asked: 0 };
+  const server = createServer((request, response) => {
+    it.asked++;
+    if (request.url === '/file') return void response.end(file);
+    const { port } = server.address() as AddressInfo;
+    const asset = {
+      name: 'frida-server-17.31.1-android-arm64.xz',
+      size: file.length,
+      digest: `sha256:${it.sum}`,
+      browser_download_url: `http://127.0.0.1:${port}/file`,
+    };
+    response.end(JSON.stringify({ assets: [asset] }));
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  return { it, url, close: () => server.close() };
+}
+
+test('downloads frida-server, starts it and stops it (S5-07)', async ({ launch }, info) => {
+  const phone = fakes(info.outputPath());
+  phone.put([{ ...PIXEL, root: 'su' }]);
+  const { it, url, close } = await published();
+  const { page } = await launch({ from: SUMMARY_APK, env: { ...phone.env, FORJA_FRIDA_RELEASES: url } });
+  await projectOpen(page);
+  await openFrida(page);
+  const button = (name: string | RegExp) => region(page).getByRole('button', { name, exact: true });
+  // It says what, how much and from where, and nothing is asked until somebody wants it.
+  await expect(region(page)).toContainText('frida-server 17.31.1 for arm64, about 25 MB, from github.com');
+  await screen(page, 's5-07-offer');
+  expect(await violations(page)).toEqual([]);
+  expect(it.asked).toBe(0);
+
+  const { sum } = it;
+  it.sum = 'a'.repeat(64);
+  await button('Download (25 MB)').press('Enter');
+  await expect(region(page)).toContainText('its SHA-256 is another. It has been deleted.');
+  await screen(page, 's5-07-bad-sum');
+  expect(await violations(page)).toEqual([]);
+
+  it.sum = sum;
+  await button('Download (25 MB)').press('Enter');
+  await expect(button('Start frida-server')).toBeVisible();
+  await expect(region(page).locator(':focus').or(page.locator('section[aria-label="Frida"]:focus'))).toHaveCount(1);
+  await screen(page, 's5-07-ready');
+
+  await button('Start frida-server').press('Enter');
+  await expect(says(page)).toHaveText('frida-server ready');
+  await expect(region(page)).toContainText('Forja started it, and stops it when you close this tab or quit.');
+  await screen(page, 's5-07-on');
+  expect(await violations(page)).toEqual([]);
+
+  await button('Stop frida-server').press('Enter');
+  await expect(says(page)).toHaveText('Frida is not running on the device');
+  expect(phone.phones()[0]?.frida).toBe('none');
+
+  // From the bar, too; and it is the same file, that is not copied again.
+  await button('Start frida-server').press('Enter');
+  await button('Stop').press('Enter');
+  await expect(says(page)).toHaveText('Frida is not running on the device');
+  expect(phone.runs().filter((run) => run.includes(' push '))).toHaveLength(1);
+
+  // With the tab, it goes.
+  await button('Start frida-server').press('Enter');
+  await expect(button('Stop')).toBeVisible();
+  await page.keyboard.press('Control+w');
+  await expect(tabs(page)).toHaveCount(0);
+  await expect.poll(phone.alive).toEqual([]);
+  expect(phone.phones()[0]?.frida).toBe('none');
+  close();
+});
+
+test('says why it cannot start frida-server (S5-07)', async ({ launch }, info) => {
+  const phone = fakes(info.outputPath());
+  phone.put([PIXEL]);
+  const other = info.outputPath('x86_64');
+  const right = info.outputPath('arm64');
+  writeFileSync(other, program(62));
+  writeFileSync(right, program(183));
+  // Nobody listens there any more.
+  const { url, close } = await published();
+  close();
+  const env = { ...phone.env, FORJA_FRIDA_RELEASES: url };
+  const { app, page } = await launch({ from: SUMMARY_APK, env });
+  await projectOpen(page);
+  await openFrida(page);
+  const button = (name: string) => region(page).getByRole('button', { name, exact: true });
+  await button('Download (25 MB)').press('Enter');
+  await expect(region(page)).toContainText('github.com could not be reached. Without network, choose a file');
+  await screen(page, 's5-07-no-network');
+
+  await answerOpenDialog(app, other);
+  await button('Choose a file…').press('Enter');
+  await expect(region(page)).toContainText('That file is for another processor.');
+
+  await answerOpenDialog(app, right);
+  await button('Choose a file…').press('Enter');
+  await button('Start frida-server').press('Enter');
+  await expect(region(page)).toContainText('This device has no root.');
+  await screen(page, 's5-07-no-root');
+  expect(await violations(page)).toEqual([]);
+
+  // One that somebody else started is not touched.
+  phone.put([{ ...PIXEL, ...SERVER }]);
+  await button('Check again').press('Enter');
+  await expect(region(page)).toContainText('Forja did not start it, so it will not stop it.');
+  await expect(button('Stop frida-server')).toHaveCount(0);
 });

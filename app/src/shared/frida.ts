@@ -104,6 +104,7 @@ export const FridaChannels = {
   open: 'frida:open',
   close: 'frida:close',
   check: 'frida:check',
+  server: 'frida:server',
   stateChanged: 'frida:state-changed',
   apps: 'frida:apps',
   live: 'frida:live',
@@ -159,6 +160,46 @@ export interface PanelDevice {
   readonly frida: FridaOnDevice;
 }
 
+/** Why there is no server of ours in a device (S5-07). */
+export type ServerProblem =
+  | 'no-root'
+  | 'denied'
+  | 'file'
+  | 'not-server'
+  | 'other-arch'
+  | 'other-version'
+  | 'changed'
+  | 'copy'
+  | 'port'
+  | 'start'
+  | 'ended'
+  | 'network'
+  | 'not-published'
+  | 'no-sum'
+  | 'bad-sum';
+
+export type ServerStep = 'download' | 'file' | 'root' | 'copy' | 'start';
+
+/** The server that Forja starts, and stops. */
+export type OwnServer =
+  | { readonly state: 'off' }
+  /** `done` and `total`, in bytes, of a download; 0 when it is not known. */
+  | { readonly state: 'busy'; readonly step: ServerStep; readonly done: number; readonly total: number }
+  | { readonly state: 'on'; readonly version: string }
+  | { readonly state: 'failed'; readonly why: ServerProblem; readonly detail: string };
+
+export interface DeviceServer {
+  readonly id: string;
+  /** The one Forja has for it. `version`: null until it has been run. */
+  readonly file: { readonly version: string | null } | null;
+  /** What it would download; null if Frida makes none for it. */
+  readonly offer: { readonly version: string; readonly arch: string; readonly megabytes: number } | null;
+  readonly own: OwnServer;
+}
+
+export type ServerAction = 'start' | 'stop' | 'download' | 'choose';
+export const SERVER_ACTIONS: readonly ServerAction[] = ['start', 'stop', 'download', 'choose'];
+
 export type AdbState =
   | { readonly state: 'starting' | 'ready' | 'missing' }
   | { readonly state: 'failed'; readonly message: string };
@@ -167,6 +208,8 @@ export interface FridaPanelState {
   readonly computer: FridaStatus;
   readonly adb: AdbState;
   readonly devices: readonly PanelDevice[];
+  /** Of the devices that are ready. */
+  readonly servers: readonly DeviceServer[];
   /** Looking at the devices now: what is shown may change. */
   readonly checking: boolean;
 }

@@ -52,7 +52,8 @@ En este orden, el primero que valga:
    - si `adb` ya entra como root, se lanza tal cual; si no, con `su`, que se llama `su -c` o `su 0` según el dispositivo (el del emulador solo admite `su 0`). Como `su` puede sacar un aviso en el
      móvil, solo se prueba al pulsar el botón. Forja no ejecuta `adb root`, que reinicia la conexión;
    - escucha solo en `127.0.0.1` del móvil, **nunca en `0.0.0.0`**;
-   - Forja guarda su PID y lo para con "Stop" o al salir.
+   - vive lo que vive la conexión de `adb` que lo lanzó: se para con "Stop", al cerrar la pestaña, al salir y también si
+     Forja muere de golpe ([S5-07](#lo-que-se-ha-probado-s5-07-2026-12-29-en-el-emulador)).
 
 Sin root y sin gadget, depende de la app (comprobado en S5-01):
 
@@ -201,6 +202,26 @@ La terminal, con Frida 17.31.1 (con `frida-server` y sin él) y, sobre un proces
   que tenía. Con Frida 17.0.0 no se puede interrumpir.
 - **Un script de `frida-compile`** no lleva la puerta: se llaman sus funciones y recibe mensajes, pero no se puede ejecutar
   JavaScript dentro de él.
+
+## Lo que se ha probado (S5-07, 2026-12-29, en el emulador)
+
+Arrancar y parar `frida-server` 17.31.1, con Android 14 `x86_64` y `su 0`:
+
+- **Va atado a su conexión de `adb`,** en vez de guardar su PID: un proceso del móvil espera a que se cierre la entrada y
+  entonces lo mata. Tras parar, cerrar la pestaña o matar Forja con `SIGKILL` no queda ningún proceso. Un PID guardado no
+  serviría en el último caso, y podría ser ya de otro.
+- **Parar con una sesión abierta** desconecta antes, y la app sigue abierta.
+- **Se copia una vez,** con un nombre propio (`forja-frida-server-` y el principio de su SHA-256). Al cambiar de versión solo
+  se borran los que tienen ese nombre. El fichero se comprueba otra vez antes de copiarlo: se va a ejecutar como root.
+- **Con el puerto 27042 ocupado** lo dice, y no toca a quien lo ocupa.
+- **La descarga** (45 MB) sale de `api.github.com` y de donde esta diga, con un `User-Agent` que no nombra a Forja. El
+  `.xz` lo abre el Python de Frida, porque Node no sabe.
+- **Las versiones antiguas no tienen SHA-256** en GitHub (la 17.0.0, por ejemplo). De esas no se descarga nada: hay que
+  elegir un fichero.
+- **No usa el proxy del sistema.** Detrás de uno hay que elegir un fichero.
+
+**Sin probar en un móvil de verdad:** `su -c` y `adb` como root. Solo están probados con un `adb` simulado, así que la
+historia sigue abierta.
 
 ## Consecuencias
 

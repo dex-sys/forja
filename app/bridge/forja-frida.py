@@ -38,6 +38,8 @@ MAX_REQUEST = 64 * 1024 * 1024
 # Names and identifiers, and how many: they come from the device.
 MAX_NAME = 300
 MAX_LIST = 10_000
+# Of a server out of its `.xz`.
+MAX_UNPACKED = 500_000_000
 # How many to choose from when completing.
 MAX_NAMES = 200
 # How long leaving the apps in order may take when Forja ends.
@@ -378,6 +380,7 @@ class Bridge:
             "hello": self._hello,
             "devices": self._devices,
             "device": self._device_info,
+            "unpack": self._unpack,
             "apps": self._apps,
             "processes": self._processes,
             "attach": self._attach,
@@ -539,6 +542,26 @@ class Bridge:
             "version": name_of(system.get("version", "")),
             "apiLevel": level if isinstance(level, int) else None,
         }
+
+    def _unpack(self, params):
+        """Takes a file out of its `.xz`: Node cannot, and the Python of Frida can."""
+        try:
+            import lzma
+        except ImportError as e:
+            raise Refused("no-lzma", "The Python of Frida cannot open .xz files: unpack it first") from e
+        size = 0
+        try:
+            with lzma.open(text_of(params, "from")) as packed, open(text_of(params, "to"), "wb") as whole:
+                while piece := packed.read(1024 * 1024):
+                    size += len(piece)
+                    if size > MAX_UNPACKED:
+                        raise Refused("too-big", "What is inside is too big")
+                    if self._given_up():
+                        raise Refused("cancelled", "Cancelled")
+                    whole.write(piece)
+        except (lzma.LZMAError, EOFError) as e:
+            raise Refused("damaged", "The .xz file is damaged") from e
+        return {}
 
     def _apps(self, params):
         return [

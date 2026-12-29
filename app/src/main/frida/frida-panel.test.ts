@@ -66,12 +66,13 @@ function setUp({
     end = onEnd;
     return { stop };
   });
-  const tool: AdbTool = { there, shell, watch };
+  const tool: AdbTool = { there, shell, watch, push: vi.fn(), hold: vi.fn() };
   const panel = new FridaPanel({
     bridge,
     adb: () => tool,
     packageName: () => Promise.resolve(packageName),
     gadget: () => ({ gadgetFile: '~/gadget.so', hasGadget }),
+    server: ({ id }) => ({ id, file: null, offer: null, own: { state: 'off' } }),
   });
   const frida = () => panel.state.devices[0]?.frida;
   return {

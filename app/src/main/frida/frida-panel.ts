@@ -1,6 +1,7 @@
 import {
   GADGET,
   type AdbState,
+  type DeviceServer,
   type FridaApp,
   type FridaApps,
   type FridaOnDevice,
@@ -22,6 +23,8 @@ export interface FridaPanelDeps {
   readonly packageName: () => Promise<string | null>;
   /** Where Frida looks for the gadget of a device, and whether one for it is there. */
   readonly gadget: (arch: string) => Pick<FridaTarget, 'gadgetFile' | 'hasGadget'>;
+  /** What there is of the server that Forja starts (S5-07). */
+  readonly server: (device: PanelDevice) => DeviceServer;
 }
 
 /** What names an app in Android: it goes in a command. */
@@ -64,6 +67,7 @@ export class FridaPanel {
       computer: this.#deps.bridge.status,
       adb: this.#adb,
       devices: this.#devices,
+      servers: this.#devices.filter((d) => d.link === 'ready' && d.arch !== '').map(this.#deps.server),
       checking: this.#looks.size > 0,
     };
   }
@@ -115,6 +119,18 @@ export class FridaPanel {
   async appsAndOwn(id: string): Promise<FridaApps> {
     const [apps, own] = await Promise.all([this.apps(id), this.#deps.packageName().catch(() => null)]);
     return { apps, own };
+  }
+
+  /** Something has changed there: asked again, if it is still there. */
+  look(id: string): void {
+    if (!this.#open || this.#devices.find((d) => d.id === id)?.link !== 'ready') return;
+    void this.#look(id);
+    this.#changed();
+  }
+
+  /** What the panel says has changed, and not because of it. */
+  tell(): void {
+    this.#changed();
   }
 
   #watchPhones(): void {

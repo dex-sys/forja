@@ -1,5 +1,5 @@
 // What the window may ask of a live session (S5-06), checked before anybody uses it.
-import { ATTACH_HOWS, MAX_TALK, type AttachHow, type Talk } from '@shared/frida';
+import { ATTACH_HOWS, MAX_TALK, SERVER_ACTIONS, type AttachHow, type ServerAction, type Talk } from '@shared/frida';
 
 const isName = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 300;
 
@@ -42,4 +42,10 @@ export function parseTalkArgs(args: readonly unknown[]): [Talk] {
 export function parseNamesArgs(args: readonly unknown[]): [string | null, string] {
   const [script, before] = args;
   return args.length === 2 && isScript(script) && isText(before) ? [script, before] : refuse();
+}
+
+export function parseServerArgs(args: readonly unknown[]): [string, ServerAction] {
+  const [device, action] = args;
+  const known = SERVER_ACTIONS.find((a) => a === action);
+  return args.length === 2 && isName(device) && known ? [device, known] : refuse();
 }
