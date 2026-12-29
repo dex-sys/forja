@@ -122,10 +122,11 @@ export class FridaPanel {
   }
 
   /** Something has changed there: asked again, if it is still there. */
-  look(id: string): void {
+  async look(id: string): Promise<void> {
     if (!this.#open || this.#devices.find((d) => d.id === id)?.link !== 'ready') return;
-    void this.#look(id);
+    const seen = this.#look(id);
     this.#changed();
+    await seen;
   }
 
   /** What the panel says has changed, and not because of it. */

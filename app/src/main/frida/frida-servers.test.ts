@@ -95,7 +95,7 @@ function start(on: ReturnType<typeof phone>, more: { version?: string | null; st
     }),
     download: vi.fn<(...args: unknown[]) => Promise<ServerFile>>(() => Promise.resolve({ path, version: '17.31.1', sha256: SUM })),
   };
-  const look = vi.fn();
+  const look = vi.fn(() => Promise.resolve());
   const servers = new FridaServers({
     adb: () => on.adb,
     files,
@@ -161,9 +161,40 @@ describe('starting it', () => {
     const old = start(phone({ says: '16.7.19\n' }));
     await old.go();
     expect(old.own()).toEqual({ state: 'failed', why: 'other-version', detail: '16.7.19' });
+    // Not kept, or the right one would never be offered.
+    expect(old.files.forget).toHaveBeenCalled();
     const odd = start(phone({ says: 'not executable: 64-bit ELF file\n' }));
     await odd.go();
     expect(odd.own()).toMatchObject({ why: 'not-server', detail: 'not executable: 64-bit ELF file' });
+  });
+
+  it.each(['id -u', `su -c 'id -u'`, `sha256sum ${PROGRAM}`, `${PROGRAM} --version`])(
+    'does not take a phone that has gone for one without root, nor for a bad file (%s)',
+    async (last) => {
+      const on = phone({ root: 'su -c' });
+      const shell = on.adb.shell.bind(on.adb);
+      on.adb.shell = (id, command, options) =>
+        command === last ? Promise.resolve(no(`error: device 'P' not found\n`)) : shell(id, command, options);
+      const { go, own, files } = start(on);
+      await go();
+      expect(own()).toEqual({ state: 'failed', why: 'gone', detail: '' });
+      expect(files.forget).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps the file if the phone took too long to run it', async () => {
+    const { go, own, files } = start(phone({ says: '' }));
+    await go();
+    expect(own()).toMatchObject({ why: 'not-server' });
+    files.forget.mockClear();
+    const on = phone();
+    const shell = on.adb.shell.bind(on.adb);
+    on.adb.shell = (id, command, options) =>
+      command.endsWith('--version') ? Promise.resolve(no('')) : shell(id, command, options);
+    const slow = start(on);
+    await slow.go();
+    expect(slow.own()).toMatchObject({ why: 'start' });
+    expect(slow.files.forget).not.toHaveBeenCalled();
   });
 
   it('takes another minor version', async () => {
@@ -218,6 +249,28 @@ describe('stopping it', () => {
     expect(own().state).toBe('on');
     await servers.stopAll();
     expect(on.state.running).toBe(false);
+  });
+
+  it('says that it is stopping until it is gone, and starts no other meanwhile', async () => {
+    const on = phone();
+    const { servers, go, own, look } = start(on);
+    await go();
+    let seen: () => void = () => undefined;
+    look.mockImplementationOnce(() => new Promise((done) => (seen = done)));
+    const stopped = servers.stop('P');
+    expect(servers.runs('P')).toBe(false);
+    expect(own()).toMatchObject({ state: 'busy', step: 'stop' });
+    await go();
+    expect(on.ran.filter((c) => c.startsWith('exec 3'))).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(look).toHaveBeenCalledTimes(2);
+    });
+    expect(own()).toMatchObject({ state: 'busy', step: 'stop' });
+    const twice = servers.stop('P');
+    seen();
+    await Promise.all([stopped, twice]);
+    expect(on.ran.filter((c) => c === 'stop')).toHaveLength(1);
+    expect(own()).toEqual({ state: 'off' });
   });
 
   it('never touches what it did not start', async () => {
@@ -298,6 +351,7 @@ describe('getting its file', () => {
     const { servers } = start(phone());
     expect(servers.of({ id: 'P', arch: 'arm64-v8a' }).offer).toEqual({ version: '17.31.1', arch: 'arm64', megabytes: 25 });
     expect(servers.of({ id: 'P', arch: 'riscv64' }).offer).toBeNull();
+    expect(start(phone(), { version: '17.3.0.dev5' }).servers.of({ id: 'P', arch: 'arm64-v8a' }).offer).toBeNull();
     expect(start(phone(), { version: null }).servers.of({ id: 'P', arch: 'arm64-v8a' }).offer).toBeNull();
   });
 });

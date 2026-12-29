@@ -242,7 +242,7 @@ const serverFiles = new ServerFiles({
   folder: join(app.getPath('userData'), 'frida-server'),
   unpack: (from, to) => fridaBridge.unpack(from, to),
 });
-const servers = new FridaServers({
+const servers: FridaServers = new FridaServers({
   adb: () => new Adb(findAdb(process.env, homedir())),
   files: serverFiles,
   version: () => (fridaBridge.status.state === 'ready' ? fridaBridge.status.info.frida : null),
@@ -251,9 +251,7 @@ const servers = new FridaServers({
       ({ access }) => access === 'full',
       () => false,
     ),
-  look: (device) => {
-    frida.look(device);
-  },
+  look: (device) => frida.look(device),
 });
 servers.onChange(() => {
   frida.tell();
@@ -554,10 +552,13 @@ async function closeFrida(): Promise<void> {
   await frida.close();
   await servers.stopAll();
 }
-/** The session goes first: with the server gone under it, its scripts could not be taken out. */
+/**
+ * The session goes first: with the server gone under it, its scripts could not be taken out. Not to
+ * give up a download or a start: a session there goes by another way.
+ */
 async function stopServer(device: string): Promise<void> {
   const { session } = live.live;
-  if (session.state === 'attached' && session.device === device) await live.detach();
+  if (servers.runs(device) && session.state === 'attached' && session.device === device) await live.detach();
   await servers.stop(device);
 }
 /** The last output saved. */

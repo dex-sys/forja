@@ -92,7 +92,8 @@ function deviceCard({ computer, servers }: FridaPanelState, device: PanelDevice 
         ...s.server,
         text: strings.frida.serverText(
           frida.version,
-          servers.some((v) => v.id === device.id && v.own.state === 'on'),
+          // Also while it starts or stops: it is there already, or still.
+          servers.some((v) => v.id === device.id && (v.own.state === 'on' || v.own.state === 'busy')),
         ),
       };
     case 'other-version': {
@@ -136,7 +137,8 @@ export function serverPart(server: DeviceServer | undefined, device: PanelDevice
       own.step === 'download' && own.total > 0
         ? t.downloading(megabytes(own.done), megabytes(own.total))
         : t.steps[own.step];
-    return { text, wrong: false, actions: [{ action: 'stop', label: t.cancel, first: false }] };
+    const cancel = { action: 'stop', label: t.cancel, first: false } as const;
+    return { text, wrong: false, actions: own.step === 'stop' ? [] : [cancel] };
   }
   if (own.state === 'on') {
     return { text: '', wrong: false, actions: [{ action: 'stop', label: t.stop, first: false }] };

@@ -162,6 +162,7 @@ export interface PanelDevice {
 
 /** Why there is no server of ours in a device (S5-07). */
 export type ServerProblem =
+  | 'gone'
   | 'no-root'
   | 'denied'
   | 'file'
@@ -178,7 +179,7 @@ export type ServerProblem =
   | 'no-sum'
   | 'bad-sum';
 
-export type ServerStep = 'download' | 'file' | 'root' | 'copy' | 'start';
+export type ServerStep = 'download' | 'file' | 'root' | 'copy' | 'start' | 'stop';
 
 /** The server that Forja starts, and stops. */
 export type OwnServer =

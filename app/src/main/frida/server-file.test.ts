@@ -1,5 +1,16 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -127,19 +138,21 @@ describe('the one that Frida publishes', () => {
   let asked: { url: string; agent: string | undefined }[];
   let asset: Record<string, unknown> | null;
   let send: (response: ServerResponse) => void;
+  let release: (response: ServerResponse) => void;
 
   beforeEach(async () => {
     asked = [];
     server = createServer((request, response) => {
       asked.push({ url: request.url ?? '', agent: request.headers['user-agent'] });
       if (request.url === '/file') send(response);
-      else if (request.url === '/tags/17.31.1') response.end(JSON.stringify({ assets: asset ? [asset] : [] }));
+      else if (request.url === '/tags/17.31.1') release(response);
       else response.writeHead(404).end();
     });
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     asset = { name: NAME, size: good.length, digest: `sha256:${sha256(good)}`, browser_download_url: `${base}/file` };
     send = (response) => response.end(good);
+    release = (response) => response.end(JSON.stringify({ assets: asset ? [asset] : [] }));
   });
   afterEach(async () => {
     server.closeAllConnections();
@@ -195,7 +208,7 @@ describe('the one that Frida publishes', () => {
     expect(await why(get({}, '17.99.0'))).toBe('not-published');
     asset = null;
     expect(await why(get())).toBe('not-published');
-    expect(await why(get({}, '../../x'))).toBe('other-arch');
+    for (const odd of ['../../x', '17.3.0.dev5']) expect(await why(get({}, odd))).toBe('not-published');
   });
 
   it('says that there is no network, and why', async () => {
@@ -231,6 +244,65 @@ describe('the one that Frida publishes', () => {
     expect(e).not.toBeUndefined();
     expect(e).not.toBe('network');
     expect(left()).toEqual([]);
+  });
+
+  it('takes a cut or odd answer for the network, not for a file that is not published', async () => {
+    release = (response) => {
+      response.writeHead(200, { 'content-length': 1_000 });
+      response.write('{"assets": [', () => response.destroy());
+    };
+    expect(await why(get())).toBe('network');
+    release = (response) => void response.write('{"assets": [');
+    await expect(get({ silenceMs: 100 })).rejects.toMatchObject({ why: 'network', message: 'It does not answer.' });
+    release = (response) => response.end('<html>Accept the terms</html>');
+    expect(await why(get())).toBe('network');
+  });
+
+  it('waits as long as a slow answer goes on', async () => {
+    release = (response) => {
+      const text = JSON.stringify({ assets: [asset] });
+      let at = 0;
+      const more = setInterval(() => {
+        response.write(text.slice(at, (at += 60)));
+        if (at < text.length) return;
+        clearInterval(more);
+        response.end();
+      }, 60);
+    };
+    expect(await why(get({ silenceMs: 200 }))).toBeUndefined();
+  });
+
+  it('may be asked for twice at once, and one that is given up leaves the other alone', async () => {
+    const slow = { unpack: async (from: string, to: string) => {
+      await new Promise((done) => setTimeout(done, 80));
+      await unpack(from, to);
+    } };
+    const given = new AbortController();
+    const first = get(slow, '17.31.1', given.signal);
+    const all = Promise.all([get(slow), get(slow)]);
+    given.abort();
+    await expect(first).rejects.toBeDefined();
+    await all;
+    expect(files().find('arm64-v8a')?.version).toBe('17.31.1');
+    expect(left()).toHaveLength(2);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('does not blame the network for the disk', async () => {
+    mkdirSync(folder, { mode: 0o500 });
+    try {
+      expect(await why(get())).toBe('file');
+      expect(asked).toEqual([]);
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+  });
+
+  it('takes away what a killed Forja left, once it is old', async () => {
+    mkdirSync(join(folder, 'new-old'), { recursive: true });
+    mkdirSync(join(folder, 'new-now'));
+    utimesSync(join(folder, 'new-old'), 1, 1);
+    await get();
+    expect(left().filter((name) => name.startsWith('new-'))).toEqual(['new-now']);
   });
 
   it('leaves the file of before when it goes wrong', async () => {

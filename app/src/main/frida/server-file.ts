@@ -1,7 +1,21 @@
 // The frida-server that Forja puts in a device (S5-07): one file for each processor, taken from what
 // the user has or from what Frida publishes, and kept to be used again.
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, mkdirSync, openSync, readFileSync, readSync, closeSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  createReadStream,
+  createWriteStream,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -58,6 +72,13 @@ export interface ServerFilesDeps {
 
 const RELEASES = 'https://api.github.com/repos/frida/frida/releases/tags/';
 const VERSION = /^\d+\.\d+\.\d+$/;
+/** Frida publishes nothing of those that are being made. */
+export const isRelease = (version: string): boolean => VERSION.test(version);
+/** What a release says of itself is much less. */
+const MAX_ANSWER = 5_000_000;
+/** Each job has a folder of its own: two may be getting the same file at once. */
+const NEW = 'new-';
+const DAY_MS = 24 * 60 * 60_000;
 const SHA256 = /^[\da-f]{64}$/;
 const XZ = Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]);
 
@@ -86,9 +107,9 @@ export class ServerFiles {
   async take(abi: string, from: string, version: string | null = null, signal?: AbortSignal): Promise<ServerFile> {
     const arch = archOf(abi);
     if (arch === null) throw new ServerError('other-arch', abi);
-    mkdirSync(this.#deps.folder, { recursive: true });
     const path = this.#path(arch);
-    const part = `${path}.part`;
+    const room = this.#room();
+    const part = join(room, 'server');
     try {
       if (startOf(from).equals(XZ)) await this.#deps.unpack(from, part);
       else {
@@ -110,7 +131,7 @@ export class ServerFiles {
       if (e instanceof ServerError || signal?.aborted) throw e;
       throw new ServerError('file', messageOf(e));
     } finally {
-      rmSync(part, { force: true });
+      rmSync(room, { recursive: true, force: true });
     }
   }
 
@@ -130,24 +151,22 @@ export class ServerFiles {
    */
   async download(abi: string, version: string, onProgress: Progress, signal: AbortSignal): Promise<ServerFile> {
     const arch = archOf(abi);
-    if (arch === null || !VERSION.test(version)) throw new ServerError('other-arch', abi);
-    mkdirSync(this.#deps.folder, { recursive: true });
-    const packed = `${this.#path(arch)}.xz.part`;
+    if (arch === null) throw new ServerError('other-arch', abi);
+    if (!isRelease(version)) throw new ServerError('not-published', version);
+    const room = this.#room();
+    const packed = join(room, 'server.xz');
     try {
       const asset = await this.#published(`frida-server-${version}-android-${arch}.xz`, version, signal);
       const sha256 = await this.#fetchTo(packed, asset.url, asset.size, onProgress, signal);
       if (sha256 !== asset.sha256) throw new ServerError('bad-sum');
       return await this.take(abi, packed, version, signal);
     } finally {
-      rmSync(packed, { force: true });
+      rmSync(room, { recursive: true, force: true });
     }
   }
 
   async #published(name: string, version: string, signal: AbortSignal) {
-    const answer = await this.#get(`${this.#deps.releases ?? RELEASES}${version}`, signal);
-    const release = (await answer.response.json().catch(() => null)) as { assets?: unknown } | null;
-    answer.done();
-    const assets = Array.isArray(release?.assets) ? (release.assets as Readonly<Record<string, unknown>>[]) : [];
+    const assets = await this.#assets(`${this.#deps.releases ?? RELEASES}${version}`, signal);
     const asset = assets.find((a) => a.name === name);
     if (!asset) throw new ServerError('not-published', name);
     const { size, digest, browser_download_url: url } = asset;
@@ -158,6 +177,32 @@ export class ServerFiles {
       throw new ServerError('not-published', name);
     }
     return { url, size, sha256 };
+  }
+
+  async #assets(url: string, signal: AbortSignal): Promise<Readonly<Record<string, unknown>>[]> {
+    const { response, alive, done } = await this.#get(url, signal);
+    const pieces: Buffer[] = [];
+    let size = 0;
+    try {
+      for await (const piece of Readable.fromWeb(response.body ?? new ReadableStream<Uint8Array>())) {
+        alive();
+        pieces.push(piece as Buffer);
+        size += (piece as Buffer).length;
+        if (size > MAX_ANSWER) break;
+      }
+    } catch (e) {
+      throw signal.aborted ? e : networkError(e);
+    } finally {
+      done();
+    }
+    try {
+      const { assets } = JSON.parse(Buffer.concat(pieces).toString('utf8')) as { assets?: unknown };
+      if (Array.isArray(assets)) return assets as Readonly<Record<string, unknown>>[];
+    } catch {
+      // Said below.
+    }
+    // The page of a hotel's Wi-Fi, for one.
+    throw new ServerError('network', 'Something else answered in its place.');
   }
 
   async #fetchTo(to: string, url: string, size: number, onProgress: Progress, signal: AbortSignal): Promise<string> {
@@ -181,7 +226,8 @@ export class ServerFiles {
       if (!response.body) throw new ServerError('network');
       await pipeline(Readable.fromWeb(response.body), count, createWriteStream(to));
     } catch (e) {
-      throw signal.aborted || e instanceof ServerError ? e : networkError(e);
+      if (signal.aborted || e instanceof ServerError) throw e;
+      throw isOfDisk(e) ? new ServerError('file', messageOf(e)) : networkError(e);
     } finally {
       done();
     }
@@ -220,6 +266,23 @@ export class ServerFiles {
     }
   }
 
+  /** An empty folder for a job. What Forja left there when it was killed goes, once it is old. */
+  #room(): string {
+    const { folder } = this.#deps;
+    try {
+      mkdirSync(folder, { recursive: true });
+      for (const name of readdirSync(folder)) {
+        const old = join(folder, name);
+        if (name.startsWith(NEW) && Date.now() - statSync(old).mtimeMs > DAY_MS) {
+          rmSync(old, { recursive: true, force: true });
+        }
+      }
+      return mkdtempSync(join(folder, NEW));
+    } catch (e) {
+      throw new ServerError('file', messageOf(e));
+    }
+  }
+
   #path(arch: string): string {
     return join(this.#deps.folder, `frida-server-android-${arch}`);
   }
@@ -228,6 +291,10 @@ export class ServerFiles {
     writeFileSync(`${path}.json`, JSON.stringify({ version, sha256 }));
   }
 }
+
+/** Of writing the file, not of the network: a full disk. */
+const isOfDisk = (e: unknown): boolean =>
+  e instanceof Error && 'syscall' in e && ['open', 'write', 'close'].includes(String(e.syscall));
 
 /** `fetch failed` says nothing: why is in what caused it. */
 function networkError(e: unknown): ServerError {

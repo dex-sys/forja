@@ -64,6 +64,9 @@ describe('the server that Forja starts', () => {
       }) as unknown as FridaPanelState;
     expect(cardOf(panel([server({ state: 'on', version: '17.31.1' })]), there).text).toMatch(/Forja started it/);
     expect(cardOf(panel([server({ state: 'off' })]), there).text).toMatch(/Forja did not start it/);
+    const stopping = server({ state: 'busy', step: 'stop', done: 0, total: 0 });
+    expect(cardOf(panel([stopping]), there).text).toMatch(/Forja started it/);
+    expect(serverPart(stopping, there)).toEqual({ text: 'Stopping it…', wrong: false, actions: [] });
     expect(cardOf(panel([server({ state: 'on', version: '17.31.1' }, { id: 'Q' })]), there).text).toMatch(/did not/);
   });
 });

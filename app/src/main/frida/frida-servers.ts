@@ -1,9 +1,9 @@
 // Starts frida-server in a device with root, and stops it (S5-07). It lives as long as the connection
 // that holds it: with "Stop", with Forja closed or dead, or with the cable pulled, it ends there.
 import type { DeviceServer, OwnServer, PanelDevice, ServerStep } from '@shared/frida';
-import { messageOf, printable } from '../child';
-import type { AdbTool, Held } from './adb';
-import { archOf, megabytesOf, ServerError, sha256Of, type ServerFile, type ServerFiles } from './server-file';
+import { messageOf, printable, settlesWithin } from '../child';
+import type { AdbTool, Held, ShellAnswer, ShellOptions } from './adb';
+import { archOf, isRelease, megabytesOf, ServerError, sha256Of, type ServerFile, type ServerFiles } from './server-file';
 
 export interface FridaServersDeps {
   readonly adb: () => AdbTool;
@@ -12,8 +12,8 @@ export interface FridaServersDeps {
   readonly version: () => string | null;
   /** Whether Frida gets to a server in the device now. */
   readonly reaches: (device: string) => Promise<boolean>;
-  /** What there is of Frida in it has changed. */
-  readonly look: (device: string) => void;
+  /** What there is of Frida in it has changed: resolves once it is known. */
+  readonly look: (device: string) => Promise<void>;
   readonly startMs?: number;
 }
 
@@ -27,14 +27,17 @@ const ROOT_MS = 60_000;
 const START_MS = 15_000;
 const STOP_MS = 3_000;
 const POLL_MS = 250;
+const LOOK_MS = 3_000;
 
 type Root = 'is' | 'su -c' | 'su 0';
 
 interface Job {
   readonly given: AbortController;
   held?: Held;
-  /** It ended without being asked to. */
+  /** It ended, asked to or not. */
   ended: boolean;
+  /** Being stopped, or given up: resolves once there is nothing left. */
+  over?: Promise<void>;
 }
 
 /** What runs in the phone: the server, and who waits for the connection to end to stop it. */
@@ -68,7 +71,7 @@ export class FridaServers {
     return {
       id,
       file: file && { version: file.version },
-      offer: arch !== null && version !== null ? { version, arch, megabytes: megabytesOf(arch) } : null,
+      offer: arch !== null && version !== null && isRelease(version) ? { version, arch, megabytes: megabytesOf(arch) } : null,
       own: this.#states.get(id) ?? { state: 'off' },
     };
   }
@@ -86,7 +89,7 @@ export class FridaServers {
           // Not for each piece: the window draws it.
           if (done < total && done - said < total / 100) return;
           said = done;
-          if (this.#jobs.get(id) === job) this.#say(id, { state: 'busy', step: 'download', done, total });
+          if (!job.over) this.#say(id, { state: 'busy', step: 'download', done, total });
         },
         job.given.signal,
       );
@@ -112,14 +115,19 @@ export class FridaServers {
       this.#step(id, 'copy');
       const program = await this.#copy(adb, id, file, signal);
       signal.throwIfAborted();
-      const version = await this.#check(adb, id, file, program);
+      const version = await this.#check(adb, id, file, program, signal);
       signal.throwIfAborted();
       this.#step(id, 'start');
       await this.#run(adb, id, job, root, program);
       this.#say(id, { state: 'on', version });
-      this.#deps.look(id);
+      void this.#deps.look(id);
       return true;
     });
+  }
+
+  /** Whether one that Forja started is running there. */
+  runs(id: string): boolean {
+    return this.#states.get(id)?.state === 'on';
   }
 
   /** Also gives up what is being done. Resolves once there is nothing of ours left there. */
@@ -129,13 +137,21 @@ export class FridaServers {
       if (this.#states.delete(id)) this.#changed();
       return;
     }
+    await (job.over ??= this.#end(id, job, job.held));
+  }
+
+  /** Until it is over, nothing else is done there: a new one would find the port in use. */
+  async #end(id: string, job: Job, held: Held | undefined): Promise<void> {
+    job.given.abort();
+    if (held) {
+      this.#step(id, 'stop');
+      await held.stop(STOP_MS);
+      // Until it is seen that it is gone, the panel would say that it is of somebody else.
+      await settlesWithin(this.#deps.look(id), LOOK_MS);
+    }
     this.#jobs.delete(id);
     this.#states.delete(id);
-    job.given.abort();
     this.#changed();
-    if (!job.held) return;
-    await job.held.stop(STOP_MS);
-    this.#deps.look(id);
   }
 
   async stopAll(): Promise<void> {
@@ -149,14 +165,15 @@ export class FridaServers {
     this.#jobs.set(id, job);
     try {
       if ((await run(job)) === true) return;
-      if (this.#jobs.get(id) !== job) return;
+      if (job.over) return;
       this.#jobs.delete(id);
       this.#states.delete(id);
     } catch (e) {
       // Given up: whoever did it has said it already.
-      if (this.#jobs.get(id) !== job) return;
-      this.#jobs.delete(id);
+      if (job.over) return;
       if (job.held) await job.held.stop(STOP_MS);
+      if (this.#jobs.get(id) !== job) return; // stopped meanwhile
+      this.#jobs.delete(id);
       const [why, detail] = e instanceof ServerError ? [e.why, e.message] : (['start', messageOf(e)] as const);
       this.#states.set(id, { state: 'failed', why, detail: printable(detail).trim().slice(0, 500) });
     }
@@ -171,29 +188,40 @@ export class FridaServers {
       throw new ServerError('changed');
     }
     const program = `${FOLDER}${NAME}${file.sha256.slice(0, 16)}`;
-    const same = async () => (await adb.shell(id, `sha256sum ${program}`, { signal, timeoutMs: 30_000 })).out.startsWith(file.sha256);
+    const same = async () => (await ask(adb, id, `sha256sum ${program}`, { signal, timeoutMs: 30_000 })).out.startsWith(file.sha256);
     if (!(await same())) {
       signal.throwIfAborted();
-      await adb.shell(id, `rm -f ${FOLDER}${NAME}*`, { signal });
+      await ask(adb, id, `rm -f ${FOLDER}${NAME}*`, { signal });
       const { ok, out } = await adb.push(id, file.path, program, signal);
       signal.throwIfAborted();
+      if (!ok && GONE.test(out)) throw new ServerError('gone');
       if (!ok || !(await same())) {
         await adb.shell(id, `rm -f ${program}`);
         throw new ServerError('copy', lastLine(out));
       }
     }
-    await adb.shell(id, `chmod 755 ${program}`, { signal });
+    await ask(adb, id, `chmod 755 ${program}`, { signal });
     return program;
   }
 
   /** Frida only talks to a server of its same major version. */
-  async #check(adb: AdbTool, id: string, file: ServerFile, program: string): Promise<string> {
-    const { out } = await adb.shell(id, `${program} --version`);
+  async #check(adb: AdbTool, id: string, file: ServerFile, program: string, signal: AbortSignal): Promise<string> {
+    const { ok, out } = await ask(adb, id, `${program} --version`, { signal, timeoutMs: 20_000 });
+    signal.throwIfAborted();
     const version = /^\d+\.\d+\.\d+$/.exec(out.trim())?.[0];
-    if (version === undefined) throw new ServerError('not-server', lastLine(out));
-    this.#deps.files.known(file, version);
+    if (version === undefined) {
+      // Silent: it took too long, and nothing is known of it.
+      if (!ok && out.trim() === '') throw new ServerError('start');
+      this.#deps.files.forget(file);
+      throw new ServerError('not-server', lastLine(out));
+    }
     const here = this.#deps.version();
-    if (here !== null && here.split('.')[0] !== version.split('.')[0]) throw new ServerError('other-version', version);
+    if (here !== null && here.split('.')[0] !== version.split('.')[0]) {
+      // It will never do: without it, the right one is offered.
+      this.#deps.files.forget(file);
+      throw new ServerError('other-version', version);
+    }
+    this.#deps.files.known(file, version);
     return version;
   }
 
@@ -221,6 +249,7 @@ export class FridaServers {
       if (there && !this.#gone(job)) return;
       await Promise.race([ended, new Promise((done) => setTimeout(done, POLL_MS))]);
     }
+    if (GONE.test(said)) throw new ServerError('gone');
     const why = lastLine(said.replace(/^forja-.*$/gm, ''));
     throw new ServerError(/address already in use/i.test(said) ? 'port' : 'start', why);
   }
@@ -230,11 +259,11 @@ export class FridaServers {
 
   /** It was running, and nobody stopped it. */
   #lost(id: string, job: Job): void {
-    if (this.#jobs.get(id) !== job || this.#states.get(id)?.state !== 'on') return;
+    if (job.over || this.#jobs.get(id) !== job || !this.runs(id)) return;
     this.#jobs.delete(id);
     this.#states.set(id, { state: 'failed', why: 'ended', detail: '' });
     this.#changed();
-    this.#deps.look(id);
+    void this.#deps.look(id);
   }
 
   #step(id: string, step: ServerStep): void {
@@ -251,15 +280,24 @@ export class FridaServers {
   }
 }
 
+/** What adb says, not the phone, when there is no phone any more. */
+const GONE = /^(?:adb: |error: )+(?:device (?:'[^'\n]*' not found|offline)|no devices|closed)/m;
+
+async function ask(adb: AdbTool, id: string, command: string, options: ShellOptions): Promise<ShellAnswer> {
+  const answer = await adb.shell(id, command, options);
+  if (!answer.ok && GONE.test(answer.out)) throw new ServerError('gone');
+  return answer;
+}
+
 /** How to be root there. Only asked when the user wants to start it: the phone may ask them. */
 async function rootOf(adb: AdbTool, id: string, signal: AbortSignal): Promise<Root> {
   const options = { signal, timeoutMs: ROOT_MS };
-  if ((await adb.shell(id, 'id -u', options)).out.trim() === '0') return 'is';
-  const { out } = await adb.shell(id, `su -c 'id -u'`, options);
+  if ((await ask(adb, id, 'id -u', options)).out.trim() === '0') return 'is';
+  const { out } = await ask(adb, id, `su -c 'id -u'`, options);
   if (lastLine(out) === '0') return 'su -c';
   signal.throwIfAborted();
   // The one of the emulators takes the user first, and nothing else.
-  if (/invalid|unknown/i.test(out) && lastLine((await adb.shell(id, 'su 0 id -u', options)).out) === '0') return 'su 0';
+  if (/invalid|unknown/i.test(out) && lastLine((await ask(adb, id, 'su 0 id -u', options)).out) === '0') return 'su 0';
   signal.throwIfAborted();
   const none = /not found|inaccessible|no such file/i.test(out);
   throw new ServerError(none ? 'no-root' : 'denied', none ? '' : lastLine(out));
