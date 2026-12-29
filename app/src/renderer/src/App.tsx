@@ -70,7 +70,7 @@ import {
   type TabNode,
   type TabSet,
 } from './code/tabs';
-import { lostLocal, type UsagesRequest } from './code/usages';
+import { firstUse, lostLocal, type UsagesRequest } from './code/usages';
 import { UsagesPanel } from './code/UsagesPanel';
 import { formatCount } from './format';
 import { isResourceId } from './project/tree/node-kinds';
@@ -831,6 +831,16 @@ export function App() {
         jump({
           node: classNodeOf(classId),
           target: start === undefined ? null : { at: start, view },
+        });
+      };
+      /** From a use only the smali shows (#100) to it. */
+      const openSmaliUse = async (classId: string, nodeId: string) => {
+        const turn = ++markTurn.current;
+        // Without it, its tab says what is wrong with it.
+        const smali = await window.forja.code.classSmali(classId).catch(() => null);
+        still(turn)?.({
+          node: classNodeOf(classId),
+          target: { at: smali ? firstUse(smali.annotations, nodeId) : 0, view: 'smali' },
         });
       };
       const sayOfBookmarks = (store: MarksStore, text: string) => {
@@ -1674,8 +1684,8 @@ export function App() {
                         onOpen={(classId: string, place: UsagePlace) => {
                           openAt(classId, { at: place.start });
                         }}
-                        onOpenSmali={(classId) => {
-                          openAt(classId, { at: 0, view: 'smali' });
+                        onOpenSmali={(classId, nodeId) => {
+                          void openSmaliUse(classId, nodeId);
                         }}
                         onLeave={() => {
                           (table ? tablePane : codePane).current?.focus();

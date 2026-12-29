@@ -121,6 +121,7 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
       const { search, classes, partial } = started;
       const used = new Set(started.used);
       const order = classes.map((c) => c.id);
+      const rank = new Map(order.map((id, i) => [id, i]));
       let groups: UsageGroup[] = [];
       let unwritten: readonly TreeNode[] = [];
       let done = 0;
@@ -155,7 +156,7 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
               );
             } else if (used.has(classNode.id)) {
               unwritten = [...unwritten, classNode].sort(
-                (a, b) => order.indexOf(a.id) - order.indexOf(b.id),
+                (a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0),
               );
             }
           } catch (e) {

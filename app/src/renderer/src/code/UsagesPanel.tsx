@@ -27,8 +27,8 @@ interface UsagesPanelProps {
   readonly request: UsagesRequest;
   /** Open a usage: its class, with the caret on it. */
   readonly onOpen: (classId: string, place: UsagePlace) => void;
-  /** Open the smali of a class whose Java does not show the use. */
-  readonly onOpenSmali: (classId: string) => void;
+  /** Open the smali of a class whose Java does not show the use, where it uses the symbol. */
+  readonly onOpenSmali: (classId: string, nodeId: string) => void;
   /** Esc: the focus goes back to the code; the panel stays. */
   readonly onLeave: () => void;
   readonly onClose: () => void;
@@ -111,7 +111,9 @@ export function UsagesPanel({
     if (request.again && !panel.current?.contains(document.activeElement)) return;
     panel.current?.focus();
   }, [request]);
-  const hasRows = rows.length > 0;
+  const running = progress.kind === 'starting' || progress.kind === 'searching';
+  // What only the smali shows goes last: while it searches, a class before it may still arrive.
+  const hasRows = groups.length > 0 || (!running && rows.length > 0);
   useEffect(() => {
     if (!hasRows) return;
     // On the first row, not on the list: a focused list shows no ring (RNF-08), and React Aria
@@ -157,7 +159,6 @@ export function UsagesPanel({
     status += ` ${strings.usages.andUnwritten(unwritten.length, formatCount(unwritten.length))}`;
   }
   if (failed > 0) status += ` ${strings.usages.notSearched(formatCount(failed))}`;
-  const running = progress.kind === 'starting' || progress.kind === 'searching';
   const { target } = request;
   const glyph = GLYPH[target.kind];
 
@@ -228,7 +229,7 @@ export function UsagesPanel({
               for (const r of rows) {
                 const leaf = r.children.find((c) => c.id === key);
                 if (leaf && 'place' in leaf) onOpen(leaf.classId, leaf.place);
-                else if (leaf && 'smaliOf' in leaf) onOpenSmali(leaf.smaliOf.id);
+                else if (leaf && 'smaliOf' in leaf) onOpenSmali(leaf.smaliOf.id, request.target.nodeId);
               }
             }}
           >

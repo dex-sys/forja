@@ -28,7 +28,8 @@ test('a use the Java does not show is listed, and leads to the smali (#100)', as
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   const smali = code(page, 'DailyLedger.smali');
-  await expect(smali).toContainText('Ledger;-><init>()V');
+  // At the call, not at the top of the class.
+  await expect(smali.locator('.cm-activeLine')).toContainText('Ledger;-><init>()V');
 });
 
 test('definitions, usages, back and forward, go to class', async ({ launch }) => {
