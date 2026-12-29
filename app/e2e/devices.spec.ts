@@ -1,10 +1,8 @@
 /** Frida and the devices (S5-03), with the keyboard only, and an adb and a Frida that are not real. */
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
 import { answerOpenDialog, expect, projectOpen, screen, SUMMARY_APK, tabs, test } from './helpers';
 import { FAKES, fakes, openFrida, PIXEL, region, SERVER, violations } from './phones';
 
@@ -196,32 +194,43 @@ function program(machine: number): Buffer {
   return data;
 }
 
-/** In place of what Frida publishes in GitHub. */
-async function published() {
+/**
+ * In place of the network, that no test may use: what Frida publishes in GitHub, with the SHA-256 it
+ * has or another; or nobody there.
+ */
+async function answerFetch(app: ElectronApplication, as: 'good' | 'other-sum' | 'offline') {
   const file = Buffer.concat([Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]), program(183)]);
-  const it = { sum: createHash('sha256').update(file).digest('hex'), asked: 0 };
-  const server = createServer((request, response) => {
-    it.asked++;
-    if (request.url === '/file') return void response.end(file);
-    const { port } = server.address() as AddressInfo;
-    const asset = {
-      name: 'frida-server-17.31.1-android-arm64.xz',
-      size: file.length,
-      digest: `sha256:${it.sum}`,
-      browser_download_url: `http://127.0.0.1:${port}/file`,
-    };
-    response.end(JSON.stringify({ assets: [asset] }));
-  });
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-  return { it, url, close: () => server.close() };
+  const sum = as === 'good' ? createHash('sha256').update(file).digest('hex') : 'a'.repeat(64);
+  await app.evaluate(
+    (_electron, { as, sum, data }) => {
+      const main = globalThis as unknown as { asked?: string[]; fetch: unknown };
+      main.asked ??= [];
+      main.fetch = (url: string) => {
+        main.asked?.push(url);
+        if (as === 'offline') {
+          return Promise.reject(new TypeError('fetch failed', { cause: new Error('getaddrinfo ENOTFOUND api.github.com') }));
+        }
+        const file = Buffer.from(data, 'base64');
+        if (url === 'https://github.com/file') return Promise.resolve(new Response(file));
+        const asset = {
+          name: 'frida-server-17.31.1-android-arm64.xz',
+          size: file.length,
+          digest: `sha256:${sum}`,
+          browser_download_url: 'https://github.com/file',
+        };
+        return Promise.resolve(Response.json({ assets: [asset] }));
+      };
+    },
+    { as, sum, data: file.toString('base64') },
+  );
+  return () => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked);
 }
 
 test('downloads frida-server, starts it and stops it (S5-07)', async ({ launch }, info) => {
   const phone = fakes(info.outputPath());
   phone.put([{ ...PIXEL, root: 'su' }]);
-  const { it, url, close } = await published();
-  const { page } = await launch({ from: SUMMARY_APK, env: { ...phone.env, FORJA_FRIDA_RELEASES: url } });
+  const { app, page } = await launch({ from: SUMMARY_APK, env: phone.env });
+  const asked = await answerFetch(app, 'other-sum');
   await projectOpen(page);
   await openFrida(page);
   const button = (name: string | RegExp) => region(page).getByRole('button', { name, exact: true });
@@ -229,16 +238,19 @@ test('downloads frida-server, starts it and stops it (S5-07)', async ({ launch }
   await expect(region(page)).toContainText('frida-server 17.31.1 for arm64, about 25 MB, from github.com');
   await screen(page, 's5-07-offer');
   expect(await violations(page)).toEqual([]);
-  expect(it.asked).toBe(0);
+  expect(await asked()).toEqual([]);
 
-  const { sum } = it;
-  it.sum = 'a'.repeat(64);
   await button('Download (25 MB)').press('Enter');
   await expect(region(page)).toContainText('its SHA-256 is another. It has been deleted.');
   await screen(page, 's5-07-bad-sum');
   expect(await violations(page)).toEqual([]);
 
-  it.sum = sum;
+  expect(await asked()).toEqual([
+    'https://api.github.com/repos/frida/frida/releases/tags/17.31.1',
+    'https://github.com/file',
+  ]);
+
+  await answerFetch(app, 'good');
   await button('Download (25 MB)').press('Enter');
   await expect(button('Start frida-server')).toBeVisible();
   await expect(region(page).locator(':focus').or(page.locator('section[aria-label="Frida"]:focus'))).toHaveCount(1);
@@ -267,7 +279,6 @@ test('downloads frida-server, starts it and stops it (S5-07)', async ({ launch }
   await expect(tabs(page)).toHaveCount(0);
   await expect.poll(phone.alive).toEqual([]);
   expect(phone.phones()[0]?.frida).toBe('none');
-  close();
 });
 
 test('says why it cannot start frida-server (S5-07)', async ({ launch }, info) => {
@@ -277,11 +288,8 @@ test('says why it cannot start frida-server (S5-07)', async ({ launch }, info) =
   const right = info.outputPath('arm64');
   writeFileSync(other, program(62));
   writeFileSync(right, program(183));
-  // Nobody listens there any more.
-  const { url, close } = await published();
-  close();
-  const env = { ...phone.env, FORJA_FRIDA_RELEASES: url };
-  const { app, page } = await launch({ from: SUMMARY_APK, env });
+  const { app, page } = await launch({ from: SUMMARY_APK, env: phone.env });
+  await answerFetch(app, 'offline');
   await projectOpen(page);
   await openFrida(page);
   const button = (name: string) => region(page).getByRole('button', { name, exact: true });

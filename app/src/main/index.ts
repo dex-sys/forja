@@ -241,8 +241,6 @@ const fridaBridge = new FridaBridge(
 const serverFiles = new ServerFiles({
   folder: join(app.getPath('userData'), 'frida-server'),
   unpack: (from, to) => fridaBridge.unpack(from, to),
-  // Only a build from source looks elsewhere: for its tests, that have no network.
-  ...(app.isPackaged || !process.env.FORJA_FRIDA_RELEASES ? {} : { releases: process.env.FORJA_FRIDA_RELEASES }),
 });
 const servers = new FridaServers({
   adb: () => new Adb(findAdb(process.env, homedir())),
