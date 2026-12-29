@@ -4,6 +4,7 @@ import {
   MAX_TALK,
   SERVER_ACTIONS,
   type AttachHow,
+  type InstallAction,
   type PatchAction,
   type ServerAction,
   type Talk,
@@ -75,5 +76,14 @@ export function parsePatchArgs(args: readonly unknown[]): [PatchAction] {
   if (what === 'start' && typeof wait === 'boolean' && typeof certificates === 'boolean') {
     return [{ do: what, abi, wait, certificates }];
   }
+  return refuse();
+}
+
+export function parseInstallArgs(args: readonly unknown[]): [InstallAction] {
+  const [asked] = args;
+  if (args.length !== 1 || typeof asked !== 'object' || asked === null) return refuse();
+  const { do: what, device } = asked as Readonly<Record<string, unknown>>;
+  if (what === 'look' || what === 'choose' || what === 'cancel' || what === 'close') return [{ do: what }];
+  if ((what === 'install' || what === 'replace' || what === 'open') && isName(device)) return [{ do: what, device }];
   return refuse();
 }

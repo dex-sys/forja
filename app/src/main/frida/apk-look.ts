@@ -3,6 +3,10 @@ import { execFile } from 'node:child_process';
 import { printable } from '../child';
 
 export interface ApkLook {
+  /** Its package, as it is written there: nobody has checked it. */
+  readonly id: string;
+  readonly label: string;
+  readonly version: string;
   /** It is only a part of an app: the rest is in other APKs. */
   readonly split: boolean;
   /** It has a screen to open it by: `objection` puts the gadget there. */
@@ -40,7 +44,11 @@ export function readLook(badging: string, manifest: string): ApkLook {
   const lines = badging.split('\n');
   const starting = (start: string) => lines.filter((l) => l.startsWith(start));
   const natives = [...starting('native-code: '), ...starting('alt-native-code: ')];
+  const told = (name: string) => new RegExp(` ${name}='([^']*)'`).exec(lines[0] ?? '')?.[1] ?? '';
   return {
+    id: told('name'),
+    label: /^application-label:'(.*)'$/m.exec(badging)?.[1] ?? '',
+    version: told('versionName'),
     split:
       / split='[^']/.test(lines[0] ?? '') ||
       /^\s*A: (?:android:)?isSplitRequired\(.*0xffffffff/m.test(manifest) ||

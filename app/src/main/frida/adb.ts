@@ -12,6 +12,8 @@ export interface Phone {
 export interface ShellAnswer {
   readonly ok: boolean;
   readonly out: string;
+  /** It took too long, and was cut. */
+  readonly late?: boolean;
 }
 
 export interface Watch {
@@ -28,6 +30,10 @@ export interface AdbTool {
   shell(id: string, command: string, options?: ShellOptions): Promise<ShellAnswer>;
   /** Copies a file of this computer to the phone. */
   push(id: string, from: string, to: string, signal: AbortSignal): Promise<ShellAnswer>;
+  /** Puts an app in the phone, over the same one if it is there. The path has to end in `.apk`. */
+  install(id: string, apk: string, signal: AbortSignal): Promise<ShellAnswer>;
+  /** Takes an app out of the phone, with its data. The name has to be checked. */
+  uninstall(id: string, name: string): Promise<ShellAnswer>;
   /** Runs a command that goes on until its input ends: with `stop`, or with this process gone. */
   hold(id: string, command: string, onText: (text: string) => void, onEnd: () => void): Held;
 }
@@ -54,6 +60,9 @@ export function findAdb(env: NodeJS.ProcessEnv, home: string): string | undefine
 const SHELL_TIMEOUT_MS = 5_000;
 /** A server takes 100 MB, and a cable may be slow. */
 const PUSH_TIMEOUT_MS = 5 * 60_000;
+/** The phone may ask its owner first, or check the app for long. */
+const INSTALL_TIMEOUT_MS = 10 * 60_000;
+const UNINSTALL_TIMEOUT_MS = 2 * 60_000;
 const MAX_ANSWER = 256 * 1024;
 
 export class Adb implements AdbTool {
@@ -112,6 +121,15 @@ export class Adb implements AdbTool {
     return this.#run(['-s', id, 'push', from, to], { timeoutMs: PUSH_TIMEOUT_MS, signal });
   }
 
+  install(id: string, apk: string, signal: AbortSignal): Promise<ShellAnswer> {
+    // `-t`: also one made only for testing, as those that Android Studio leaves.
+    return this.#run(['-s', id, 'install', '-r', '-t', apk], { timeoutMs: INSTALL_TIMEOUT_MS, signal });
+  }
+
+  uninstall(id: string, name: string): Promise<ShellAnswer> {
+    return this.#run(['-s', id, 'uninstall', name], { timeoutMs: UNINSTALL_TIMEOUT_MS });
+  }
+
   hold(id: string, command: string, onText: (text: string) => void, onEnd: () => void): Held {
     const child = spawn(this.#path ?? '', ['-s', id, 'shell', command], { stdio: 'pipe' });
     const { promise: over, resolve: markOver } = Promise.withResolvers<undefined>();
@@ -146,7 +164,8 @@ export class Adb implements AdbTool {
         args,
         { timeout: timeoutMs, signal, maxBuffer: MAX_ANSWER, encoding: 'utf8' },
         (error, out, err) => {
-          resolve({ ok: error === null, out: out + err });
+          const late = error?.killed === true && signal?.aborted !== true;
+          resolve({ ok: error === null, out: out + err, ...(late && { late }) });
         },
       ).stdin?.end();
     });

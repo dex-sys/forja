@@ -73,12 +73,15 @@ const START = { abi: 'arm64-v8a', wait: false, certificates: false } as const;
 describe('what is known of an APK', () => {
   it('reads what aapt says', () => {
     expect(readLook(`${BADGING}\nuses-permission: name='android.permission.INTERNET'\nnative-code: 'x86' 'arm64-v8a'\nalt-native-code: 'armeabi-v7a'`, '')).toEqual({
+      id: 'com.example',
+      label: '',
+      version: '',
       split: false,
       launcher: true,
       internet: true,
       abis: ['x86', 'arm64-v8a', 'armeabi-v7a'],
     });
-    expect(readLook(`package: name='a.b'`, '')).toEqual({ split: false, launcher: false, internet: false, abis: [] });
+    expect(readLook(`package: name='a.b' versionCode='3' versionName='1.2'\napplication-label:'It\\'s mine'`, '')).toEqual({ id: 'a.b', label: "It\\'s mine", version: '1.2', split: false, launcher: false, internet: false, abis: [] });
     expect(readLook(`package: name='a.b'`, `E: category\n A: android:name(0x01010003)="android.intent.category.LAUNCHER"`).launcher).toBe(true);
   });
 

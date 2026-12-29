@@ -126,6 +126,9 @@ export const FridaChannels = {
   patchChanged: 'frida:patch-changed',
   patchLook: 'frida:patch-look',
   patchAct: 'frida:patch-act',
+  installState: 'frida:install-state',
+  installChanged: 'frida:install-changed',
+  installAct: 'frida:install-act',
 } as const;
 
 /** What Frida's gadget calls itself among the apps. */
@@ -261,6 +264,74 @@ export type PatchAction =
   | { readonly do: 'start'; readonly abi: string; readonly wait: boolean; readonly certificates: boolean }
   | { readonly do: 'cancel' }
   | { readonly do: 'show' };
+
+/** Why an APK is not in the device, or not open there (S5-09). */
+export type InstallProblem =
+  | 'aapt'
+  | 'file'
+  | 'unreadable'
+  | 'split'
+  | 'gone'
+  | 'signature'
+  | 'older'
+  | 'space'
+  | 'blocked'
+  | 'system'
+  | 'processors'
+  | 'clash'
+  | 'refused'
+  | 'slow'
+  | 'kept'
+  | 'cancelled'
+  | 'no-screen'
+  | 'not-opened'
+  | 'other-gadget'
+  | 'closed'
+  | 'no-frida';
+
+export type InstallStep = 'uninstall' | 'install' | 'open';
+
+/** What is going to be installed. All but `id` is hostile text (RNF-18). */
+export interface InstallApk {
+  readonly file: string;
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+}
+
+/** `device`: its id. */
+export type InstallWork =
+  | { readonly state: 'off' }
+  | { readonly state: 'busy'; readonly device: string; readonly step: InstallStep }
+  | { readonly state: 'installed'; readonly device: string }
+  /** Frida can go into it: what to attach to, and how. */
+  | { readonly state: 'open'; readonly device: string; readonly app: string; readonly how: AttachHow }
+  | {
+      readonly state: 'failed';
+      readonly device: string;
+      readonly why: InstallProblem;
+      /** What Android says. */
+      readonly detail: string;
+      /** Without the one that is there, it would go in. */
+      readonly replace: boolean;
+      /** The one that was there is not any more. */
+      readonly removed: boolean;
+      /** It is there, and could not be opened. */
+      readonly installed: boolean;
+    };
+
+export interface InstallState {
+  readonly looking: boolean;
+  readonly apk: InstallApk | null;
+  readonly problem: { readonly why: InstallProblem; readonly detail: string } | null;
+  readonly work: InstallWork;
+}
+
+export type InstallAction =
+  /** At the APK that was patched, if there is one. */
+  | { readonly do: 'look' | 'choose' | 'cancel' | 'close' }
+  /** `replace`: uninstalls the one that is there, with its data. */
+  | { readonly do: 'install' | 'replace' | 'open'; readonly device: string };
 
 export type AdbState =
   | { readonly state: 'starting' | 'ready' | 'missing' }

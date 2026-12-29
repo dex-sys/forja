@@ -52,6 +52,9 @@ configuración y una firma válida. Si no, se dice que ha fallado y se enseña e
   explica que hay que desinstalarla y que **se borran sus datos en el móvil**, y pide confirmarlo con el
   nombre de la app y del móvil a la vista.
 - Después ofrece abrir la app y conectarse.
+- Instala una copia hecha al elegir el APK: lo que se enseñó es lo que se instala, aunque el fichero cambie.
+- El nombre del paquete sale del APK, así que se comprueba antes de ponerlo en ninguna orden. Lo mismo con la pantalla que
+  Android dice que abre la app.
 
 ### 6. Fuera del Sprint 6
 
@@ -90,6 +93,16 @@ Lo que hacía `objection` y Forja evita:
 | Dejar ficheros de Java en `/tmp` al cancelar | Todo va a una carpeta de trabajo, que se borra siempre |
 | Poner el gadget de 64 bits en una app que solo trae librerías de 32 | Solo ofrece los procesadores que trae la app. Android busca en una única carpeta: si no, la app perdería sus librerías |
 | Exigir `adb` aunque no lo use | No hace falta para parchear |
+
+**S5-09 (2026-12-29, el mismo móvil):** con la app original instalada, Forja parchea, Android rechaza la copia por la firma,
+Forja pide confirmación, desinstala, instala, abre y se conecta. Desde la confirmación hasta la sesión pasan unos 5 s.
+
+- `am start` con solo el nombre del paquete no abre la app. Forja pregunta a Android qué pantalla la abre.
+- `adb` no instala un fichero que no acabe en `.apk`. La copia de Forja siempre acaba así.
+- Solo se ofrece desinstalar tras un rechazo por la firma o por ser una versión anterior. Si el mensaje de Android nombra otro
+  paquete, no se ofrece: se borrarían los datos de una app que no estorba.
+- Todas las apps con gadget escuchan en el mismo puerto. Si ya hay otra abierta, se dice en vez de conectarse a ella.
+- `adb` desinstala la app para todos los usuarios del móvil, también de un perfil de trabajo.
 
 La CI no tiene `objection` ni `apktool`: allí se prueba con unos simulados, y con los de verdad en el equipo del desarrollador.
 

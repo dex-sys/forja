@@ -12,6 +12,7 @@ import {
 import { messageOf, printable } from '../child';
 import type { AdbTool, Phone, Watch } from './adb';
 import { type FridaBridge, FridaError } from './frida-bridge';
+import { isPackage } from './package-name';
 
 type Bridge = Pick<FridaBridge, 'start' | 'stop' | 'status' | 'onStatus' | 'device' | 'apps'>;
 
@@ -27,8 +28,6 @@ export interface FridaPanelDeps {
   readonly server: (device: PanelDevice) => DeviceServer;
 }
 
-/** What names an app in Android: it goes in a command. */
-const PACKAGE = /^[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/;
 /**
  * The server as people name it, `frida-server`, `frida-server-17.31.1-android-arm64`…, and only in
  * the folder where it is put, which no app can write in. A process says of itself the name it
@@ -237,8 +236,6 @@ export class FridaPanel {
     for (const listener of this.#listeners) listener(state);
   }
 }
-
-const isPackage = (name: string): boolean => name.length <= 255 && PACKAGE.test(name);
 
 /** Which apps of a device can be attached to; null if none can. */
 function canJoin(frida: FridaOnDevice | undefined): ((app: string) => boolean) | null {

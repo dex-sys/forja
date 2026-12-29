@@ -85,9 +85,13 @@ test('patches a copy of the APK, and says what comes out (S5-08)', async ({ laun
   await expect(dialog.locator('code')).toHaveText(to);
   expect(await violations(page, '[role=dialog]')).toEqual([]);
   expect(readFileSync(to).includes('"on_load":"wait"')).toBe(true);
+  // From there it can be installed: it is the one proposed (S5-09).
+  await button('Install…').press('Enter');
+  const install = page.getByRole('dialog', { name: 'Install in a device' });
+  await expect(install.locator('dd').last()).toHaveText('patched.apk');
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await expect(open).toBeFocused();
+  await expect(install).toHaveCount(0);
+  await expect(region(page)).toBeFocused();
 });
 
 test('says before starting why an APK cannot be patched (S5-08)', async ({ launch }, info) => {

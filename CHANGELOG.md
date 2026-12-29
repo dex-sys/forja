@@ -32,6 +32,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   Frida, mete el gadget en una copia y te dice antes qué falta y qué cambia. El original no se toca. Solo da por bueno el
   resultado si ve el gadget dentro y la firma es válida, aunque `objection` diga que ha ido bien. Puede hacer que la app
   espere a Forja al abrirse y que acepte tus certificados. Las apps repartidas en varios APK aún no se pueden parchear.
+- **Instalar un APK con `adb`** (#155), el parcheado o cualquier otro, desde la pestaña Frida: enseña la app y el móvil, que
+  siempre eliges tú, y al acabar la abre y se conecta. Si Android no la admite, dice por qué con palabras: otra firma, una
+  versión anterior, sin espacio, bloqueada… Forja no desinstala nada sin preguntar, con el nombre de la app y del móvil, y
+  avisando de que se borran sus datos.
 
 ## [0.4.1] - 2026-12-29
 
