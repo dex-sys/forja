@@ -77,7 +77,8 @@ export async function exportTrace(
     exportFileName(name),
     {
       filters: [{ name: 'HTML', extensions: ['html', 'htm'] }],
-      takes: (extension) => extension !== '',
+      // Not whatever comes after a dot: `login v1.2` is a whole name.
+      takes: (extension) => extension === '.html' || extension === '.htm',
       fallback: '.html',
     },
     files,

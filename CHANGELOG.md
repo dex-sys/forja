@@ -47,6 +47,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   (`JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`) ya no afectan al motor.
 - "Go to class or symbol", la búsqueda de nombres, el árbol y los grafos escriben los tipos de las firmas con el nombre que
   tienen en el código, también después de renombrar una clase o con "Deobfuscate names"; antes salía el del APK (#185).
+- Tres detalles (#201): un rastreo exportado como `login v1.2` se guarda con `.html`; buscar en una clase con más de 10.000
+  coincidencias sigue desde el cursor, y F3 llega a todas; y una clase `package-info` se llama así en su pestaña, no
+  `package`.
 
 ## [0.4.0] - 2026-12-28
 

@@ -43,7 +43,7 @@ import type { NoteTarget } from '../marks/store';
 import { setBookmarks, setNotes, type PlacedBookmark, type PlacedNote } from './code-marks';
 import { CodeMenu, type CodeMenuState } from './CodeMenu';
 import styles from './CodeView.module.css';
-import { findMatches, matchAt, matchToward, NO_MATCHES, type FindSpec } from './find';
+import { findMatches, findToward, isMatch, matchAt, NO_MATCHES, type FindSpec } from './find';
 
 /** What the menu bar can do with the code as it is now (S2-23): absent is what it cannot. */
 export type CodeCommands = Partial<
@@ -783,7 +783,7 @@ export function CodeView({
         before.caseSensitive !== find.caseSensitive ||
         before.wholeWord !== find.wholeWord ||
         before.regexp !== find.regexp);
-    if (changed && find.search !== '') step(current, before === null ? latest.current.findOpenStep : 0);
+    if (changed && find.search !== '') step(current, find, before === null ? latest.current.findOpenStep : 0);
   }, [find]);
 
   useImperativeHandle(
@@ -869,7 +869,7 @@ export function CodeView({
         };
       },
       findStep: (dir) => {
-        if (view.current) step(view.current, dir);
+        if (view.current) step(view.current, latest.current.find, dir);
       },
       noteAtCaret: () => {
         const current = view.current;
@@ -889,7 +889,7 @@ export function CodeView({
         const current = view.current;
         if (!current) return false;
         const { from, to } = current.state.selection.main;
-        return from !== to && matchAt(findMatches(current.state, spec), from, to) >= 0;
+        return isMatch(current.state, spec, from, to);
       },
       spot: () => (view.current ? spotOf(view.current, inEditor.current) : null),
     }),
@@ -1117,11 +1117,11 @@ function applyFind(view: EditorView, find: FindSpec | null) {
 }
 
 /** Select a match from the selection, and bring it into sight if it is not (S2-08). */
-function step(view: EditorView, dir: -1 | 0 | 1) {
+function step(view: EditorView, find: FindSpec | null, dir: -1 | 0 | 1) {
+  if (!find) return;
   const matches = view.state.field(findMatchesField);
   const { from, to } = view.state.selection.main;
-  const i = matchToward(matches, from, to, dir);
-  const range = i < 0 ? undefined : matches.ranges[i];
+  const range = findToward(view.state, find, matches, from, to, dir);
   if (!range) return;
   const seen = view.scrollDOM.getBoundingClientRect();
   const box = view.coordsAtPos(range[0]);

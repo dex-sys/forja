@@ -5,17 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import forja.adapter.JadxProject;
+import forja.adapter.OpenListener;
 import forja.adapter.UnknownNodeException;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.CodeAnnotation;
 import forja.protocol.NodeIds;
 import forja.protocol.NodeKind;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -93,6 +97,27 @@ class ClassCodeContractTest {
         assertThat(anonymous.code()).contains("return new Runnable() {");
         // jadx declares an anonymous class on its `new` keyword.
         assertThat(text(anonymous, decl(anonymous, PKG + "Outer$1;"))).isEqualTo("new");
+    }
+
+    /** jadx declares it on the {@code package} keyword, which is not its name (#201). */
+    @Test
+    void aPackageInfoIsNotCalledPackage(@TempDir Path dir) throws Exception {
+        Path smali =
+                Files.writeString(
+                        dir.resolve("package-info.smali"),
+                        """
+                        .class interface abstract synthetic Lcom/a/package-info;
+                        .super Ljava/lang/Object;
+                        .annotation runtime Ljava/lang/Deprecated;
+                        .end annotation
+                        """);
+        try (var p =
+                JadxProject.open(
+                        List.of(smali), JadxProject.Options.defaults(), OpenListener.NONE)) {
+            var r = p.classCode("Lcom/a/package-info;");
+            assertThat(r.code()).contains("package com.a;");
+            assertThat(r.annotations()).noneMatch(CodeAnnotation::declaration);
+        }
     }
 
     @Test

@@ -16,7 +16,7 @@ export const NO_FIND: FindSpec = {
   regexp: false,
 };
 
-/** More than this many matches are not counted, nor marked: a `.` in regex mode. */
+/** More than this many matches are not counted, nor marked: a `.` in regex mode. F3 still goes to them. */
 export const MAX_MATCHES = 10_000;
 
 /** Where the search found the text: `from`, `to` pairs in document order. */
@@ -88,6 +88,79 @@ export function matchToward(matches: Matches, from: number, to: number, dir: -1 
   }
   const i = firstFrom(ranges, dir === 0 || from === to ? from : from + 1);
   return i < 0 ? 0 : i;
+}
+
+type Range = Matches['ranges'][number];
+
+/** The first match of `query` that starts at `pos` or after it; null with none. */
+function firstAfter(state: EditorState, query: SearchQuery, pos: number): Range | null {
+  const cursor = query.getCursor(state, pos);
+  for (let next = cursor.next(); !next.done; next = cursor.next()) {
+    const { from, to } = next.value;
+    if (from !== to) return [from, to];
+  }
+  return null;
+}
+
+/** How far back the first look for the match before a place goes; each one after, twice that. */
+const BACK = 10_000;
+
+/** The last match of `query` that starts at `floor` or after it, and before `pos`; null with none. */
+function lastBefore(state: EditorState, query: SearchQuery, floor: number, pos: number): Range | null {
+  // One that `pos` is inside counts too.
+  const end = state.doc.lineAt(pos).to;
+  for (let size = BACK; ; size *= 2) {
+    const start = Math.max(floor, pos - size);
+    const cursor = query.getCursor(state, start, end);
+    let last: Range | null = null;
+    for (let next = cursor.next(); !next.done; next = cursor.next()) {
+      const { from, to } = next.value;
+      if (from >= pos) break;
+      // At the very start of a look it may be only the end of a longer one.
+      if (from !== to && (start === floor || from > start + 10)) last = [from, to];
+    }
+    if (last || start === floor) return last;
+  }
+}
+
+/**
+ * The match to go to, as {@link matchToward} says, also past the last one counted: from there it is
+ * looked for in the text, and it only wraps when there are no more.
+ */
+export function findToward(
+  state: EditorState,
+  spec: FindSpec,
+  matches: Matches,
+  from: number,
+  to: number,
+  dir: -1 | 0 | 1,
+): Range | null {
+  const { ranges, capped } = matches;
+  const last = ranges.at(-1);
+  if (capped && last) {
+    const query = new SearchQuery({ ...spec, literal: true });
+    const first = ranges[0]?.[0] ?? 0;
+    if (dir === -1 && (from > last[0] || from <= first)) {
+      const pos = from > last[0] ? from : state.doc.length;
+      return lastBefore(state, query, last[1], pos) ?? last;
+    }
+    const start = dir === 0 || from === to ? from : from + 1;
+    if (dir !== -1 && start > last[0]) {
+      const next = firstAfter(state, query, Math.max(start, last[1]));
+      if (next) return next;
+    }
+  }
+  return ranges[matchToward(matches, from, to, dir)] ?? null;
+}
+
+/** Whether `from`–`to` is a match, counted or not. */
+export function isMatch(state: EditorState, spec: FindSpec, from: number, to: number): boolean {
+  if (from === to) return false;
+  const matches = findMatches(state, spec);
+  if (matchAt(matches, from, to) >= 0) return true;
+  if (!matches.capped || from < (matches.ranges.at(-1)?.[1] ?? 0)) return false;
+  const found = firstAfter(state, new SearchQuery({ ...spec, literal: true }), from);
+  return found?.[0] === from && found[1] === to;
 }
 
 /** The matches that touch `from`–`to` (what is on screen), for the editor to draw. */

@@ -1,10 +1,13 @@
-import { Text } from '@codemirror/state';
+import { EditorState, Text } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import {
   findMatches,
   matchAt,
   matchesIn,
+  findToward,
+  isMatch,
   matchToward,
+  MAX_MATCHES,
   NO_FIND,
   seedOf,
   type FindSpec,
@@ -121,5 +124,54 @@ describe('seedOf (S2-08)', () => {
       [2, 6],
       [12, 16],
     ]);
+  });
+});
+
+describe('past the last match counted (#201)', () => {
+  const line = 'to be or not\n'; // two "t", at 0 and 11
+  const text = line.repeat(6000);
+  const state = EditorState.create({ doc: text });
+  const t = spec('t');
+  const m = findMatches(state, t);
+  const end = 4999 * line.length + 11; // the last one counted
+  const toward = (from: number, to: number, dir: -1 | 0 | 1) =>
+    findToward(state, t, m, from, to, dir)?.[0];
+
+  it('goes on from the caret instead of back to the first one', () => {
+    expect(m.capped).toBe(true);
+    expect(m.ranges.at(-1)?.[0]).toBe(end);
+    const caret = 5500 * line.length + 3;
+    expect(toward(caret, caret, 0)).toBe(5500 * line.length + 11);
+    expect(toward(end, end + 1, 1)).toBe(5000 * line.length);
+    // At the end of the text, it does wrap.
+    const last = 5999 * line.length + 11;
+    expect(toward(last, last + 1, 1)).toBe(0);
+  });
+
+  it('goes back one by one, and from the first to the last of the text', () => {
+    const at = 5500 * line.length;
+    expect(toward(at, at + 1, -1)).toBe(5499 * line.length + 11);
+    expect(toward(5000 * line.length, 5000 * line.length + 1, -1)).toBe(end);
+    expect(toward(0, 1, -1)).toBe(5999 * line.length + 11);
+    expect(toward(11, 12, -1)).toBe(0);
+  });
+
+  it('finds a match far back, and not half of a longer one', () => {
+    const words = `${'x '.repeat(MAX_MATCHES + 1)}${'y'.repeat(50)}${' '.repeat(60_000)}`;
+    const far = EditorState.create({ doc: words });
+    const regexp = spec('x|y+', { regexp: true });
+    const start = 2 * (MAX_MATCHES + 1);
+    expect(findToward(far, regexp, findMatches(far, regexp), words.length, words.length, -1)).toEqual([
+      start,
+      start + 50,
+    ]);
+  });
+
+  it('knows the selection is a match there too', () => {
+    const at = 5500 * line.length;
+    expect(isMatch(state, t, at, at + 1)).toBe(true);
+    expect(isMatch(state, t, at + 1, at + 2)).toBe(false);
+    expect(isMatch(state, t, at, at)).toBe(false);
+    expect(isMatch(state, t, 0, 1)).toBe(true);
   });
 });
