@@ -12,7 +12,7 @@ import {
   type InstallWork,
   type PanelDevice,
 } from '@shared/frida';
-import { messageOf, printable } from '../child';
+import { messageOf, printable, settlesWithin } from '../child';
 import type { AdbTool } from './adb';
 import { lookAtApk } from './apk-look';
 import { isPackage } from './package-name';
@@ -45,6 +45,9 @@ const LOOK_EVERY_MS = 700;
 const LOOKS = 13;
 /** An app that ends itself does it soon; before, it may not have begun. */
 const LOOKS_TO_BEGIN = 4;
+
+/** An uninstall is not cut, and whoever quits does not wait for a phone that does not answer. */
+const CLOSE_MS = 3_000;
 
 const NOTHING: InstallState = { looking: false, apk: null, problem: null, work: { state: 'off' } };
 
@@ -142,7 +145,7 @@ export class ApkInstaller {
       // It is not cut half way: nobody would know how it ended.
       const { ok, out, late } = await tool.uninstall(device, id);
       if (!ok || !SUCCESS.test(out)) {
-        if (late) throw new InstallError('slow');
+        if (late) throw new InstallError('unsure');
         if (isGone(out)) throw new InstallError('gone');
         throw new InstallError('kept', saidBy(out));
       }
@@ -159,15 +162,23 @@ export class ApkInstaller {
     if (!can || work.device !== device) return Promise.resolve();
     return this.#run(device, false, async (tool, _copy, { id }, signal) => {
       this.#step(device, 'open');
-      const running = async () => (await tool.shell(device, `pidof ${id}`)).out.trim() !== '';
+      /** Null: the device does not say. */
+      const running = async () => {
+        const out = (await tool.shell(device, `pidof ${id}`)).out.trim();
+        return out === '' ? false : /^\d+(?:\s+\d+)*$/.test(out) || null;
+      };
       const frida = (await this.#deps.look(device))?.frida;
       if (!frida) throw new InstallError('gone');
+      // Nothing could be attached to: the panel says what is missing.
+      if (frida.state !== 'server' && frida.state !== 'gadget' && frida.state !== 'none') {
+        throw new InstallError('not-ready');
+      }
       // With a server it is Frida that opens it: the scripts are in it from the start.
       if (frida.state === 'server') return { state: 'open', device, app: id, how: 'open' };
       const joined = { state: 'open', device, app: GADGET, how: 'attach' } as const;
       if (frida.state === 'gadget') {
         // All of them listen in the same port: only one can be reached.
-        if (await running()) return joined;
+        if ((await running()) === true) return joined;
         throw new InstallError('other-gadget');
       }
       await start(tool, device, id);
@@ -179,7 +190,7 @@ export class ApkInstaller {
         signal.throwIfAborted();
         if (!now) throw new InstallError('gone');
         if (now.frida.state === 'gadget') return joined;
-        if (i >= LOOKS_TO_BEGIN && !(await running())) throw new InstallError('closed');
+        if (i >= LOOKS_TO_BEGIN && (await running()) === false) throw new InstallError('closed');
       }
       throw new InstallError('no-frida');
     });
@@ -194,8 +205,7 @@ export class ApkInstaller {
   /** Nobody is looking at it any more. */
   async close(): Promise<void> {
     this.#looking?.abort();
-    await this.cancel();
-    await this.look(null);
+    if (await settlesWithin(this.cancel(), CLOSE_MS)) await this.look(null);
   }
 
   async #put(tool: Tool, device: string, copy: Copy, signal: AbortSignal): Promise<InstallWork> {
@@ -267,10 +277,15 @@ const isGone = (out: string): boolean =>
   /^(?:adb: |error: )*(?:device (?:'.*' not found|offline|still authorizing|unauthorized)|no devices)/m.test(out);
 /** What Android gives as its reason. */
 const reasonOf = (out: string): string => /Failure \[([^\n]*)\]/.exec(out)?.[1] ?? '';
-const saidBy = (out: string): string => reasonOf(out) || (out.trim().split('\n').at(-1) ?? '');
+/** Without one, the line that says what broke: after it comes where, which is of no use. */
+function saidBy(out: string): string {
+  const lines = out.trim().split('\n');
+  return reasonOf(out) || (lines.find((line) => /\w(?:Exception|Error): /.test(line)) ?? lines.at(-1) ?? '').trim();
+}
 
 const WHY: readonly (readonly [RegExp, InstallProblem])[] = [
-  [/^INSTALL_FAILED_UPDATE_INCOMPATIBLE|^INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES/, 'signature'],
+  // The other one that speaks of certificates is of an APK that is badly signed itself.
+  [/^INSTALL_FAILED_UPDATE_INCOMPATIBLE|^INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES.*[Pp]ackage \S+ signatures/, 'signature'],
   [/^INSTALL_FAILED_VERSION_DOWNGRADE/, 'older'],
   [/^INSTALL_FAILED_INSUFFICIENT_STORAGE|not enough space/i, 'space'],
   [
@@ -286,7 +301,7 @@ const WHY: readonly (readonly [RegExp, InstallProblem])[] = [
 function whyNot(out: string, id: string): InstallError {
   const reason = saidBy(out);
   if (reasonOf(out) === '' && isGone(out)) return new InstallError('gone');
-  const why = WHY.find(([said]) => said.test(reason))?.[1] ?? 'refused';
+  const why = WHY.find(([said]) => said.test(reasonOf(out) || out))?.[1] ?? 'refused';
   // If the one in the way were another, uninstalling this one would be of no use, and lose its data.
   const other = /[Pp]ackage (\S+) signatures/.exec(reason)?.[1];
   return new InstallError(why, reason, (why === 'signature' && (other ?? id) === id) || why === 'older');

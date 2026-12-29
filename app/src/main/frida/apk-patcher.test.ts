@@ -81,7 +81,7 @@ describe('what is known of an APK', () => {
       internet: true,
       abis: ['x86', 'arm64-v8a', 'armeabi-v7a'],
     });
-    expect(readLook(`package: name='a.b' versionCode='3' versionName='1.2'\napplication-label:'It\\'s mine'`, '')).toEqual({ id: 'a.b', label: "It\\'s mine", version: '1.2', split: false, launcher: false, internet: false, abis: [] });
+    expect(readLook(`package: name='a.b' versionCode='3' versionName='1.2'\napplication-label:'It\\'s mine'`, '')).toEqual({ id: 'a.b', label: "It's mine", version: '1.2', split: false, launcher: false, internet: false, abis: [] });
     expect(readLook(`package: name='a.b'`, `E: category\n A: android:name(0x01010003)="android.intent.category.LAUNCHER"`).launcher).toBe(true);
   });
 

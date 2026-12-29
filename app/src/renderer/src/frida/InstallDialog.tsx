@@ -5,7 +5,7 @@ import type { InstallState, InstallWork, PanelDevice } from '@shared/frida';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
-import { OddName } from '../ui/OddName';
+import { NamedIn, OddName } from '../ui/OddName';
 import { deviceLabels } from './frida-view';
 import { deviceText, installProblem, installSaid } from './install-view';
 import styles from './PatchDialog.module.css';
@@ -123,14 +123,20 @@ export function InstallDialog({ devices, onClose, onOpen }: InstallDialogProps) 
             {failed && failed.detail !== '' && <code className={cx(styles.command)}>{failed.detail}</code>}
             {confirm && apk && (
               <div role="alert" className={cx(styles.option)}>
-                <p>{s.confirm(apk.name || apk.id, apk.id, deviceText(device))}</p>
+                <p>
+                  <NamedIn
+                    sentence={s.confirm(apk.name || apk.id, apk.id, deviceText(device))}
+                    name={apk.name || apk.id}
+                  />
+                </p>
                 <p className={cx(styles.wrong)}>{s.loses}</p>
               </div>
             )}
           </div>
           <div className={cx(styles.foot)}>
             {busy ? (
-              <Button autoFocus key="cancel" isDisabled={work.step === 'uninstall'} onPress={() => void act({ do: 'cancel' })}>
+              // Another button once it can be pressed: only a new one takes the focus.
+              <Button autoFocus key={work.step} isDisabled={work.step === 'uninstall'} onPress={() => void act({ do: 'cancel' })}>
                 {s.cancel}
               </Button>
             ) : confirm ? (

@@ -34,12 +34,12 @@ function setUp(says: { badging?: string; manifest?: string } = {}) {
   const ran: string[] = [];
   const phone = {
     install: (): Promise<ShellAnswer> | ShellAnswer => ok('Performing Streamed Install\nSuccess\n'),
-    uninstall: ok('Success\n'),
+    uninstall: ok('Success\n') as ShellAnswer | Promise<ShellAnswer>,
     screens: `1 activities found:\n  Activity #0:\n    priority=0\n    ${ID}/com.example.Main$One\n`,
     start: ok('Starting: Intent { }\n'),
     /** What there is of Frida each time it is looked at; the last one stays. */
     frida: [{ state: 'none', target: null }, { state: 'gadget' }] as (FridaOnDevice | null)[],
-    running: true,
+    running: '42\n',
   };
   let installed = '';
   const installer = new ApkInstaller({
@@ -62,7 +62,7 @@ function setUp(says: { badging?: string; manifest?: string } = {}) {
       },
       shell: (_id, command) => {
         ran.push(command);
-        if (command.startsWith('pidof')) return Promise.resolve(ok(phone.running ? '42\n' : ''));
+        if (command.startsWith('pidof')) return Promise.resolve(ok(phone.running));
         return Promise.resolve(command.startsWith('am ') ? phone.start : ok(phone.screens));
       },
     }),
@@ -125,6 +125,10 @@ describe('ApkInstaller', () => {
   it.each([
     [CLASH, 'signature', true],
     [failure('INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package com.other signatures do not match previously installed version; ignoring!'), 'signature', false],
+    // The APK itself is badly signed: without the one there it would not go in either.
+    [failure('INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES: Failed collecting certificates: /x/base.apk has mismatched certificates at entry a'), 'refused', false],
+    [failure(`INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES: Package ${ID} signatures do not match`), 'signature', true],
+    [{ ok: false, out: "Exception occurred while executing 'install':\nandroid.os.ParcelableException: java.io.IOException: Requested internal only, but not enough space\n\tat com.android.server.pm.X(X.java:1)\n" }, 'space', false],
     [failure('INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected: Update version code 1 is older than current 2'), 'older', true],
     [failure('INSTALL_FAILED_INSUFFICIENT_STORAGE'), 'space', false],
     [failure('INSTALL_FAILED_USER_RESTRICTED: Install canceled by user'), 'blocked', false],
@@ -176,6 +180,22 @@ describe('ApkInstaller', () => {
     t.phone.install = () => failure('INSTALL_FAILED_INSUFFICIENT_STORAGE');
     await t.installer.replace('P');
     expect(t.work()).toMatchObject({ why: 'space', removed: true });
+  });
+
+  it('does not know how an uninstall without an answer ended, and quitting does not wait for it', async () => {
+    const t = setUp();
+    await t.installer.look(t.file);
+    t.phone.install = () => CLASH;
+    await t.installer.install('P');
+    t.phone.uninstall = { ok: false, out: '', late: true };
+    await t.installer.replace('P');
+    expect(t.work()).toMatchObject({ why: 'unsure', replace: false });
+
+    await t.installer.install('P');
+    t.phone.uninstall = new Promise<ShellAnswer>(() => undefined);
+    void t.installer.replace('P');
+    await t.installer.close();
+    expect(t.work()).toMatchObject({ state: 'busy', step: 'uninstall' });
   });
 
   it('is given up, and leaves nothing behind', async () => {
@@ -230,18 +250,32 @@ describe('ApkInstaller', () => {
       expect(t.work()).toMatchObject({ state: 'failed', why, installed: true });
     });
 
+    it.each<FridaOnDevice>([
+      { state: 'unknown' },
+      { state: 'other-version', version: '16.7.19' },
+      { state: 'failed', message: 'no' },
+    ])('does not open it if Frida could not go in: $state', async (frida) => {
+      const t = await installed();
+      t.phone.frida = [frida];
+      await t.installer.open('P');
+      expect(t.ran).toEqual([]);
+      expect(t.work()).toMatchObject({ why: 'not-ready', installed: true });
+    });
+
     it('says what went wrong, and lets it be tried again', async () => {
       const t = await installed();
       t.phone.frida = [{ state: 'gadget' }];
-      t.phone.running = false;
+      // Not that it says something: only a number is a process.
+      t.phone.running = '/system/bin/sh: pidof: not found\n';
       await t.installer.open('P');
       expect(t.work()).toMatchObject({ why: 'other-gadget', installed: true });
 
       t.phone.frida = [{ state: 'none', target: null }];
+      t.phone.running = '';
       await t.installer.open('P');
       expect(t.work()).toMatchObject({ why: 'closed' });
 
-      t.phone.running = true;
+      t.phone.running = '42\n';
       await t.installer.open('P');
       expect(t.work()).toMatchObject({ why: 'no-frida' });
 

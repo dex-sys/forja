@@ -44,10 +44,13 @@ export function readLook(badging: string, manifest: string): ApkLook {
   const lines = badging.split('\n');
   const starting = (start: string) => lines.filter((l) => l.startsWith(start));
   const natives = [...starting('native-code: '), ...starting('alt-native-code: ')];
-  const told = (name: string) => new RegExp(` ${name}='([^']*)'`).exec(lines[0] ?? '')?.[1] ?? '';
+  /** Without what `aapt` puts before a quote. */
+  const plain = (text = '') => text.replace(/\\(['"\\])/g, '$1');
+  const told = (name: string) =>
+    plain(new RegExp(` ${name}='((?:[^'\\\\]|\\\\.)*)'`).exec(lines[0] ?? '')?.[1]);
   return {
     id: told('name'),
-    label: /^application-label:'(.*)'$/m.exec(badging)?.[1] ?? '',
+    label: plain(/^application-label:'(.*)'$/m.exec(badging)?.[1]),
     version: told('versionName'),
     split:
       / split='[^']/.test(lines[0] ?? '') ||

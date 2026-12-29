@@ -1416,8 +1416,12 @@ export const strings = {
         clash: 'Another app of the device has something that has to be of only one. It has to be uninstalled by hand.',
         refused: 'Android did not install it.',
         slow: 'The device did not answer in time. Look at its screen: it may be asking.',
+        unsure:
+          'The device did not answer in time. The app that was there may have been uninstalled, with its data, and this one is not installed.',
         kept: 'Android did not uninstall the one there, so nothing has changed.',
         cancelled: 'Cancelled. If it was about to end, the app may be installed.',
+        'not-ready':
+          'It is installed, but Forja cannot attach to it yet. Close this: the panel says what is missing in Frida.',
         'no-screen': 'It is installed, but it has no screen to open it by.',
         'not-opened': 'It is installed, but Android did not open it.',
         'other-gadget':
