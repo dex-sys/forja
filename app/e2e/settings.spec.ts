@@ -106,6 +106,8 @@ test('the memory chosen is the engine’s from the next APK on, or once restarte
     .poll(() => (existsSync(file) ? readFileSync(file, 'utf8') : ''))
     .toContain('"memoryGb": 1');
   await page.keyboard.press('Escape');
+  // The keys are the dialog's until it is gone.
+  await expect(dialog(page)).toBeHidden();
   // Not until an APK is opened.
   expect(await heapOf(app)).toBe(automatic);
   await answerOpenDialog(app, apk);
@@ -116,6 +118,7 @@ test('the memory chosen is the engine’s from the next APK on, or once restarte
   await page.keyboard.press('Control+,');
   await dialog(page).getByRole('radio', { name: /^Automatic \(/ }).click();
   await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
   await openFromFilter(page, 'Greeter', id('Greeter'));
   await expect(code(page, 'Greeter.java')).toBeFocused();
   expect(await heapOf(app)).toBe('-Xmx1024m');
