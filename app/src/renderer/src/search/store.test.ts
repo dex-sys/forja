@@ -47,6 +47,21 @@ describe('SearchStore', () => {
     expect(store.snapshot().firstCode).toBe(false);
   });
 
+  it('opened again with an engine that runs, forgets that the last one stopped it and keeps the query', async () => {
+    const t = setup();
+    t.store.setQuery('password');
+    t.store.run();
+    await tick();
+    t.names[0]?.reject(new Error(ENGINE_STOPPED));
+    await vi.waitFor(() => {
+      expect(t.store.snapshot().run?.error).toBe(ENGINE_STOPPED);
+    });
+    t.store.stop();
+    t.store.reopened();
+    expect(t.store.snapshot()).toMatchObject({ run: null, query: 'password' });
+    expect(t.count.started).toBe(1);
+  });
+
   describe('when the engine is back', () => {
     const lost = async () => {
       const t = setup();

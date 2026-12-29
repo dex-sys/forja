@@ -461,6 +461,8 @@ export function App() {
     const tab = activeTab(set);
     setRestored(work.session);
     setStale(NOT_STALE);
+    // Also of the same APK opened again: its tabs and history go, and what failed without an engine.
+    setTraced(newGraphs(openProject));
     setMarks({ project: openProject, store: newMarks(work.session, work, relay) });
     setTabs({ project: openProject, set });
     setHistory({
@@ -479,6 +481,9 @@ export function App() {
   useEffect(() => {
     if (restored !== null) onRestored();
   }, [restored]);
+  useEffect(() => {
+    if (restored !== null) searchStore.reopened();
+  }, [restored, searchStore]);
   // The tabs were saved with the names of then: jadx may give others now (S3-07).
   const restoredTabs = useRef<readonly string[]>([]);
   useEffect(() => {

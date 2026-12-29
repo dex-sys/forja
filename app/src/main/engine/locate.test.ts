@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EngineUnavailableError } from './engine-process';
 import { automaticMb, engineCommand, heapMb, memoryChoices, type LocateOptions } from './locate';
 
@@ -86,6 +86,37 @@ describe('engineCommand', () => {
     expect(cmd.command).toBe(join(resources, 'engine/jre/bin/java'));
     expect(cmd.args[cmd.args.indexOf('-cp') + 1]).toBe(join(resources, 'engine/lib/server.jar'));
     expect(engineCommand({ ...packaged, env: { FORJA_JAVA: '/x/java' } }).command).toBe('/x/java');
+  });
+
+  it('packaged, leaves out the options meant for other Java programs', () => {
+    const resources = mkdtempSync(join(tmpdir(), 'forja-resources-'));
+    mkdirSync(join(resources, 'engine/lib'), { recursive: true });
+    writeFileSync(join(resources, 'engine/lib/server.jar'), '');
+    const env = {
+      HOME: '/h',
+      JAVA_TOOL_OPTIONS: '-agentlib:jdwp=transport=dt_socket',
+      _JAVA_OPTIONS: '-Xmx512m',
+      JDK_JAVA_OPTIONS: '-XX:+UseConcMarkSweepGC',
+    };
+    const packaged = { ...base('/unused'), isPackaged: true, resourcesPath: resources };
+    expect(engineCommand({ ...packaged, env }).env).toEqual({ HOME: '/h', LC_ALL: 'C.UTF-8' });
+    // A Java of the person's choice comes with their options.
+    const theirs = { ...env, FORJA_JAVA: '/x/java' };
+    expect(engineCommand({ ...packaged, env: theirs }).env).toMatchObject(theirs);
+    expect(engineCommand({ ...base(devTree()), env }).env).toMatchObject(env);
+  });
+
+  it('gives the engine its folder for temporary files', () => {
+    const root = devTree();
+    const cmd = engineCommand({ ...base(root), newTempDir: () => '/tmp/forja engine é' });
+    expect(cmd.tempDir).toBe('/tmp/forja engine é');
+    expect(cmd.args).toContain('-Djava.io.tmpdir=/tmp/forja engine é');
+    expect(engineCommand(base(root)).args.join(' ')).not.toContain('tmpdir');
+    // With no engine to start, none is made: nobody would delete it.
+    const newTempDir = vi.fn(() => '/x');
+    const empty = mkdtempSync(join(tmpdir(), 'forja-empty-'));
+    expect(() => engineCommand({ ...base(empty), newTempDir })).toThrow(EngineUnavailableError);
+    expect(newTempDir).not.toHaveBeenCalled();
   });
 
   it('starts the engine in a UTF-8 locale, whatever the system has', () => {

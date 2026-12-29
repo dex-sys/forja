@@ -1,9 +1,11 @@
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { getPriority } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { EngineStatus } from '@shared/engine-status';
 import { ErrorCodes, type ProgressParams } from '@shared/protocol';
-import { ENGINE_NICE, EngineProcess, EngineUnavailableError } from './engine-process';
+import { ENGINE_NICE, EngineProcess, EngineUnavailableError, newTempDir } from './engine-process';
 
 const FAKE = fileURLToPath(new URL('./__fixtures__/fake-engine.mjs', import.meta.url));
 
@@ -92,6 +94,47 @@ describe('EngineProcess', () => {
     const safe = 'entry \\u{1b}]0;pwn\\u{7}\\u{1b}[2J\\u{202e}\tend';
     expect(await crashed).toMatchObject({ stderrTail: ['fake engine booting', safe, 'about to crash'] });
     expect(lines).toContain(safe);
+  });
+
+  describe('its folder for temporary files', () => {
+    const withFolder = (command: string, ...flags: string[]) => {
+      const tempDir = newTempDir() ?? '';
+      expect(statSync(tempDir).mode & 0o777).toBe(0o700);
+      mkdirSync(join(tempDir, 'jadx-temp-1/tmp'), { recursive: true });
+      writeFileSync(join(tempDir, 'jadx-temp-1/tmp/a.jar'), 'x');
+      engine = new EngineProcess(() => ({ command, args: [FAKE, ...flags], tempDir }), {
+        client: { name: 'test', version: '0' },
+        shutdownTimeoutMs: 300,
+      });
+      return { e: engine, tempDir };
+    };
+
+    it('is there while it runs and gone once it is stopped, also by force', async () => {
+      for (const flags of [[], ['--hang-on-shutdown']]) {
+        const { e, tempDir } = withFolder(process.execPath, ...flags);
+        await e.start();
+        expect(existsSync(tempDir)).toBe(true);
+        await e.stop();
+        expect(existsSync(tempDir)).toBe(false);
+      }
+    });
+
+    it('goes too when it crashes, dies as it starts or cannot be launched', async () => {
+      const crash = withFolder(process.execPath);
+      await crash.e.start();
+      const crashed = nextStatus(crash.e, 'crashed');
+      await crash.e.request('test/crash').catch(() => undefined);
+      await crashed;
+      // Quitting right after waits for it.
+      await crash.e.stop();
+      expect(existsSync(crash.tempDir)).toBe(false);
+      const dead = withFolder(process.execPath, '--die-on-start');
+      await dead.e.start();
+      await expect.poll(() => existsSync(dead.tempDir)).toBe(false);
+      const none = withFolder('/nowhere/java');
+      expect((await none.e.start()).state).toBe('unavailable');
+      expect(existsSync(none.tempDir)).toBe(false);
+    });
   });
 
   it('explains an engine that dies before answering initialize', async () => {

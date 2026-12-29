@@ -11,6 +11,8 @@ export interface LocateOptions {
   readonly env: NodeJS.ProcessEnv;
   /** The engine's memory. */
   readonly heapMb: number;
+  /** Makes it a folder of its own for temporary files; without one, the system's. */
+  readonly newTempDir?: () => string | undefined;
 }
 
 const MAIN_CLASS = 'forja.server.Main';
@@ -38,10 +40,18 @@ export function heapMb(chosenGb: number | null, totalMemoryBytes: number): numbe
  * (`sun.jnu.encoding`, which `-Dfile.encoding` does not change): without a UTF-8 one it cannot
  * open a path with an accent. Always this one, which needs nothing installed: a locale named
  * UTF-8 may not be there, and the JVM then starts in ASCII.
+ *
+ * The bundled JRE does not get the options meant for the Java programs of the person: an agent or a
+ * flag it does not have would keep it from starting, and `_JAVA_OPTIONS` wins over the heap below.
  */
-function engineEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return { ...env, LC_ALL: 'C.UTF-8' };
+function engineEnv(env: NodeJS.ProcessEnv, bundled: boolean): NodeJS.ProcessEnv {
+  const own: NodeJS.ProcessEnv = { ...env, LC_ALL: 'C.UTF-8' };
+  if (bundled) for (const name of JAVA_OPTIONS) Reflect.deleteProperty(own, name);
+  return own;
 }
+
+/** What a JVM, or its launcher, takes options from. */
+const JAVA_OPTIONS = ['JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS'];
 
 /**
  * Builds the command that launches the engine.
@@ -82,9 +92,12 @@ export function engineCommand(o: LocateOptions): EngineCommand {
         ? join(o.env.JAVA_HOME, 'bin', 'java')
         : 'java');
 
+  // Last: nobody deletes the folder of an engine that is not there to start.
+  const tempDir = o.newTempDir?.();
   return {
     command: java,
-    env: engineEnv(o.env),
+    env: engineEnv(o.env, o.isPackaged && o.env.FORJA_JAVA === undefined),
+    ...(tempDir !== undefined && { tempDir }),
     args: [
       // The JVM's own logging writes warnings to stdout by default, which would corrupt the
       // JSON-RPC channel: send it to stderr (same flags as engine/server's start script).
@@ -97,6 +110,7 @@ export function engineCommand(o: LocateOptions): EngineCommand {
       '-XX:+DisplayVMOutputToStderr',
       '-Djava.awt.headless=true',
       '-Dfile.encoding=UTF-8',
+      ...(tempDir === undefined ? [] : [`-Djava.io.tmpdir=${tempDir}`]),
       '-cp',
       jars
         .sort()

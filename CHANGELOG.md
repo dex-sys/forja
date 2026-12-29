@@ -41,6 +41,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   Frida no lee bien, dice por qué no se puede. El script escribe también
   el contenido de una lista, que salía como `[object Object]`. El grafo de llamadas tampoco abre ya el del método de alrededor sobre
   `new Foo(…)`.
+- Forja se recupera de más cortes y no deja restos (#200): si se cierra el proceso de la ventana, ofrece recargarla con el
+  proyecto como estaba; después de abrir otra vez el mismo APK, las tablas y la búsqueda ya no dicen que el motor está
+  parado; las carpetas temporales de jadx se borran al terminar; y las opciones de Java que tengas en el sistema
+  (`JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`) ya no afectan al motor.
 
 ## [0.4.0] - 2026-12-28
 

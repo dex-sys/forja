@@ -1,5 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { getPriority } from 'node:os';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { getPriority, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import {
   answerOpenDialog,
@@ -14,6 +15,7 @@ import {
   openFromFilter,
   projectOpen,
   screen,
+  STRINGS_APK,
   tabs,
   test,
   treeRow,
@@ -26,6 +28,15 @@ const STOPPED = 'The engine is stopped. Restart it to go on.';
 
 const kill = async (app: ElectronApplication) => {
   process.kill(await engineOf(app), 'SIGKILL');
+};
+
+/** As the system does when memory runs out; a crash of its own may first be dumped, for minutes. */
+const killWindow = async (app: ElectronApplication) => {
+  const pid = await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.webContents.getOSProcessId(),
+  );
+  if (!pid) throw new Error('The window has no process');
+  process.kill(pid, 'SIGKILL');
 };
 
 /** From wherever the focus is, F6 round the areas to the banner, and Enter. */
@@ -197,6 +208,148 @@ test('killed again and again: it says so, restarts only when told, and can be ca
   await expect(banner(page)).toBeHidden();
   await projectOpen(page);
   await expect(page.getByRole('banner')).toContainText('15 classes');
+});
+
+test('the window killed: Forja offers to reload it, and the project is still there', async ({
+  launch,
+}) => {
+  const { app, page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  await expect(code(page, 'Greeter.java')).toBeFocused();
+  const engine = await engineOf(app);
+  // The work goes to the main process a moment after.
+  await page.waitForTimeout(1500);
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = ((_window: unknown, options: { message: string; buttons: string[] }) => {
+      Object.assign(globalThis, { asked: options });
+      return new Promise((resolve) => {
+        Object.assign(globalThis, {
+          answer: () => {
+            resolve({ response: 0, checkboxChecked: false });
+          },
+        });
+      });
+    }) as typeof dialog.showMessageBox;
+  });
+  await killWindow(app);
+  const asked = () => app.evaluate(() => (globalThis as { asked?: unknown }).asked ?? null);
+  await expect.poll(asked).toMatchObject({
+    message: 'The window stopped working',
+    buttons: ['Reload', 'Quit'],
+  });
+  await app.evaluate(() => {
+    (globalThis as unknown as { answer: () => void }).answer();
+  });
+  // Playwright does not follow a page whose process died: it is asked through the app.
+  const shown = () =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.webContents
+        .executeJavaScript(
+          `[document.querySelector('[role=tab][aria-selected=true]')?.textContent,
+            [...document.querySelectorAll('*')].some((e) =>
+              e.shadowRoot?.querySelector('.cm-content')?.textContent.includes('Hello, '))]`,
+        )
+        .catch(() => null),
+    );
+  await expect.poll(shown, { timeout: 20_000 }).toEqual([expect.stringContaining('Greeter'), true]);
+  expect(await engineOf(app)).toBe(engine);
+});
+
+test('the window killed, Quit and then Cancel: it is offered again (#200)', async ({ launch }) => {
+  const { app, page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  await caretIn(code(page, 'Greeter.java'), 'concat');
+  await page.keyboard.press(';');
+  await page.keyboard.type('not saved');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1500);
+  await app.evaluate(({ app: main, dialog }) => {
+    const asked: string[] = [];
+    Object.assign(globalThis, { asked });
+    // Quit, as long as it cannot be saved; then Reload.
+    dialog.showMessageBox = ((_window: unknown, { message }: { message: string }) => {
+      asked.push(message);
+      const response = asked.length === 1 ? 1 : message.startsWith('The window') ? 0 : 1;
+      return Promise.resolve({ response, checkboxChecked: false });
+    }) as typeof dialog.showMessageBox;
+    // Its folder is a file by now.
+    const fs = process.getBuiltinModule('node:fs');
+    const folder = `${main.getPath('userData')}/projects`;
+    fs.rmSync(folder, { recursive: true, force: true });
+    fs.writeFileSync(folder, '');
+  });
+  await killWindow(app);
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked), {
+      timeout: 20_000,
+    })
+    .toEqual([
+      'The window stopped working',
+      'The project could not be saved',
+      'The window stopped working',
+    ]);
+  await expect
+    .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.isCrashed()))
+    .toBe(false);
+  // "Quit anyway", for the test to end.
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () => Promise.resolve({ response: 0, checkboxChecked: false });
+  });
+});
+
+test('the same APK opened again after a crash: tables and search do not say it is stopped (#200)', async ({
+  launch,
+}) => {
+  const { app, page, apk } = await launch({ from: STRINGS_APK });
+  await projectOpen(page);
+  await kill(app);
+  await expect(restartButton(page)).toBeVisible();
+  const table = page.getByRole('region', { name: 'Strings table' });
+  await page.keyboard.press('Control+Shift+L');
+  await expect(table).toContainText(STOPPED);
+  await page.keyboard.press('Control+Shift+F');
+  await page.keyboard.type('Hello');
+  await page.keyboard.press('Enter');
+  const search = page.getByRole('region', { name: 'Search the APK' });
+  await expect(search).toContainText(STOPPED);
+
+  await answerOpenDialog(app, apk);
+  await page.keyboard.press('Control+o');
+  await expect(banner(page)).toBeHidden();
+  await projectOpen(page);
+  await page.keyboard.press('Control+Shift+F');
+  await expect(page.getByRole('textbox', { name: 'Search for' })).toHaveValue('Hello');
+  await expect(search).not.toContainText(STOPPED);
+  await page.keyboard.press('Control+Shift+L');
+  await expect(table.getByRole('row').nth(1)).toBeVisible();
+  await expect(table).not.toContainText(STOPPED);
+});
+
+test('nothing is left in the temporary folder, whether the engine is killed or Forja quits (#200)', async ({
+  launch,
+}) => {
+  const temp = mkdtempSync(join(tmpdir(), 'forja-e2e-tmp-'));
+  const left = () => readdirSync(temp).filter((name) => /^(?:jadx|forja)-/.test(name));
+  try {
+    const { app, page } = await launch({ env: { TMPDIR: temp } });
+    await projectOpen(page);
+    const [first] = left();
+    expect(left()).toEqual([expect.stringMatching(/^forja-engine-/)]);
+    // jadx's own are inside.
+    expect(readdirSync(join(temp, first ?? '')).join()).toContain('jadx-');
+    await kill(app);
+    await expect(restartButton(page)).toBeVisible();
+    await expect.poll(left).toEqual([]);
+    await restartByKeyboard(page);
+    await expect(banner(page)).toBeHidden();
+    expect(left()).toHaveLength(1);
+    await app.close();
+    expect(left()).toEqual([]);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
 });
 
 test('the engine yields the CPU to the window, in every one of its threads', async ({ launch }) => {
