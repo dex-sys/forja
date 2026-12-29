@@ -1,6 +1,7 @@
 // The notes and bookmarks of the open project in the window (S3-05, S3-04): what the user does to
 // them goes to the main process at once, and what the engine says they are on is kept here.
 import {
+  isMarkNode,
   MAX_BOOKMARKS,
   MAX_NOTES,
   type Bookmark,
@@ -28,6 +29,7 @@ import {
   type RenameStep,
 } from '../project/edits';
 import { isIn } from '../code/code-model';
+import { strings } from '../strings';
 
 /** The text of the line a bookmark is on, as seen in the code of its class. */
 export interface SeenLine {
@@ -138,7 +140,7 @@ export class MarksStore {
   /**
    * Writes `text` in a note, or in a new one. The file may have been read again since its box
    * opened: a note that is gone is written anew, and one that is new there keeps its text too.
-   * False if there is no room for another one.
+   * False if there is no room for another one, or the name of what it is on is too long.
    */
   write({ id, node, offset = null }: NoteTarget, text: string): boolean {
     const { edits } = this.#snapshot;
@@ -153,7 +155,7 @@ export class MarksStore {
       this.#apply(writeNote(edits, there, `${there.text}\n${text}`, now()));
       return true;
     }
-    if (edits.notes.length >= MAX_NOTES) return false;
+    if (edits.notes.length >= MAX_NOTES || !isMarkNode(node)) return false;
     this.#apply(writeNote(edits, { anchor: { node, offset }, newId: newId() }, text, now()));
     return true;
   }
@@ -164,15 +166,16 @@ export class MarksStore {
 
   /**
    * Puts a bookmark on `anchor`, or takes off the one there. `full` if there is no room for
-   * another one.
+   * another one, `tooLong` if what it is on has too long a name.
    */
-  toggleBookmark(anchor: NoteAnchor): 'added' | 'removed' | 'full' {
+  toggleBookmark(anchor: NoteAnchor): 'added' | 'removed' | 'full' | 'tooLong' {
     const { edits } = this.#snapshot;
     const there = markAt(edits.bookmarks, anchor);
     if (there) {
       this.removeBookmark(there.id);
       return 'removed';
     }
+    if (!isMarkNode(anchor.node)) return 'tooLong';
     return this.#apply(addBookmark(edits, anchor, newId(), now())) ? 'added' : 'full';
   }
 
@@ -205,6 +208,7 @@ export class MarksStore {
    * if it could not be asked; `null` if the project is not the open one any more.
    */
   rename(node: string, label: string, name: string | null): Promise<RenameAnswer | null> {
+    if (!isMarkNode(node)) return Promise.reject(new Error(strings.notes.tooLong));
     return this.#enqueue(async () => {
       const answer = await this.#api.rename?.(node, name);
       if (!answer || 'refused' in answer) return answer ?? null;

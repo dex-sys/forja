@@ -1,3 +1,4 @@
+import { MAX_NODE_ID } from '@shared/tree';
 import type { ProjectState } from '@shared/project';
 import { ErrorCodes, Methods } from '@shared/protocol';
 import { describe, expect, it } from 'vitest';
@@ -42,7 +43,7 @@ describe('the arguments of a flow graph', () => {
       [1.5, 'La;->m()V', 'java'],
       [1, '', 'java'],
       [1, 'a\0b', 'java'],
-      [1, 'x'.repeat(100_000), 'java'],
+      [1, 'x'.repeat(MAX_NODE_ID + 1), 'java'],
       [1, 'La;->m()V', 'java', 2],
     ]) {
       expect(() => parseFlowArgs(bad)).toThrow();

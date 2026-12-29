@@ -42,6 +42,8 @@ export const STRINGS_APK = resolve(FIXTURE, '../forja-strings.apk');
 export const SUMMARY_APK = resolve(FIXTURE, '../forja-summary.apk');
 /** A class, a field and a method of one letter, and a method jadx decompiles wrong (S3-07). */
 export const OPTIONS_APK = resolve(FIXTURE, '../forja-options.apk');
+/** A class, a method and a file with names of 5,000 characters (#189). */
+export const LONG_APK = resolve(FIXTURE, '../forja-long-names.apk');
 /** A React Native app with a Hermes bundle, and one with a bundle of plain JavaScript (S3-14). */
 export const HERMES_APK = resolve(FIXTURE, '../forja-hermes.apk');
 export const JS_APK = resolve(FIXTURE, '../forja-js.apk');

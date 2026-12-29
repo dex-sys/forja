@@ -633,6 +633,8 @@ export const strings = {
     again: 'Try again',
     full: (most: string) =>
       `This project has ${most} notes, the most it can keep. Delete one to save this one.`,
+    tooLong: 'The name of what this is on is too long to keep it in the project.',
+    notSaved: 'The last change of the notes or bookmarks could not be saved.',
     count: (n: number) => `${String(n)} ${n === 1 ? 'note' : 'notes'}.`,
     unread: (n: number) =>
       n === 1

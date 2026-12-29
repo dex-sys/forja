@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MAX_BOOKMARKS, MAX_NOTES, type Bookmark, type Note } from '@shared/project-file';
+import {
+  MAX_BOOKMARKS,
+  MAX_MARK_NODE,
+  MAX_NOTES,
+  parseMarkChange,
+  type Bookmark,
+  type Note,
+} from '@shared/project-file';
 import type { NodeDescription } from '@shared/protocol';
 import { MarksStore, type MarksApi } from './store';
 
@@ -48,6 +55,20 @@ describe('writing', () => {
     expect(send).not.toHaveBeenCalled();
     expect(store.write({ id: '3', node: 'La;' }, 'changed')).toBe(true);
     expect(store.write({ node: 'Lb;', offset: null }, '')).toBe(true);
+  });
+
+  it('does not take one on a name the project cannot keep, and takes the longest it can (#189)', async () => {
+    const { store, send } = storeOf([]);
+    const over = { node: 'x'.repeat(MAX_MARK_NODE + 1), offset: 3 };
+    expect(store.write(over, 'mine')).toBe(false);
+    expect(store.toggleBookmark(over)).toBe('tooLong');
+    expect(send).not.toHaveBeenCalled();
+    await expect(store.rename(over.node, 'm', 'n')).rejects.toThrow('too long');
+    const most = { node: 'x'.repeat(MAX_MARK_NODE), offset: 3 };
+    expect(store.write(most, 'mine')).toBe(true);
+    expect(store.toggleBookmark(most)).toBe('added');
+    for (const [change] of send.mock.calls) expect(parseMarkChange(change)).not.toBeNull();
+    expect(send).toHaveBeenCalledTimes(2);
   });
 });
 

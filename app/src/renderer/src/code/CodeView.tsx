@@ -31,7 +31,7 @@ import {
   type ClassSymbol,
   type MethodSymbol,
 } from './code-model';
-import type { Note } from '@shared/project-file';
+import { isMarkNode, type Note } from '@shared/project-file';
 import type { NoteAnchor } from '@shared/protocol';
 import { onSaveDrafts } from '../marks/drafts';
 import { NoteBox } from '../marks/NoteBox';
@@ -80,6 +80,8 @@ export interface CodeNotes {
   readonly ready: boolean;
   /** Says that it cannot. */
   readonly sayStopped: () => void;
+  /** Says that the name of what the line is on is too long to keep a note on it. */
+  readonly sayTooLong: () => void;
   /** Writes a note, or a new one. False if there is no room for it. */
   readonly write: (target: NoteTarget, text: string) => boolean;
   readonly remove: (id: string) => void;
@@ -495,6 +497,11 @@ export function CodeView({
         // The engine went meanwhile. What was typed is not lost: the box says what it is on.
         if (stopped && typed.trim() === '' && !drawnThere) {
           notes.sayStopped();
+          return;
+        }
+        // There would be nowhere to keep it.
+        if (!isMarkNode(anchor.node)) {
+          notes.sayTooLong();
           return;
         }
         // Entered already, or the user is elsewhere by now: no box, and what was typed is a note.

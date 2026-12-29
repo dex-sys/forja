@@ -10,7 +10,6 @@ import {
 import { TabPanel } from 'react-aria-components';
 import type { TracePlaceResult, UsagePlace } from '@shared/protocol';
 import { ENGINE_STOPPED, projectKeyOf } from '@shared/project';
-import { MAX_TEXT } from '@shared/project-file';
 import { AboutDialog, type AboutDialogHandle } from './about/AboutDialog';
 import { SettingsDialog, type SettingsDialogHandle } from './settings/SettingsDialog';
 import styles from './App.module.css';
@@ -207,6 +206,8 @@ function newSearchStore(): SearchStore {
 interface RenameHandlers {
   readonly renamed: (done: Renamed) => void;
   readonly failed: (step: RenameStep, why: RenameAnswer | { readonly error: unknown }) => void;
+  /** A note or a bookmark did not get to the project. */
+  readonly unsaved: () => void;
 }
 
 /** A store outlives the render it was made in: it calls through here. */
@@ -217,6 +218,9 @@ class RenameRelay implements RenameHandlers {
   }
   readonly renamed = (done: Renamed) => {
     this.#now?.renamed(done);
+  };
+  readonly unsaved = () => {
+    this.#now?.unsaved();
   };
   readonly failed = (step: RenameStep, why: RenameAnswer | { readonly error: unknown }) => {
     this.#now?.failed(step, why);
@@ -233,7 +237,9 @@ function newMarks(
     rename: (node, name) => window.forja.project.rename(session, node, name),
     onRenamed: on.renamed,
     onRenameFailed: on.failed,
-    send: (change) => void window.forja.project.marksChanged(session, change),
+    send: (change) => {
+      window.forja.project.marksChanged(session, change).catch(on.unsaved);
+    },
     describe: (ids) => window.forja.notes.describe(nextRequest(), ids),
   });
 }
@@ -459,7 +465,7 @@ export function App() {
     if (tabs) restoredTabs.current = tabs.set.tabs.filter((t) => isCodeNode(t.node)).map((t) => t.classId);
   }, [tabs]);
   useEffect(() => {
-    const ids = restoredTabs.current.filter((id) => !isResourceId(id) && id.length <= MAX_TEXT);
+    const ids = restoredTabs.current.filter((id) => !isResourceId(id));
     if (restored === null || ids.length === 0) return;
     let gone = false;
     void window.forja.notes.describe(nextRequest(), ids).then(
@@ -520,9 +526,8 @@ export function App() {
     const classOf = (method: string) => method.slice(0, method.indexOf('->'));
     const ids = new Set(of.values());
     for (const { store } of traced.flows.values()) ids.add(classOf(store.method.id));
-    // One id over the limit would have the rest refused with it.
     const nodes = await window.forja.notes
-      .describe(nextRequest(), [...ids].filter((id) => id.length <= MAX_TEXT))
+      .describe(nextRequest(), [...ids])
       .catch(() => null);
     // Another rename has asked since.
     if (!nodes || turn !== titleTurn.current) return;
@@ -883,6 +888,9 @@ export function App() {
             const also = family.length > 0 ? ` ${strings.rename.also(family.length)}` : '';
             sayOfBookmarks(marks, strings.rename.done(plainText(was), plainText(now)) + also);
           }
+        },
+        unsaved: () => {
+          if (marks) sayOfBookmarks(marks, strings.notes.notSaved);
         },
         failed: (step, why) => {
           const text =

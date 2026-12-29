@@ -58,7 +58,8 @@ renderer solo manda su parte (`ui`: las pestañas de código) y nunca ve una rut
 - **La ventana manda su trabajo** 300 ms después de tocar las pestañas y 1 s después de mover el cursor, con
   el número de sesión del proyecto, para que nada caiga en otro. Antes de salir o de abrir otra cosa, el main
   se lo pide (`project:collect`) y espera como mucho 1 s, y 3 s a que se escriba.
-- **Un `.forja.json` puede venir de fuera:** se analiza con límites (20 MB, 200 pestañas, 4.096 caracteres),
+- **Un `.forja.json` puede venir de fuera:** se analiza con límites (20 MB, 200 pestañas, 4.096
+  caracteres, o 70.000 en el identificador de lo que lleva una nota, un marcador o un nombre),
   se rechazan las claves `__proto__`, `constructor` y `prototype`, los campos que no se conocen se conservan,
   y la ruta del APK pasa las mismas comprobaciones que cualquier fichero que se abre.
 

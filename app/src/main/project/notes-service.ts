@@ -1,5 +1,5 @@
 import type { ProjectState } from '@shared/project';
-import { MAX_NOTES, MAX_TEXT } from '@shared/project-file';
+import { MAX_NOTES } from '@shared/project-file';
 import {
   Methods,
   type NodeDescribeResult,
@@ -15,13 +15,10 @@ type View = 'java' | 'smali';
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
-const isId = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && value.length <= MAX_TEXT && !value.includes('\0');
-
 function anchorOf(value: unknown): NoteAnchor {
   const { node, offset } = (value ?? {}) as Record<string, unknown>;
-  if (!isId(node) || (offset !== null && !isNumber(offset))) throw new Error('Expected an anchor');
-  return { node, offset };
+  if (offset !== null && !isNumber(offset)) throw new Error('Expected an anchor');
+  return { node: idOf(node), offset };
 }
 
 function listOf<T>(value: unknown, entry: (v: unknown) => T): T[] {
@@ -29,10 +26,7 @@ function listOf<T>(value: unknown, entry: (v: unknown) => T): T[] {
   return (value as unknown[]).map(entry);
 }
 
-function idOf(value: unknown): string {
-  if (!isId(value)) throw new Error('Invalid node id');
-  return value;
-}
+const idOf = (value: unknown): string => parseNodeIdArgs([value])[0];
 
 function viewOf(value: unknown): View {
   if (value !== 'java' && value !== 'smali') throw new Error('Expected a view');

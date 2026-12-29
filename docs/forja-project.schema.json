@@ -248,7 +248,7 @@
         "node": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 4096,
+          "maxLength": 70000,
           "pattern": "^[^\\u0000]*$",
           "description": "A class, method or field with its original name; or a parameter (#arg:n) or local variable (#var:register:ssa) of a method."
         },
@@ -286,7 +286,7 @@
         "node": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 4096,
+          "maxLength": 70000,
           "pattern": "^[^\\u0000]*$",
           "description": "A class, method or field, with its original name."
         },
@@ -330,7 +330,7 @@
         "node": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 4096,
+          "maxLength": 70000,
           "pattern": "^[^\\u0000]*$",
           "description": "A class, method or field, with its original name."
         },

@@ -74,6 +74,9 @@ describe('the arguments of a trace', () => {
     expect(parseTracePlaceArgs([{ methodId: 'La;->m()V', offset: -2, more: 1 }])).toEqual([
       { methodId: 'La;->m()V', offset: -2 },
     ]);
+    // A method with many types (#189).
+    const long = { methodId: `La;->m(${'Lcom/a/Type;'.repeat(255 * 5)})V`, offset: 0 };
+    expect(parseTracePlaceArgs([long])).toEqual([long]);
     for (const bad of [[null], [{ methodId: '', offset: 0 }], [{ methodId: 'm', offset: 'a' }]]) {
       expect(() => parseTracePlaceArgs(bad)).toThrow();
     }
