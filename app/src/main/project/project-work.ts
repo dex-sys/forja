@@ -73,6 +73,8 @@ export interface WorkDialogs {
   conflict(): Promise<'reload' | 'keep' | 'later'>;
   /** It could not be saved: go on and lose what is not saved? */
   giveUp(reason: string, choice: GiveUp): Promise<boolean>;
+  /** A rename waits for a class being decompiled: whether to go on without it (#195). */
+  renameWaits(choice: GiveUp): Promise<boolean>;
   saveAs(defaultPath: string): Promise<string | null>;
   failed(reason: string): Promise<void>;
   /** Which jadx-gui project to import, or null. */
@@ -165,8 +167,8 @@ export class ProjectWork {
   #attaching: Promise<unknown> = Promise.resolve();
   /** One rename at a time, in the order asked: engine, then file (S3-01). */
   #renaming: Promise<unknown> = Promise.resolve();
-  /** The rename the engine has now, and why it was cancelled, if it was. */
-  #renameNow: { readonly abort: AbortController; dropped: boolean } | undefined;
+  /** Of the rename the engine has now. */
+  #renameNow: AbortController | undefined;
   /** A question or a "Save as" write under way, which settling waits for. */
   #asking: Promise<unknown> | undefined;
   /** Counts the changes between open and not: a load that one overtakes is dropped. */
@@ -237,22 +239,24 @@ export class ProjectWork {
    * and answers null. One the engine has begun is done all the same.
    */
   cancelRename(session: number): void {
-    if (this.#current?.session === session) this.#renameNow?.abort.abort();
+    if (this.#current?.session === session) this.#cancelNow();
   }
 
-  /** The renames under way, done; one that waits for too long is dropped, and says so. */
-  async #renamed(): Promise<void> {
-    const timer = setTimeout(() => {
-      const now = this.#renameNow;
-      if (!now) return;
-      now.dropped = true;
-      now.abort.abort();
-    }, (this.#deps.flushTimeoutMs ?? FLUSH_TIMEOUT_MS) / 2);
-    try {
-      await this.#renaming;
-    } finally {
-      clearTimeout(timer);
-    }
+  #cancelNow(): void {
+    this.#renameNow?.abort();
+  }
+
+  /** Whether the renames under way are done: one may wait for minutes (#195). */
+  async #renamed(): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((done) => {
+      timer = setTimeout(() => {
+        done(false);
+      }, (this.#deps.flushTimeoutMs ?? FLUSH_TIMEOUT_MS) / 2);
+    });
+    const done = await Promise.race([this.#renaming.then(() => true), late]);
+    clearTimeout(timer);
+    return done;
   }
 
   async #rename(
@@ -266,18 +270,19 @@ export class ProjectWork {
     if (name !== null && renames.length >= MAX_RENAMES && !renames.some((r) => r.node === node)) {
       return { refused: 'full' };
     }
-    const asked = { abort: new AbortController(), dropped: false };
+    const asked = new AbortController();
     this.#renameNow = asked;
     let result: NodeRenameResult;
     try {
       result = await this.#deps.request<NodeRenameResult>(
         Methods.nodeRename,
         { nodeId: node, name },
-        asked.abort.signal,
+        asked.signal,
       );
     } catch (e) {
-      if (!asked.abort.signal.aborted || !isCancelled(e)) throw e;
-      return asked.dropped ? { refused: 'dropped' } : null;
+      // By the user, or by the engine as it opens another APK: nothing changed.
+      if (isCancelled(e)) return null;
+      throw e;
     } finally {
       if (this.#renameNow === asked) this.#renameNow = undefined;
     }
@@ -525,31 +530,41 @@ export class ProjectWork {
     if (!now) return true;
     this.#settling = true;
     try {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<'late'>((done) => {
-        timer = setTimeout(() => {
-          done('late');
-        }, this.#deps.flushTimeoutMs ?? FLUSH_TIMEOUT_MS);
-      });
       // A rename under way is part of what there is to save.
-      const flushed = this.#renamed().then(() => now.saver.flush());
-      const written = await Promise.race([flushed, late]);
-      clearTimeout(timer);
-      if (written === true) return true;
-      const { status, reason } = now.saver.state;
-      if (status === 'conflict') {
-        const answer = await this.#deps.dialogs.conflict();
-        if (answer === 'keep') return await now.saver.overwrite();
-        if (answer === 'reload') return await this.#reload(now);
-        return false;
-      }
-      return await this.#deps.dialogs.giveUp(
-        written === 'late' ? 'Writing it took too long.' : (reason ?? ''),
-        choice,
-      );
+      const renamed = await this.#renamed();
+      const saved = await this.#flushed(now, choice);
+      if (!saved || renamed || !this.#renameNow) return saved;
+      if (!(await this.#deps.dialogs.renameWaits(choice))) return false;
+      this.#cancelNow();
+      // It may have been done while the question was there.
+      return now.saver.dirty ? await this.#flushed(now, choice) : true;
     } finally {
       this.#settling = false;
     }
+  }
+
+  /** Writes what there is to write, or asks what to do if it cannot. */
+  async #flushed(now: Current, choice: GiveUp): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<'late'>((done) => {
+      timer = setTimeout(() => {
+        done('late');
+      }, this.#deps.flushTimeoutMs ?? FLUSH_TIMEOUT_MS);
+    });
+    const written = await Promise.race([now.saver.flush(), late]);
+    clearTimeout(timer);
+    if (written === true) return true;
+    const { status, reason } = now.saver.state;
+    if (status === 'conflict') {
+      const answer = await this.#deps.dialogs.conflict();
+      if (answer === 'keep') return await now.saver.overwrite();
+      if (answer === 'reload') return await this.#reload(now);
+      return false;
+    }
+    return await this.#deps.dialogs.giveUp(
+      written === 'late' ? 'Writing it took too long.' : (reason ?? ''),
+      choice,
+    );
   }
 
   /** Ctrl+S: now; for the project in the profile, where the user says. */
@@ -570,7 +585,7 @@ export class ProjectWork {
     const { saver } = now;
     if (saver.blocked !== undefined) {
       const loaded = await this.#deps.files.load(now.apk);
-      await this.#renaming;
+      await this.#renamed(); // one still waiting goes to the saver of then
       if (this.#current !== now) return;
       if (loaded.blocked !== undefined) {
         // Said again, as it may be for another reason.
@@ -710,7 +725,9 @@ export class ProjectWork {
     if (sha256 === null) return 'The APK cannot be read any more.';
     if (sha256 !== apk.sha256) return 'The APK has changed since it was opened. Open it again first.';
     await this.#deps.collect();
-    await this.#renaming;
+    if (!(await this.#renamed())) {
+      return 'A rename is still waiting for a class that is being decompiled. Try again when it is done.';
+    }
     if (over() !== null) return over();
     const { saver } = this.#current;
     await saver.flush();
@@ -939,6 +956,8 @@ export class ProjectWork {
     }
     const changed = opened.file.inputs[0].sha256 !== now.apk.sha256;
     if (changed && !(await dialogs.confirmChanged())) return false;
+    // Of the work the user leaves for the file's.
+    if (!(await this.#renamed())) this.#cancelNow();
     await this.#renaming;
     if (this.#current !== now) return false;
     const loaded = {

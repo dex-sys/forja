@@ -354,6 +354,15 @@ const workDialogs: WorkDialogs = {
     });
     return answer === 0;
   },
+  async renameWaits(choice) {
+    const answer = await ask(1, {
+      message: 'A rename is still waiting',
+      detail:
+        'It waits for a class that is being decompiled. If you go on now it will not be done. The rest of your work is saved.',
+      buttons: [choice, 'Cancel'],
+    });
+    return answer === 0;
+  },
   async saveAs(defaultPath) {
     if (!mainWindow || dialogOpen) return null;
     dialogOpen = true;

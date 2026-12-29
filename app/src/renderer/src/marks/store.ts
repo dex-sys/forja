@@ -282,10 +282,6 @@ export class MarksStore {
     }
     if (!answer) return;
     const { edits } = this.#snapshot;
-    if ('refused' in answer && answer.refused === 'dropped') {
-      this.#api.onRenameFailed?.(step, answer); // it stays, to be tried again
-      return;
-    }
     if ('refused' in answer) {
       // Dropped, so it does not block the ones before it.
       this.#set({ ...this.#snapshot, edits: takeStep(edits, step, way, false) });

@@ -242,6 +242,30 @@ test('the focus stays where the user puts it while the engine renames', async ({
   await expect(filterField(page)).toBeFocused();
 });
 
+test('Esc closes the box while the engine renames, also from its button (#195)', async ({ launch }) => {
+  const { app, page } = await launch();
+  const editor = await greeter(page);
+  await caretIn(editor, 'count');
+  await editor.press('n');
+  await enter(page, 'tally');
+  await expect(editor).toContainText('tally');
+  await caretIn(editor, 'tally');
+  await editor.press('n');
+  await expect(field(page)).toBeFocused();
+  // An engine that does not answer, as one busy with a class.
+  const engine = await engineOf(app);
+  process.kill(engine, 'SIGSTOP');
+  try {
+    await box(page).getByRole('button', { name: 'Use the original name' }).click();
+    await expect(box(page).getByRole('status')).toHaveText('Renaming…');
+    await page.keyboard.press('Escape');
+    await expect(box(page)).toBeHidden();
+    await expect(editor).toBeFocused();
+  } finally {
+    process.kill(engine, 'SIGCONT');
+  }
+});
+
 test('usages on screen are searched again, and the focus stays in the code', async ({ launch }) => {
   const { page } = await launch();
   const editor = await greeter(page);

@@ -161,6 +161,10 @@ public final class ProjectService {
 
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
     private JadxProject current; // guarded by lock
+
+    /** The project is about to be replaced: nothing new begins with it. */
+    private volatile boolean leaving;
+
     private volatile CompletableFuture<?> pendingOpen;
 
     /**
@@ -977,12 +981,18 @@ public final class ProjectService {
         slow.forEach(c -> c.cancel(true));
         JadxProject old;
         long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BUSY_WAIT_MS);
-        while (!lock.writeLock().tryLock(WAIT_SLICE_MS, TimeUnit.MILLISECONDS)) {
-            ctx.checkCancelled();
-            if (System.nanoTime() - until >= 0) {
-                throw Lifecycle.error(
-                        ErrorCodes.PROJECT_BUSY, "A class of the open APK is still decompiling.");
+        leaving = true;
+        try {
+            while (!lock.writeLock().tryLock(WAIT_SLICE_MS, TimeUnit.MILLISECONDS)) {
+                ctx.checkCancelled();
+                if (System.nanoTime() - until >= 0) {
+                    throw Lifecycle.error(
+                            ErrorCodes.PROJECT_BUSY,
+                            "A class of the open APK is still decompiling.");
+                }
             }
+        } finally {
+            leaving = false; // with the lock, or with the project of before still open
         }
         try {
             old = current;
@@ -1017,7 +1027,7 @@ public final class ProjectService {
     <T> T withProject(Function<JadxProject, T> use) {
         lock.readLock().lock();
         try {
-            JadxProject p = current;
+            JadxProject p = leaving ? null : current;
             if (p == null) throw Lifecycle.error(ErrorCodes.PROJECT_NOT_OPEN, "No APK is open.");
             return use.apply(p);
         } catch (UnknownNodeException e) {

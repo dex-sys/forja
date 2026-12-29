@@ -146,6 +146,8 @@ function Box({
     }
     setBusy('yes');
     setFailure(null);
+    // The button is off from now on, and would lose the focus: Esc has to reach the box.
+    field.current?.focus();
     const slow = setTimeout(() => {
       setBusy((b) => (b === 'yes' ? 'slow' : b));
     }, SLOW_RENAME_MS);

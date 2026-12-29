@@ -545,7 +545,6 @@ export const strings = {
       constructor: 'A constructor has the name of its class: rename the class.',
       unknown: 'This is not in the APK.',
       notRenamable: 'This cannot be renamed.',
-      dropped: 'Not renamed: a class was still being decompiled.',
       full: (most: string) => `This project has ${most} renames, the most it can keep.`,
     },
     done: (was: string, now: string) => `Renamed ${was} to ${now}.`,

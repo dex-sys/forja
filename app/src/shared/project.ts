@@ -156,11 +156,8 @@ export type RenameAnswer =
       readonly family: readonly string[];
     }
   | {
-      /**
-       * `full`: the project has as many renames as it can keep. `dropped`: it waited for a class
-       * being decompiled when the project had to be saved.
-       */
-      readonly refused: RenameRefusalReason | 'full' | 'dropped';
+      /** `full`: the project has as many renames as it can keep. */
+      readonly refused: RenameRefusalReason | 'full';
       readonly detail?: string;
     };
 

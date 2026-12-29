@@ -223,8 +223,8 @@ las referencias `R` siguen con el nombre del APK. Protocolo 0.20.
   (caché y búsqueda) contiene el nombre antiguo.
 - **Esperar sin frenar:** el renombrado toma la puerta a intentos cortos, así que una clase que tarda minutos
   lo retrasa a él, no a las demás lecturas; va en su propio hilo y se puede cancelar mientras espera.
-  Lo cancelan Esc en la caja (`project:cancel-rename`) y, si no acaba a tiempo, guardar para abrir otro fichero o
-  salir. Una vez que empieza a cambiar nombres ya no se cancela: responde lo que hizo, para que app y motor no
+  Lo cancela Esc en la caja (`project:cancel-rename`). Al salir o abrir otro fichero con uno esperando, la app guarda
+  lo demás y pregunta. Una vez que empieza a cambiar nombres ya no se cancela: responde lo que hizo, para que app y motor no
   tengan nombres distintos.
 - **Abrir otro APK no espera sin límite** (#195): jadx no puede parar una clase a medias, y el proyecto de antes no se
   cierra mientras alguien lo lee. A los 2 s, `project/open` falla con `PROJECT_BUSY` (protocolo 0.27) y la app abre el

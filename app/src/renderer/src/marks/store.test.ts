@@ -256,20 +256,4 @@ describe('renames', () => {
     expect(rename).toHaveBeenCalledOnce();
     expect(store.snapshot().edits.undo).toHaveLength(0);
   });
-
-  it('keeps an undo dropped for a class being decompiled (#195)', async () => {
-    const rename = vi
-      .fn<NonNullable<MarksApi['rename']>>()
-      .mockResolvedValueOnce(done('token', null))
-      .mockResolvedValueOnce({ refused: 'dropped' });
-    const failed = vi.fn();
-    const store = new MarksStore(
-      { notes: [], bookmarks: [], unread: 0, unreadBookmarks: 0 },
-      { send: vi.fn(), describe: () => Promise.resolve(null), rename, onRenameFailed: failed },
-    );
-    await store.rename('La;', 'a', 'token');
-    store.undo();
-    await vi.waitFor(() => { expect(failed).toHaveBeenCalledOnce(); });
-    expect(store.snapshot().edits.undo).toHaveLength(1);
-  });
 });

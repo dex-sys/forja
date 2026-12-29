@@ -342,6 +342,9 @@ class ProjectServiceTest {
         var open = h.engine.open(file);
         Thread.sleep(300);
         assertThat(open).isNotDone();
+        // What is asked meanwhile does not begin, or it would be waited for too.
+        assertThat(errorCode(h.engine.children(new TreeChildrenParams(null))))
+                .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
         release.countDown();
         assertThat(open.get(30, SECONDS).roots()).isNotEmpty();
         held.get(5, SECONDS);

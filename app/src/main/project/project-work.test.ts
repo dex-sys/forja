@@ -88,6 +88,7 @@ describe('ProjectWork', () => {
       confirmChanged: vi.fn<WorkDialogs['confirmChanged']>().mockResolvedValue(false),
       conflict: vi.fn<WorkDialogs['conflict']>().mockResolvedValue('later'),
       giveUp: vi.fn<WorkDialogs['giveUp']>().mockResolvedValue(false),
+      renameWaits: vi.fn<WorkDialogs['renameWaits']>().mockResolvedValue(false),
       saveAs: vi.fn<WorkDialogs['saveAs']>().mockResolvedValue(null),
       failed: vi.fn<WorkDialogs['failed']>().mockResolvedValue(undefined),
       chooseJadx: vi.fn<WorkDialogs['chooseJadx']>().mockResolvedValue(null),
@@ -1008,17 +1009,22 @@ describe('ProjectWork', () => {
     expect((await session(work)).renames).toEqual([{ node: 'Lb;', name: 'Two' }]);
   });
 
-  it('saves without a rename that waits for too long, and says it was not done (#195)', async () => {
+  it('says that a rename still waits, and goes on with it if the user stays (#195)', async () => {
     const { work, waits, dialogs } = setup();
     await work.openPath(apk);
     const { session: id } = await session(work);
     await work.rename(id, 'La;', 'One');
     waits.rename = true;
     const waiting = work.rename(id, 'Lb;', 'Two');
-    expect(await work.settle('Quit anyway')).toBe(true);
-    expect(await waiting).toEqual({ refused: 'dropped' });
+    expect(await work.settle('Quit anyway')).toBe(false);
+    expect(dialogs.renameWaits).toHaveBeenCalledWith('Quit anyway');
     expect(dialogs.giveUp).not.toHaveBeenCalled();
+    // The rest is saved, and it was not cancelled.
     expect((await onDisk(auto())).renames).toEqual([{ node: 'La;', name: 'One' }]);
+    expect(await Promise.race([waiting, Promise.resolve('waiting')])).toBe('waiting');
+    dialogs.renameWaits.mockResolvedValue(true);
+    expect(await work.settle('Quit anyway')).toBe(true);
+    expect(await waiting).toBeNull();
   });
 
   it('takes a rename made during "Save as" to the new file', async () => {
