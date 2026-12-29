@@ -21,11 +21,11 @@ import { formatCount } from '../format';
 import type { CommandId } from '../menu/menus';
 import { keysOf, keysText, matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
-import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { OddName } from '../ui/OddName';
 import { Segmented } from '../ui/Segmented';
 import { TextField } from '../ui/TextField';
+import { FailedNotice } from './FailedNotice';
 import styles from './StringsPane.module.css';
 import {
   cellOf,
@@ -394,8 +394,12 @@ export function StringsPane({
             </option>
           ))}
         </select>
-        <p className={cx(styles.count)} role="status">
+        {/* While it reads or filters it changes by itself: shown, and announced at the ends. */}
+        <p className={cx(styles.count)} aria-hidden="true">
           {count}
+        </p>
+        <p className="visually-hidden" role="status">
+          {loaded.status === 'loading' ? strings.table.loading : state.filtering ? '' : count}
         </p>
       </div>
       {loaded.left > 0 && (
@@ -414,20 +418,14 @@ export function StringsPane({
         </p>
       )}
       {loaded.status === 'failed' && (
-        <div className={cx(styles.notice)} role="alert">
-          <span>
-            {loaded.error === null
-              ? strings.table.unfinished
-              : strings.table.failed(loaded.error)}
-          </span>
-          <Button
-            onPress={() => {
-              store.retry();
-            }}
-          >
-            {strings.table.again}
-          </Button>
-        </div>
+        <FailedNotice
+          text={loaded.error === null ? strings.table.unfinished : strings.table.failed(loaded.error)}
+          onRetry={() => {
+            // Its rows go and come again: the pane, which gets the focus, gives it to the first.
+            waiting.current = true;
+            store.retry();
+          }}
+        />
       )}
       <div className={cx(styles.body)}>
         {empty !== null && <p className={cx(styles.empty)}>{empty}</p>}

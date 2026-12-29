@@ -57,7 +57,9 @@ test('the filter finds classes anywhere and Escape shows the pick in the tree', 
   await expect(treeRow(page, 'pkg:com.forja.demo')).toHaveAttribute('aria-expanded', 'true');
 
   await filterField(page).fill('nothing-has-this-name');
-  await expect(page.getByText('No class or file name contains')).toBeVisible();
+  await expect(
+    page.getByRole('treegrid').getByText('No class or file name contains'),
+  ).toBeVisible();
 });
 
 /** The largest package of Binary Eye, with invented classes: Many0000 … Many2638. */

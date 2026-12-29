@@ -1205,6 +1205,8 @@ export const strings = {
       `Hermes bytecode ${String(version)} · ${shownFunctions} ${functions === 1 ? 'function' : 'functions'} · ${shownStrings} ${count === 1 ? 'string' : 'strings'}`,
     loading: 'Reading the file…',
     none: 'The file has none.',
+    functionCount: (n: number, formatted: string) =>
+      `${formatted} ${n === 1 ? 'function' : 'functions'}`,
     noMatch: (query: string) => `Nothing matches “${query}”.`,
     cut: 'Some rows are left out or shortened: the tables have limits.',
     early: 'Nothing copied yet: the file is still being read. Copy again once it is all here.',

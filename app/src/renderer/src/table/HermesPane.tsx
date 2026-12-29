@@ -17,11 +17,11 @@ import { formatCount } from '../format';
 import type { CommandId } from '../menu/menus';
 import { matches } from '../shortcuts/shortcuts';
 import { strings } from '../strings';
-import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { OddName } from '../ui/OddName';
 import { Segmented } from '../ui/Segmented';
 import { TextField } from '../ui/TextField';
+import { FailedNotice } from './FailedNotice';
 import { ANONYMOUS, type HermesSnapshot, type HermesStore, type RowList } from './hermes-store';
 import { Whole } from './StringsPane';
 import table from './StringsPane.module.css';
@@ -426,6 +426,14 @@ function Grid<T>({
           : shown.count === 0 && !filtering
             ? strings.hermes.noMatch(filter)
             : null;
+  // The whole count is on screen in the summary: here it is what says that it has been read.
+  const counted = functions ? strings.hermes.functionCount : strings.table.count;
+  const announced =
+    state.status === 'loading'
+      ? strings.hermes.loading
+      : busy || state.status !== 'done'
+        ? ''
+        : count || counted(list.rows.length, formatCount(list.rows.length));
   const label = functions ? strings.hermes.functions : strings.hermes.strings;
 
   return (
@@ -472,8 +480,12 @@ function Grid<T>({
             inputRef={input}
           />
         </div>
-        <p className={cx(table.count)} role="status">
+        {/* As in the strings table. */}
+        <p className={cx(table.count)} aria-hidden="true">
           {count}
+        </p>
+        <p className="visually-hidden" role="status">
+          {announced}
         </p>
         {state.head && (
           <p className={cx(table.count)}>
@@ -498,18 +510,12 @@ function Grid<T>({
         </p>
       )}
       {state.status === 'failed' && (
-        <div className={cx(table.notice)} role="alert">
-          <span>
-            {state.error === null ? strings.hermes.unfinished : strings.hermes.failed(state.error)}
-          </span>
-          <Button
-            onPress={() => {
-              store.retry();
-            }}
-          >
-            {strings.table.again}
-          </Button>
-        </div>
+        <FailedNotice
+          text={state.error === null ? strings.hermes.unfinished : strings.hermes.failed(state.error)}
+          onRetry={() => {
+            store.retry();
+          }}
+        />
       )}
       <div className={cx(table.body)}>
         {empty !== null && <p className={cx(table.empty)}>{empty}</p>}

@@ -1,9 +1,12 @@
 import { Search } from 'lucide-react';
 import {
+  useContext,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
+  type ContextType,
   type Ref,
   type RefObject,
 } from 'react';
@@ -15,6 +18,7 @@ import {
   Label,
   ListBox,
   ListBoxItem,
+  ListStateContext,
   Modal,
   ModalOverlay,
   TextField,
@@ -34,7 +38,44 @@ import type { MenuBarState } from './MenuBar';
 import type { CommandId } from './menus';
 import { paletteRows, type PaletteRow } from './palette-rows';
 
-function Row({ row }: { readonly row: PaletteRow }) {
+type ListState = ContextType<typeof ListStateContext>;
+
+/**
+ * The row a page away from the chosen one, `from`: as far as what scrolls is high, and at the end the last
+ * (or first) that can be chosen. The list would measure itself, but it is the box around it that
+ * scrolls, so it took the whole of it for a page (#168).
+ */
+function pageAway(scroll: HTMLElement, by: -1 | 1, from: string | undefined): string | null {
+  const rows = [...scroll.querySelectorAll<HTMLElement>('[role=option]:not([aria-disabled=true])')];
+  const at = rows.findIndex((el) => el.dataset.key === from);
+  const chosen = rows[at];
+  if (!chosen) return null;
+  let to = chosen;
+  for (let i = at + by; i >= 0 && i < rows.length; i += by) {
+    const row = rows[i];
+    if (!row) break;
+    if (to !== chosen && Math.abs(row.offsetTop - chosen.offsetTop) + row.offsetHeight > scroll.clientHeight) break;
+    to = row;
+  }
+  return to.dataset.key ?? null;
+}
+
+/** Hands out the state of the list, which only what is drawn inside a row is given. */
+function StateOf({ stateRef }: { readonly stateRef: RefObject<ListState> }) {
+  const state = useContext(ListStateContext);
+  useLayoutEffect(() => {
+    stateRef.current = state;
+  });
+  return null;
+}
+
+function Row({
+  row,
+  stateRef,
+}: {
+  readonly row: PaletteRow;
+  readonly stateRef: RefObject<ListState>;
+}) {
   const name = `${row.label}, ${row.menu}`;
   return (
     <ListBoxItem
@@ -44,6 +85,7 @@ function Row({ row }: { readonly row: PaletteRow }) {
       isDisabled={!row.enabled}
       className={cx(box.item, styles.item)}
     >
+      <StateOf stateRef={stateRef} />
       <span className={cx(styles.name)}>{row.label}</span>
       <span className={cx(styles.menu)}>{row.menu}</span>
       <span className={cx(styles.where)}>{row.where}</span>
@@ -67,6 +109,8 @@ function Palette({
     void window.forja.window.state().then(setWin);
   }, []);
   const rows = paletteRows(state, win, query);
+  const list = useRef<ListState>(null);
+  const scroll = useRef<HTMLDivElement>(null);
   const typed = query.trim();
   // Without a project there is nothing to go to.
   const none =
@@ -85,6 +129,18 @@ function Palette({
         {/* After Backspace or a paste no row is chosen: Enter runs the first that can. */}
         <div
           onKeyDownCapture={(e) => {
+            const page = e.key === 'PageDown' ? 1 : e.key === 'PageUp' ? -1 : null;
+            // Not the row marked: ← and → in the field take the mark off, and the list goes on from it.
+            const at = list.current?.selectionManager.focusedKey;
+            const to = page && scroll.current && pageAway(scroll.current, page, at?.toString());
+            if (to) {
+              e.preventDefault();
+              e.stopPropagation();
+              const chosen = list.current?.selectionManager;
+              chosen?.setFocused(true);
+              chosen?.setFocusedKey(to);
+              return;
+            }
             if (e.key !== 'Enter' || e.nativeEvent.isComposing || typed === '') return;
             const dialog = e.currentTarget.closest('[role=dialog]');
             if (dialog?.querySelector('[role=option][data-focused]')) return;
@@ -108,6 +164,7 @@ function Palette({
         {/* A long list scrolls, so the keyboard reaches what scrolls (axe). A wrapper: with a tab
             stop of its own the list would lose the virtual focus. */}
         <div
+          ref={scroll}
           className={cx(styles.scroll)}
           tabIndex={rows.length === 0 ? -1 : 0}
           role="group"
@@ -125,7 +182,7 @@ function Palette({
               onRun(id as CommandId);
             }}
           >
-            {(row) => <Row row={row} />}
+            {(row) => <Row row={row} stateRef={list} />}
           </ListBox>
         </div>
       </Autocomplete>

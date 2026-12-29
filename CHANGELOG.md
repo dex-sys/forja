@@ -32,6 +32,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   la misma línea, que ya era otra cosa. Las líneas largas conservan el desplazamiento lateral, un nombre muy largo ya no
   ensancha la ventana, la caja de renombrar se cierra si otra clase ocupa su pestaña, y una nota o un marcador lento de
   encontrar ya no te saca de la clase que has abierto mientras tanto (#196).
+- El foco del teclado ya no se pierde al abrir un APK, cerrar la última pestaña o un panel, parar una búsqueda de usos,
+  reintentar en una tabla, cerrar un aviso o agotar Undo y Redo en un grafo. Y un lector de pantalla oye el principio y
+  el final de una búsqueda en vez de cada clase, y que el filtro del árbol no encuentra nada (#198).
+- En la paleta de comandos, RePág y AvPág avanzan una página en vez de saltar al principio o al final (#168).
 
 ## [0.4.0] - 2026-12-28
 
