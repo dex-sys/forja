@@ -73,9 +73,9 @@ El panel lo muestra siempre, con lo que se puede hacer:
 | Servidor listo | Frida responde con `access: full` | Elegir una app |
 | Servidor de otra versión | Frida rechaza la conexión, o cambia la versión mayor | Qué versión hace falta |
 | Gadget listo | En la lista de apps hay un "Gadget" (`re.frida.Gadget`), con el PID de la app | Conectarse a `Gadget` |
-| App depurable | Nada en marcha, y la app instalada es `debuggable` | Conectarse |
+| App depurable | Nada en marcha, y la app instalada es `debuggable` | Conectarse, si el fichero del gadget está en el PC; si no, elegirlo o descargarlo |
 | App con gadget, cerrada | El APK instalado es el que parcheó Forja (SHA-256) | Abrirla |
-| Nada en marcha | Frida responde con `access: jailed`: desde la 17 habla con `adb` sin servidor, y **no** da error | Arrancar el servidor o parchear |
+| Nada en marcha | Frida responde con `access: jailed`: desde la 17 habla con `adb` sin servidor, y **no** da error | Arrancar el servidor o parchear. **Si hay root no se sabe hasta pulsar "Start frida-server"**; si no lo hay, se dice entonces |
 
 Se comprueba al abrir el panel, cuando Frida avisa de un cambio de dispositivo y con "Check again". No hay
 consultas continuas en segundo plano.
@@ -130,7 +130,7 @@ Android 14 `x86_64`, Frida 17.31.1, `adb` sin ser root y una app de prueba propi
 | Error en un script | Llega con su línea |
 | Cerrar la app durante la sesión | Se avisa con `process-terminated` |
 | Servidor 16.7.19 | `ProtocolError`: pide que coincida la versión mayor |
-| App parcheada con `objection`, sin servidor | Bien ([captura](../sprints/screens/sprint-6/s5-01-gadget.png)). La app espera al abrirse hasta que alguien se conecta |
+| App parcheada con `objection`, sin servidor | Bien ([captura](../sprints/screens/sprint-6/s5-01-gadget.png)). Con la configuración de serie del gadget, la app espera al abrirse hasta que alguien se conecta ([ADR-0010](0010-parche-e-instalacion.md)) |
 | App `debuggable`, sin servidor ni parche | Bien, con el gadget en la caché de Frida del PC |
 | App sin `debuggable`, sin servidor ni parche | Sin el gadget en el PC, un error claro; con él, más de 30 s sin respuesta |
 

@@ -39,7 +39,8 @@ configuración y una firma válida. Si no, se dice que ha fallado y se enseña e
 ### 4. Qué lleva el APK parcheado
 
 - El gadget escucha solo en `127.0.0.1` del móvil. La app arranca con normalidad; "Wait for Forja at start"
-  hace que espere, para engancharla desde el primer momento.
+  hace que espere, para engancharla desde el primer momento. De serie el gadget **espera** (visto en S5-01), así que Forja
+  tiene que escribir su configuración (`on_load: resume`) para que arranque con normalidad. Se comprueba en S5-08.
 - "Trust user certificates" es opcional y viene desactivado.
 - **Queda firmado con la clave pública de `objection`** y puede llevar un permiso de internet que no tenía.
   El diálogo lo dice, y que es solo para pruebas.

@@ -22,7 +22,7 @@ Forja."*
 | Cómo lanzar el servidor | Gadget si la app lo lleva; si no, el `frida-server` que ya esté en marcha; si no, **lo arranca Forja con un botón**, con root o en un emulador | [ADR-0008](../adr/0008-frida-en-forja.md) |
 | Autoparche con objection | Con el `objection` del usuario, **sobre una copia y comprobando el resultado**. El gadget solo se descarga si no hay otro, con un botón | [ADR-0010](../adr/0010-parche-e-instalacion.md) |
 | `adb` para instalar el APK parcheado | Se elige el móvil, y **nunca se desinstala nada sin confirmarlo** | [ADR-0010](../adr/0010-parche-e-instalacion.md) |
-| Estado de Frida en el cliente | Ocho estados, cada uno con lo que se puede hacer | [ADR-0008](../adr/0008-frida-en-forja.md) |
+| Estado de Frida en el cliente | Nueve estados, cada uno con lo que se puede hacer | [ADR-0008](../adr/0008-frida-en-forja.md) |
 
 ## Historias
 
@@ -61,14 +61,14 @@ Frida y `objection` ([ADR-0008, punto 6](../adr/0008-frida-en-forja.md#6-excepci
 |---|---|
 | Criterios comprobables y como mucho 8 puntos por historia | Cumplido |
 | Dependencias | Cumplido: el orden de la tabla las respeta |
-| Maqueta aprobada | **Falta:** es parte de S5-01 |
+| Maqueta aprobada | Cumplido: el PO la aprobó el 2026-12-29 |
 | Prioridad del PO | Cumplido para lo que pidió; S5-11 es propuesta del equipo |
 
 ## Decisiones
 
 | Fecha | Decisión | Descartado y por qué | Cómo se revierte |
 |---|---|---|---|
-| 2026-12-29 | **Se empieza con el emulador** (decisión del PO) | Esperar al móvil: el PO no lo tiene a mano, y casi todo se puede hacer sin él. S5-08 y S5-09 no se dan por terminadas sin un móvil | — |
+| 2026-12-29 | **Se empieza con el emulador** (decisión del PO) | Esperar al móvil: el PO no lo tiene a mano, y casi todo se puede hacer sin él. S5-07 (con root), S5-08 y S5-09 no se dan por terminadas sin un móvil | — |
 | 2026-12-29 | **El depurador (#222) se aparta** (decisión del PO) | Terminar su spike ahora. Lo aprendido está en la issue | Ponerla en un sprint |
 | 2026-12-29 | **La consola es también la terminal de Frida** (lo pidió el PO al ver la maqueta): se escribe cualquier JavaScript y responde la app. S5-10 pasa de 3 a 5 puntos | Solo llamar a las funciones de un script, como estaba escrito: no es la sesión interactiva que se espera de Frida | S5-10 |
 
