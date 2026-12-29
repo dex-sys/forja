@@ -586,7 +586,7 @@ export type CallGraphTarget = MethodSymbol | { readonly refused: string; readonl
 
 /** Why there is no method at a place: it calls one outside the APK, or one jadx does not say. */
 interface NoMethod {
-  readonly why: 'outside' | 'construction' | 'none';
+  readonly why: 'outside' | 'construction' | 'anonymous' | 'none';
   readonly name: string;
 }
 
@@ -600,7 +600,10 @@ function calledAt(doc: CodeDocument, pos: number): MethodSymbol | NoMethod | nul
     if (made) {
       // jadx gives the class of a `new`, not which of its constructors.
       const ours = annotationAt(doc.annotations, made.start);
-      return { why: ours ? 'construction' : 'outside', name: made.name };
+      // The `new` of an anonymous class declares it: what it calls is not of the class named.
+      const anonymous = annotationAt(doc.annotations, made.word)?.[4] === true;
+      const why = anonymous ? 'anonymous' : ours ? 'construction' : 'outside';
+      return { why, name: made.name };
     }
   }
   const outside = named
@@ -616,6 +619,7 @@ function callGraphAt(doc: CodeDocument, pos: number): CallGraphTarget | null {
   const { why, name } = target;
   const { outsideMethod, construction, noMethod } = strings.code;
   if (why === 'none') return { refused: noMethod, name };
+  if (why === 'anonymous') return { refused: strings.code.anonymous(name), name };
   return { refused: why === 'outside' ? outsideMethod(name) : construction(name), name };
 }
 
@@ -630,6 +634,7 @@ function fridaHookAt(doc: CodeDocument, pos: number): CallGraphTarget | null {
     const { why, name } = target;
     const { outside, construction, noMethod } = strings.code.hook;
     if (why === 'none') return { refused: noMethod, name };
+    if (why === 'anonymous') return { refused: strings.code.anonymous(name), name };
     return { refused: why === 'outside' ? outside(name) : construction(name), name };
   }
   return target.nodeId.includes('-><clinit>(')

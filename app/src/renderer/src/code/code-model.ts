@@ -570,26 +570,33 @@ export function externalCallAt(
 const CONSTRUCTION =
   /(?<![\w$.\u0080-\uffff])(new\s+(?:[\w$\u0080-\uffff]+\.)*)([\w$\u0080-\uffff]+)(?:<[^;(){}]{0,2000}>)?\(/g;
 
+/** `a.B::new`, a constructor named without calling it. */
+const CONSTRUCTOR_REFERENCE =
+  /(?<![\w$.\u0080-\uffff])((?:[\w$\u0080-\uffff]+\.)*)([\w$\u0080-\uffff]+)::new(?![\w$\u0080-\uffff])/g;
+
 /**
- * The `new Name(…)` whose class is at `pos`, its package and outer classes included: a call of a
- * constructor, whether the class is of the APK or not. Not in a comment or a literal.
+ * The `new Name(…)` or `Name::new` whose class is at `pos`, its package and outer classes included: a
+ * constructor, whether the class is of the APK or not. Not in a comment or a literal. `word` is where
+ * all of it starts: the `new`, or the name.
  */
 export function constructionAt(
   code: string,
   pos: number,
-): { readonly start: number; readonly end: number; readonly name: string } | null {
+): { readonly word: number; readonly start: number; readonly end: number; readonly name: string } | null {
   const from = startOfLine(code, pos);
   const to = code.indexOf('\n', pos);
-  for (const found of code.slice(from, to < 0 ? undefined : to).matchAll(CONSTRUCTION)) {
+  const line = code.slice(from, to < 0 ? undefined : to);
+  for (const found of [...line.matchAll(CONSTRUCTION), ...line.matchAll(CONSTRUCTOR_REFERENCE)]) {
     const [, before = '', name = ''] = found;
     const word = from + found.index;
     const start = word + before.length;
     const end = start + name.length;
-    if (word > pos) return null;
-    if (pos > end || pos < word + (/^new\s+/.exec(before)?.[0].length ?? 0)) continue;
+    if (word > pos || pos > end || pos < word + (/^new\s+/.exec(before)?.[0].length ?? 0)) {
+      continue;
+    }
     for (const { 0: token, index } of code.matchAll(JAVA_TOKENS)) {
       if (index > word) return null; // inside the comment or literal before
-      if (index === word) return token === 'new' ? { start, end, name } : null;
+      if (index === word) return /^["'/]/.test(token) ? null : { word, start, end, name };
     }
   }
   return null;

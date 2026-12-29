@@ -627,8 +627,8 @@ export function CodePane({
   const hookAsked = useRef(0);
   const copyHook = (target: CallGraphTarget, doc: CodeDocument) => {
     const asked = ++hookAsked.current;
-    const say = (text: string) => {
-      setSaid({ text, name: target.name, doc });
+    const say = (text: string, name = target.name) => {
+      setSaid({ text, name, doc });
     };
     if ('refused' in target) {
       say(target.refused);
@@ -647,7 +647,9 @@ export function CodePane({
         if (signature === 'unknown') say(strings.code.hook.outside(name));
         else if (signature.isStaticInit) say(strings.code.hook.staticInit);
         else if (signature.isAbstract) say(strings.code.hook.abstract(name));
-        else if (signature.hiddenParams) say(strings.code.hook.hiddenParams(name));
+        else if (signature.hiddenParams) {
+          say(strings.code.hook.hiddenParams(target.owner), target.owner);
+        }
         else if (copyText(fridaHook(signature))) say(strings.code.hook.copied(name));
         else say(strings.code.hook.failed(name));
       },

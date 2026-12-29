@@ -205,7 +205,7 @@ constructor o `<clinit>`, cuántos se llaman igual y si otro toma lo mismo y dev
 - **Un constructor al que le faltan parámetros en su firma genérica** (`hiddenParams`, protocolo 0.28) no se
   engancha y se dice: el de un `enum` o el de una clase interna, si llevan tipos genéricos. Frida toma los
   parámetros de esa firma, donde no están los que añade el compilador, y leería cada uno en el sitio de otro.
-- **Sobre `new Foo(…)`** en el Java no se copia nada, y se dice adónde ir: jadx da la clase, no cuál de sus
+- **Sobre `new Foo(…)` o `Foo::new`** en el Java no se copia nada, y se dice adónde ir: jadx da la clase, no cuál de sus
   constructores. En el smali la llamada sí dice cuál es.
 - **Va al portapapeles por el evento `copy`** (`code/copy-text.ts`): la sesión deniega la Clipboard API. Una
   respuesta que llega tarde, con otra clase en pantalla u otro hook pedido, no copia nada.

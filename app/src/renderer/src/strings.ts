@@ -526,6 +526,9 @@ export const strings = {
     noMethod: 'Put the caret in a method, or on its name, to show its call graph.',
     outsideMethod: (name: string) =>
       `The call graph starts at a method of the APK, and ${name} is not one.`,
+    /** On `new Name() { ... }`, for the hook and the call graph. */
+    anonymous: (name: string) =>
+      `This makes an anonymous class from ${name}: its constructor is only in the smali.`,
     construction: (name: string) =>
       `For the call graph of a constructor of ${name}, go to where ${name} declares it, or to this call in the smali.`,
     /** The same, going to the smali (S2-09). */

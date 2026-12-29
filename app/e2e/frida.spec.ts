@@ -171,6 +171,18 @@ test('on a new, it says where the constructor is and not the method around', asy
     '  const cls = Java.use("com.forja.demo.Greeter");',
     '  hook(cls["$init"].overload());',
   ]);
+
+  // An anonymous class: what it calls is not a constructor of the one named.
+  await openFromFilter(page, 'Outer', 'Lcom/forja/fixtures/Outer;');
+  const outer = code(page, 'Outer.java');
+  await expect(outer).toBeFocused();
+  await clear(app);
+  await outer.locator('.cm-line', { hasText: 'new Runnable() {' }).getByText('Runnable').click();
+  await outer.press('Control+Shift+H');
+  await expect(page.getByRole('status').filter({ hasText: 'anonymous' })).toHaveText(
+    'This makes an anonymous class from Runnable: its constructor is only in the smali.',
+  );
+  expect(await clipboard(app)).toBe('untouched');
 });
 
 interface Handlers {

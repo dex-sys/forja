@@ -112,6 +112,8 @@ describe('the construction at a place of the Java', () => {
       'x = new Fo^o<>();',
       'x = new Fo^o<Map<String, int[]>>(2);',
       's = "//";\nx = new Fo^o() {',
+      'f(new Bar(), Fo^o::new);',
+      'f(java.i^o.Foo::new, new Bar());',
     ]) {
       expect(found(line)).toEqual(['Foo', 'Foo']);
     }
@@ -122,6 +124,8 @@ describe('the construction at a place of the Java', () => {
       'x = n^ew Foo(1);',
       'x = new Foo(1^);',
       'x = new Fo^o[3];',
+      'f(Foo[]::new, Fo^o::newer)',
+      's = "Fo^o::new";',
       'x = new int[]{f^oo(1)};',
       'x = Fo^o.make(1);',
       'renew Fo^o(1);',
