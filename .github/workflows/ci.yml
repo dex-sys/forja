@@ -85,6 +85,11 @@ jobs:
           sudo sysctl -w kernel.yama.ptrace_scope=0
       - name: Tests
         run: npm test
+      - name: Contract tests with the first Frida that Forja takes
+        run: |
+          python3 -m venv "$RUNNER_TEMP/frida-oldest"
+          "$RUNNER_TEMP/frida-oldest/bin/pip" install --quiet --no-deps --only-binary=:all: --require-hashes -r bridge/requirements-test-oldest.txt
+          FORJA_FRIDA_OLDEST=1 FORJA_FRIDA_PYTHON="$RUNNER_TEMP/frida-oldest/bin/python" npx vitest run src/main/frida/frida-contract.test.ts
       - name: Build
         run: npm run build
 

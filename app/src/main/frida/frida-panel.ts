@@ -25,9 +25,12 @@ export interface FridaPanelDeps {
 const GADGET = 're.frida.Gadget';
 /** What names an app in Android: it goes in a command. */
 const PACKAGE = /^[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/;
-/** The server as people name it: `frida-server`, `frida-server-17.31.1-android-arm64`… */
-const SERVER = /^(?:\/[\w./+-]*\/)?[\w.+-]*frida-server[\w.+-]*$/;
-/** Where it is, when it does not say: a server that goes on by itself forgets its folder. */
+/**
+ * The server as people name it, `frida-server`, `frida-server-17.31.1-android-arm64`…, and only in
+ * the folder where it is put, which no app can write in. A process says of itself the name it
+ * wants: an app could pass for it, and have its own program run with more rights than it has.
+ */
+const SERVER = /^(?:\/data\/local\/tmp\/)?([\w.+-]*frida-server[\w.+-]*)$/;
 const SERVER_FOLDER = '/data/local/tmp/';
 
 /**
@@ -226,10 +229,10 @@ async function describe(
 async function serverVersion(tool: AdbTool, id: string): Promise<string | null> {
   const { out } = await tool.shell(id, 'ps -A -o ARGS');
   const programs = out.split('\n').map((line) => line.trim().split(/\s/)[0] ?? '');
-  const program = programs.find((name) => name.length < 300 && SERVER.test(name));
+  const names = programs.flatMap((name) => (name.length < 300 ? (SERVER.exec(name)?.[1] ?? []) : []));
+  const [program] = names;
   if (program === undefined) return null;
-  const path = program.startsWith('/') ? program : SERVER_FOLDER + program;
-  const { ok, out: version } = await tool.shell(id, `${path} --version`);
+  const { ok, out: version } = await tool.shell(id, `${SERVER_FOLDER}${program} --version`);
   return ok && /^\d+\.\d+\.\d+$/.test(version.trim()) ? version.trim() : null;
 }
 

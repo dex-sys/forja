@@ -181,7 +181,8 @@ class Loaded:
         self.prefix = prefix
         self.script = None
         self._first_line = re.compile(re.escape(self.file) + r":1:(\d{1,9})")
-        self._place = re.compile(r"\(" + re.escape(self.file) + r":(\d{1,9}):(\d{1,9})\)")
+        # The first versions of Frida 17 do not say the column there.
+        self._place = re.compile(r"\(" + re.escape(self.file) + r":(\d{1,9})(?::(\d{1,9}))?\)")
 
     def column(self, line, column):
         return max(1, column - len(self.prefix)) if line == 1 else column
@@ -196,7 +197,7 @@ class Loaded:
             found = self._place.search(str(message.get("stack", "")))
             if found is None:
                 return None, None
-            line, column = int(found[1]), int(found[2])
+            line, column = int(found[1]), int(found[2] or 1)
         return line, self.column(line, column)
 
     def stack(self, stack):
@@ -228,6 +229,13 @@ def number_of(params, key):
     if not isinstance(value, int) or isinstance(value, bool):
         raise Refused("bad-request", f"'{key}' has to be a number")
     return value
+
+
+def new_manager():
+    if hasattr(frida, "DeviceManager"):
+        return frida.DeviceManager()
+    # The first versions of Frida 17 only give everybody the same one.
+    return frida.core.DeviceManager(frida.core._frida.DeviceManager())
 
 
 def is_offered(device):
@@ -324,6 +332,7 @@ class Bridge:
         finally:
             with self._lock:
                 self._requests.pop(request, None)
+            self._tidy()
 
     def _fail(self, request, code, message, line=None):
         error = {"code": code, "message": cut(message, 10_000)[0]}
@@ -351,7 +360,7 @@ class Bridge:
     def _devices_now(self):
         with self._lock:
             if self._manager is None:
-                self._manager = frida.DeviceManager()
+                self._manager = new_manager()
             return self._manager
 
     def _device(self, params):
@@ -376,12 +385,17 @@ class Bridge:
         with self._lock:
             if self._manager is not None:
                 self._retired.append(self._manager)
-            self._manager = frida.DeviceManager()
-            unused = [] if self._sessions or len(self._requests) > 1 else self._retired
-            if unused:
-                self._retired = []
+            self._manager = new_manager()
+
+    def _tidy(self):
+        """Once nobody can be using them, the managers from before go."""
+        with self._lock:
+            if self._sessions or self._requests:
+                return
+            unused, self._retired = self._retired, []
         for manager in unused:
-            quietly(manager.close)
+            # Not in the first versions of Frida 17: there they go by themselves.
+            quietly(getattr(manager, "close", lambda: None))
 
     def _device_info(self, params):
         self._look_again()

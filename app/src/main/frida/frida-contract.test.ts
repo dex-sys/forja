@@ -34,6 +34,9 @@ it.runIf(required)('there is a Frida to test with', () => {
   expect(real).toBeDefined();
 });
 
+/** With the first Frida 17, which cannot interrupt a script, nor says the column of an error. */
+const OLDEST = process.env.FORJA_FRIDA_OLDEST === '1';
+
 describe.skipIf(!real)('the bridge, with Frida', () => {
   const local = 'local';
   let bridge: FridaBridge;
@@ -134,6 +137,7 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     const [error] = messages();
     expect(error).toMatchObject({ kind: 'error', text: 'Error: x', line });
     const column = error?.kind === 'error' ? (error.column ?? 0) : 0;
+    if (OLDEST) return;
     // Where in the statement is up to Frida; that it is in it, is not.
     expect(Math.abs(column - about)).toBeLessThan(12);
     expect(error?.kind === 'error' && error.stack).toContain(`/mine.js:${line}:${column}`);
@@ -202,7 +206,7 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     expect(events).toEqual([]);
   });
 
-  it('gives up a script that never ends loading, and goes on', async () => {
+  it.skipIf(OLDEST)('gives up a script that never ends loading, and goes on', async () => {
     const abort = new AbortController();
     const stuck = bridge.load(session, 1, 'stuck.js', `send(1); while (true) {}`, abort.signal);
     const refused = expect(stuck).rejects.toMatchObject({ code: 'cancelled' });
@@ -214,7 +218,7 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     await until(() => messages().some((m) => m.kind === 'log' && m.text === 'after'));
   });
 
-  it.each(['unload', 'reload', 'detach'])('takes away a script stuck in a loop: %s', async (how) => {
+  it.skipIf(OLDEST).each(['unload', 'reload', 'detach'])('takes away a script stuck in a loop: %s', async (how) => {
     await load(`setTimeout(() => { send(1); while (true) {} }, 0);`);
     await until(() => messages().length === 1);
     if (how === 'unload') await bridge.unload(session, 1);

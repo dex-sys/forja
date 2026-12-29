@@ -74,6 +74,8 @@ export class FridaBridge {
   #starting: Promise<FridaStatus> | undefined;
   /** Goes up with each `stop`: a start that was waiting then does not go on. */
   #stops = 0;
+  /** What `#stops` was when the start under way was asked for. */
+  #startedAt = 0;
   #nextRequest = 1;
   #nextSession = 1;
   readonly #statusListeners = new Set<(status: FridaStatus) => void>();
@@ -107,13 +109,17 @@ export class FridaBridge {
 
   /** Starts it if it is not running, looking for Frida again; resolves with how it went. */
   start(): Promise<FridaStatus> {
-    if (this.#starting) return this.#starting;
+    const before = this.#starting;
+    // One that was stopped meanwhile does not count: it will not get there.
+    if (before && this.#startedAt === this.#stops) return before;
     const run = this.#run;
-    if (run && !run.exitStatus) return Promise.resolve(this.#status);
-    this.#starting = this.#startAfter(run).finally(() => {
-      this.#starting = undefined;
+    if (!before && run && !run.exitStatus) return Promise.resolve(this.#status);
+    this.#startedAt = this.#stops;
+    const starting = this.#startAfter(Promise.all([before, run?.exited])).finally(() => {
+      if (this.#starting === starting) this.#starting = undefined;
     });
-    return this.#starting;
+    this.#starting = starting;
+    return starting;
   }
 
   /** Leaves the apps in order, and kills the process if that takes too long. */
@@ -239,10 +245,10 @@ export class FridaBridge {
     });
   }
 
-  /** After the one that is ending, if any: asked to start while it stops, it starts again. */
-  async #startAfter(ending: Run | undefined): Promise<FridaStatus> {
+  /** After what is ending: asked to start while it stops, it starts again. */
+  async #startAfter(ended: Promise<unknown>): Promise<FridaStatus> {
     const stops = this.#stops;
-    await ending?.exited;
+    await ended;
     return stops === this.#stops ? this.#start() : this.#status;
   }
 

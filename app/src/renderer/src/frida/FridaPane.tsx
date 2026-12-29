@@ -14,7 +14,7 @@ import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import type { FridaStore } from './frida-store';
-import { cardOf, deviceLabel, factsOf, shownDevice } from './frida-view';
+import { cardOf, deviceLabels, factsOf, shownDevice } from './frida-view';
 import styles from './FridaPane.module.css';
 
 const s = strings.frida;
@@ -51,6 +51,8 @@ export function FridaPane({ store, behind, focusRequest, history, onLeave }: Fri
   const card = cardOf(panel, device);
   const facts = factsOf(panel, device);
   const { copy } = card;
+  const labels = deviceLabels(panel.devices);
+  if (copied && copied.text !== copy?.text) setCopied(undefined);
 
   // A button that goes with its card leaves the focus in the pane.
   const inside = useRef(false);
@@ -96,9 +98,9 @@ export function FridaPane({ store, behind, focusRequest, history, onLeave }: Fri
           }}
         >
           {!device && <option value="">{s.states.noDevice.title}</option>}
-          {panel.devices.map((d) => (
+          {panel.devices.map((d, i) => (
             <option key={d.id} value={d.id}>
-              {deviceLabel(d)}
+              {labels[i]}
             </option>
           ))}
         </select>
@@ -131,6 +133,7 @@ export function FridaPane({ store, behind, focusRequest, history, onLeave }: Fri
             {!card.busy && (
               <Button
                 onPress={() => {
+                  setCopied(undefined);
                   store.check();
                 }}
               >
@@ -138,7 +141,7 @@ export function FridaPane({ store, behind, focusRequest, history, onLeave }: Fri
               </Button>
             )}
             <span className={cx(styles.said)} role="status">
-              {copied && copied.text === copy?.text
+              {copied
                 ? copied.done
                   ? s.copied
                   : s.notCopied

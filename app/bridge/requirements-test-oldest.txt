@@ -1,0 +1,6 @@
+# The first Frida that Forja takes, also for the contract tests: see requirements-test.txt.
+frida==17.0.0 \
+    --hash=sha256:0f386a5e660255fa092126b0573c5595b7cf0f92b45d1c970f66f7e2fcd95b68 \
+    --hash=sha256:8284a42d8747993c3674d6222d46316674b4fc59b2f2bd7d210495354535c8de
+frida-tools==14.13.2 \
+    --hash=sha256:98c43665a08702c2d100bd942ab0356602481f99767fe9fa398aa423f5814db6

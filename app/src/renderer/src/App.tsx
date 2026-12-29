@@ -371,7 +371,8 @@ export function App() {
         const box = area.querySelector<HTMLElement>(
           '[data-box][tabindex="0"], [role=row][tabindex="0"]',
         );
-        (box ?? area.querySelector<HTMLElement>('input, button'))?.focus();
+        const field = 'input:enabled, select:enabled, button:enabled';
+        (box ?? area.querySelector<HTMLElement>(field) ?? area).focus();
       }
     },
     usages: (area) => {

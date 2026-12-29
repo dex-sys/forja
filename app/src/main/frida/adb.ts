@@ -133,9 +133,11 @@ export function phoneReader(
 function phonesIn(list: string): Phone[] {
   const phones = new Map<string, Phone>();
   for (const line of list.split('\n')) {
-    const [id = '', state = ''] = line.split('\t');
-    // A serial is given to adb and to Frida, and shown.
-    if (!/^[\w.:[\]%()-]{1,200}$/.test(id) || id.startsWith('-')) continue;
+    const [id = '', state] = line.split('\t');
+    if (state === undefined) continue;
+    // Shown, and given to adb as an argument of its own, never through a shell. Some are odd:
+    // `????????????` without permission, `adb-XX (2)._adb-tls-connect._tcp` by Wi-Fi.
+    if (!/^[^\p{C}\p{Zl}\p{Zp}]{1,200}$/u.test(id) || id.startsWith('-')) continue;
     phones.set(id, { id, link: linkOf(state) });
     if (phones.size === MAX_PHONES) break;
   }

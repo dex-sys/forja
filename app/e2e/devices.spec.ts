@@ -105,6 +105,14 @@ test('follows the phone by itself: connected, authorized, with a server, gone', 
   await expect(says(page)).toHaveText('Not authorized');
   await screen(page, 's5-03-unauthorized');
 
+  // F6 goes round the areas, and comes back into the panel.
+  await page.keyboard.press('Shift+F6');
+  await expect(region(page).locator(':focus')).toHaveCount(0);
+  await page.keyboard.press('F6');
+  await expect(region(page).getByRole('combobox', { name: 'Device' })).toBeFocused();
+  await region(page).press('F6');
+  await page.keyboard.press('Shift+F6');
+
   phone.put([PIXEL]);
   await expect(says(page)).toHaveText('Frida is not running on the device');
   await expect(fact(page, 'Device')).toHaveText('Google Pixel 9');
@@ -116,7 +124,6 @@ test('follows the phone by itself: connected, authorized, with a server, gone', 
 
   // Started by hand: nobody says so, it is asked.
   phone.put([{ ...PIXEL, ...SERVER }]);
-  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(region(page).getByRole('button', { name: 'Check again' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -188,6 +195,13 @@ test('says what each device needs, and keeps the one chosen', async ({ launch },
   await device.press('Tab');
   await page.keyboard.press('Enter');
   await expect(region(page).getByText('Copied')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(region(page).getByText('Copied')).toHaveCount(0);
+
+  // Two that look the same.
+  phone.put([{ ...PIXEL, id: 'ONE' }, { ...PIXEL, id: 'TWO' }]);
+  await expect(device.locator('option')).toHaveText([/ · ONE$/, / · TWO$/]);
 });
 
 test('says what this computer needs, and goes on when it is there', async ({ launch }, info) => {

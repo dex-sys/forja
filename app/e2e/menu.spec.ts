@@ -124,7 +124,7 @@ test('without a project the menus list everything and disable what cannot be don
       'Find previous',
       'Search the whole APK',
     ],
-    View: ['Java', 'Smali', 'Strings table', 'APK summary', 'Notes panel', 'Bookmarks panel', 'Close usages panel'],
+    View: ['Java', 'Smali', 'Strings table', 'APK summary', 'Frida', 'Notes panel', 'Bookmarks panel', 'Close usages panel'],
     Go: [
       'Back',
       'Forward',

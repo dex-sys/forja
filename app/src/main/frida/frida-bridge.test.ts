@@ -141,6 +141,22 @@ describe('FridaBridge', () => {
     expect(b.status).toEqual({ state: 'stopped' });
   });
 
+  it('starts again when the start it had under way was stopped', async () => {
+    let flags = ['--mute'];
+    bridge = new FridaBridge(
+      () => ({ command: process.execPath, args: [FAKE, ...flags], env: process.env }),
+      { stopTimeoutMs: 500 },
+    );
+    const first = bridge.start();
+    const stopping = bridge.stop();
+    flags = [];
+    const second = bridge.start();
+    expect(await first).toEqual({ state: 'stopped' });
+    await stopping;
+    expect(await second).toMatchObject({ state: 'ready' });
+    expect(bridge.status.state).toBe('ready');
+  });
+
   it('says that what it is told to run is not even a command', async () => {
     bridge = new FridaBridge(() => ({ command: '', args: [], env: {} }));
     expect(await bridge.start()).toMatchObject({ state: 'unavailable', reason: 'broken' });

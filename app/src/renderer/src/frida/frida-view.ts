@@ -142,8 +142,15 @@ export function factsOf(
   return facts;
 }
 
-/** A device in the list of them. */
-export function deviceLabel(device: PanelDevice): string {
+/** The devices in the list of them: two that look the same also say their serial. */
+export function deviceLabels(devices: readonly PanelDevice[]): string[] {
+  const labels = devices.map(labelOf);
+  return labels.map((label, i) =>
+    labels.indexOf(label) === labels.lastIndexOf(label) ? label : `${label} · ${devices[i]?.id ?? ''}`,
+  );
+}
+
+function labelOf(device: PanelDevice): string {
   const t = strings.frida;
   const name = device.name || t.unnamed(device.id);
   const more = [device.android && `Android ${device.android}`, device.arch, t.links[device.link]];

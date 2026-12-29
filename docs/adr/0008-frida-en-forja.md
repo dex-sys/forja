@@ -165,3 +165,7 @@ Con el puente que se reparte, Frida 17.31.1, sobre un proceso del PC y en el mis
 - (−) Depende de lo que haya instalado. Se mitiga con el estado del panel y con pruebas de contrato.
 - (−) La CI no tiene un móvil. El puente se prueba contra un proceso normal; el resto, con un puente simulado
   y a mano en la review.
+- **Un proceso dice llamarse como quiere.** Solo se le pide la versión a un programa de `/data/local/tmp`, donde ninguna app
+  puede escribir: si no, una app podría hacer que Forja ejecutara lo suyo.
+- **Frida 17.0.0** funciona con el puente, con dos límites suyos: no interrumpe un script atascado ni da la columna de los
+  errores.

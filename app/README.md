@@ -66,9 +66,11 @@ FORJA_BENCH_DIR=<carpeta de los APK> npm run bench              # o: npm run ben
   dice cuánto.
 - **Un script atascado en un bucle** no deja quitarlo ni cargar otro. Antes de tocarlo se le pregunta algo que Frida
   contesta siempre; si no responde en 1 s, se interrumpe. Al recargar
-  se avisa con el evento `interrupted`: quizá solo estaba ocupado.
+  se avisa con el evento `interrupted`: quizá solo estaba ocupado. Frida 17.0.0 no sabe interrumpir: con ella hay que
+  cerrar la app.
 - **Pruebas de contrato** (`frida-contract.test.ts`): con un Frida de verdad y un proceso normal. Sin Frida se saltan; en
-  CI es obligatorio (`FORJA_FRIDA_REQUIRED=1`, versión fijada en `bridge/requirements-test.txt`).
+  CI es obligatorio (`FORJA_FRIDA_REQUIRED=1`, versión fijada en `bridge/requirements-test.txt`), y se repiten con la primera
+  que Forja admite, la 17.0.0 (`FORJA_FRIDA_OLDEST=1`).
 
 ## El panel de Frida (S5-03)
 

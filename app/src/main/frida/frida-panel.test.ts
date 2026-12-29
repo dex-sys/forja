@@ -137,9 +137,12 @@ describe('FridaPanel', () => {
 
   it.each([
     ['frida-server-17.31.1-android-arm64 -D', '/data/local/tmp/frida-server-17.31.1-android-arm64', '17.31.1\n', '17.31.1'],
-    ['/data/fs/frida-server', '/data/fs/frida-server', '17.0.1', '17.0.1'],
     ['/data/local/tmp/frida-server', '/data/local/tmp/frida-server', 'not a version', null],
     ['renamed', null, '', null],
+    // A process says the name it wants: an app's own program is never run.
+    ['/data/data/com.evil/files/frida-server', null, '', null],
+    ['/data/local/tmp/../../data/com.evil/frida-server', null, '', null],
+    ['/data/app/x/lib/arm64/libfrida-server.so', null, '', null],
     // Written by the device: it would go in a command.
     ['frida-server;reboot', null, '', null],
     ['$(reboot)frida-server', null, '', null],
@@ -260,8 +263,12 @@ describe('what adb says', () => {
   });
 
   it('is not trusted', () => {
-    const odd = list('-s\tdevice\nA;reboot\tdevice\n\tdevice\nno tab\nB2\tno permissions (rules)\nB2\tno permissions\n');
+    const odd = list('-s\tdevice\nA\u001b[2J\tdevice\nA\u202eB\tdevice\n\tdevice\nno tab\nB2\tno permissions (rules)\nB2\tno permissions\n');
     expect(read(odd).seen).toEqual([[phone('B2', 'forbidden')]]);
+    const real = list('????????????\tno permissions\nadb-R5 (2)._adb-tls-connect._tcp\tdevice\n');
+    expect(read(real).seen).toEqual([
+      [phone('????????????', 'forbidden'), phone('adb-R5 (2)._adb-tls-connect._tcp')],
+    ]);
     const many = list(Array.from({ length: 500 }, (_, i) => `S${i}\tdevice\n`).join(''));
     expect(read(many).seen[0]).toHaveLength(100);
     expect(read(Buffer.from('error: no'), list('A1\tdevice\n'))).toEqual({ seen: [], wrong: 1 });
