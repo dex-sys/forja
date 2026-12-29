@@ -189,22 +189,20 @@ export class ProjectFiles {
           }
         }
         const name = basename(found.to);
-        const newer =
-          target.kind === 'project' &&
-          'refused' in target.parsed &&
-          target.parsed.refused === 'newer';
-        const why =
-          target.kind === 'none'
-            ? 'is not where it was'
-            : newer
-              ? 'was made by a newer Forja'
-              : 'cannot be used';
+        const parsed = target.kind === 'project' ? target.parsed : null;
+        // Saved with another version of the app: that one is not to come back.
+        const another = parsed !== null && 'file' in parsed;
+        let why = 'cannot be used';
+        if (target.kind === 'none') why = 'is not where it was';
+        else if (another) why = 'is of another APK now';
+        else if (parsed?.refused === 'newer') why = 'was made by a newer Forja';
         const blocked = `Its project, ${name}, ${why}.`;
+        const way = another ? '' : 'put that right and choose “Try again”, or ';
         // A new one here would take the link's place, and that project would not be found again:
         // its drive may only be away.
         return {
           ...blockedAt(path, fresh, blocked),
-          notice: `${blocked} Nothing you do is saved until you put that right and choose “Try again”, or choose “Save project as…”.`,
+          notice: `${blocked} Nothing you do is saved until you ${way}choose “Save project as…”.`,
         };
       }
       case 'project': {

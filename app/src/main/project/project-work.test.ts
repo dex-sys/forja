@@ -180,6 +180,7 @@ describe('ProjectWork', () => {
     if (!answer) throw new Error('No work');
     return answer;
   };
+  const told = (work: ProjectWork) => work.fileState.notices.map((n) => n.text).join(' ');
   const auto = () => files.autoPath(sha);
   const onDisk = async (path: string) => JSON.parse(await readFile(path, 'utf8')) as ProjectFile;
   const saved = async (change: Partial<ProjectFile> = {}, path = join(dir, 'p.forja.json')) => {
@@ -249,7 +250,7 @@ describe('ProjectWork', () => {
         { renames: [{ node: 'La;', name: 'Mine' }, { node: 'Lb;', name: 'Other' }] },
       ]);
       expect(after.notes).toMatchObject([{ node: 'Lb;', text: 'seen' }]);
-      expect(states.at(-1)?.notice).toBe('Imported 1 name and 1 note.');
+      expect(states.at(-1)?.notices.map((n) => n.text)).toEqual(['Imported 1 name and 1 note.']);
       expect(await work.settle('Quit anyway')).toBe(true);
       expect(names(await onDisk(path))).toEqual(['Mine', 'Other']);
       expect(dialogs.importFailed).not.toHaveBeenCalled();
@@ -633,7 +634,7 @@ describe('ProjectWork', () => {
     await add(meanwhile);
     expect(await work.settle('Quit anyway')).toBe(false);
     expect(states.at(-1)).toMatchObject({ status: 'failed' });
-    expect(work.fileState.notice).toContain('p.forja.json, is not where it was');
+    expect(told(work)).toContain('p.forja.json, is not where it was');
     expect(await readFile(auto(), 'utf8')).toBe(link);
 
     await rename(away, drive);
@@ -645,10 +646,73 @@ describe('ProjectWork', () => {
     await work.retry();
     expect((await session(work)).ui).toEqual(ui(5));
     expect(work.fileState).toMatchObject({ name: 'p.forja.json' });
-    expect(work.fileState.notice).toBeUndefined();
+    expect(told(work)).toBe('');
     expect(await work.settle('Quit anyway')).toBe(true);
     expect(await notesOnDisk(join(drive, 'p.forja.json'))).toEqual([before, meanwhile]);
     expect(await readFile(auto(), 'utf8')).toBe(link);
+  });
+
+  /** The APK opened alone, with the project it leads to out of reach, and a note written then. */
+  async function outOfReach(change: Partial<ProjectFile> = {}) {
+    const t = setup();
+    const path = await saved(change);
+    const content = await readFile(path, 'utf8');
+    await files.writeLink(sha, path, true);
+    await rm(path);
+    await t.work.openPath(apk);
+    const { session: id } = await session(t.work);
+    t.work.changed(id, ui(9));
+    t.work.marksChanged(id, { notes: { set: [note('meanwhile')], remove: [] } });
+    return { ...t, path, content };
+  }
+
+  it('asks before losing work that is nowhere, also after opening the APK again', async () => {
+    const { work, dialogs, path, content } = await outOfReach();
+    dialogs.giveUp.mockResolvedValue(true);
+    await work.reopen();
+    expect((await session(work)).notes).toEqual([note('meanwhile')]);
+    dialogs.giveUp.mockClear().mockResolvedValue(false);
+    expect(await work.settle('Quit anyway')).toBe(false);
+    expect(dialogs.giveUp).toHaveBeenCalledOnce();
+    await writeFile(path, content);
+    await work.retry();
+    expect((await session(work)).ui).toEqual(ui(9));
+    expect(await work.settle('Quit anyway')).toBe(true);
+    expect(await notesOnDisk(path)).toEqual([note('meanwhile')]);
+  });
+
+  it('writes what it joins before the APK opens again for its names: that may be cancelled', async () => {
+    const { work, reopens, opened, path, content } = await outOfReach({
+      renames: [{ node: 'La;', name: 'Theirs' }],
+    });
+    await writeFile(path, content);
+    let then = '';
+    reopens(() => {
+      then = readFileSync(path, 'utf8');
+    });
+    await work.retry();
+    expect(opened).toEqual([apk, apk]);
+    expect((JSON.parse(then) as ProjectFile).notes).toEqual([note('meanwhile')]);
+    const now = await session(work);
+    expect(now.renames).toEqual([{ node: 'La;', name: 'Theirs' }]);
+    expect(now.notes).toEqual([note('meanwhile')]);
+  });
+
+  it('says on each try why the project still cannot be used', async () => {
+    const { work, path } = await outOfReach();
+    const [first] = work.fileState.notices;
+    await writeFile(path, '{');
+    await work.retry();
+    expect(work.fileState).toMatchObject({ status: 'failed', reason: 'Its project, p.forja.json, cannot be used.' });
+    expect(work.fileState.notices).toHaveLength(1);
+    expect(work.fileState.notices[0]?.id).not.toBe(first?.id);
+    // Another version of the app has it now: there is nothing to wait for.
+    await saved({ inputs: [{ path: 'a.apk', sha256: 'c'.repeat(64), size: 3 }] });
+    await work.retry();
+    expect(told(work)).toContain('is of another APK now');
+    expect(told(work)).not.toContain('Try again');
+    expect((await session(work)).notes).toEqual([note('meanwhile')]);
+    expect(await work.settle('Quit anyway')).toBe(false);
   });
 
   it('opens the project that is open again with what changed meanwhile', async () => {
@@ -951,7 +1015,7 @@ describe('ProjectWork', () => {
     const set = [Methods.renamesSet, { renames: [{ node: 'La;', name: 'One' }] }];
     expect(asked).toEqual([set]);
     // The variable of another jadx is held back, and said.
-    expect(work.fileState.notice).toContain('1 name was not applied');
+    expect(told(work)).toContain('1 name was not applied');
     stopEngine();
     await work.recover();
     expect(asked).toEqual([set, set]);
@@ -984,9 +1048,9 @@ describe('ProjectWork', () => {
     });
     await work.saveAs();
     expect(work.fileState.name).toBe('as.forja.json');
-    expect(work.fileState.notice).toContain('1 name was not applied');
+    expect(told(work)).toContain('1 name was not applied');
     await restart();
-    expect(work.fileState.notice).toBeUndefined();
+    expect(told(work)).toBe('');
   });
 
   it('numbers its notices: another one when there is something new to say, and only then', async () => {
@@ -1002,15 +1066,17 @@ describe('ProjectWork', () => {
     await work.openPath(await saved({ renames: [{ node: 'La;', name: 'One' }, { node: 'Lb;', name: 'Two' }] }));
     await session(work);
     const first = work.fileState;
-    expect(first.notice).toContain('1 name was not applied');
+    const ids = (s: FileState) => s.notices.map((n) => n.id);
+    expect(told(work)).toContain('1 name was not applied');
     // The same one is no news.
-    expect((await restart(refusal)).noticeId).toBe(first.noticeId);
+    expect(ids(await restart(refusal))).toEqual(ids(first));
     const second = await restart(refusal, refusal);
-    expect(second).toMatchObject({ session: first.session, notice: expect.stringContaining('2 names') as string });
-    expect(second.noticeId).not.toBe(first.noticeId);
+    expect(second.session).toBe(first.session);
+    expect(told(work)).toContain('2 names');
+    expect(ids(second)).not.toEqual(ids(first));
     // Gone, and back.
-    expect((await restart()).notice).toBeUndefined();
-    expect((await restart(refusal, refusal)).noticeId).not.toBe(second.noticeId);
+    expect(ids(await restart())).toEqual([]);
+    expect(ids(await restart(refusal, refusal))).not.toEqual(ids(second));
 
     // "Save as" that cannot write the link: the profile's folder is a file.
     const before = work.fileState;
@@ -1020,8 +1086,9 @@ describe('ProjectWork', () => {
     dialogs.saveAs.mockResolvedValue(join(dir, 'as.forja.json'));
     await work.saveAs();
     expect(work.fileState.session).toBe(before.session);
-    expect(work.fileState.notice).toContain('could not note it');
-    expect(work.fileState.noticeId).not.toBe(before.noticeId);
+    // Beside the other one, which is the same as it was.
+    expect(told(work)).toContain('could not note it');
+    expect(ids(work.fileState)).toEqual([expect.any(Number), ...ids(before)]);
   });
 
   it('sends the names of a file reloaded while settling, if nothing else opens', async () => {
@@ -1129,11 +1196,12 @@ describe('ProjectWork', () => {
       await mkdir(files.dir, { recursive: true });
       await writeFile(auto(), '{');
       await t.work.openPath(apk);
-      const { notice } = (await session(t.work), t.work.fileState);
+      await session(t.work);
+      const notice = told(t.work);
       expect(notice).toContain('damaged');
       await t.work.reopen();
       await session(t.work);
-      expect(t.work.fileState.notice).toBe(notice);
+      expect(told(t.work)).toBe(notice);
     });
 
     it('asks first when the APK is another now', async () => {
