@@ -91,8 +91,8 @@ final class PackageTree {
      * decompiling, on other threads, changes jadx's lists and flags, and the tree must not change
      * under the user's feet nor read them while they change. That includes the names: jadx renames
      * some methods as it decompiles them (an override takes its parent's name, {@code $values}
-     * becomes {@code values}), and Ctrl+N (S2-05) also has the names from loading. Types come from
-     * the dex and do not change.
+     * becomes {@code values}), and Ctrl+N (S2-05) also has the names from loading. The types come
+     * from the dex and do not change; how they are written does, and is worked out for each row.
      */
     private static final class Members {
         final List<FieldNode> fields;
@@ -273,7 +273,7 @@ final class PackageTree {
                 false,
                 null,
                 null,
-                SymbolIndex.shortType(fld.getType()),
+                Headers.type(fld.root(), fld.getType()),
                 flags.isSynthetic() ? Boolean.TRUE : null);
     }
 
@@ -291,8 +291,10 @@ final class PackageTree {
                 name,
                 false,
                 null,
-                info.isClassInit() ? null : SymbolIndex.parameters(info.getArgumentsTypes()),
-                typed ? SymbolIndex.shortType(info.getReturnType()) : null,
+                info.isClassInit()
+                        ? null
+                        : Headers.parameters(mth.root(), info.getArgumentsTypes()),
+                typed ? Headers.type(mth.root(), info.getReturnType()) : null,
                 flags.isSynthetic() || flags.isBridge() ? Boolean.TRUE : null);
     }
 

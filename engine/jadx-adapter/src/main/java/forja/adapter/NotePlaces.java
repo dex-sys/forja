@@ -516,7 +516,7 @@ final class NotePlaces {
                 classId,
                 topName,
                 pkg,
-                SymbolIndex.parameters(mi.getArgumentsTypes()),
+                Headers.parameters(m.root(), mi.getArgumentsTypes()),
                 rank + 1 + cls.getFields().size() + cls.getMethods().indexOf(m),
                 Headers.of(m, kind));
     }

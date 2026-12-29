@@ -125,6 +125,33 @@ class JadxOptionsContractTest {
         }
     }
 
+    /** The code has {@code m12d(C0002a)}: a list that says {@code m12d(a)} is of another class. */
+    @Test
+    void theTypesOfASignatureHaveTheirNewNames(@TempDir Path dir) throws Exception {
+        Path user =
+                Files.writeString(
+                        dir.resolve("c.smali"),
+                        """
+                        .class public La/b/c;
+                        .super Ljava/lang/Object;
+                        .field public e:[La/b/a;
+                        .method public static native d(La/b/a;I)La/b/a;
+                        .end method
+                        """);
+        var files = new ArrayList<>(inputs);
+        files.add(user);
+        try (var p = open(files, DEOBFUSCATED)) {
+            String d = "La/b/c;->d(La/b/a;I)La/b/a;";
+            assertThat(p.searchSymbols("d", 200, NEVER).hits())
+                    .filteredOn(h -> h.id().equals(d))
+                    .singleElement()
+                    .satisfies(h -> assertThat(h.detail()).matches("\\(C\\d+a, int\\)"));
+            for (TreeNode n : p.children("La/b/c;")) {
+                assertThat(n.type()).as(n.id()).matches("C\\d+a(\\[])?");
+            }
+        }
+    }
+
     /** A project is saved by ids, but its tabs have the names: another opening gives the same. */
     @Test
     void deobfuscationGivesTheSameNamesEachTime() throws InputException {

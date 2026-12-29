@@ -18,12 +18,15 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Renaming symbols (S3-01), on {@code resources/rename}: a new project for each test. */
 class RenameContractTest {
@@ -104,6 +107,115 @@ class RenameContractTest {
                         "(?<![\\p{L}\\p{N}_$])" + Pattern.quote(word) + "(?![\\p{L}\\p{N}_$])")
                 .matcher(code.replaceAll("(?s)/\\*.*?\\*/|//[^\n]*", ""))
                 .find();
+    }
+
+    /** What the lists write next to a name (#185): of the symbols found, and of the tree. */
+    private List<String> written(String id) {
+        String name = name(id);
+        SymbolHit hit =
+                project.searchSymbols(name, 50, () -> {}).hits().stream()
+                        .filter(h -> h.id().equals(id))
+                        .findFirst()
+                        .orElseThrow();
+        TreeNode node =
+                project.children(id.substring(0, id.indexOf("->"))).stream()
+                        .filter(n -> n.id().equals(id))
+                        .findFirst()
+                        .orElseThrow();
+        return Arrays.asList(hit.detail(), node.params(), node.type());
+    }
+
+    @Test
+    void theListsWriteTheTypesOfASignatureWithTheNamesOfNow() {
+        String go = USER + "->go(" + SUB + ")I";
+        String some = P + "Holder;->some:Ljava/util/List;";
+        assertThat(written(go)).containsExactly("(Sub)", "(Sub)", "int");
+        assertThat(written(some))
+                .containsExactly("List<? extends Item>", null, "List<? extends Item>");
+
+        done(SUB, "Screen");
+        done(P + "Item;", "Product");
+        assertThat(written(go)).containsExactly("(Screen)", "(Screen)", "int");
+        assertThat(written(some))
+                .containsExactly("List<? extends Product>", null, "List<? extends Product>");
+        // And with its own name changed too, or both back.
+        done(go, "open");
+        assertThat(written(go)).containsExactly("(Screen)", "(Screen)", "int");
+        project.setRenames(List.of());
+        assertThat(written(go)).containsExactly("(Sub)", "(Sub)", "int");
+    }
+
+    /** As the code writes them: a {@code T} without its bounds, and what a generic class holds. */
+    @Test
+    void theListsWriteGenericTypesAsTheCode(@TempDir Path dir) throws Exception {
+        String item = "Lcom/x/Item;";
+        String box = "Lcom/x/Box;";
+        String deep = "[[[[[[[[[[" + item;
+        String nested = "Ljava/util/List<".repeat(8) + item + ">;".repeat(8);
+        Path files =
+                Files.writeString(
+                        dir.resolve("Box.smali"),
+                        ".class public "
+                                + box
+                                + "\n.super Ljava/lang/Object;\n"
+                                + signed("<T:" + item + ">Ljava/lang/Object;")
+                                + ".field public one:"
+                                + item
+                                + "\n"
+                                + signed("TT;")
+                                + ".end field\n.field public held:Lcom/x/Box$In;\n"
+                                + signed("Lcom/x/Box<" + item + ">.In;")
+                                + ".end field\n.field public nested:Ljava/util/List;\n"
+                                + signed(nested)
+                                + ".end field\n.field public deep:"
+                                + deep
+                                + "\n");
+        Path in = Files.writeString(dir.resolve("In.smali"), plain("Lcom/x/Box$In;"));
+        Path of = Files.writeString(dir.resolve("Item.smali"), plain(item));
+        close();
+        project =
+                JadxProject.open(
+                        List.of(files, in, of), JadxProject.Options.defaults(), OpenListener.NONE);
+        for (String now : List.of("Item", "Product")) {
+            if (now.equals("Product")) done(item, now);
+            var types =
+                    Map.of(
+                            "one:" + item,
+                            "T",
+                            "held:Lcom/x/Box$In;",
+                            "Box<" + now + ">.In",
+                            "nested:Ljava/util/List;",
+                            "List<".repeat(8) + now + ">".repeat(8),
+                            "deep:" + deep,
+                            now + "[]".repeat(10));
+            types.forEach((field, type) ->
+                    assertThat(written(box + "->" + field))
+                            .as(field)
+                            .containsExactly(type, null, type));
+        }
+    }
+
+    /** An array's {@code clone()} is not of the APK, but the array is of a class that is. */
+    @Test
+    void aGraphNamesTheClassOfAnOutsideCallAsTheCode() {
+        done(COLOR, "Tint");
+        assertThat(project.classCalls(COLOR, () -> {}).nodes())
+                .filteredOn(n -> n.name().equals("clone"))
+                .singleElement()
+                .satisfies(n -> {
+                    assertThat(n.owner()).isEqualTo("Tint[]");
+                    assertThat(n.packageName()).isEqualTo("com.forja.rn");
+                });
+    }
+
+    private static String plain(String id) {
+        return ".class public " + id + "\n.super Ljava/lang/Object;\n";
+    }
+
+    private static String signed(String signature) {
+        return "    .annotation system Ldalvik/annotation/Signature;\n        value = { \""
+                + signature
+                + "\" }\n    .end annotation\n";
     }
 
     @Test

@@ -199,7 +199,7 @@ final class Traces {
         return code;
     }
 
-    private static TraceResult follow(int id, DataTrace trace, Runnable checkCancelled) {
+    private TraceResult follow(int id, DataTrace trace, Runnable checkCancelled) {
         trace.run(SLICE_NANOS, checkCancelled);
         var index = new HashMap<DataTrace.Node, Integer>();
         var nodes = new ArrayList<TraceNode>();
@@ -226,7 +226,7 @@ final class Traces {
 
     // --- For the app -----------------------------------------------------------------------------
 
-    private static TraceNode node(DataTrace.Node n) {
+    private TraceNode node(DataTrace.Node n) {
         List<TraceNode.Cut> cuts =
                 n.cuts.entrySet().stream()
                         .map(e -> new TraceNode.Cut(why(e.getKey()), e.getValue()))
@@ -246,7 +246,7 @@ final class Traces {
                     enter,
                     cuts);
         }
-        FunctionName name = n.mth != null ? FunctionName.of(n.mth) : FunctionName.of(n.ref);
+        FunctionName name = n.mth != null ? FunctionName.of(n.mth) : FunctionName.of(root, n.ref);
         return new TraceNode(
                 n.id,
                 name.kind(),

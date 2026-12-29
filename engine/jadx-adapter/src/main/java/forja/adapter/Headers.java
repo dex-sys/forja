@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 final class Headers {
 
     /** Types inside types: the APK writes them, and can nest thousands. */
-    private static final int MAX_DEPTH = 8;
+    static final int MAX_DEPTH = 8;
 
     private Headers() {}
 
@@ -100,14 +100,16 @@ final class Headers {
         return types.stream().map(t -> type(root, t, depth)).collect(Collectors.joining(", "));
     }
 
-    private static String type(RootNode root, ArgType type) {
+    /** {@code (int, List<String>)}: the parameters of a method, as {@link #type} writes them. */
+    static String parameters(RootNode root, List<ArgType> args) {
+        return "(" + types(root, args) + ")";
+    }
+
+    /** A type as the code writes it, without its package: a renamed class has its new name. */
+    static String type(RootNode root, ArgType type) {
         return type(root, type, 0);
     }
 
-    /**
-     * A type without its package. {@link SymbolIndex#shortType} writes the names of the APK: here a
-     * renamed class has its new one.
-     */
     private static String type(RootNode root, ArgType type, int depth) {
         if (depth > MAX_DEPTH) return "…";
         if (type.isArray()) return type(root, type.getArrayElement(), depth) + "[]";
@@ -118,12 +120,22 @@ final class Headers {
                 case SUPER -> "? super " + type(root, type.getWildcardType(), depth + 1);
             };
         }
-        if (!type.isObject() || type.isGenericType()) return SymbolIndex.shortType(type);
+        // Its name alone: jadx's toString() writes the bounds of a `T` after it.
+        if (type.isGenericType()) return type.getObject();
+        if (!type.isObject()) return type.toString();
         ClassNode cls = root.resolveClass(type);
-        String name =
-                cls != null ? name(cls) : SymbolIndex.shortType(ArgType.object(type.getObject()));
+        String name = cls != null ? name(cls) : shortName(type.getObject());
+        ArgType outer = type.getOuterType();
+        if (outer != null) { // `Outer<String>.Inner`
+            name = type(root, outer, depth + 1) + name.substring(name.lastIndexOf('.'));
+        }
         List<ArgType> generics = type.getGenericTypes();
         if (generics == null || generics.isEmpty()) return name;
         return name + "<" + types(root, generics, depth + 1) + ">";
+    }
+
+    /** Of a class outside the APK: {@code a.Outer$Inner} is {@code Outer.Inner}. */
+    private static String shortName(String full) {
+        return full.substring(full.lastIndexOf('.') + 1).replace('$', '.');
     }
 }
