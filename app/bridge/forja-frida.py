@@ -1,0 +1,608 @@
+"""The bridge between Forja and the Frida of this computer (ADR-0008).
+
+Forja runs it with the Python that has Frida. One JSON object per line: requests come through stdin
+and answers and events go out through stdout; stderr is a log. It ends when stdin closes.
+
+    -> {"id": 1, "method": "attach", "params": {...}}
+    <- {"id": 1, "result": {...}}     or     {"id": 1, "error": {"code": "...", "message": "..."}}
+    <- {"event": "message", "params": {...}}
+
+What a script sends is hostile (RNF-18): it is cut to a size, and dropped, saying how much, when it
+comes faster than Forja reads it.
+"""
+
+import base64
+import collections
+import json
+import os
+import re
+import signal
+import sys
+import threading
+import time
+from pathlib import Path
+
+try:
+    import frida
+except Exception as e:  # also a Frida that is there and does not load
+    frida = None
+    IMPORT_PROBLEM = f"{type(e).__name__}: {e}"
+
+# What one message may carry (ADR-0008), its binary part, and what waits to be read by Forja.
+MAX_TEXT = 1_000_000
+MAX_DATA = 64 * 1024
+MAX_WAITING = 20_000
+MAX_WAITING_BYTES = 32 * 1024 * 1024
+MAX_REQUEST = 64 * 1024 * 1024
+# Names and identifiers, and how many: they come from the device.
+MAX_NAME = 300
+MAX_LIST = 10_000
+# How long leaving the apps in order may take when Forja ends.
+LEAVE_SECONDS = 2
+# How long a script may take to answer before it is taken for one in an endless loop.
+PATIENCE_SECONDS = 1
+
+
+class Refused(Exception):
+    """An answer that is an error, with its code."""
+
+    def __init__(self, code, message, line=None):
+        super().__init__(message)
+        self.code = code
+        self.line = line
+
+
+CODES = {
+    "ServerNotRunningError": "server-not-running",
+    "ExecutableNotFoundError": "app-not-found",
+    "ExecutableNotSupportedError": "not-supported",
+    "ProcessNotFoundError": "process-not-found",
+    "ProcessNotRespondingError": "not-responding",
+    "InvalidArgumentError": "invalid-argument",
+    "InvalidOperationError": "invalid-operation",
+    "PermissionDeniedError": "permission-denied",
+    "AddressInUseError": "address-in-use",
+    "TimedOutError": "timed-out",
+    "NotSupportedError": "not-supported",
+    "ProtocolError": "protocol",
+    "TransportError": "transport",
+    "OperationCancelledError": "cancelled",
+}
+
+
+def cut(value, limit=MAX_TEXT):
+    """The text, and whether something was left out."""
+    text = value if isinstance(value, str) else str(value)
+    return text[:limit], len(text) > limit
+
+
+def name_of(value):
+    return cut(value, MAX_NAME)[0]
+
+
+class Output:
+    """Writes in its own thread: a script that floods never makes Frida, nor an answer, wait."""
+
+    def __init__(self, stream):
+        self._stream = stream
+        self._waiting = collections.deque()
+        self._bytes = 0
+        self._dropped = 0
+        self._ready = threading.Condition()
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def answer(self, message):
+        self._put(message, True)
+
+    def event(self, name, params, may_drop=False):
+        self._put({"event": name, "params": params}, not may_drop)
+
+    def _put(self, message, always):
+        # ASCII only: half a surrogate pair, which a script can send, has no UTF-8.
+        line = json.dumps(message, separators=(",", ":")).encode("ascii") + b"\n"
+        with self._ready:
+            full = len(self._waiting) >= MAX_WAITING or self._bytes + len(line) > MAX_WAITING_BYTES
+            if full and not always:
+                self._dropped += 1
+                return
+            if self._dropped:
+                line = self._said_dropped() + line  # where they are missing
+            self._waiting.append(line)
+            self._bytes += len(line)
+            self._ready.notify()
+
+    def _said_dropped(self):
+        said = {"event": "dropped", "params": {"count": self._dropped}}
+        self._dropped = 0
+        return json.dumps(said, separators=(",", ":")).encode("ascii") + b"\n"
+
+    def _run(self):
+        while True:
+            with self._ready:
+                while not self._waiting:
+                    self._ready.wait()
+                line = self._waiting.popleft()
+                self._bytes -= len(line)
+                if self._dropped and not self._waiting:
+                    line += self._said_dropped()  # nothing else may come to say it
+            try:
+                self._stream.write(line)
+                self._stream.flush()
+            except (OSError, ValueError):
+                os._exit(0)  # Forja is gone
+
+
+def java_bridge():
+    """`Java`, which Frida no longer includes since 17: it comes with frida-tools."""
+    try:
+        import importlib.util
+
+        spec = importlib.util.find_spec("frida_tools")
+        if spec is None or spec.origin is None:
+            return None
+        return (Path(spec.origin).parent / "bridges" / "java.js").read_text(encoding="utf-8")
+    except Exception as e:
+        print(f"no Java bridge: {e}", file=sys.stderr)
+        return None
+
+
+USES_JAVA = re.compile(r"\bJava\b")
+# A "use strict" only counts before anything else: it has to go before what is added.
+STRICT = re.compile(r"""(?:\s|//[^\n]*\n|/\*.*?\*/)*(['"])use strict\1""", re.DOTALL)
+# What frida-compile writes: a package of files, not JavaScript.
+PACKAGE = "\U0001f4e6"
+SYNTAX = re.compile(r"script\(line (\d+)\): (.*)", re.DOTALL)
+
+
+def java_prefix(source, bridge):
+    """
+    Goes before the script, in its first line, so that the lines of its errors do not move. `Java`
+    is only read when the script asks for it.
+    """
+    if bridge is None or source.startswith(PACKAGE) or not USES_JAVA.search(source):
+        return ""
+    code = json.dumps("(function(){" + bridge + "\nreturn bridge;})()")
+    return (
+        ("'use strict';" if STRICT.match(source) else "")
+        + "Object.defineProperty(globalThis,'Java',{configurable:true,enumerable:true,get(){"
+        + f"const value=Script.evaluate('/frida/bridges/java.js',{code});"
+        + "Object.defineProperty(globalThis,'Java',"
+        + "{value,configurable:true,enumerable:true,writable:true});return value;}});"
+    )
+
+
+class Loaded:
+    """A script in an app, and what is needed to say where its errors are."""
+
+    def __init__(self, name, prefix):
+        self.file = f"/{name}.js"
+        self.prefix = prefix
+        self.script = None
+        self._first_line = re.compile(re.escape(self.file) + r":1:(\d{1,9})")
+        self._place = re.compile(r"\(" + re.escape(self.file) + r":(\d{1,9}):(\d{1,9})\)")
+
+    def column(self, line, column):
+        return max(1, column - len(self.prefix)) if line == 1 else column
+
+    def place(self, message):
+        """
+        The line and column in the script. An error of Java is thrown inside its bridge: what called
+        it is further down the stack.
+        """
+        line, column = message.get("lineNumber"), message.get("columnNumber")
+        if message.get("fileName") != self.file or not (isinstance(line, int) and isinstance(column, int)):
+            found = self._place.search(str(message.get("stack", "")))
+            if found is None:
+                return None, None
+            line, column = int(found[1]), int(found[2])
+        return line, self.column(line, column)
+
+    def stack(self, stack):
+        def moved(match):
+            return f"{self.file}:1:{self.column(1, int(match[1]))}"
+
+        return self._first_line.sub(moved, stack) if self.prefix else stack
+
+
+class Attached:
+    def __init__(self, session, device, pid, paused):
+        self.session = session
+        self.device = device
+        self.pid = pid
+        self.paused = paused
+        self.scripts = {}
+        self.lock = threading.Lock()  # one load or unload at a time
+
+
+def text_of(params, key):
+    value = params.get(key)
+    if not isinstance(value, str):
+        raise Refused("bad-request", f"'{key}' has to be a text")
+    return value
+
+
+def number_of(params, key):
+    value = params.get(key)
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise Refused("bad-request", f"'{key}' has to be a number")
+    return value
+
+
+def is_offered(device):
+    """Never this computer: a script of somebody else's project would run in it (ADR-0008)."""
+    return device.type == "usb"
+
+
+class Bridge:
+    def __init__(self, output, offered=is_offered):
+        self._output = output
+        self._offered = offered
+        self._sessions = {}
+        self._requests = {}
+        self._lock = threading.Lock()
+        self._java = None
+        self._watching = False
+        self._methods = {
+            "hello": self._hello,
+            "devices": self._devices,
+            "device": self._device_info,
+            "apps": self._apps,
+            "processes": self._processes,
+            "attach": self._attach,
+            "spawn": self._spawn,
+            "resume": self._resume,
+            "detach": self._detach,
+            "load": self._load,
+            "unload": self._unload,
+        }
+
+    # Requests
+
+    def handle(self, line):
+        """Reads a request and answers it from its own thread: some take as long as the app wants."""
+        request = None
+        try:
+            message = json.loads(line)
+            if not isinstance(message, dict):
+                raise ValueError("not an object")
+            request = message.get("id")
+            if not isinstance(request, int) or isinstance(request, bool):
+                request = None
+                raise ValueError("no id")
+            method, params = message.get("method"), message.get("params", {})
+            if not isinstance(method, str) or not isinstance(params, dict):
+                raise ValueError("no method, or its params are not an object")
+        except (ValueError, RecursionError) as e:
+            self._fail(request, "bad-request", f"Not a request: {e}")
+            return
+        if method == "cancel":
+            with self._lock:
+                running = self._requests.get(params.get("request"))
+            if running is not None:
+                running.cancel()
+            self._output.answer({"id": request, "result": {}})
+            return
+        run = self._methods.get(method)
+        if run is None:
+            self._fail(request, "bad-request", f"Unknown method: {name_of(method)}")
+            return
+        if frida is None:
+            self._fail(request, "no-frida", IMPORT_PROBLEM)
+            return
+        cancellable = frida.Cancellable()
+        with self._lock:
+            self._requests[request] = cancellable
+        threading.Thread(target=self._answer, args=(request, run, params, cancellable), daemon=True).start()
+
+    def _answer(self, request, run, params, cancellable):
+        try:
+            with cancellable:
+                result = run(params)
+            self._output.answer({"id": request, "result": result})
+        except Refused as e:
+            self._fail(request, e.code, str(e), e.line)
+        except Exception as e:
+            self._fail(request, CODES.get(type(e).__name__, "failed"), str(e) or type(e).__name__)
+        finally:
+            with self._lock:
+                self._requests.pop(request, None)
+
+    def _fail(self, request, code, message, line=None):
+        error = {"code": code, "message": cut(message, 10_000)[0]}
+        if line is not None:
+            error["line"] = line
+        self._output.answer({"id": request, "error": error})
+
+    # Devices
+
+    def _hello(self, _params):
+        self._java = java_bridge()
+        return {
+            "frida": frida.__version__,
+            "python": ".".join(map(str, sys.version_info[:3])),
+            "java": self._java is not None,
+        }
+
+    def _devices(self, _params):
+        manager = frida.get_device_manager()
+        with self._lock:
+            watch, self._watching = not self._watching, True
+        if watch:
+            manager.on("changed", lambda: self._output.event("devices-changed", {}))
+        return [
+            {"id": name_of(d.id), "name": name_of(d.name)}
+            for d in manager.enumerate_devices()
+            if self._offered(d)
+        ][:MAX_LIST]
+
+    def _device(self, params):
+        wanted = text_of(params, "device")
+        for device in frida.get_device_manager().enumerate_devices():
+            if device.id == wanted and self._offered(device):
+                return device
+        raise Refused("no-device", "That device is not connected")
+
+    def _device_info(self, params):
+        said = self._device(params).query_system_parameters()
+        system = said.get("os") if isinstance(said.get("os"), dict) else {}
+        level = said.get("api-level")
+        return {
+            "access": name_of(said.get("access", "")),
+            "arch": name_of(said.get("arch", "")),
+            "system": name_of(system.get("name", "")),
+            "version": name_of(system.get("version", "")),
+            "apiLevel": level if isinstance(level, int) else None,
+        }
+
+    def _apps(self, params):
+        return [
+            {"id": name_of(a.identifier), "name": name_of(a.name), "pid": a.pid}
+            for a in self._device(params).enumerate_applications()[:MAX_LIST]
+        ]
+
+    def _processes(self, params):
+        return [
+            {"pid": p.pid, "name": name_of(p.name)}
+            for p in self._device(params).enumerate_processes()[:MAX_LIST]
+        ]
+
+    # Sessions
+
+    def _free(self, params):
+        """The number Forja gives the session: its events may come before the answer does."""
+        number = number_of(params, "session")
+        with self._lock:
+            if number in self._sessions:
+                raise Refused("bad-request", "That session exists")
+        return number
+
+    def _attach(self, params):
+        number, pid = self._free(params), number_of(params, "pid")
+        return self._join(number, self._device(params), pid, False)
+
+    def _spawn(self, params):
+        number, app = self._free(params), text_of(params, "app")
+        device = self._device(params)
+        pid = device.spawn(app)
+        try:
+            return self._join(number, device, pid, True)
+        except BaseException:
+            # Nobody would ever let it go on. Without the cancelling of the request.
+            threading.Thread(target=quietly, args=(device.kill, pid), daemon=True).start()
+            raise
+
+    def _join(self, number, device, pid, paused):
+        session = device.attach(pid)
+        attached = Attached(session, device, pid, paused)
+        with self._lock:
+            self._sessions[number] = attached
+        session.on("detached", lambda *why: self._lost(number, attached, *why))
+        if session.is_detached:
+            self._lost(number, attached, "process-terminated")
+        return {"pid": pid}
+
+    def _lost(self, number, attached, reason="unknown", crash=None, *_more):
+        if not self._forget(number, attached):
+            return  # already said, or Forja asked for it
+        report = getattr(crash, "report", None)
+        self._output.event(
+            "detached",
+            {
+                "session": number,
+                "reason": name_of(reason),
+                "crash": cut(report)[0] if report else None,
+            },
+        )
+
+    def _forget(self, number, attached):
+        with self._lock:
+            if self._sessions.get(number) is not attached:
+                return False
+            del self._sessions[number]
+            return True
+
+    def _session(self, params):
+        number = number_of(params, "session")
+        with self._lock:
+            attached = self._sessions.get(number)
+        if attached is None:
+            raise Refused("no-session", "That session has ended")
+        return number, attached
+
+    def _resume(self, params):
+        _, attached = self._session(params)
+        if attached.paused:
+            attached.device.resume(attached.pid)
+            attached.paused = False
+        return {}
+
+    def _detach(self, params):
+        number, attached = self._session(params)
+        if self._forget(number, attached):
+            leave(attached)
+        return {}
+
+    # Scripts
+
+    def _load(self, params):
+        """Loads a script, or puts a new version in the place of the one with its number."""
+        number, attached = self._session(params)
+        which, source = number_of(params, "script"), text_of(params, "source")
+        name = re.sub(r"[^\w.-]", "_", text_of(params, "name").removesuffix(".js"))[:80] or "script"
+        loaded = Loaded(name, java_prefix(source, self._java))
+        with attached.lock:
+            before = attached.scripts.get(which)
+            if before is not None:
+                unstick([before])
+            try:
+                script = attached.session.create_script(loaded.prefix + source, name=name)
+            except frida.InvalidArgumentError as e:
+                # The version that was running stays: nothing has been touched.
+                wrong = SYNTAX.fullmatch(str(e))
+                if wrong is None:
+                    raise
+                raise Refused("script", wrong[2], int(wrong[1])) from e
+            loaded.script = script
+            script.set_log_handler(lambda level, text: self._log(number, which, level, text))
+            script.on("message", lambda message, data: self._message(number, which, loaded, message, data))
+            if before is not None:
+                before.script.unload()
+            attached.scripts[which] = loaded
+            try:
+                script.load()
+            except BaseException:
+                attached.scripts.pop(which, None)
+                # Without the cancelling of the request.
+                threading.Thread(target=quietly, args=(give_up, loaded), daemon=True).start()
+                raise
+        return {}
+
+    def _unload(self, params):
+        _, attached = self._session(params)
+        which = number_of(params, "script")
+        with attached.lock:
+            loaded = attached.scripts.pop(which, None)
+            if loaded is not None:
+                unstick([loaded])
+                loaded.script.unload()
+        return {}
+
+    def _log(self, session, script, level, text):
+        said, was_cut = cut(text)
+        self._say(session, script, kind="log", level=name_of(level), text=said, cut=was_cut)
+
+    def _message(self, session, script, loaded, message, data):
+        if message.get("type") == "error":
+            line, column = loaded.place(message)
+            text, was_cut = cut(message.get("description", "Error"))
+            self._say(
+                session,
+                script,
+                kind="error",
+                text=text,
+                stack=loaded.stack(cut(message.get("stack", ""))[0]),
+                line=line,
+                column=column,
+                cut=was_cut,
+            )
+            return
+        try:
+            # As text: Forja shows it, and never has to go into whatever its shape is.
+            sent = json.dumps(message["payload"], ensure_ascii=False) if "payload" in message else ""
+        except RecursionError:
+            sent = ""
+        text, was_cut = cut(sent)
+        self._say(
+            session,
+            script,
+            kind="send",
+            json=text,
+            data=None if data is None else base64.b64encode(data[:MAX_DATA]).decode("ascii"),
+            dataSize=0 if data is None else len(data),
+            cut=was_cut,
+        )
+
+    def _say(self, session, script, **what):
+        self._output.event("message", {"session": session, "script": script, **what}, may_drop=True)
+
+    # The end
+
+    def close(self):
+        """Leaves the apps as they would be without Forja, in a limited time."""
+        with self._lock:
+            attached, self._sessions = list(self._sessions.values()), {}
+        leaving = [threading.Thread(target=leave, args=(a,), daemon=True) for a in attached]
+        for thread in leaving:
+            thread.start()
+        end = time.monotonic() + LEAVE_SECONDS
+        for thread in leaving:
+            thread.join(max(0, end - time.monotonic()))
+
+
+def leave(attached):
+    if attached.paused:
+        quietly(attached.device.resume, attached.pid)
+    unstick(list(attached.scripts.values()))
+    quietly(attached.session.detach)
+
+
+def unstick(scripts):
+    """
+    Interrupts the scripts that do not answer. One in an endless loop never lets anybody unload it,
+    detach, nor create another, and once that is asked there is no way back: this goes before.
+    """
+    asked = [(s, threading.Thread(target=quietly, args=(answers, s), daemon=True)) for s in scripts]
+    for _, thread in asked:
+        thread.start()
+    end = time.monotonic() + PATIENCE_SECONDS
+    for loaded, thread in asked:
+        thread.join(max(0, end - time.monotonic()))
+        if thread.is_alive():
+            quietly(interrupt, loaded)
+
+
+def answers(loaded):
+    """Returns when the script can answer: Frida does it by itself, whatever the script is."""
+    loaded.script.list_exports_sync()
+
+
+def interrupt(loaded):
+    # Not in the first versions of Frida 17.
+    getattr(loaded.script, "interrupt", lambda: None)()
+
+
+def give_up(loaded):
+    interrupt(loaded)
+    loaded.script.unload()
+
+
+def quietly(run, *args):
+    try:
+        run(*args)
+    except Exception as e:
+        print(f"{type(e).__name__}: {e}", file=sys.stderr)
+
+
+def main(offered=is_offered):
+    # Ctrl+C in Forja's terminal reaches this too: it is Forja that ends it, closing stdin.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    # Only the bridge writes to stdout: what anybody else prints goes to the log.
+    stdout = os.fdopen(os.dup(1), "wb")
+    os.dup2(2, 1)
+    # And nobody else reads the requests: an app started in a test inherits stdin.
+    stdin = os.fdopen(os.dup(0), "rb")
+    nothing = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nothing, 0)
+    bridge = Bridge(Output(stdout), offered)
+    while line := stdin.readline(MAX_REQUEST):
+        if not line.endswith(b"\n"):
+            break  # cut by the end of Forja, or no request at all
+        if line.strip():
+            bridge.handle(line)
+    bridge.close()
+    sys.stderr.flush()
+    os._exit(0)  # without waiting for the threads of Frida
+
+
+if __name__ == "__main__":
+    main()

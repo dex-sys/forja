@@ -1,0 +1,257 @@
+// The bridge that ships, with a real Frida and on a normal process of this computer: neither CI
+// nor every machine has a phone. Without Frida it is left out, except where FORJA_FRIDA_REQUIRED
+// says that it has to be there (CI).
+import { type ChildProcess, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MIN_FRIDA, type FridaEvent, type FridaMessage } from '@shared/frida';
+import { FridaBridge } from './frida-bridge';
+import { type FridaCommand, fridaCommand } from './locate';
+
+const APP = fileURLToPath(new URL('../../../', import.meta.url));
+const LOCAL = fileURLToPath(new URL('./__fixtures__/local-bridge.py', import.meta.url));
+
+function located(): FridaCommand | undefined {
+  try {
+    return fridaCommand({
+      isPackaged: false,
+      appPath: APP,
+      resourcesPath: '',
+      home: homedir(),
+      env: process.env,
+    });
+  } catch {
+    return undefined;
+  }
+}
+const real = located();
+const required = process.env.FORJA_FRIDA_REQUIRED === '1';
+
+it.runIf(required)('there is a Frida to test with', () => {
+  expect(real).toBeDefined();
+});
+
+describe.skipIf(!real)('the bridge, with Frida', () => {
+  const local = 'local';
+  let bridge: FridaBridge;
+  let target: ChildProcess;
+  let session: number;
+  let events: FridaEvent[] = [];
+
+  const messages = (): FridaMessage[] =>
+    events.flatMap((event) => (event.kind === 'message' ? [event.message] : []));
+  const until = (check: () => boolean) => expect.poll(check, { timeout: 10_000, interval: 20 }).toBe(true);
+  const load = (source: string, script = 1) => bridge.load(session, script, 'mine.js', source);
+
+  beforeAll(async () => {
+    bridge = new FridaBridge(() => ({
+      command: real?.command ?? '',
+      args: [LOCAL, ...(real?.args ?? [])],
+      env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+    }));
+    bridge.onEvent((event) => events.push(event));
+    expect(await bridge.start()).toMatchObject({ state: 'ready', info: { java: true } });
+  }, 30_000);
+  afterAll(async () => {
+    await bridge.stop();
+  });
+
+  beforeEach(async () => {
+    events = [];
+    // It has started once it gives back what it is given: Frida cannot join one that is starting.
+    target = spawn('/bin/cat', { stdio: ['pipe', 'pipe', 'ignore'] });
+    target.stdin?.write('up');
+    if (target.stdout) await once(target.stdout, 'data');
+    session = bridge.newSession();
+    await bridge.attach(session, local, target.pid ?? 0);
+  });
+  afterEach(async () => {
+    await bridge.detach(session).catch(() => undefined);
+    target.kill('SIGKILL');
+  });
+
+  it('is a Frida that Forja can use', () => {
+    const { status } = bridge;
+    expect(status.state === 'ready' && Number.parseInt(status.info.frida, 10)).toBeGreaterThanOrEqual(MIN_FRIDA);
+  });
+
+  it('sees the device and its processes', async () => {
+    expect(await bridge.devices()).toEqual([{ id: local, name: 'Local System' }]);
+    expect(await bridge.device(local)).toMatchObject({ access: 'full', apiLevel: null });
+    expect(await bridge.processes(local)).toContainEqual({ pid: target.pid, name: 'cat' });
+    await expect(bridge.device('another')).rejects.toMatchObject({ code: 'no-device' });
+  });
+
+  it('never offers this computer as it ships, not even by its name', async () => {
+    const shipped = new FridaBridge(() => real ?? { command: '', args: [], env: {} });
+    try {
+      expect(await shipped.start()).toMatchObject({ state: 'ready' });
+      expect((await shipped.devices()).map((d) => d.id)).not.toContain(local);
+      for (const id of [local, 'socket', 'barebone']) {
+        const refused = expect.objectContaining({ code: 'no-device' });
+        await expect(shipped.device(id)).rejects.toEqual(refused);
+        await expect(shipped.attach(shipped.newSession(), id, target.pid ?? 0)).rejects.toEqual(refused);
+        await expect(shipped.spawn(shipped.newSession(), id, '/bin/true')).rejects.toEqual(refused);
+      }
+    } finally {
+      await shipped.stop();
+    }
+  });
+
+  it('gives what a script logs and sends', async () => {
+    await load(`console.log('one', 2); console.warn('w'); console.error('e');
+      send({ pin: '1234', list: [1, null] }, new Uint8Array([0, 1, 255]).buffer); send(undefined);`);
+    await until(() => messages().length === 5);
+    const from = { session, script: 1, cut: false };
+    expect(messages()).toEqual([
+      { ...from, kind: 'log', level: 'info', text: 'one 2' },
+      { ...from, kind: 'log', level: 'warning', text: 'w' },
+      { ...from, kind: 'log', level: 'error', text: 'e' },
+      { ...from, kind: 'send', json: '{"pin": "1234", "list": [1, null]}', data: 'AAH/', dataSize: 3 },
+      { ...from, kind: 'send', json: '', data: null, dataSize: 0 },
+    ]);
+  });
+
+  it.each([
+    ['the first line', `/* Java */ throw new Error('x')`, 1, 18],
+    ['a later one', `Java.available;\n\n  throw new Error('x')`, 3, 9],
+    ['without Java', `\nthrow new Error('x')`, 2, 16],
+  ])('gives an error where the user wrote it: %s', async (_what, source, line, about) => {
+    await load(source);
+    await until(() => messages().length === 1);
+    const [error] = messages();
+    expect(error).toMatchObject({ kind: 'error', text: 'Error: x', line });
+    const column = error?.kind === 'error' ? (error.column ?? 0) : 0;
+    // Where in the statement is up to Frida; that it is in it, is not.
+    expect(Math.abs(column - about)).toBeLessThan(12);
+    expect(error?.kind === 'error' && error.stack).toContain(`/mine.js:${line}:${column}`);
+  });
+
+  it('gives the line of the user when the error is thrown further in, as those of Java are', async () => {
+    await load(`Java.available;\nScript.evaluate('/other.js', 'globalThis.f = () => { throw new Error("in") }');\n\n f();`);
+    await load(`Script.evaluate('/other.js', 'setTimeout(() => { throw new Error("only there") }, 0)');`, 2);
+    await until(() => messages().length === 2);
+    expect(messages()).toMatchObject([
+      { script: 1, text: 'Error: in', line: 4 },
+      { script: 2, text: 'Error: only there', line: null, column: null },
+    ]);
+  });
+
+  it('has Java for the scripts that use it, and says it is not Android', async () => {
+    await load(`'use strict'; console.log(Java.available); (function () { console.log(this === undefined); })();`);
+    await load(`console.log(typeof globalThis['Ja' + 'va']);`, 2);
+    await until(() => messages().length === 3);
+    expect(messages().map((m) => m.kind === 'log' && m.text)).toEqual(['false', 'true', 'undefined']);
+  });
+
+  it('does not touch the running script when the new version cannot be read', async () => {
+    await load(`setInterval(() => console.log('old'), 20);`);
+    await expect(load(`Java;\nlet a;\nlet a;`)).rejects.toMatchObject({ code: 'script', line: 3 });
+    events = [];
+    await until(() => messages().length > 1);
+
+    await load(`setInterval(() => console.log('new'), 20);`);
+    events = [];
+    await until(() => messages().length > 3);
+    expect(new Set(messages().map((m) => m.kind === 'log' && m.text))).toEqual(new Set(['new']));
+
+    await bridge.unload(session, 1);
+    events = [];
+    await new Promise((done) => setTimeout(done, 200));
+    expect(events).toEqual([]);
+  });
+
+  it('gives up a script that never ends loading, and goes on', async () => {
+    const abort = new AbortController();
+    const stuck = bridge.load(session, 1, 'stuck.js', `send(1); while (true) {}`, abort.signal);
+    const refused = expect(stuck).rejects.toMatchObject({ code: 'cancelled' });
+    await until(() => messages().length === 1);
+    abort.abort();
+    await refused;
+    // The same number can be used again, and what is loaded then works.
+    await load(`console.log('after')`);
+    await until(() => messages().some((m) => m.kind === 'log' && m.text === 'after'));
+  });
+
+  it.each(['unload', 'reload', 'detach'])('takes away a script stuck in a loop: %s', async (how) => {
+    await load(`setTimeout(() => { send(1); while (true) {} }, 0);`);
+    await until(() => messages().length === 1);
+    if (how === 'unload') await bridge.unload(session, 1);
+    else if (how === 'reload') await load(`console.log('new')`);
+    else await bridge.detach(session);
+    expect(target.exitCode ?? target.signalCode).toBeNull();
+  });
+
+  it('says when the process ends, and that session is over', async () => {
+    target.kill('SIGKILL');
+    await until(() => events.some((e) => e.kind === 'detached'));
+    expect(events.filter((e) => e.kind === 'detached')).toEqual([
+      { kind: 'detached', session, reason: 'process-terminated', crash: null },
+    ]);
+    await expect(load('1')).rejects.toMatchObject({ code: 'no-session' });
+  });
+
+  it('opens a program stopped, so that a script is there from its start', async () => {
+    const own = bridge.newSession();
+    expect(await bridge.spawn(own, local, '/bin/true')).toBeGreaterThan(0);
+    await bridge.load(own, 1, 'early', `console.log('before it starts')`);
+    await until(() => messages().length === 1);
+    expect(events.some((e) => e.kind === 'detached')).toBe(false);
+    await bridge.resume(own);
+    await until(() => events.some((e) => e.kind === 'detached' && e.session === own));
+  });
+
+  it('says what does not exist', async () => {
+    const other = bridge.newSession();
+    await expect(bridge.attach(other, local, 2 ** 30)).rejects.toMatchObject({ code: 'process-not-found' });
+    await expect(bridge.spawn(other, local, '/nowhere')).rejects.toMatchObject({ code: 'app-not-found' });
+    await expect(bridge.load(other, 1, 'x', '1')).rejects.toMatchObject({ code: 'no-session' });
+  });
+
+  it('survives what a hostile script sends (RNF-18)', async () => {
+    await load(`
+      send(['frida:rpc', 1]); send(['frida:rpc', {}, 'ok', null]); send('\\ud800\\u0000\\u202e');
+      let deep = []; for (let i = 0; i < 20000; i++) deep = [deep]; send(deep);
+      send({ type: 'log', level: 'x', __proto__: null });
+      send('x'.repeat(3e6)); console.log('y'.repeat(3e6)); send(null, new ArrayBuffer(3e6));
+      const e = new Error('z'.repeat(3e6)); e.stack = 7; setTimeout(() => { throw e; }, 0);
+      setTimeout(() => console.log('alive'), 50);`);
+    await until(() => messages().some((m) => m.kind === 'log' && m.text === 'alive'));
+    const all = messages();
+    expect(all.filter((m) => m.cut)).toHaveLength(3);
+    for (const m of all) expect((m.kind === 'send' ? m.json : m.text).length).toBeLessThanOrEqual(1_000_000);
+    const binary = all.find((m) => m.kind === 'send' && m.dataSize === 3_000_000);
+    expect(binary?.kind === 'send' && Buffer.from(binary.data ?? '', 'base64').length).toBe(65_536);
+    expect(bridge.status.state).toBe('ready');
+  });
+
+  it('drops what comes too fast, says how much, and still answers', async () => {
+    const total = 40_000; // 80 MB: more than what waits in the bridge
+    await load(
+      `setTimeout(() => { for (let i = 0; i < ${total}; i++) console.log('x'.repeat(2000)); console.log('end'); }, 50);`,
+    );
+    // Forja does not read for a while, as with a window that is busy.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3_000);
+    expect(await bridge.devices()).toHaveLength(1);
+    const dropped = () => events.reduce((sum, e) => sum + (e.kind === 'dropped' ? e.count : 0), 0);
+    await expect
+      .poll(() => messages().length + dropped(), { timeout: 15_000, interval: 100 })
+      .toBe(total + 1);
+    expect(dropped()).toBeGreaterThan(0);
+  }, 30_000);
+
+  it('ends with Forja, and leaves the process as it was', async () => {
+    const own = new FridaBridge(() => ({
+      command: real?.command ?? '',
+      args: [LOCAL, ...(real?.args ?? [])],
+      env: process.env,
+    }));
+    await own.start();
+    await own.attach(own.newSession(), local, target.pid ?? 0);
+    await own.stop();
+    expect(own.status).toEqual({ state: 'stopped' });
+    expect(target.exitCode).toBeNull();
+  });
+});
