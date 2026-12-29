@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forja · Frida, a live session (mockup)</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* S5-01: la pestaña de Frida: dispositivo y estado arriba, scripts a la izquierda, editor y consola. */
+  .f-app { display: grid; grid-template-rows: var(--size-header) var(--size-tab) auto 1fr var(--size-statusbar); height: 100vh; }
+  .f-bar { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-line-subtle); background: var(--color-bg-editor); }
+  .f-pick { display: inline-flex; align-items: center; gap: var(--space-3); height: 28px; padding: 0 var(--space-4); background: var(--color-bg-sunken); border: 1px solid var(--color-line-control); border-radius: var(--radius-sm); }
+  .f-pick small, .muted { color: var(--color-fg-muted); font-size: var(--size-xs); }
+  .f-state { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--color-fg-strong); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-success); flex: none; }
+  .dot.warn { background: var(--syntax-jadx-warning); } .dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--color-fg-muted); } .dot.bad { background: var(--color-danger); }
+  .grow { flex: 1; }
+  .f-main { display: grid; grid-template-columns: 250px 1fr; min-height: 0; }
+  .f-side { border-right: 1px solid var(--color-line-subtle); }
+  .f-row { display: flex; align-items: center; gap: var(--space-3); height: 30px; padding: 0 var(--space-5); }
+  .f-row.sel { background: var(--color-bg-selected); box-shadow: inset var(--size-marker-width) 0 0 var(--color-accent); color: var(--color-fg-strong); }
+  .f-row .tag { margin-left: auto; font-size: var(--size-xs); color: var(--color-fg-muted); }
+  .f-row .tag.on { color: var(--color-success); } .f-row .tag.review { color: var(--syntax-jadx-warning); }
+  .f-work { display: grid; grid-template-rows: 38px 1fr 34px 246px; min-height: 0; }
+  .f-tools { display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-5); border-bottom: 1px solid var(--color-line-subtle); }
+  .f-con { background: var(--color-bg-sunken); font: var(--code-size)/22px var(--font-code); padding: var(--space-3) 0; overflow: hidden; }
+  .f-con div { padding: 0 var(--space-5); white-space: pre; } .f-con time { color: var(--color-fg-subtle); margin-right: 14px; }
+  .f-con .err { color: var(--color-danger); } .f-con .in { color: var(--color-fg-muted); }
+  .f-ask { display: flex; gap: var(--space-3); color: var(--color-accent-text); }
+  .ps { color: var(--color-accent-text); } .f-con .val { color: var(--syntax-string); } .f-con .num { color: var(--syntax-number); }
+  .kbdline { color: var(--color-fg-muted); font-size: var(--size-xs); }
+</style>
+</head>
+<body><div class="f-app">
+  <header class="header"><div class="header__brand"><span class="mark"></span>Forja</div><div class="header__file"><span class="header__file-name ident">login.apk</span><span class="header__file-meta">2 classes</span></div></header>
+  <div class="tabs"><div class="tab ident">PinCheck</div><div class="tab is-active">Frida <span class="tab__close">×</span></div></div>
+  <div class="f-bar">
+    <span class="f-pick">Android emulator <small>Android 14 · x86_64</small> ▾</span>
+    <span class="f-state"><span class="dot"></span>frida-server 17.31.1</span><button class="btn btn--ghost">Stop</button>
+    <span class="grow"></span>
+    <span class="f-pick"><span class="ident">com.forja.login</span> <small>running</small> ▾</span>
+    <span class="f-state"><span class="dot"></span>Attached</span><button class="btn">Detach</button>
+  </div>
+  <div class="f-main">
+    <aside class="f-side">
+      <div class="panel-head">Scripts <span class="panel-head__meta">3</span><span class="grow"></span><button class="btn btn--ghost btn--icon">+</button></div>
+      <div class="f-row sel"><span class="ident">accept-any-pin.js</span><span class="tag on">● Loaded</span></div>
+      <div class="f-row"><span class="ident">log-network.js</span><span class="tag on">● Loaded</span></div>
+      <div class="f-row"><span class="ident">from-a-friend.js</span><span class="tag review">Review first</span></div>
+    </aside>
+    <section class="f-work">
+      <div class="f-tools"><span class="ident">accept-any-pin.js</span><span class="muted">Saved with the project</span><span class="grow"></span><button class="btn">Unload</button><button class="btn btn--primary">Reload <span class="kbdline" style="color:inherit">Ctrl+Enter</span></button></div>
+      <div class="code"><div class="code__gutter"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div><div>10</div><div>11</div><div>12</div></div><div class="code__content"><div class="code__line"><span class="t-me">Java</span>.<span class="t-me">perform</span>(<span class="t-kw">function</span> () {</div><div class="code__line">  <span class="t-kw">const</span> <span class="t-ty">PinCheck</span> = <span class="t-me">Java</span>.<span class="t-me">use</span>(<span class="t-st">'com.forja.demo.PinCheck'</span>);</div><div class="code__line">  <span class="t-ty">PinCheck</span>.<span class="t-fi">isValid</span>.<span class="t-fi">implementation</span> = <span class="t-kw">function</span> (user, pin) {</div><div class="code__line">    <span class="t-kw">const</span> real = <span class="t-kw">this</span>.<span class="t-me">isValid</span>(user, pin);</div><div class="code__line">    console.<span class="t-me">log</span>(<span class="t-st">`isValid(${user}, ${pin}) = ${real}, now true`</span>);</div><div class="code__line">    <span class="t-kw">return</span> <span class="t-co">true</span>;</div><div class="code__line">  };</div><div class="code__line">});</div><div class="code__line"></div><div class="code__line">rpc.<span class="t-fi">exports</span> = {</div><div class="code__line">  <span class="t-me">ping</span>() { <span class="t-kw">return</span> <span class="t-st">`pong from ${</span>Process.<span class="t-fi">id</span><span class="t-st">}`</span>; },</div><div class="code__line">};</div></div></div>
+      <div class="panel-head" style="border-top:1px solid var(--color-line-subtle)">Console <span class="panel-head__meta">6 lines</span><span class="grow"></span><button class="btn btn--ghost">Full height</button><button class="btn btn--ghost">Clear</button></div>
+      <div class="f-con">
+        <div class="in"><time>14:28:31</time>Loaded accept-any-pin.js</div>
+        <div><time>14:28:32</time>isValid(alice, 0000) = false, now true</div>
+        <div><time>14:28:40</time>isValid(alice, 1234) = false, now true</div>
+        <div class="err"><time>14:28:52</time>ReferenceError: 'boom' is not defined   <span class="t-link">log-network.js:3</span></div>
+        <div><span class="ps">com.forja.login ❯</span> Java.androidVersion</div>
+        <div class="val">"14"</div>
+        <div><span class="ps">com.forja.login ❯</span> <span class="caret"></span><span class="muted">Any JavaScript, in the app</span></div>
+      </div>
+    </section>
+  </div>
+  <footer class="status"><span class="status__item"><span class="status__dot"></span>Engine 0.4.1 · Java 25</span><span class="status__spacer"></span><span class="status__item"><span class="status__dot"></span>Frida: attached to com.forja.login</span></footer>
+</div></body></html>
