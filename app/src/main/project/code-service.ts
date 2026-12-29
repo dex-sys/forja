@@ -24,7 +24,8 @@ const isUnknown = (e: unknown) =>
 export class CodeService {
   readonly #engine: TreeEngine;
   readonly #state: () => ProjectState;
-  #current: AbortController | undefined;
+  /** The last request of each kind: what is on screen, and the smali of a place to go to. */
+  readonly #current: Partial<Record<'screen' | 'beside', AbortController | undefined>> = {};
 
   constructor(deps: { engine: TreeEngine; state: () => ProjectState }) {
     this.#engine = deps.engine;
@@ -42,6 +43,14 @@ export class CodeService {
    */
   classSmali(classId: string): Promise<ClassCodeResult | null> {
     return this.#code(Methods.classSmali, classId);
+  }
+
+  /**
+   * The same, to find a place in it (#100): it is not on screen yet, and may not get there, so
+   * what is on its way to the screen goes on.
+   */
+  smaliBeside(classId: string): Promise<ClassCodeResult | null> {
+    return this.#code(Methods.classSmali, classId, 'beside');
   }
 
   /**
@@ -73,11 +82,12 @@ export class CodeService {
   async #code<T = ClassCodeResult>(
     method: string,
     params: string | { readonly nodeId: string },
+    kind: 'screen' | 'beside' = 'screen',
   ): Promise<T | null> {
     const project = this.#openProject();
-    this.#current?.abort();
+    this.#current[kind]?.abort();
     const abort = new AbortController();
-    this.#current = abort;
+    this.#current[kind] = abort;
     try {
       const result = await this.#engine.request<T>(
         method,
@@ -93,7 +103,7 @@ export class CodeService {
       }
       throw e;
     } finally {
-      if (this.#current === abort) this.#current = undefined;
+      if (this.#current[kind] === abort) this.#current[kind] = undefined;
     }
   }
 

@@ -133,9 +133,10 @@ export function findToward(
   const near = dir === -1 ? from > first && from <= last : from < last;
   if (capped && !near && dir !== -1 && !spec.regexp) {
     // A plain text is found the same from anywhere, and at once: this runs at each letter typed.
-    const next = firstAfter(state, spec, dir === 0 || from === to ? from : to);
-    if (next) return next;
-    return ranges[0] ?? null;
+    let next = firstAfter(state, spec, from);
+    // After a match, from its end: `aa` is not found again in the middle of `aaaa`.
+    if (dir === 1 && from !== to && next?.[0] === from) next = firstAfter(state, spec, next[1]);
+    return next ?? ranges[0] ?? null;
   }
   const all = capped && !near ? reachedFrom(state, spec, matches) : matches;
   return all.ranges[matchToward(all, from, to, dir)] ?? null;

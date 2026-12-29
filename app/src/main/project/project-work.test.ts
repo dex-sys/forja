@@ -993,6 +993,23 @@ describe('ProjectWork', () => {
     expect(await notesOnDisk(path)).toEqual([note('one', 'a'), note('two', 'b')]);
   });
 
+  it('does not "Save as" what it would not open again, and stays in the file of before', async () => {
+    const { work, dialogs } = setup();
+    await work.openPath(apk);
+    const { session: id } = await session(work);
+    const many = Array.from({ length: 5_500 }, (_, i) => note('x'.repeat(4_000), `n${String(i)}`));
+    work.marksChanged(id, { notes: { set: many, remove: [] } });
+    const path = join(dir, 'as.forja.json');
+    dialogs.saveAs.mockResolvedValue(path);
+    await work.saveAs();
+    expect(dialogs.failed).toHaveBeenCalledWith('It would be larger than 20 MB.');
+    await expect(readFile(path)).rejects.toThrow();
+    expect(work.fileState.name).toBeNull();
+    work.marksChanged(id, { notes: { set: [], remove: many.slice(1).map((n) => n.id) } });
+    expect(await work.settle('Quit anyway')).toBe(true);
+    expect(await notesOnDisk(auto())).toHaveLength(1);
+  });
+
   it('cancels a rename that waits, and goes on with the next (#195)', async () => {
     const { work, waits } = setup();
     await work.openPath(apk);

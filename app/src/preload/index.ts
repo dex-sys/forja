@@ -141,6 +141,9 @@ const api = {
     /** The smali of the top-level class holding `classId` (S2-09); `null` as for classCode. */
     classSmali: (classId: string): Promise<ClassCodeResult | null> =>
       ipcRenderer.invoke(CodeChannels.classSmali, classId) as Promise<ClassCodeResult | null>,
+    /** The same, to find a place in it: it does not replace what is asked for the screen. */
+    smaliBeside: (classId: string): Promise<ClassCodeResult | null> =>
+      ipcRenderer.invoke(CodeChannels.smaliBeside, classId) as Promise<ClassCodeResult | null>,
     /** A method as a Frida script names it (S3-06); `'unknown'` if it is not one of the APK. */
     signature: (methodId: string): Promise<MethodSignatureResult | 'unknown' | null> =>
       ipcRenderer.invoke(CodeChannels.signature, methodId) as Promise<

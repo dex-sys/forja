@@ -127,11 +127,20 @@ final class Headers {
         String name = cls != null ? name(cls) : shortName(type.getObject());
         ArgType outer = type.getOuterType();
         if (outer != null) { // `Outer<String>.Inner`
-            name = type(root, outer, depth + 1) + name.substring(name.lastIndexOf('.'));
+            name = type(root, outer, depth + 1) + "." + innerName(name);
         }
         List<ArgType> generics = type.getGenericTypes();
         if (generics == null || generics.isEmpty()) return name;
         return name + "<" + types(root, generics, depth + 1) + ">";
+    }
+
+    /**
+     * Without the class around it, which jadx leaves as {@code Outer$Inner} if it is not in the
+     * APK.
+     */
+    private static String innerName(String name) {
+        int dot = name.lastIndexOf('.');
+        return name.substring((dot >= 0 ? dot : name.lastIndexOf('$')) + 1);
     }
 
     /** Of a class outside the APK: {@code a.Outer$Inner} is {@code Outer.Inner}. */

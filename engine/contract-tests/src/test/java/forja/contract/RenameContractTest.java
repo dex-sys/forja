@@ -195,6 +195,26 @@ class RenameContractTest {
         }
     }
 
+    /** Of a split APK, or one dex of several: the class around it is not there. */
+    @Test
+    void aGenericTypeInsideAClassThatIsNotInTheApk(@TempDir Path dir) throws Exception {
+        String holder = "Lcom/x/Holder;";
+        Path in = Files.writeString(dir.resolve("In.smali"), plain("Lcom/x/Gone$In;"));
+        Path of =
+                Files.writeString(
+                        dir.resolve("Holder.smali"),
+                        plain(holder)
+                                + ".field public held:Lcom/x/Gone$In;\n"
+                                + signed("Lcom/x/Gone<Ljava/lang/String;>.In;")
+                                + ".end field\n");
+        close();
+        project =
+                JadxProject.open(
+                        List.of(in, of), JadxProject.Options.defaults(), OpenListener.NONE);
+        String type = "Gone<String>.In";
+        assertThat(written(holder + "->held:Lcom/x/Gone$In;")).containsExactly(type, null, type);
+    }
+
     /** An array's {@code clone()} is not of the APK, but the array is of a class that is. */
     @Test
     void aGraphNamesTheClassOfAnOutsideCallAsTheCode() {
