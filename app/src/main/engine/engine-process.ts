@@ -99,6 +99,8 @@ export class EngineProcess {
   #run: Run | undefined;
   #starting: Promise<EngineStatus> | undefined;
   #startAbort: AbortController | undefined;
+  /** The folder of the last run being deleted, also once it has crashed: quitting waits for it. */
+  #discarding: Promise<void> = Promise.resolve();
   readonly #statusListeners = new Set<Listener<EngineStatus>>();
   readonly #progressListeners = new Set<Listener<ProgressParams>>();
   readonly #resolveCommand: () => EngineCommand;
@@ -150,7 +152,7 @@ export class EngineProcess {
     this.#startAbort?.abort();
     await this.#starting?.catch(() => undefined);
     const run = this.#run;
-    if (!run) return;
+    if (!run) return this.#discarding;
     run.exitStatus = { state: 'stopped' };
     try {
       await timeout(
@@ -322,7 +324,8 @@ export class EngineProcess {
         this.#publish(run.exitStatus);
       }
       // Whoever waits for the end, to quit, waits for this too.
-      void discard(tempDir).then(() => {
+      this.#discarding = discard(tempDir);
+      void this.#discarding.then(() => {
         markExited(undefined);
       });
     });

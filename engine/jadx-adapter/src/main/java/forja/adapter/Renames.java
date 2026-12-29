@@ -49,7 +49,7 @@ final class Renames {
                     "clone()Ljava/lang/Object;",
                     "finalize()V");
 
-    private static final int MAX_TYPE_DEPTH = 8;
+    private static final int MAX_TYPE_DEPTH = Headers.MAX_DEPTH + 1;
 
     /** Words Java takes as names of members and variables, but not of classes. */
     private static final Set<String> NOT_CLASS_NAMES =
@@ -687,7 +687,7 @@ final class Renames {
     private static boolean mentions(@Nullable ArgType type, Set<String> names, int depth) {
         if (type == null || depth == 0) return false;
         int next = depth - 1;
-        if (type.isArray()) return mentions(type.getArrayElement(), names, next);
+        if (type.isArray()) return mentions(type.getArrayElement(), names, depth);
         if (type.isWildcard()) return mentions(type.getWildcardType(), names, next);
         if (type.isGenericType()) return anyMentions(type.getExtendTypes(), names, next);
         if (!type.isObject()) return false;

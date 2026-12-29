@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EngineUnavailableError } from './engine-process';
 import { automaticMb, engineCommand, heapMb, memoryChoices, type LocateOptions } from './locate';
 
@@ -108,10 +108,15 @@ describe('engineCommand', () => {
 
   it('gives the engine its folder for temporary files', () => {
     const root = devTree();
-    const cmd = engineCommand({ ...base(root), tempDir: '/tmp/forja engine é' });
+    const cmd = engineCommand({ ...base(root), newTempDir: () => '/tmp/forja engine é' });
     expect(cmd.tempDir).toBe('/tmp/forja engine é');
     expect(cmd.args).toContain('-Djava.io.tmpdir=/tmp/forja engine é');
     expect(engineCommand(base(root)).args.join(' ')).not.toContain('tmpdir');
+    // With no engine to start, none is made: nobody would delete it.
+    const newTempDir = vi.fn(() => '/x');
+    const empty = mkdtempSync(join(tmpdir(), 'forja-empty-'));
+    expect(() => engineCommand({ ...base(empty), newTempDir })).toThrow(EngineUnavailableError);
+    expect(newTempDir).not.toHaveBeenCalled();
   });
 
   it('starts the engine in a UTF-8 locale, whatever the system has', () => {

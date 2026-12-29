@@ -20,11 +20,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Renaming symbols (S3-01), on {@code resources/rename}: a new project for each test. */
 class RenameContractTest {
@@ -141,6 +143,79 @@ class RenameContractTest {
         assertThat(written(go)).containsExactly("(Screen)", "(Screen)", "int");
         project.setRenames(List.of());
         assertThat(written(go)).containsExactly("(Sub)", "(Sub)", "int");
+    }
+
+    /** As the code writes them: a {@code T} without its bounds, and what a generic class holds. */
+    @Test
+    void theListsWriteGenericTypesAsTheCode(@TempDir Path dir) throws Exception {
+        String item = "Lcom/x/Item;";
+        String box = "Lcom/x/Box;";
+        String deep = "[[[[[[[[[[" + item;
+        String nested = "Ljava/util/List<".repeat(8) + item + ">;".repeat(8);
+        Path files =
+                Files.writeString(
+                        dir.resolve("Box.smali"),
+                        ".class public "
+                                + box
+                                + "\n.super Ljava/lang/Object;\n"
+                                + signed("<T:" + item + ">Ljava/lang/Object;")
+                                + ".field public one:"
+                                + item
+                                + "\n"
+                                + signed("TT;")
+                                + ".end field\n.field public held:Lcom/x/Box$In;\n"
+                                + signed("Lcom/x/Box<" + item + ">.In;")
+                                + ".end field\n.field public nested:Ljava/util/List;\n"
+                                + signed(nested)
+                                + ".end field\n.field public deep:"
+                                + deep
+                                + "\n");
+        Path in = Files.writeString(dir.resolve("In.smali"), plain("Lcom/x/Box$In;"));
+        Path of = Files.writeString(dir.resolve("Item.smali"), plain(item));
+        close();
+        project =
+                JadxProject.open(
+                        List.of(files, in, of), JadxProject.Options.defaults(), OpenListener.NONE);
+        for (String now : List.of("Item", "Product")) {
+            if (now.equals("Product")) done(item, now);
+            var types =
+                    Map.of(
+                            "one:" + item,
+                            "T",
+                            "held:Lcom/x/Box$In;",
+                            "Box<" + now + ">.In",
+                            "nested:Ljava/util/List;",
+                            "List<".repeat(8) + now + ">".repeat(8),
+                            "deep:" + deep,
+                            now + "[]".repeat(10));
+            types.forEach((field, type) ->
+                    assertThat(written(box + "->" + field))
+                            .as(field)
+                            .containsExactly(type, null, type));
+        }
+    }
+
+    /** An array's {@code clone()} is not of the APK, but the array is of a class that is. */
+    @Test
+    void aGraphNamesTheClassOfAnOutsideCallAsTheCode() {
+        done(COLOR, "Tint");
+        assertThat(project.classCalls(COLOR, () -> {}).nodes())
+                .filteredOn(n -> n.name().equals("clone"))
+                .singleElement()
+                .satisfies(n -> {
+                    assertThat(n.owner()).isEqualTo("Tint[]");
+                    assertThat(n.packageName()).isEqualTo("com.forja.rn");
+                });
+    }
+
+    private static String plain(String id) {
+        return ".class public " + id + "\n.super Ljava/lang/Object;\n";
+    }
+
+    private static String signed(String signature) {
+        return "    .annotation system Ldalvik/annotation/Signature;\n        value = { \""
+                + signature
+                + "\" }\n    .end annotation\n";
     }
 
     @Test
