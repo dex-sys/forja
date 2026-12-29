@@ -1,6 +1,8 @@
 .shell {
   display: grid;
   grid-template-rows: auto auto 1fr auto;
+  /* The window's width, whatever is inside: a long name does not widen it (#196). */
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
 }

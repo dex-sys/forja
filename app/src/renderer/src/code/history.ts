@@ -17,9 +17,11 @@ export interface History<T> {
   readonly visits: readonly Visit<T>[];
   /** The visit on screen; -1 before the first. */
   readonly index: number;
+  /** Grows with each visit and step: with the visits at their limit, `index` stays (#196). */
+  readonly moves: number;
 }
 
-export const emptyHistory: History<never> = { visits: [], index: -1 };
+export const emptyHistory: History<never> = { visits: [], index: -1, moves: 0 };
 
 /**
  * The visits as the user leaves the current one: it keeps where they were, `here`, if that is
@@ -44,7 +46,7 @@ export function visit<T>(history: History<T>, here: Visit<T> | null, to: Visit<T
   const visits = leaving(history, here).slice(0, history.index + 1);
   visits.push(to);
   const visitsKept = visits.slice(-HISTORY_LIMIT);
-  return { visits: visitsKept, index: visitsKept.length - 1 };
+  return { visits: visitsKept, index: visitsKept.length - 1, moves: history.moves + 1 };
 }
 
 /** The visits with the places in changed code found anew (S3-01); see tabs' `renamed`. */
@@ -88,5 +90,8 @@ export function step<T>(
   const index = history.index + by;
   const to = history.visits[index];
   if (index < 0 || !to) return null;
-  return { history: { visits: leaving(history, here), index }, to };
+  return {
+    history: { visits: leaving(history, here), index, moves: history.moves + 1 },
+    to,
+  };
 }

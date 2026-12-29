@@ -10,6 +10,7 @@ import {
   StatusDot,
   StatusItem,
   StatusSpacer,
+  StatusText,
 } from './ui/StatusBar';
 
 export interface StatusBarProps {
@@ -42,15 +43,17 @@ export function StatusBar({
       {jadxVersion && <StatusItem>jadx {jadxVersion}</StatusItem>}
       {unsaved !== undefined && (
         <>
-          <StatusItem role="status">
+          <StatusItem role="status" long>
             <StatusDot tone="danger" />
-            {strings.shell.notSaved(unsaved)}
+            <StatusText>{strings.shell.notSaved(unsaved)}</StatusText>
           </StatusItem>
           <StatusAction onPress={onRetrySave}>{strings.shell.retrySave}</StatusAction>
         </>
       )}
       {/* Always there: a region that appears with its text is not announced. */}
-      <StatusItem role="status">{said}</StatusItem>
+      <StatusItem role="status" long>
+        <StatusText>{said}</StatusText>
+      </StatusItem>
       <StatusSpacer />
       <StatusItem>
         <Lock size={12} strokeWidth={1.8} aria-hidden="true" />

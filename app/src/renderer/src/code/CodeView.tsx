@@ -10,6 +10,7 @@ import { onCodeText } from '../ui/code-text';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import {
   codeState,
+  scrollTo,
   findMatchesField,
   setFindMatches,
   symbolAtCaret,
@@ -20,12 +21,15 @@ import {
   type SymbolRequest,
 } from './code-editor';
 import {
+  anchorOf,
   annotationAt,
   carry,
   declarationOf,
   type CodeSpot,
   type Definition,
+  type RevealedSpot,
   type ScrollSpot,
+  scrollLeftFor,
   type TraceSymbol,
   type UsageTarget,
   type ClassSymbol,
@@ -181,10 +185,7 @@ interface CodeViewProps {
    * `scroll`, the code is scrolled as it was (going back, S2-03).
    */
   /** `keep`: the same code with other names (S3-01): the caret and the scroll are carried. */
-  readonly reveal:
-    | { readonly from: number; readonly scroll?: ScrollSpot | undefined }
-    | 'keep'
-    | null;
+  readonly reveal: RevealedSpot | 'keep' | null;
   /** Rename what is at `pos` (S3-01); `rect` is where its name is on screen. */
   readonly onRename: (pos: number, rect: { readonly left: number; readonly bottom: number; readonly top: number }) => void;
   /** Given while the code is of before a rename: what needs its positions only says so. */
@@ -635,18 +636,20 @@ export function CodeView({
     // Read here and not when the new code was asked for: the user has gone on meanwhile.
     const was =
       reveal === 'keep' && old
-        ? { old, selection: current.state.selection.main, scroll: spotOf(current).scroll }
+        ? { old, selection: current.state.selection.main, spot: spotOf(current, old) }
         : null;
     if (!was) keep.current();
+    // Measured: the new state does not know it yet.
+    const wide = current.defaultCharacterWidth;
     current.setState(codeState(doc, actions.current));
     if (was) {
       const to = (pos: number) => Math.min(carry(was.old, doc, pos), current.state.doc.length);
+      const head = to(was.selection.head);
+      const { scroll, position } = was.spot;
+      const line = current.state.doc.lineAt(to(scroll.line)).from;
       current.dispatch({
-        selection: { anchor: to(was.selection.anchor), head: to(was.selection.head) },
-        effects: EditorView.scrollIntoView(current.state.doc.lineAt(to(was.scroll.line)).from, {
-          y: 'start',
-          yMargin: was.scroll.offset,
-        }),
+        selection: { anchor: to(was.selection.anchor), head },
+        effects: scrollTo(besideCaret(current, wide, { ...scroll, line }, position.column, head)),
       });
       // The note being written goes with its line.
       const open = writing.current;
@@ -668,12 +671,15 @@ export function CodeView({
     current.dispatch({
       selection: { anchor: at },
       effects: scroll
-        ? // The line that was at the top, as far up as it was (scrollIntoView puts the caret's
-          // top at yMargin from the view's top; see spot).
-          EditorView.scrollIntoView(Math.min(scroll.line, length), {
-            y: 'start',
-            yMargin: scroll.offset,
-          })
+        ? scrollTo(
+            besideCaret(
+              current,
+              wide,
+              { ...scroll, line: Math.min(scroll.line, length) },
+              place.column,
+              at,
+            ),
+          )
         : EditorView.scrollIntoView(at, { y: place ? 'center' : 'start' }),
     });
     applyFind(current, latest.current.find);
@@ -885,7 +891,7 @@ export function CodeView({
         const { from, to } = current.state.selection.main;
         return from !== to && matchAt(findMatches(current.state, spec), from, to) >= 0;
       },
-      spot: () => (view.current ? spotOf(view.current) : null),
+      spot: () => (view.current ? spotOf(view.current, inEditor.current) : null),
     }),
     [],
   );
@@ -1048,22 +1054,48 @@ export function CodeView({
   );
 }
 
+/**
+ * `scroll` with the caret, which was at `column` and is at `head` now, still in sight. `wide`: the
+ * width of a character.
+ */
+function besideCaret(
+  current: EditorView,
+  wide: number,
+  scroll: ScrollSpot,
+  column: number | undefined,
+  head: number,
+): ScrollSpot {
+  if (scroll.left === undefined || column === undefined) return scroll;
+  const { scrollDOM, contentDOM } = current;
+  const gutter =
+    contentDOM.getBoundingClientRect().left -
+    scrollDOM.getBoundingClientRect().left +
+    scrollDOM.scrollLeft;
+  const now = head - current.state.doc.lineAt(head).from;
+  const width = scrollDOM.clientWidth - gutter - wide;
+  return { ...scroll, left: scrollLeftFor(scroll.left, (column - 1) * wide, now * wide, width) };
+}
+
 /** Where the caret is and how the code is scrolled (S2-03). */
-function spotOf(current: EditorView) {
+function spotOf(current: EditorView, doc: CodeDocument | null) {
   // The height, in the document, at the top edge of the view.
   const top = current.scrollDOM.getBoundingClientRect().top - current.documentTop;
   const line = current.lineBlockAtHeight(Math.max(0, top));
-  // scrollIntoView places the caret's box, which starts below the line's top (the line is
-  // taller than the text): it is counted in, so the scroll comes back to the pixel.
-  const caretTop = current.coordsAtPos(line.from, 1)?.top;
-  const below = caretTop === undefined ? 0 : caretTop - (current.documentTop + line.top);
   const head = current.state.selection.main.head;
   const at = current.state.doc.lineAt(head);
+  const anchor = doc && anchorOf(doc, head);
+  const topAnchor = doc && anchorOf(doc, line.from);
   return {
     at: head,
     position: { line: at.number, column: head - at.from + 1 },
-    scroll: { line: line.from, offset: Math.min(0, line.top - top) + below },
+    scroll: {
+      line: line.from,
+      offset: line.top - top,
+      left: current.scrollDOM.scrollLeft,
+    },
     top: current.state.doc.lineAt(line.from).number,
+    ...(anchor && { anchor }),
+    ...(topAnchor && { topAnchor }),
   };
 }
 

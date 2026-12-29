@@ -44,6 +44,7 @@ import {
   type MethodSymbol,
   classAt,
   type ClassSymbol,
+  type ScrollSpot,
 } from './code-model';
 import { bookmarkGutter, noteMarks, type PlacedNote } from './code-marks';
 import { oddMarks } from './odd-marks';
@@ -914,12 +915,31 @@ export interface CodeDocument {
 /** The languages the editor reads. */
 export type DocumentLanguage = CodeViewKind | 'xml' | 'json' | 'plain';
 
+/** Scrolls the code to a place kept before (S2-03): `restoreScroll` does it. */
+export function scrollTo({ line, offset, left = 0 }: ScrollSpot) {
+  return EditorView.scrollIntoView(line, { y: 'start', yMargin: offset, x: 'start', xMargin: left });
+}
+
+/**
+ * Only `scrollTo` asks for the start of a line at the left: its margins are the scroll itself. By
+ * itself the editor brings the start of the line into sight, and what was to the right goes (#196).
+ */
+const restoreScroll = EditorView.scrollHandler.of((view, range, { x, xMargin, yMargin }) => {
+  if (x !== 'start') return false;
+  const { scrollDOM } = view;
+  const top = view.documentTop + view.lineBlockAt(range.head).top;
+  scrollDOM.scrollTop += top - scrollDOM.getBoundingClientRect().top - yMargin;
+  scrollDOM.scrollLeft = xMargin;
+  return true;
+});
+
 /** A read-only editor state for one class: a new one for every class opened. */
 export function codeState(doc: CodeDocument, actions: CodeActions): EditorState {
   return EditorState.create({
     doc: doc.code,
     extensions: [
       EditorState.readOnly.of(true),
+      restoreScroll,
       EditorView.updateListener.of((update) => {
         if (update.selectionSet) actions.caretMoved();
       }),

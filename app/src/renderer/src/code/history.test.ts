@@ -83,6 +83,15 @@ describe('history', () => {
     expect(h.index).toBe(HISTORY_LIMIT - 1);
   });
 
+  it('tells each move from the one before, also with the visits at their limit (#196)', () => {
+    let h: History<number> = emptyHistory;
+    for (let i = 0; i < HISTORY_LIMIT + 1; i++) h = visit(h, null, at(A, i));
+    const next = visit(h, null, at(B, 0));
+    expect([next.index, next.visits.length]).toEqual([h.index, h.visits.length]);
+    expect(next.moves).toBeGreaterThan(h.moves);
+    expect(step(next, null, -1)?.history.moves).toBeGreaterThan(next.moves);
+  });
+
   it('goes back to a graph with its new name (#163)', () => {
     const graph: GraphNode = {
       id: 'graph:1',

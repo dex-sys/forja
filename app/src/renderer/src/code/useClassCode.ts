@@ -67,6 +67,8 @@ export interface ClassCode {
   readonly retry: () => void;
   /** The code on screen is of before a rename, and the new one is on its way. */
   readonly refreshing: boolean;
+  /** The code on screen is of before a rename, whatever is on its way (#196). */
+  readonly outdated: boolean;
 }
 
 /** The classes whose code a rename changed; `n` counts the renames. */
@@ -95,6 +97,7 @@ export function useClassCode(
 ): ClassCode {
   const [shown, setShown] = useState<ShownCode | null>(null);
   const [request, setRequest] = useState({ node, view, target, number: 0, refresh: false });
+  const [outdated, setOutdated] = useState<ShownCode | null>(null);
   const [seenStale, setSeenStale] = useState(stale.n);
   const [slowRequest, setSlowRequest] = useState<number | null>(null);
   const { life } = useEngine();
@@ -107,6 +110,7 @@ export function useClassCode(
     // Smali and files keep the names of the APK.
     const pending = shown?.request !== request.number;
     const onScreen = shown && 'result' in shown && stale.classes.has(shown.result.classId);
+    if (onScreen && shown.view === 'java') setOutdated(shown);
     if (view === 'java' && node && node.kind !== 'file' && (pending || onScreen)) {
       // One on its way is asked again as it was.
       setRequest({ ...request, number: request.number + 1, refresh: !pending || request.refresh });
@@ -184,6 +188,7 @@ export function useClassCode(
     pending,
     slow: pending !== null && slowRequest === number,
     refreshing: pending !== null && refresh,
+    outdated: shown !== null && outdated === shown,
     retry: () => {
       setRequest((r) => ({ ...r, number: r.number + 1 }));
     },
