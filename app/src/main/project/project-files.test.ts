@@ -74,6 +74,7 @@ describe('ProjectFiles', () => {
     const away = await files.load(apk);
     expect(away.blocked).toBe('Its project, mine.forja.json, is not where it was.');
     expect(away.notice).toContain('Nothing you do is saved until');
+    expect(away.notice).toMatch(/^[ -~]+$/);
     for (const [content, why] of [
       ['{', 'cannot be used'],
       [serializeProject(project(OTHER)), 'is of another APK now'],

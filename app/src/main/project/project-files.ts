@@ -197,12 +197,13 @@ export class ProjectFiles {
         else if (another) why = 'is of another APK now';
         else if (parsed?.refused === 'newer') why = 'was made by a newer Forja';
         const blocked = `Its project, ${name}, ${why}.`;
-        const way = another ? '' : 'put that right and choose “Try again”, or ';
+        // Only ASCII: the window marks anything else in it, as the name may be made to deceive.
+        const way = another ? '' : 'put that right and choose "Try again", or ';
         // A new one here would take the link's place, and that project would not be found again:
         // its drive may only be away.
         return {
           ...blockedAt(path, fresh, blocked),
-          notice: `${blocked} Nothing you do is saved until you ${way}choose “Save project as…”.`,
+          notice: `${blocked} Nothing you do is saved until you ${way}choose "Save project as".`,
         };
       }
       case 'project': {
