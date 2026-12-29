@@ -1,0 +1,86 @@
+/* The console of the live session (S5-06). */
+.console {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+}
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: var(--size-tab);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-5);
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+@container (max-width: 600px) {
+  .head {
+    flex-wrap: wrap;
+  }
+}
+.title {
+  margin: 0;
+  color: var(--color-fg-strong);
+  font-size: var(--size-sm);
+  font-weight: var(--weight-medium);
+}
+.meta,
+.said {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-fg-muted);
+  font-size: var(--size-xs);
+}
+/* It gives way before the filters do. */
+.grow {
+  flex: 1 1 0;
+}
+.filter {
+  /* Before the count is cut. */
+  flex: 0 1000 180px;
+  min-width: 90px;
+}
+.pick {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 170px;
+  height: 26px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  color: var(--color-fg-default);
+  font-family: var(--font-ui);
+  font-size: var(--size-xs);
+}
+.pick:disabled {
+  color: var(--color-fg-muted);
+}
+.pick:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.saved {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-5);
+  border-bottom: 1px solid var(--color-line-subtle);
+  background: var(--color-bg-raised);
+  color: var(--color-fg-default);
+  font-size: var(--size-sm);
+}
+.savedText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.text {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}

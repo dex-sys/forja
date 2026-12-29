@@ -13,6 +13,7 @@ import {
   removeCopied,
   scriptsNotice,
   writeScript,
+  writeSession,
 } from './script-files';
 
 const OPEN = { folder: 0o777, file: 0o666 };
@@ -65,6 +66,25 @@ describe('the scripts of a project', () => {
       expect(made.file).toMatch(/-2\.js$/);
       expect(await readScript(folder, made.file)).toMatchObject({ text: '2' });
     }
+  });
+
+  it('have beside them what each session said, which git leaves out', async () => {
+    const one = await writeSession(folder, '2026-12-29 10.00.00', ['{"a":1}\n', '{"b":2}\n'], OPEN);
+    const two = await writeSession(folder, '2026-12-29 10.00.00', ['other'], OPEN);
+    expect(one).toBe(join(folder, 'sessions', '2026-12-29 10.00.00.jsonl'));
+    expect(two).toBe(join(folder, 'sessions', '2026-12-29 10.00.00-2.jsonl'));
+    expect(await fs.readFile(one, 'utf8')).toBe('{"a":1}\n{"b":2}\n');
+    expect(await fs.readFile(join(folder, '.gitignore'), 'utf8')).toBe(GITIGNORE);
+    expect(GITIGNORE).toContain('sessions/');
+  });
+
+  it('leave no session half written', async () => {
+    function* parts() {
+      yield 'one';
+      throw new Error('no more');
+    }
+    await expect(writeSession(folder, 'x', parts(), OPEN)).rejects.toThrow('no more');
+    expect(await list(join(folder, 'sessions'))).toEqual([]);
   });
 
   it('are only written over if nobody else did', async () => {

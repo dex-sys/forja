@@ -4,11 +4,15 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { strings } from '../strings';
 import { Button, IconButton } from '../ui/Button';
 import { cx, iconProps } from '../ui/cx';
+import { keysOf } from '../shortcuts/shortcuts';
+import { Shortcut } from '../ui/Kbd';
+import { Tooltip, TooltipTrigger } from '../ui/Tooltip';
 import { OddName } from '../ui/OddName';
 import { Switch } from '../ui/Switch';
 import { TextField } from '../ui/TextField';
 import { ScriptEditor, type ScriptEditorHandle } from './ScriptEditor';
 import { textOf, type ScriptItem, type ScriptsSnapshot, type ScriptsStore } from './scripts-store';
+import type { LoadState } from './live-view';
 import { fileOf, whyRefused } from './scripts-view';
 import styles from './Scripts.module.css';
 
@@ -23,11 +27,27 @@ interface ScriptViewProps {
   readonly onRename: (renaming: boolean) => void;
   /** The name is done with the keyboard: the focus was in it. */
   readonly onNamed: () => void;
+  /** How it is in the app; null: there is no session. */
+  readonly load: { readonly state: LoadState | null } | null;
+  readonly onLoad: () => void;
+  readonly onUnload: () => void;
   /** Esc in the editor. */
   readonly onLeave: () => void;
 }
 
-export function ScriptView({ editor, store, item, reveal, renaming, onRename, onNamed, onLeave }: ScriptViewProps) {
+export function ScriptView({
+  editor,
+  store,
+  item,
+  reveal,
+  renaming,
+  onRename,
+  onNamed,
+  load,
+  onLoad,
+  onUnload,
+  onLeave,
+}: ScriptViewProps) {
   const { state, draft, conflict, failed } = item;
   const { id, file } = state;
   const text = textOf(item);
@@ -80,6 +100,26 @@ export function ScriptView({ editor, store, item, reveal, renaming, onRename, on
         <IconButton label={s.remove} isDisabled={draft !== null && conflict} onPress={() => void store.remove(id)}>
           <Trash2 {...iconProps} />
         </IconButton>
+        {load?.state && (
+          <Button onPress={onUnload} isDisabled={load.state === 'busy'}>
+            {s.unload}
+          </Button>
+        )}
+        {load && !problem && (
+          <TooltipTrigger>
+            <Button
+              variant="primary"
+              onPress={onLoad}
+              isDisabled={load.state === 'busy' || conflict || !('approved' in state && state.approved)}
+            >
+              {load.state ? s.reload : s.load}
+            </Button>
+            <Tooltip>
+              {load.state ? s.reload : s.load}
+              <Shortcut keys={keysOf('runScript')} />
+            </Tooltip>
+          </TooltipTrigger>
+        )}
       </div>
       {conflict ? (
         <Conflict store={store} item={item} />

@@ -40,7 +40,15 @@ import { TableChannels } from '@shared/table';
 import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { CodeChannels, type UsagesSearch } from '@shared/code';
 import { NoteChannels } from '@shared/notes';
-import { FridaChannels, type FridaPanelState } from '@shared/frida';
+import {
+  FridaChannels,
+  type AttachHow,
+  type ConsoleBatch,
+  type FridaApps,
+  type FridaLive,
+  type FridaPanelState,
+  type SavedOutput,
+} from '@shared/frida';
 import { FlowChannels, type FlowAnswer, type FlowView } from '@shared/flow';
 import { TraceChannels, type TraceAnswer, type TraceExportAnswer } from '@shared/trace';
 import { SettingsChannels, type Settings, type SettingsView } from '@shared/settings';
@@ -260,6 +268,29 @@ const api = {
       subscribe(FridaChannels.stateChanged, (state) => {
         listener(state as FridaPanelState);
       }),
+    /** The live session (S5-06). `project`: the session of the project, for its scripts. */
+    apps: (device: string): Promise<FridaApps> =>
+      ipcRenderer.invoke(FridaChannels.apps, device) as Promise<FridaApps>,
+    live: (): Promise<FridaLive> => ipcRenderer.invoke(FridaChannels.live) as Promise<FridaLive>,
+    attach: (project: number, device: string, app: string, how: AttachHow): Promise<void> =>
+      ipcRenderer.invoke(FridaChannels.attach, project, device, app, how) as Promise<void>,
+    detach: (): Promise<void> => ipcRenderer.invoke(FridaChannels.detach) as Promise<void>,
+    load: (project: number, script: string): Promise<void> =>
+      ipcRenderer.invoke(FridaChannels.load, project, script) as Promise<void>,
+    unload: (script: string): Promise<void> =>
+      ipcRenderer.invoke(FridaChannels.unload, script) as Promise<void>,
+    onLive: (listener: (live: FridaLive) => void): (() => void) =>
+      subscribe(FridaChannels.liveChanged, (live) => {
+        listener(live as FridaLive);
+      }),
+    /** What the console does not have yet; `onOutput` says when there is something. */
+    output: (): Promise<ConsoleBatch> =>
+      ipcRenderer.invoke(FridaChannels.output) as Promise<ConsoleBatch>,
+    onOutput: (listener: () => void): (() => void) => subscribe(FridaChannels.outputReady, listener),
+    clear: (): Promise<void> => ipcRenderer.invoke(FridaChannels.clear) as Promise<void>,
+    save: (project: number): Promise<SavedOutput> =>
+      ipcRenderer.invoke(FridaChannels.save, project) as Promise<SavedOutput>,
+    showSaved: (): Promise<void> => ipcRenderer.invoke(FridaChannels.showSaved) as Promise<void>,
   },
   /** The Frida scripts of the project (S5-05). `null`: another project opened. */
   scripts: {

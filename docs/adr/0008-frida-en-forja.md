@@ -158,6 +158,30 @@ Con el puente que se reparte, Frida 17.31.1, sobre un proceso del PC y en el mis
 - **El fichero del gadget** se llama `gadget-android-arm64.so` también en un emulador `x86_64`: se mira por dentro para qué
   procesador es.
 
+## Lo que se ha probado (S5-06, 2026-12-29, en el emulador)
+
+Con Frida 17.31.1, con `frida-server` y sin él, sobre una app `debuggable`:
+
+- **Varios scripts con `Java` se estorban.** Cada uno cambia Android por dentro encima del anterior. Tal como lo hace
+  Frida, la app se cierra al abrirla con dos, al quitar uno que no sea el último, y al desconectarse. Forja lo evita:
+  - Al abrir una app, un solo script de Forja espera a que estén sus clases, y avisa a los demás.
+  - Ese script entra el primero y sale el último.
+  - Para quitar o recargar uno, salen antes los que entraron después, y vuelven a entrar. **Empiezan de cero**, y la
+    consola lo dice. El recargado queda el último: recargarlo otra vez no toca a los demás.
+- **Sin servidor no se puede esperar al arranque.** Frida para la app como un depurador, y nada de Java responde hasta que
+  sigue. Los scripts entran justo después, y la consola avisa de que pueden faltar los primeros pasos.
+- **Sin servidor, Frida a veces no llega a abrir la app** (también sin Forja). A los 30 s se dice que se abra en el móvil y
+  se conecte: eso ha ido bien siempre.
+- **La salida se guarda en el proceso principal,** hasta 100.000 líneas, y la ventana la va pidiendo a trozos. Así una
+  ráfaga no la para: con 6.000 mensajes a 1.000 por segundo no hubo ninguna tarea de más de 50 ms. Filtrar 100.000 líneas
+  sí tarda unos 80 ms.
+- **Cerrar la pestaña de Frida termina la sesión:** no queda nada en marcha que no se vea.
+
+**Límites de Frida que siguen ahí:** dos scripts que cambian el mismo método no se suman, y quitar un script justo cuando
+la app está dentro de un método que él cambia puede cerrarla.
+
+**Sin probar:** un móvil de verdad. Que se suelte el cable solo se ha simulado.
+
 ## Consecuencias
 
 - (+) Ni un MB más en el AppImage, y siempre la versión de Frida que el usuario usa fuera de Forja.

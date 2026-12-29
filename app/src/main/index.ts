@@ -1,5 +1,6 @@
 import { arch, homedir, release, totalmem, type } from 'node:os';
-import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import {
   app,
   BrowserWindow,
@@ -26,7 +27,7 @@ import { CallsChannels } from '@shared/calls';
 import { TableChannels } from '@shared/table';
 import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { FlowChannels } from '@shared/flow';
-import { FridaChannels } from '@shared/frida';
+import { FridaChannels, type SavedOutput } from '@shared/frida';
 import { NoteChannels } from '@shared/notes';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
 import { sameJadx, SettingsChannels, type SettingsView } from '@shared/settings';
@@ -41,6 +42,9 @@ import { Adb, findAdb } from './frida/adb';
 import { FridaBridge } from './frida/frida-bridge';
 import { FridaPanel } from './frida/frida-panel';
 import { gadgetFile } from './frida/gadget-file';
+import { messageOf } from './child';
+import { LiveSession } from './frida/live-session';
+import { parseAttachArgs, parseDeviceArgs } from './frida/args';
 import { fridaCommand } from './frida/locate';
 import { noArgs } from './ipc-guards';
 import { parseSettingsArgs, SettingsFile } from './settings';
@@ -216,22 +220,23 @@ const table = new StringsService({ engine: project.projectEngine, state: () => p
 const notes = new NotesService({ engine: project.projectEngine, state: () => project.state });
 
 // Frida and adb (S5-03): nothing of them runs until the panel is open (RNF-16).
-const frida = new FridaPanel({
-  bridge: new FridaBridge(
-    () =>
-      fridaCommand({
-        isPackaged: app.isPackaged,
-        appPath: app.getAppPath(),
-        resourcesPath: process.resourcesPath,
-        home: homedir(),
-        env: process.env,
-      }),
-    {
-      onLog: (line) => {
-        console.error(`[frida] ${line}`);
-      },
+const fridaBridge = new FridaBridge(
+  () =>
+    fridaCommand({
+      isPackaged: app.isPackaged,
+      appPath: app.getAppPath(),
+      resourcesPath: process.resourcesPath,
+      home: homedir(),
+      env: process.env,
+    }),
+  {
+    onLog: (line) => {
+      console.error(`[frida] ${line}`);
     },
-  ),
+  },
+);
+const frida = new FridaPanel({
+  bridge: fridaBridge,
   adb: () => new Adb(findAdb(process.env, homedir())),
   packageName: async () => {
     const summary = await project.projectEngine.request<ApkSummaryResult>(Methods.apkSummary);
@@ -496,6 +501,20 @@ const work = new ProjectWork({
   },
 });
 
+// The session in an app (S5-06): what it loads is asked for to the project each time.
+const live = new LiveSession({
+  bridge: fridaBridge,
+  apps: (device) => frida.apps(device),
+  scripts: (session) => work.scripts(session),
+});
+/** Nobody sees the panel any more: nothing of Frida is left running. */
+async function closeFrida(): Promise<void> {
+  live.close();
+  await frida.close();
+}
+/** The last output saved. */
+let savedOutput: string | undefined;
+
 // Another program may write the scripts while the window is beside it (S5-05).
 const scriptWatch = new ScriptWatch(() => {
   broadcast(ScriptChannels.changed);
@@ -570,12 +589,12 @@ function createWindow(): void {
 
   // A page that goes, or is loaded again, cannot close its panel.
   win.webContents.on('did-start-loading', () => {
-    void frida.close();
+    void closeFrida();
   });
 
   // Out of memory, say: without this the window stays blank, with everything else still running.
   win.webContents.on('render-process-gone', (_event, { reason }) => {
-    void frida.close();
+    void closeFrida();
     if (reason !== 'clean-exit' && !quitting) void recoverWindow(win, reason);
   });
 
@@ -689,9 +708,12 @@ handleFromApp(ScriptChannels.enable, appUrl, parseEnableArgs, (session, id, enab
 handleFromApp(ScriptChannels.approve, appUrl, parseScriptTextArgs, (session, id, text) =>
   work.approveScript(session, id, text),
 );
-handleFromApp(ScriptChannels.remove, appUrl, parseScriptArgs, (session, id) =>
-  work.removeScript(session, id),
-);
+handleFromApp(ScriptChannels.remove, appUrl, parseScriptArgs, async (session, id) => {
+  const answer = await work.removeScript(session, id);
+  // Nothing on screen could take it out of the app any more.
+  if (answer && 'script' in answer) void live.remove(id);
+  return answer;
+});
 handleFromApp(ScriptChannels.restore, appUrl, parseScriptArgs, (session, id) =>
   work.restoreScript(session, id),
 );
@@ -741,13 +763,53 @@ handleFromApp(FridaChannels.open, appUrl, noArgs, () => {
   frida.open();
 });
 handleFromApp(FridaChannels.close, appUrl, noArgs, () => {
-  void frida.close();
+  void closeFrida();
 });
 handleFromApp(FridaChannels.check, appUrl, noArgs, () => {
   frida.check();
 });
 frida.onState((state) => {
   broadcast(FridaChannels.stateChanged, state);
+});
+handleFromApp(FridaChannels.apps, appUrl, parseDeviceArgs, (device) => frida.appsAndOwn(device));
+handleFromApp(FridaChannels.live, appUrl, noArgs, () => live.live);
+handleFromApp(FridaChannels.attach, appUrl, parseAttachArgs, (session, device, id, how) =>
+  live.attach(session, device, id, how),
+);
+handleFromApp(FridaChannels.detach, appUrl, noArgs, () => live.detach());
+handleFromApp(FridaChannels.load, appUrl, parseScriptArgs, (session, id) => live.load(session, id));
+handleFromApp(FridaChannels.unload, appUrl, parseDeviceArgs, (id) => live.unload(id));
+handleFromApp(FridaChannels.output, appUrl, noArgs, () => live.take());
+handleFromApp(FridaChannels.clear, appUrl, noArgs, () => {
+  live.clear();
+});
+handleFromApp(FridaChannels.save, appUrl, parseScriptsArgs, async (session): Promise<SavedOutput> => {
+  const parts = live.saved();
+  if (!parts) return { failed: 'There is nothing to save.' };
+  // As a file can be called: 2026-12-29 14.28.31.
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString();
+  const name = local.slice(0, 19).replace('T', ' ').replaceAll(':', '.');
+  try {
+    const path = await work.saveSession(session, name, parts);
+    if (path === null) return { failed: 'Another project was opened.' };
+    savedOutput = path;
+    return { file: basename(path) };
+  } catch (e) {
+    return { failed: messageOf(e) };
+  }
+});
+handleFromApp(FridaChannels.showSaved, appUrl, noArgs, () => {
+  if (savedOutput === undefined) return;
+  // "Save as" takes it along.
+  const moved = join(work.scriptsFolder ?? '', 'sessions', basename(savedOutput));
+  shell.showItemInFolder(existsSync(savedOutput) ? savedOutput : moved);
+});
+live.onLive((state) => {
+  broadcast(FridaChannels.liveChanged, state);
+});
+live.onOutput(() => {
+  broadcast(FridaChannels.outputReady);
 });
 handleFromApp(TraceChannels.start, appUrl, parseTraceStartArgs, (classId, nodeId, start) =>
   trace.start(classId, nodeId, start),
@@ -862,7 +924,7 @@ app.on('before-quit', (event) => {
         if (mainWindow?.webContents.isCrashed()) void recoverWindow(mainWindow, 'crashed');
         return;
       }
-      await Promise.all([engine.stop(), frida.close(), settings.settled()]).finally(() => {
+      await Promise.all([engine.stop(), closeFrida(), settings.settled()]).finally(() => {
         engineStopped = true;
         app.quit();
       });

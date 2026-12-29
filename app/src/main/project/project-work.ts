@@ -64,6 +64,7 @@ import {
   scriptsNotice,
   writeAgain,
   writeScript,
+  writeSession,
 } from './script-files';
 import type { ApprovedScripts } from './approved-scripts';
 
@@ -411,6 +412,22 @@ export class ProjectWork {
     const { files } = this.#deps;
     if (files.isOwn(path)) await fs.mkdir(files.dir, { recursive: true, mode: 0o700 });
     return { folder: folderOf(path), modes: files.modesFor(path) };
+  }
+
+  /** What a Frida session said, beside the project; null if that one is gone. Rejects with why. */
+  saveSession(session: number, name: string, parts: Iterable<string>): Promise<string | null> {
+    return this.#filed(async () => {
+      const now = this.#current;
+      if (now?.session !== session) return null;
+      const { path, blocked } = now.saver;
+      if (blocked !== undefined) throw new Error(blocked);
+      try {
+        const { folder, modes } = await this.#scriptsFolder(path);
+        return await writeSession(folder, name, parts, modes);
+      } catch (e) {
+        throw new Error(scriptReason(e), { cause: e });
+      }
+    });
   }
 
   /** What `run` does with one script of the project of `session`, one at a time. */

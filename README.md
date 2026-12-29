@@ -19,7 +19,7 @@ Electron cuidada:
 - **Lector:** árbol de clases, Java decompilado con resaltado semántico, ir a definición,
   usos (xrefs), búsqueda global, smali y recursos (AndroidManifest, strings).
 - **Workbench de ingeniería inversa:** renombrar con persistencia, proyectos, marcadores,
-  notas, "copiar como hook de Frida" y los scripts de Frida del proyecto.
+  notas, "copiar como hook de Frida" y los scripts de Frida del proyecto, que se cargan y recargan en la app abierta.
 
 No reimplementa ningún descompilador: todo el análisis lo hace jadx.
 

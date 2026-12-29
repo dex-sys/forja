@@ -14,6 +14,10 @@ export interface FakePhone {
   readonly programs?: readonly string[];
   readonly debuggable?: boolean;
   readonly props?: readonly string[];
+  /** The bridge says of it what the test puts here: without its app, the session ends. */
+  readonly apps?: readonly { readonly id: string; readonly name: string; readonly pid: number }[];
+  /** Nobody ever gets into its apps. */
+  readonly stuck?: boolean;
 }
 export const PIXEL: FakePhone = {
   id: '0A1B2C3D',
@@ -69,12 +73,12 @@ export async function violations(page: Page): Promise<string[]> {
   if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axeSource());
   return page.evaluate(async () => {
     const { axe } = window as unknown as {
-      axe: { run(context: Element, options: object): Promise<{ violations: { id: string }[] }> };
+      axe: { run(context: Element, options: object): Promise<{ violations: { id: string; nodes: { target: unknown }[] }[] }> };
     };
     const found = await axe.run(document.querySelector('section[aria-label="Frida"]') ?? document.body, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
       preload: false,
     });
-    return found.violations.map((v) => v.id);
+    return found.violations.map((v) => `${v.id} ${JSON.stringify(v.nodes.map((n) => n.target))}`);
   });
 }

@@ -13,6 +13,7 @@ import { messageOf, printable, settlesWithin } from '../child';
 import { lineSplitter } from './lines';
 import { type FridaCommand, FridaUnavailableError } from './locate';
 import {
+  parseAgain,
   parseApps,
   parseDeviceInfo,
   parseDevices,
@@ -170,8 +171,10 @@ export class FridaBridge {
     return parsePid(await this.#join('spawn', session, { session, device, app }, signal));
   }
 
-  async resume(session: number): Promise<void> {
-    await this.#request('resume', { session });
+  /** Says whether it had to go on before all its scripts were there: Frida cannot wait without a server. */
+  async resume(session: number): Promise<boolean> {
+    const said = await this.#request('resume', { session });
+    return typeof said === 'object' && said !== null && 'late' in said && said.late === true;
   }
 
   async detach(session: number): Promise<void> {
@@ -180,7 +183,8 @@ export class FridaBridge {
 
   /**
    * Loads a script, or a new version of it: the one with the same number is taken away first, and
-   * only if the new one can be read. Rejects with the line when it cannot.
+   * only if the new one can be read. Rejects with the line when it cannot. Gives the numbers of the
+   * others that had to be loaded again: those that use Java only come out in order.
    */
   async load(
     session: number,
@@ -188,12 +192,13 @@ export class FridaBridge {
     name: string,
     source: string,
     signal?: AbortSignal,
-  ): Promise<void> {
-    await this.#request('load', { session, script, name, source }, signal);
+  ): Promise<number[]> {
+    return parseAgain(await this.#request('load', { session, script, name, source }, signal));
   }
 
-  async unload(session: number, script: number): Promise<void> {
-    await this.#request('unload', { session, script });
+  /** Gives the numbers of the others that had to be loaded again. */
+  async unload(session: number, script: number): Promise<number[]> {
+    return parseAgain(await this.#request('unload', { session, script }));
   }
 
   /** One given up may have joined the app all the same, just before: it is left. */

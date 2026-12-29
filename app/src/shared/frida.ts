@@ -95,7 +95,9 @@ export type FridaEvent =
       readonly crash: string | null;
     }
   /** A script that did not answer was cut short, to put a new version in its place. */
-  | { readonly kind: 'interrupted'; readonly session: number; readonly script: number };
+  | { readonly kind: 'interrupted'; readonly session: number; readonly script: number }
+  /** One that was taken out to change another, and did not come back. */
+  | { readonly kind: 'lost'; readonly session: number; readonly script: number; readonly why: string };
 
 export const FridaChannels = {
   state: 'frida:state',
@@ -103,7 +105,22 @@ export const FridaChannels = {
   close: 'frida:close',
   check: 'frida:check',
   stateChanged: 'frida:state-changed',
+  apps: 'frida:apps',
+  live: 'frida:live',
+  attach: 'frida:attach',
+  detach: 'frida:detach',
+  load: 'frida:load',
+  unload: 'frida:unload',
+  liveChanged: 'frida:live-changed',
+  output: 'frida:output',
+  outputReady: 'frida:output-ready',
+  clear: 'frida:clear',
+  save: 'frida:save',
+  showSaved: 'frida:show-saved',
 } as const;
+
+/** What Frida's gadget calls itself among the apps. */
+export const GADGET = 're.frida.Gadget';
 
 /** The open APK's app, where there is nothing of Frida running. */
 export interface FridaTarget {
@@ -149,3 +166,74 @@ export interface FridaPanelState {
   /** Looking at the devices now: what is shown may change. */
   readonly checking: boolean;
 }
+
+/** `own`: the package of the open APK. */
+export interface FridaApps {
+  readonly apps: readonly FridaApp[];
+  readonly own: string | null;
+}
+
+/** `any`: the app that is running, or else opened. */
+export type AttachHow = 'attach' | 'open' | 'any';
+export const ATTACH_HOWS: readonly AttachHow[] = ['attach', 'open', 'any'];
+
+/** Why a session ended without being asked to. */
+export type EndReason = 'closed' | 'crashed' | 'unplugged' | 'server' | 'replaced' | 'frida' | 'unknown';
+
+interface OfApp {
+  /** Its id for adb and Frida. */
+  readonly device: string;
+  readonly app: string;
+}
+
+/** The live session (S5-06): one at a time. */
+export type LiveState =
+  | { readonly state: 'none' }
+  | (OfApp & { readonly state: 'joining' })
+  | (OfApp & { readonly state: 'attached'; readonly pid: number })
+  | (OfApp & { readonly state: 'ended'; readonly why: EndReason })
+  | (OfApp & { readonly state: 'failed'; readonly message: string });
+
+/** A script in the app. `stamp`: of its file when it was read to load it. */
+export interface LoadedScript {
+  readonly id: string;
+  readonly stamp: { readonly mtimeMs: number; readonly size: number };
+  /** Going in, or out. */
+  readonly busy: boolean;
+}
+
+export interface FridaLive {
+  readonly session: LiveState;
+  readonly loaded: readonly LoadedScript[];
+}
+
+/** `note`: Forja says it, not a script. */
+export type ConsoleLevel = LogLevel | 'note';
+
+export interface ConsoleLine {
+  /** When Forja had it, in ms. */
+  readonly at: number;
+  readonly level: ConsoleLevel;
+  /** Whose it is, with the name it had when it was loaded. */
+  readonly script: { readonly id: string; readonly file: string } | null;
+  /** Hostile (RNF-18). */
+  readonly text: string;
+  /** How much of the text is left out here; it is whole in what is saved. */
+  readonly more: number;
+  /** In the script; null when it is not known. */
+  readonly line: number | null;
+  readonly column: number | null;
+}
+
+/** How many lines of console are kept (ADR-0008); the oldest go first. */
+export const MAX_CONSOLE_LINES = 100_000;
+
+export interface ConsoleBatch {
+  readonly lines: readonly ConsoleLine[];
+  /** Lines that went before the window took them. */
+  readonly lost: number;
+  /** There are more to ask for already. */
+  readonly more: boolean;
+}
+
+export type SavedOutput = { readonly file: string } | { readonly failed: string };

@@ -135,6 +135,11 @@ export class ScriptsStore {
     void this.refresh();
   }
 
+  /** The session of the project it is of, which main knows it by. */
+  get session(): number {
+    return this.#session;
+  }
+
   /** Something typed waits for the list to be read. */
   get inherits(): boolean {
     return this.#inherited.size > 0;
@@ -311,6 +316,20 @@ export class ScriptsStore {
     const start = this.#starts.get(id) ?? (item && textOf(item)) ?? '';
     this.#starts.delete(id);
     return start;
+  }
+
+  /** To a place of a script, as the console gives it: a line, from 1, and a column. */
+  goTo(id: string, line: number, column: number | null): void {
+    const item = this.item(id);
+    const text = item && textOf(item);
+    if (text == null) return;
+    this.choose(id);
+    // It may have changed since it was loaded.
+    const lines = plain(text).split('\n');
+    const before = lines.slice(0, Math.min(line, lines.length) - 1);
+    const at = before.reduce((sum, l) => sum + l.length + 1, 0);
+    const wanted = lines[before.length] ?? '';
+    this.#set({ reveal: { id, at: at + Math.min((column ?? 1) - 1, wanted.length) } });
   }
 
   /** The caret is there. */

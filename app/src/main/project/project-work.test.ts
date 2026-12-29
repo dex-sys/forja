@@ -1623,11 +1623,24 @@ describe('ProjectWork', () => {
       const { work, dialogs } = setup();
       await work.openPath(apk);
       await add(work, 'a.js');
-      await mkdir(join(folder(auto()), 'sessions'));
-      await writeFile(join(folder(auto()), 'sessions', 's.jsonl'), 'said');
+      await writeFile(join(folder(auto()), 'mine.txt'), 'mine');
       dialogs.saveAs.mockResolvedValue(join(dir, 'one.forja.json'));
       await work.saveAs();
-      expect(await readFile(join(`${folder(auto())}.kept`, 'sessions', 's.jsonl'), 'utf8')).toBe('said');
+      expect(await readFile(join(`${folder(auto())}.kept`, 'mine.txt'), 'utf8')).toBe('mine');
+    });
+
+    it('takes along what the sessions said too', async () => {
+      const { work, dialogs } = setup();
+      await work.openPath(apk);
+      const session = (await work.work())?.session ?? 0;
+      expect(await work.saveSession(session + 1, 's', ['other'])).toBeNull();
+      expect(await work.saveSession(session, 's', ['said'])).toBe(join(folder(auto()), 'sessions', 's.jsonl'));
+      const path = join(dir, 'one.forja.json');
+      dialogs.saveAs.mockResolvedValue(path);
+      await work.saveAs();
+      expect(await readFile(join(folder(path), 'sessions', 's.jsonl'), 'utf8')).toBe('said');
+      expect(await there(folder(auto()))).toBe(false);
+      expect(await there(`${folder(auto())}.kept`)).toBe(false);
     });
 
     it('puts aside, with its folder, the project that "Save as" writes over', async () => {

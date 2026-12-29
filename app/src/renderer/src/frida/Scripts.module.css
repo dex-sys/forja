@@ -96,6 +96,9 @@
 .tag[data-warn] {
   color: var(--syntax-jadx-warning);
 }
+.tag[data-in] {
+  color: var(--color-success);
+}
 .deleted {
   display: flex;
   align-items: center;
@@ -116,9 +119,10 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
   min-height: 38px;
-  padding: 0 var(--space-3) 0 var(--space-5);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-5);
   border-bottom: 1px solid var(--color-line-subtle);
 }
 .name {

@@ -132,6 +132,8 @@ export const MENUS: readonly MenuSpec[] = [
 
 /** The shortcuts with no item of their own, and why. */
 export const NOT_IN_MENU: Partial<Record<ShortcutId, string>> = {
+  runScript: 'a button of the script on screen, in the Frida tab',
+  consolePlace: 'a key of the Frida console',
   cancelOpen: 'the Cancel button of the opening screen, the only thing on it',
   goToChoose: 'a key inside the Go to box',
   goToOpen: 'a key inside the Go to box',
