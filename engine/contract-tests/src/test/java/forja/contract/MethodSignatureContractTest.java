@@ -26,6 +26,7 @@ class MethodSignatureContractTest {
     private static final String C = "Lcom/forja/sig/Outer;";
     private static final String INNER = "Lcom/forja/sig/Outer$Inner$Deep;";
     private static final String ODD = "Lcom/forja/sig/Cl\u00e1se;";
+    private static final String LIST = "(Ljava/util/List<Ljava/util/Map<TK;[I>;>;)V";
     private static JadxProject project;
 
     @TempDir static Path dir;
@@ -53,6 +54,12 @@ class MethodSignatureContractTest {
                                                     + " \">(TT;)V\" }\n"
                                                     + "    .end annotation\n"
                                                     + "    .registers"),
+                                generic("<init>(Ljava/lang/String;ILjava/util/List;)V", LIST),
+                                generic("<init>(Ljava/util/List;I)V", LIST.replace(")", "I)")),
+                                generic("<init>(JJ)V", "nonsense"),
+                                empty("public static", "$one(I)V"),
+                                empty("public static", "$two(I)V"),
+                                empty("public static", "_$two(I)V"),
                                 empty("static constructor", "<clinit>()V"),
                                 ".method public native fast(I)J\n.end method\n",
                                 empty("public", "over(I)V"),
@@ -88,6 +95,16 @@ class MethodSignatureContractTest {
                 + "\n    .registers 24\n    const/4 v0, 0\n    "
                 + ending(signature.substring(signature.lastIndexOf(')') + 1))
                 + "\n.end method\n";
+    }
+
+    /** A constructor whose class file says {@code signature}. */
+    private static String generic(String constructor, String signature) {
+        return empty("public constructor", constructor)
+                .replace(
+                        "    .registers",
+                        "    .annotation system Ldalvik/annotation/Signature;\n        value = { \""
+                                + signature
+                                + "\" }\n    .end annotation\n    .registers");
     }
 
     private static String ending(String returns) {
@@ -163,6 +180,29 @@ class MethodSignatureContractTest {
         assertThat(fast.isNative()).isTrue();
         assertThat(fast.returns()).isEqualTo("long");
         assertThat(of(ODD + "->d\u00f3()V").isAbstract()).isTrue();
+    }
+
+    /** Frida reads the generic signature, where the ones the compiler adds are not. */
+    @Test
+    void aConstructorWhoseSignatureHidesParameters() {
+        assertThat(of(C + "-><init>(Ljava/lang/String;ILjava/util/List;)V").hiddenParams())
+                .isTrue();
+        assertThat(of(C + "-><init>(JJ)V").hiddenParams()).isTrue();
+        assertThat(of(C + "-><init>(Ljava/util/List;I)V").hiddenParams()).isFalse();
+        assertThat(of(C + "-><init>(Ljava/lang/Number;)V").hiddenParams()).isFalse();
+        assertThat(of(C + "-><init>(I)V").hiddenParams()).isFalse();
+    }
+
+    /** Frida keeps {@code $two} as {@code _$two}. */
+    @Test
+    void aDollarNameCountsWithTheOneFridaMixesItWith() {
+        assertThat(of(C + "->$one(I)V").sameParams()).isFalse();
+        for (String name : new String[] {"$two", "_$two"}) {
+            var s = of(C + "->" + name + "(I)V");
+            assertThat(s.name()).isEqualTo(name);
+            assertThat(s.overloads()).isEqualTo(2);
+            assertThat(s.sameParams()).isTrue();
+        }
     }
 
     @Test

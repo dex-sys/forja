@@ -566,8 +566,47 @@ export function externalCallAt(
   return null;
 }
 
-/** `invoke-virtual {v0, p1}, Ljava/lang/String;->concat(`: what a smali line calls. */
-const SMALI_CALL = /^\s*invoke-\S+ \{[^}]*\}, [^\s"]+?->([^\s("]+)\(/;
+/** `new a.B(` and `new a.B<C>(`: with the class's name, and what comes before it. */
+const CONSTRUCTION =
+  /(?<![\w$.\u0080-\uffff])(new\s+(?:[\w$\u0080-\uffff]+\.)*)([\w$\u0080-\uffff]+)(?:<[^;(){}]{0,2000}>)?\(/g;
+
+/** `a.B::new`, a constructor named without calling it. */
+const CONSTRUCTOR_REFERENCE =
+  /(?<![\w$.\u0080-\uffff])((?:[\w$\u0080-\uffff]+\.)*)([\w$\u0080-\uffff]+)::new(?![\w$\u0080-\uffff])/g;
+
+/**
+ * The `new Name(…)` or `Name::new` whose class is at `pos`, its package and outer classes included: a
+ * constructor, whether the class is of the APK or not. Not in a comment or a literal. `word` is where
+ * all of it starts: the `new`, or the name.
+ */
+export function constructionAt(
+  code: string,
+  pos: number,
+): { readonly word: number; readonly start: number; readonly end: number; readonly name: string } | null {
+  const from = startOfLine(code, pos);
+  const to = code.indexOf('\n', pos);
+  const line = code.slice(from, to < 0 ? undefined : to);
+  for (const found of [...line.matchAll(CONSTRUCTION), ...line.matchAll(CONSTRUCTOR_REFERENCE)]) {
+    const [, before = '', name = ''] = found;
+    const word = from + found.index;
+    const start = word + before.length;
+    const end = start + name.length;
+    if (word > pos || pos > end || pos < word + (/^new\s+/.exec(before)?.[0].length ?? 0)) {
+      continue;
+    }
+    for (const { 0: token, index } of code.matchAll(JAVA_TOKENS)) {
+      if (index > word) return null; // inside the comment or literal before
+      if (index === word) return /^["'/]/.test(token) ? null : { word, start, end, name };
+    }
+  }
+  return null;
+}
+
+/**
+ * `invoke-virtual {v0, p1}, Ljava/lang/String;->concat(`: what a smali line calls. A name with spaces
+ * is between backticks.
+ */
+const SMALI_CALL = /^\s*invoke-\S+ \{[^}]*\}, (?:`[^`]*`|[^\s"`])+?->(?:`([^`]+)`|([^\s("`]+))\(/;
 
 /** The same in smali: the name in an `invoke` line, where the code does not annotate it. */
 export function externalSmaliCallAt(
@@ -577,9 +616,10 @@ export function externalSmaliCallAt(
   const from = startOfLine(code, pos);
   const to = code.indexOf('\n', pos);
   const found = SMALI_CALL.exec(code.slice(from, to < 0 ? undefined : to));
-  const name = found?.[1];
+  const quoted = found?.[1];
+  const name = quoted ?? found?.[2];
   if (!found || name === undefined) return null;
-  const end = from + found[0].length - 1;
+  const end = from + found[0].length - (quoted === undefined ? 1 : 2);
   const start = end - name.length;
   return pos >= start && pos <= end ? { start, end, name } : null;
 }

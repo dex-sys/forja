@@ -4,15 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.android.tools.smali.smali.Smali;
+import com.android.tools.smali.smali.SmaliOptions;
 import forja.adapter.JadxProject;
+import forja.adapter.OpenListener;
 import forja.adapter.UnknownNodeException;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.CodeAnnotation;
 import forja.protocol.NodeKind;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -131,6 +138,57 @@ class ClassSmaliContractTest {
                 expected = id.substring(arrow + 2, id.indexOf(':', arrow));
             }
             assertThat(text(r, a)).as("%s in %s", id, classId).isEqualTo(expected);
+        }
+    }
+
+    /** Dex 040 allows them, and smali writes them between backticks. */
+    @Test
+    void namesWithSpacesAreFound(@TempDir Path dir) throws Exception {
+        String odd = "Lcom/forja\u00a0x/A\u2003B;";
+        String quoted = "Lcom/`forja\u00a0x`/`A\u2003B`;";
+        Path smali =
+                Files.writeString(
+                        dir.resolve("Odd.smali"),
+                        String.join(
+                                "\n",
+                                ".class public " + quoted,
+                                ".super Ljava/lang/Object;",
+                                ".field public static `a field`:" + quoted,
+                                ".method public static `not run`([" + quoted + "I)V",
+                                "    .registers 3",
+                                "    sget-object v0, " + quoted + "->`a field`:" + quoted,
+                                "    invoke-static {p0, p1}, "
+                                        + quoted
+                                        + "->`not run`(["
+                                        + quoted
+                                        + "I)V",
+                                "    return-void",
+                                ".end method",
+                                ""));
+        Path dex = dir.resolve("classes.dex");
+        var options = new SmaliOptions();
+        options.apiLevel = 30;
+        options.outputDexFile = dex.toString();
+        assertThat(Smali.assemble(options, List.of(smali.toString()))).isTrue();
+        try (var p =
+                JadxProject.open(List.of(dex), JadxProject.Options.defaults(), OpenListener.NONE)) {
+            var r = p.classSmali(odd);
+            String run = odd + "->not run([" + odd + "I)V";
+            String field = odd + "->a field:" + odd;
+            assertThat(r.annotations())
+                    .extracting(CodeAnnotation::nodeId, a -> text(r, a), a -> a.declaration())
+                    .containsExactly(
+                            tuple(odd, quoted, true),
+                            tuple(field, "a field", true),
+                            tuple(odd, quoted, false),
+                            tuple(run, "not run", true),
+                            tuple(odd, quoted, false),
+                            tuple(odd, quoted, false),
+                            tuple(field, "a field", false),
+                            tuple(odd, quoted, false),
+                            tuple(odd, quoted, false),
+                            tuple(run, "not run", false),
+                            tuple(odd, quoted, false));
         }
     }
 

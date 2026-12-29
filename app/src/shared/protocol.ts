@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 27 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 28 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -999,6 +999,8 @@ export interface MethodSignatureResult {
   readonly isStaticInit: boolean;
   /** Its class file says generic types (`T`), which Frida may read instead of the erased ones. */
   readonly isGeneric: boolean;
+  /** A constructor whose generic signature, which Frida reads, leaves out some of its parameters. */
+  readonly hiddenParams: boolean;
   /** How many methods of that name the class declares. */
   readonly overloads: number;
   /** Another has the same parameters: `.overload` cannot tell them apart. */

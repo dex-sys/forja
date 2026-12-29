@@ -36,6 +36,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   reintentar en una tabla, cerrar un aviso o agotar Undo y Redo en un grafo. Y un lector de pantalla oye el principio y
   el final de una búsqueda en vez de cada clase, y que el filtro del árbol no encuentra nada (#198).
 - En la paleta de comandos, RePág y AvPág avanzan una página en vez de saltar al principio o al final (#168).
+- "Copy as Frida hook" ya no copia scripts que no cargan o que son de otro método (#199): funciona con los métodos que
+  empiezan por `$` y con los nombres con espacios del smali, y sobre `new Foo(…)`, o en un constructor cuyos parámetros
+  Frida no lee bien, dice por qué no se puede. El script escribe también
+  el contenido de una lista, que salía como `[object Object]`. El grafo de llamadas tampoco abre ya el del método de alrededor sobre
+  `new Foo(…)`.
 
 ## [0.4.0] - 2026-12-28
 
