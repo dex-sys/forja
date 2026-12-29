@@ -5,6 +5,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [0.4.1] - 2026-12-29
+
+Quinta versión (Sprint 5): solo arreglos. Lo que ya hacía Forja lo hace mejor con ficheros dañados, nombres larguísimos,
+clases enormes y con el teclado.
+
 ### Corregido
 - Un APK o un proyecto dañados o hechos a propósito tienen menos por donde molestar (#190): un nombre enorme en la tabla
   de recursos ya no impide abrir el APK, un proyecto con millones de entradas se rechaza en vez de parar la ventana, lo

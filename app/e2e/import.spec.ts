@@ -141,6 +141,33 @@ test('names and comments of jadx-gui go in, and what does not is said', async ({
   await screen(page, '39-menu');
 });
 
+test('what jadx-gui 1.5.7 saved goes in whole', async ({ launch }) => {
+  const { app, page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  await expect(code(page, 'Greeter.java')).toContainText('count');
+  // Saved by jadx-gui itself, on the fixture APK; only its cacheDir is changed.
+  await answerOpenDialog(app, join(__dirname, 'fixtures', 'jadx-gui-1.5.7.jadx'));
+  await answerMessages(app, [IMPORT]);
+  await importFromMenu(page);
+  await expect.poll(async () => (await askedOf(app)).length).toBe(1);
+  expect((await askedOf(app))[0]).toMatchObject({
+    message: 'Import 3 names and 2 notes?',
+    detail: 'The APK is opened again. Ctrl+Z cannot undo this.',
+  });
+  const editor = code(page, 'Welcomer.java');
+  await expect(editor).toContainText('class Welcomer', { timeout: 60_000 });
+  await expect(editor).toContainText('int greetings');
+  await expect(editor).toContainText('greet(String who)');
+  const line = (text: string) =>
+    codeRegion(page)
+      .locator('.cm-line')
+      .filter({ has: page.locator('.cm-note', { hasText: text }) });
+  await expect(line('the brand')).toContainText('String brand()');
+  await expect(line('glued here')).toContainText('concat(who)');
+  await screen(page, '39-real');
+});
+
 test('opening one says how to import it', async ({ launch }) => {
   const forja = await launch();
   const { app, page } = forja;

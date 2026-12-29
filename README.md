@@ -6,7 +6,7 @@
 pensado para leer y navegar cómodamente y para usarse con el teclado.** 100 % local, sin red y
 sin telemetría.
 
-> **Estado:** cuarta versión, [v0.4.0](https://github.com/dex-sys/forja/releases/tag/v0.4.0): además de leer y navegar
+> **Estado:** quinta versión, [v0.4.1](https://github.com/dex-sys/forja/releases/tag/v0.4.1), de arreglos: además de leer y navegar
 > el código, rastrear un dato y ver grafos de flujo y de llamadas, se renombra, se importan los nombres y comentarios de
 > jadx-gui y hay ajustes, resumen del APK y paleta de comandos. Es una versión intermedia antes de la 1.0.0. La imagen de
 > arriba es la **maqueta aprobada** del design system, no una captura.
@@ -25,7 +25,7 @@ No reimplementa ningún descompilador: todo el análisis lo hace jadx.
 
 ## Descargar y ejecutar
 
-Para Linux x86_64 (se prueba en Debian 13). Cada [release](https://github.com/dex-sys/forja/releases)
+Para Linux x86_64 (se prueba en Debian 13; el `.deb` se ha probado también en Ubuntu 24.04). Cada [release](https://github.com/dex-sys/forja/releases)
 publica un paquete `.deb`, el AppImage, `SHA256SUMS` y una atestación de procedencia de GitHub.
 No hace falta tener Java: los dos llevan el suyo. El `.deb` existe desde la 0.3.0.
 
@@ -52,10 +52,10 @@ actualizas la distribución desde una versión anterior, se crea al llegar el Ap
 # Integridad: el fichero es el publicado…
 sha256sum --ignore-missing -c SHA256SUMS
 # …y lo compiló el workflow de release de este repositorio, a partir de su código.
-gh attestation verify Forja-0.4.0-x86_64.AppImage --repo dex-sys/forja
+gh attestation verify Forja-0.4.1-x86_64.AppImage --repo dex-sys/forja
 
-chmod +x Forja-0.4.0-x86_64.AppImage
-./Forja-0.4.0-x86_64.AppImage              # o, con un fichero: ./Forja-…AppImage app.apk
+chmod +x Forja-0.4.1-x86_64.AppImage
+./Forja-0.4.1-x86_64.AppImage              # o, con un fichero: ./Forja-…AppImage app.apk
 ```
 
 `gh attestation` necesita GitHub CLI 2.49 o posterior, y Debian 13 trae la 2.46: instala la del

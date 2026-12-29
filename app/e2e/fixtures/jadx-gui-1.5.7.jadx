@@ -1,0 +1,85 @@
+{
+  "projectVersion": 2,
+  "files": [
+    "forja-fixtures.apk"
+  ],
+  "treeExpansionsV2": [],
+  "codeData": {
+    "comments": [
+      {
+        "nodeRef": {
+          "refType": "METHOD",
+          "declClass": "com.forja.demo.Greeter",
+          "shortId": "brand()Ljava/lang/String;"
+        },
+        "comment": "the brand",
+        "style": "LINE"
+      },
+      {
+        "nodeRef": {
+          "refType": "METHOD",
+          "declClass": "com.forja.demo.Greeter",
+          "shortId": "greet(Ljava/lang/String;)Ljava/lang/String;"
+        },
+        "codeRef": {
+          "attachType": "INSN",
+          "index": 12
+        },
+        "comment": ";glued here",
+        "style": "LINE"
+      }
+    ],
+    "renames": [
+      {
+        "nodeRef": {
+          "refType": "CLASS",
+          "declClass": "com.forja.demo.Greeter"
+        },
+        "newName": "Welcomer"
+      },
+      {
+        "nodeRef": {
+          "refType": "FIELD",
+          "declClass": "com.forja.demo.Greeter",
+          "shortId": "count:I"
+        },
+        "newName": "greetings"
+      },
+      {
+        "nodeRef": {
+          "refType": "METHOD",
+          "declClass": "com.forja.demo.Greeter",
+          "shortId": "greet(Ljava/lang/String;)Ljava/lang/String;"
+        },
+        "codeRef": {
+          "attachType": "VAR",
+          "index": 131072
+        },
+        "newName": "who"
+      }
+    ]
+  },
+  "openTabs": [
+    {
+      "type": "class",
+      "tabPath": "com.forja.demo.Greeter",
+      "subPath": "0",
+      "caret": 138,
+      "view": {
+        "x": 0,
+        "y": 0
+      },
+      "active": true,
+      "pinned": false,
+      "bookmarked": false,
+      "hidden": false,
+      "previewTab": false
+    }
+  ],
+  "cacheDir": "/users/ana/cache/jadx/projects/forja-fixtures",
+  "enableLiveReload": false,
+  "searchHistory": [],
+  "searchResourcesFilter": "$TEXT",
+  "searchResourcesSizeLimit": 0,
+  "pluginOptions": {}
+}
