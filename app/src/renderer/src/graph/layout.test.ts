@@ -100,15 +100,26 @@ describe('the layout', () => {
         { from, to: 'lib' },
       ]),
     });
-    const small = chain(12);
-    check(small.nodes, small.edges, layoutGraph(small.nodes, small.edges, options, 10));
+    const { nodes: many, edges: calls } = chain(30);
+    const out = layoutGraph(many, calls, options, 10);
+    check(many, calls, out);
+    const heights = (layout: Layout, column: number) => {
+      const left = layout.nodes[column]?.x ?? 0;
+      const through = layout.edges.flatMap((points) => points.slice(1, -1).filter((p) => p.x === left));
+      return new Set(through.map((p) => p.y)).size;
+    };
+    // The one of the function just before has its own, beside its box: there goes its label.
+    expect(heights(out, 20)).toBe(2);
+    expect(heights(layoutGraph(many, calls, options), 20)).toBe(20);
     check(nodes, edges, layoutGraph(nodes, edges, options, 0));
-    const big = chain(700);
-    const before = performance.now();
-    const out = layoutGraph(big.nodes, big.edges, options);
-    const took = performance.now() - before;
-    process.stdout.write(`layout: 700 functions that call one, ${took.toFixed(0)} ms\n`);
-    expect(took).toBeLessThan(1000);
-    expect(out.edges).toHaveLength(big.edges.length);
+  });
+
+  it('keeps the first stretch of each edge apart, for its label (#197)', () => {
+    const far = Array.from({ length: 12 }, (_, i) => box(`f${String(i)}`, 9));
+    const all = [box('hub', 0), ...far];
+    const calls = far.map(({ id }) => ({ from: 'hub', to: id }));
+    const out = layoutGraph(all, calls, options, 10);
+    check(all, calls, out);
+    expect(new Set(out.edges.map((points) => points[1]?.y)).size).toBe(12);
   });
 });

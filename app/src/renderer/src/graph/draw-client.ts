@@ -1,4 +1,4 @@
-// One worker for the app, made at the first drawing and reused (S3-16).
+// One worker for the drawings of the app, made at the first and reused (S3-16).
 import type { CallsDrawing } from './calls-model';
 import type { CallsDrawer } from './calls-store';
 import type {
@@ -21,7 +21,7 @@ import type { Drawer } from './trace-store';
 
 interface Waiting {
   readonly message: Asked;
-  readonly resolve: (answer: DrawAnswer | PictureAnswer) => void;
+  readonly resolve: (answer: DrawAnswer) => void;
   readonly reject: (error: Error) => void;
 }
 
@@ -31,9 +31,12 @@ let drawing: Waiting | null = null;
 let worker: Worker | null = null;
 let count = 0;
 
+const newWorker = () =>
+  new Worker(new URL('./draw.worker.ts', import.meta.url), { type: 'module' });
+
 function start(): Worker {
-  const made = new Worker(new URL('./draw.worker.ts', import.meta.url), { type: 'module' });
-  made.onmessage = (e: MessageEvent<DrawAnswer | PictureAnswer>) => {
+  const made = newWorker();
+  made.onmessage = (e: MessageEvent<DrawAnswer>) => {
     drawing?.resolve(e.data);
     drawing = null;
     next();
@@ -58,20 +61,26 @@ function next(): void {
   if (drawing) return;
   drawing = queue.shift() ?? null;
   if (!drawing) return;
-  worker ??= start();
-  worker.postMessage({ request: ++count, ...drawing.message });
+  try {
+    worker ??= start();
+    worker.postMessage({ request: ++count, ...drawing.message });
+  } catch (e) {
+    // Too big to be handed over, say: the others go on.
+    drawing.reject(e instanceof Error ? e : new Error(String(e)));
+    drawing = null;
+    next();
+  }
 }
 
 type Asked =
   | Omit<DrawRequest, 'request'>
   | Omit<FlowRequest, 'request'>
   | Omit<CallsRequest, 'request'>
-  | Omit<EgoRequest, 'request'>
-  | Omit<PictureRequest, 'request'>;
+  | Omit<EgoRequest, 'request'>;
 
 /** `signal` stops it: nobody waits for the drawing any more, and the others must not (#197). */
 const post = (message: Asked, signal?: AbortSignal) =>
-  new Promise<DrawAnswer | PictureAnswer>((resolve, reject) => {
+  new Promise<DrawAnswer>((resolve, reject) => {
     const cancelled = () => new Error('The drawing was cancelled.');
     if (signal?.aborted) {
       reject(cancelled());
@@ -103,22 +112,34 @@ const post = (message: Asked, signal?: AbortSignal) =>
     next();
   });
 
-const ask = async (message: Exclude<Asked, { picture: unknown }>, signal?: AbortSignal) =>
-  ((await post(message, signal)) as DrawAnswer).text;
+const ask = async (message: Asked, signal?: AbortSignal) => (await post(message, signal)).text;
 
-/** The image of a graph (S2-19). */
+/** The image of a graph (S2-19), in a worker of its own: it may take long, and no drawing waits. */
 export async function pictureInWorker(
   picture: PictureSource,
   format: PictureFormat,
 ): Promise<Picture> {
-  const answer = (await post({ picture, format })) as PictureAnswer;
-  if ('error' in answer) throw new Error(answer.error);
-  return answer;
+  const own = newWorker();
+  try {
+    const answer = await new Promise<PictureAnswer>((resolve, reject) => {
+      own.onmessage = (e: MessageEvent<PictureAnswer>) => {
+        resolve(e.data);
+      };
+      own.onerror = () => {
+        reject(new Error('The image could not be made.'));
+      };
+      own.postMessage({ request: ++count, picture, format } satisfies PictureRequest);
+    });
+    if ('error' in answer) throw new Error(answer.error);
+    return answer;
+  } finally {
+    own.terminate();
+  }
 }
 
 export const drawInWorker: Drawer = {
-  draw: async (graph, filter) => {
-    const drawing = JSON.parse(await ask({ graph, filter })) as Drawing;
+  draw: async (graph, filter, signal) => {
+    const drawing = JSON.parse(await ask({ graph, filter }, signal)) as Drawing;
     // Reading a big drawing takes a while, and showing it too: not in the same task.
     await new Promise((resolve) => setTimeout(resolve, 0));
     return drawing;

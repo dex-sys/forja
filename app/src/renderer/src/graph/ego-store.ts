@@ -294,12 +294,19 @@ export class EgoStore {
     to?: { readonly selected: string | null; readonly reveal: boolean },
   ): Promise<void> {
     const drawn = ++this.#drawing;
+    this.#making?.abort();
     const making = new AbortController();
     this.#making = making;
-    const drawing = await this.#drawer.draw(this.#input(), making.signal).finally(() => {
+    let drawing: EgoDrawing;
+    try {
+      drawing = await this.#drawer.draw(this.#input(), making.signal);
+    } catch (e) {
+      // A later change has its own drawing, and may have stopped this one.
+      if (drawn !== this.#drawing) return;
+      throw e;
+    } finally {
       if (this.#making === making) this.#making = null;
-    });
-    // A later change has its own drawing.
+    }
     if (drawn !== this.#drawing) return;
     const { drawing: before, transform, selected } = this.#state;
     const at = (id: string | null) => {

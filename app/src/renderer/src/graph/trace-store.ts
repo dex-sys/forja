@@ -20,7 +20,7 @@ export interface TraceApi {
 
 /** Makes, of a slice's `graph`, what is drawn and the document it is exported to. */
 export interface Drawer {
-  readonly draw: (graph: string, filter: Filter) => Promise<Drawing>;
+  readonly draw: (graph: string, filter: Filter, signal: AbortSignal) => Promise<Drawing>;
   readonly document: (graph: string, filter: Filter, about: About) => Promise<string>;
 }
 
@@ -88,6 +88,8 @@ export class TraceStore {
   #shown = 0;
   /** A drawing is being made: there is never more than one. */
   #drawing = false;
+  /** Of the drawing being made: it holds back those of other graphs (#197). */
+  #making: AbortController | null = null;
   /** How many renames it has been told of. */
   #renames = 0;
   /** The place it starts in is of a code that is no more. */
@@ -250,6 +252,7 @@ export class TraceStore {
   /** Its tab closed, or its project went: the engine forgets it; what is drawn stays. */
   close(): void {
     this.stop();
+    this.#making?.abort();
     this.#release();
     this.#set({});
   }
@@ -338,12 +341,21 @@ export class TraceStore {
     if (this.#drawing) return;
     this.#drawing = true;
     for (let next = this.#next(); next; next = this.#next()) {
+      const before = this.#drawn;
       this.#drawn = next;
+      const making = new AbortController();
+      this.#making = making;
       try {
-        const drawing = await this.#drawer.draw(next.answer.graph, next.filter);
+        const drawing = await this.#drawer.draw(next.answer.graph, next.filter, making.signal);
         // Another filter was asked for meanwhile: this one is not shown.
         if (sameFilter(next.filter, this.#state.filter)) this.#show(drawing, next.of);
       } catch (e) {
+        if (making.signal.aborted) {
+          // Its tab closed: going on draws what is missing.
+          this.#drawn = before;
+          if (this.#state.status === 'done') this.#set({ status: 'stopped' });
+          break;
+        }
         // Nobody waits for this one any more: on to the newest.
         if (this.#next()) continue;
         this.#drawn = null;
@@ -352,6 +364,7 @@ export class TraceStore {
         break;
       }
     }
+    this.#making = null;
     this.#drawing = false;
   }
 

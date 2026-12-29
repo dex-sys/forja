@@ -36,6 +36,8 @@ export interface FlowLayout {
   readonly nodes: readonly Point[];
   /** The corners of each line, from the block it leaves to the one it enters, in the order given. */
   readonly edges: readonly (readonly Point[])[];
+  /** Whether each line shares its last stretch with others. */
+  readonly joined: readonly boolean[];
   readonly width: number;
   readonly height: number;
 }
@@ -98,8 +100,8 @@ function rowsOf(count: number, edges: readonly FlowLink[]): number[] {
 const MAX_LANES = 20_000;
 
 /**
- * The lines that are joined, as the group of each, or -1: those that go to one block, the ones to
- * its handler apart. None within the budget; over it, those of handlers first, and then the groups
+ * The lines that are joined, as the group of each, or -1: those of one kind that go to one block, as
+ * each kind has its own look. None within the budget; over it, those of handlers first, and then the groups
  * that save most.
  */
 function joinedLines(edges: readonly FlowLink[], spans: readonly number[], budget: number): number[] {
@@ -110,7 +112,7 @@ function joinedLines(edges: readonly FlowLink[], spans: readonly number[], budge
   edges.forEach((e, i) => {
     const span = spans[i] ?? 0;
     if (span === 0) return;
-    const key = `${String(e.to)} ${String(e.throws ?? false)}`;
+    const key = `${String(e.to)} ${String(e.rank)} ${String(e.back)} ${String(e.throws ?? false)}`;
     const group = groups.get(key) ?? { throws: e.throws ?? false, lines: [], cost: 0 };
     group.lines.push(i);
     group.cost += span;
@@ -132,7 +134,7 @@ export function layoutFlow(
   edges: readonly FlowLink[],
   budget = MAX_LANES,
 ): FlowLayout {
-  if (nodes.length === 0) return { nodes: [], edges: [], width: 0, height: 0 };
+  if (nodes.length === 0) return { nodes: [], edges: [], joined: [], width: 0, height: 0 };
   const rowOf = rowsOf(nodes.length, edges);
   const climbs = edges.map((e) => (rowOf[e.to] ?? 0) <= (rowOf[e.from] ?? 0));
 
@@ -333,6 +335,7 @@ export function layoutFlow(
       points.push({ x: enter[i] ?? 0, y: tops[rowOf[e.to] ?? 0] ?? 0 });
       return points;
     }),
+    joined: joined.map((group) => group >= 0),
     width: snap(right - left) + (taken.length > 0 ? GAP.block + taken.length * GAP.lane : 0),
     height: y,
   };

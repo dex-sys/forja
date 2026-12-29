@@ -87,4 +87,21 @@ describe('the drawing worker', () => {
     FakeWorker.all[1]?.answer('2');
     expect(await two).toBe('2');
   });
+
+  it('goes on with the next if one cannot be handed over', async () => {
+    const { draw } = await drawer();
+    const one = draw('one', never);
+    const post = vi.spyOn(FakeWorker.prototype, 'postMessage').mockImplementationOnce(() => {
+      throw new Error('too big');
+    });
+    const [two, three] = [draw('two', never), draw('three', never)];
+    const refused = expect(two).rejects.toThrow('too big');
+    const [worker] = FakeWorker.all;
+    worker?.answer('1');
+    expect(await one).toBe('1');
+    await refused;
+    post.mockRestore();
+    worker?.answer('3');
+    expect(await three).toBe('3');
+  });
 });

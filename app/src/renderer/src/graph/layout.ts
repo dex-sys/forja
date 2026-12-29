@@ -161,8 +161,8 @@ export function layoutGraph(
 }
 
 /**
- * What gives the gap of column `c` to the edge from `left` to `right`: its own, or, if there would
- * be more than `most`, that of all the edges of whichever of the two has more of them.
+ * What gives the gap of a column to the edge from `left` to `right`: its own, or, if there would be
+ * more than `most`, that of all the edges of whichever of the two has more of them.
  */
 function sharedGaps(
   slots: readonly Slot[],
@@ -188,6 +188,8 @@ function sharedGaps(
   if (total <= most) return (_left, _right, column) => gap(column);
   const shared = new Map<string, Slot>();
   return (left, right, column) => {
+    // Its own beside each of its ends: its label goes there, on no other edge's.
+    if (column === left.column + 1 || column === right.column - 1) return gap(column);
     const byRight = (load.get(right) ?? 0) >= (load.get(left) ?? 0);
     const key = `${String((byRight ? right : left).node)} ${String(byRight)} ${String(column)}`;
     let made = shared.get(key);

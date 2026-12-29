@@ -246,7 +246,8 @@ export function buildFlow(result: MethodCfgResult): FlowDrawing {
         to: edge.to,
         kind,
         loop: edge.back,
-        path: pathOf(points),
+        // From the end they share, joined lines have their dashes in the same places.
+        path: pathOf(layout.joined[i] ? [...points].reverse() : points),
         heads: headOf(points.at(-1)),
         label:
           first && labelled(kind)

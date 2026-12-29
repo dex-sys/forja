@@ -248,6 +248,30 @@ describe('the trace store', () => {
     expect(placed.mock.calls).toEqual([[at], [null]]);
   });
 
+  it('stops the drawing of a tab that closes, and says it is not whole (#197)', async () => {
+    const signals: AbortSignal[] = [];
+    const run = fake((graph, filter, signal) => {
+      signals.push(signal);
+      if (signals.length > 1) return drawer.draw(graph, filter, signal);
+      return new Promise((_, reject) => {
+        signal.addEventListener('abort', () => {
+          reject(new Error('cancelled'));
+        });
+      });
+    });
+    void run.store.run();
+    await reply(run, 0, whole);
+    run.store.close();
+    await settle();
+    expect(signals.map((s) => s.aborted)).toEqual([true]);
+    expect(run.store.snapshot()).toMatchObject({ status: 'stopped', error: null, drawing: null });
+    // Traced again, it is drawn.
+    void run.store.run();
+    await reply(run, 1, whole);
+    expect(run.store.snapshot().status).toBe('done');
+    expect(boxes(run.store)).toHaveLength(2);
+  });
+
   it('makes one drawing at a time, of the newest slice only, and always the last', async () => {
     const drawn: { count: number; end: () => Promise<void> }[] = [];
     const run = fake(
@@ -256,7 +280,7 @@ describe('the trace store', () => {
           drawn.push({
             count: (JSON.parse(graph) as TraceResult).nodes.length,
             end: async () => {
-              resolve(await drawer.draw(graph, filter));
+              resolve(await drawer.draw(graph, filter, new AbortController().signal));
               await settle();
             },
           });
