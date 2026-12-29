@@ -27,7 +27,9 @@ import {
   declarationOf,
   type CodeSpot,
   type Definition,
+  type RevealedSpot,
   type ScrollSpot,
+  scrollLeftFor,
   type TraceSymbol,
   type UsageTarget,
   type ClassSymbol,
@@ -183,10 +185,7 @@ interface CodeViewProps {
    * `scroll`, the code is scrolled as it was (going back, S2-03).
    */
   /** `keep`: the same code with other names (S3-01): the caret and the scroll are carried. */
-  readonly reveal:
-    | { readonly from: number; readonly scroll?: ScrollSpot | undefined }
-    | 'keep'
-    | null;
+  readonly reveal: RevealedSpot | 'keep' | null;
   /** Rename what is at `pos` (S3-01); `rect` is where its name is on screen. */
   readonly onRename: (pos: number, rect: { readonly left: number; readonly bottom: number; readonly top: number }) => void;
   /** Given while the code is of before a rename: what needs its positions only says so. */
@@ -637,18 +636,20 @@ export function CodeView({
     // Read here and not when the new code was asked for: the user has gone on meanwhile.
     const was =
       reveal === 'keep' && old
-        ? { old, selection: current.state.selection.main, scroll: spotOf(current, old).scroll }
+        ? { old, selection: current.state.selection.main, spot: spotOf(current, old) }
         : null;
     if (!was) keep.current();
+    // Measured: the new state does not know it yet.
+    const wide = current.defaultCharacterWidth;
     current.setState(codeState(doc, actions.current));
     if (was) {
       const to = (pos: number) => Math.min(carry(was.old, doc, pos), current.state.doc.length);
+      const head = to(was.selection.head);
+      const { scroll, position } = was.spot;
+      const line = current.state.doc.lineAt(to(scroll.line)).from;
       current.dispatch({
-        selection: { anchor: to(was.selection.anchor), head: to(was.selection.head) },
-        effects: scrollTo({
-          ...was.scroll,
-          line: current.state.doc.lineAt(to(was.scroll.line)).from,
-        }),
+        selection: { anchor: to(was.selection.anchor), head },
+        effects: scrollTo(besideCaret(current, wide, { ...scroll, line }, position.column, head)),
       });
       // The note being written goes with its line.
       const open = writing.current;
@@ -670,7 +671,15 @@ export function CodeView({
     current.dispatch({
       selection: { anchor: at },
       effects: scroll
-        ? scrollTo({ ...scroll, line: Math.min(scroll.line, length) })
+        ? scrollTo(
+            besideCaret(
+              current,
+              wide,
+              { ...scroll, line: Math.min(scroll.line, length) },
+              place.column,
+              at,
+            ),
+          )
         : EditorView.scrollIntoView(at, { y: place ? 'center' : 'start' }),
     });
     applyFind(current, latest.current.find);
@@ -1043,6 +1052,28 @@ export function CodeView({
       )}
     </div>
   );
+}
+
+/**
+ * `scroll` with the caret, which was at `column` and is at `head` now, still in sight. `wide`: the
+ * width of a character.
+ */
+function besideCaret(
+  current: EditorView,
+  wide: number,
+  scroll: ScrollSpot,
+  column: number | undefined,
+  head: number,
+): ScrollSpot {
+  if (scroll.left === undefined || column === undefined) return scroll;
+  const { scrollDOM, contentDOM } = current;
+  const gutter =
+    contentDOM.getBoundingClientRect().left -
+    scrollDOM.getBoundingClientRect().left +
+    scrollDOM.scrollLeft;
+  const now = head - current.state.doc.lineAt(head).from;
+  const width = scrollDOM.clientWidth - gutter - wide;
+  return { ...scroll, left: scrollLeftFor(scroll.left, (column - 1) * wide, now * wide, width) };
 }
 
 /** Where the caret is and how the code is scrolled (S2-03). */

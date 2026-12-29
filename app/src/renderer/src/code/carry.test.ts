@@ -6,6 +6,7 @@ import {
   isIn,
   renameTargetOf,
   revealSpot,
+  scrollLeftFor,
   staleSpot,
   usageTargetOf,
   type CodeSpot,
@@ -81,7 +82,22 @@ describe('a place left behind (#196)', () => {
     expect(there.from).toBe(next.code.lastIndexOf('total = 1'));
     expect(there.scroll).toEqual({ line: next.code.indexOf('  total = 1'), offset: -4, left: 300 });
     // The same code: as it was.
-    expect(revealSpot(old, spot)).toEqual({ from: spot.at, scroll: spot.scroll });
+    expect(revealSpot(old, spot)).toMatchObject({ from: spot.at, scroll: spot.scroll });
+  });
+
+  it('stays at the start of a declaration, under what jadx says of its name', () => {
+    const spot = left(old.code.indexOf('void'), old.code.indexOf('void'));
+    const there = revealSpot(next, staleSpot(spot) as CodeSpot);
+    expect(there.from).toBe(next.code.indexOf('void'));
+    expect(there.scroll?.line).toBe(next.code.indexOf('void'));
+  });
+
+  it('keeps the caret in sight sideways if it was', () => {
+    // It went to the left of what is seen, then to the right; still seen; and not seen before.
+    expect(scrollLeftFor(1000, 1200, 40, 500)).toBe(40);
+    expect(scrollLeftFor(100, 200, 900, 500)).toBe(400);
+    expect(scrollLeftFor(100, 200, 300, 500)).toBe(100);
+    expect(scrollLeftFor(1000, 40, 60, 500)).toBe(1000);
   });
 
   it('is found by its line and column if its symbol is gone', () => {

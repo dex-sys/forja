@@ -21,6 +21,10 @@
   flex: 0 1 auto;
   min-width: 0;
 }
+/* Beside a problem, it is what was done that gives way first. */
+.long ~ .long {
+  flex-shrink: 1000;
+}
 .text {
   min-width: 0;
   overflow: hidden;
@@ -40,6 +44,7 @@
 }
 .button {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 36px;
@@ -66,6 +71,7 @@
   border-left: 0;
 }
 .dot {
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -83,6 +89,7 @@
   background: var(--color-danger);
 }
 .action {
+  white-space: nowrap;
   width: auto;
   padding: 0 var(--space-4);
   font: inherit;

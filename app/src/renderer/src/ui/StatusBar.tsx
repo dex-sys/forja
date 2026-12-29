@@ -25,9 +25,19 @@ export function StatusItem({ children, role, long = false }: StatusItemProps) {
   );
 }
 
-/** The text of a `long` item. */
+/** The text of a `long` item: with the pointer over it, whole if it is cut. */
 export function StatusText({ children }: { readonly children: ReactNode }) {
-  return <span className={cx(styles.text)}>{children}</span>;
+  return (
+    <span
+      className={cx(styles.text)}
+      onMouseEnter={({ currentTarget: text }) => {
+        const cut = text.scrollWidth > text.clientWidth;
+        text.title = cut ? text.textContent : '';
+      }}
+    >
+      {children}
+    </span>
+  );
 }
 
 /** An icon-only action as tall as the bar, with its name and keys in a tooltip. */

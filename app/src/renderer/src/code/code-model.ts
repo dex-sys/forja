@@ -194,20 +194,23 @@ interface Annotated {
 }
 
 /**
- * A place by the symbol it is in or after, which finds it again in the code a rename changed
+ * A place by the symbol it is in, after or before in its line, which finds it again in the code a rename changed
  * (S3-01, #196): counted from the end, so an added import changes nothing.
  */
 export interface SymbolAnchor {
   readonly id: string;
   /** The times the symbol is written again after this one. */
   readonly after: number;
-  /** Characters from the symbol's start if the place is in it, else from its end. */
+  /** Characters from the symbol's start, before it or in it (`inside`), else from its end. */
   readonly delta: number;
   readonly inside: boolean;
 }
 
-/** The anchor of `pos`, or null with no symbol before it. */
-export function anchorOf({ annotations }: Annotated, pos: number): SymbolAnchor | null {
+/**
+ * The anchor of `pos`: the symbol it is in or after in its line, else the next one of that line,
+ * as jadx says above a declaration what it was called; else the last one before; null with none.
+ */
+export function anchorOf({ code, annotations }: Annotated, pos: number): SymbolAnchor | null {
   let at = -1;
   for (let lo = 0, hi = annotations.length - 1; lo <= hi; ) {
     const mid = (lo + hi) >> 1;
@@ -217,7 +220,20 @@ export function anchorOf({ annotations }: Annotated, pos: number): SymbolAnchor 
     } else hi = mid - 1;
   }
   // A local without a rename id is named by its place, which in other code is another's.
-  while (at >= 0 && annotations[at]?.[2] === 'local' && annotations[at]?.[5] === undefined) at--;
+  const nameless = (a: CodeAnnotation | undefined) => a?.[2] === 'local' && a[5] === undefined;
+  let next = at + 1;
+  while (nameless(annotations[at])) at--;
+  while (nameless(annotations[next])) next++;
+  const lineStart = pos === 0 ? 0 : code.lastIndexOf('\n', pos - 1) + 1;
+  const lineEnd = code.indexOf('\n', pos);
+  const following = annotations[next];
+  if (
+    (annotations[at]?.[1] ?? -1) < lineStart &&
+    following &&
+    (lineEnd < 0 || following[0] <= lineEnd)
+  ) {
+    at = next;
+  }
   const mine = annotations[at];
   if (!mine) return null;
   const id = symbolIdOf(mine);
@@ -238,7 +254,7 @@ export function anchoredIn(next: Annotated, anchor: SymbolAnchor): number | null
   if (!found) return null;
   const [from, to] = found;
   const pos = anchor.inside ? from + Math.min(anchor.delta, to - from) : to + anchor.delta;
-  return Math.min(pos, next.code.length);
+  return Math.max(0, Math.min(pos, next.code.length));
 }
 
 /**
@@ -388,25 +404,42 @@ export function offsetOf(code: string, { line, column }: Position): number {
   return Math.min(from + column - 1, end < 0 ? code.length : end);
 }
 
+/** Where to show a place: the caret, the scroll, and the column the caret had with that scroll. */
+export interface RevealedSpot {
+  readonly from: number;
+  readonly scroll?: ScrollSpot | undefined;
+  readonly column?: number | undefined;
+}
+
+/**
+ * How far to the right to scroll once the caret has gone from `was` to `now`, all in pixels: as far
+ * as before, but a caret that was in sight stays there (#196).
+ */
+export function scrollLeftFor(left: number, was: number, now: number, width: number): number {
+  if (was === now || was < left || was > left + width) return left;
+  return Math.max(0, now - width, Math.min(left, now));
+}
+
 /** Where to show a place in the code; a search's is looked for again (S2-07). */
 export function revealSpot(
   doc: Annotated,
   spot: CodeSpot,
-): { readonly from: number; readonly scroll: ScrollSpot | undefined } {
+): RevealedSpot {
   const { code } = doc;
+  const column = spot.position?.column;
   const anchored = (anchor: SymbolAnchor | undefined) =>
     spot.restored && anchor ? anchoredIn(doc, anchor) : null;
   const at =
     anchored(spot.anchor) ??
     (spot.restored && spot.position ? offsetOf(code, spot.position) : spot.at);
   const from = spot.expect ? resolvePlace(code, at, spot.expect) : at;
-  if (!spot.restored || spot.top === undefined) return { from, scroll: spot.scroll };
+  if (!spot.restored || spot.top === undefined) return { from, scroll: spot.scroll, column };
   const top = anchored(spot.topAnchor);
   const line =
     top === null
       ? offsetOf(code, { line: spot.top, column: 1 })
       : code.lastIndexOf('\n', top - 1) + 1;
-  return { from, scroll: { offset: 0, ...spot.scroll, line } };
+  return { from, scroll: { offset: 0, ...spot.scroll, line }, column };
 }
 
 /** A line as a search saw it (UsagePlace): its text without indentation and the match in it. */

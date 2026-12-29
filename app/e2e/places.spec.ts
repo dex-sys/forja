@@ -112,6 +112,8 @@ test('a long line stays scrolled to the right, after a rename and on Back', asyn
   await page.waitForTimeout(200);
   // Nor do the long names, in the status bar too, widen the window.
   expect(await width()).toBeLessThan(await page.evaluate(() => innerWidth));
+  const keys = page.getByRole('contentinfo').getByRole('button', { name: 'Keyboard shortcuts' });
+  expect((await keys.boundingBox())?.width).toBe(36);
   expect(Math.abs((await left()) - was)).toBeLessThanOrEqual(1);
 
   await openFromFilter(page, 'MainActivity', id('MainActivity'));
