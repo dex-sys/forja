@@ -47,7 +47,8 @@ const FLAGS: ReadonlySet<string> = new Set([
   'system',
 ]);
 
-const CLASS_DESCRIPTOR = /^\[*L[^\s;:()[\]{},"'#]+;/;
+/** A part of its name with spaces is between backticks. */
+const CLASS_DESCRIPTOR = /^\[*L(?:`[^`]*`|[^\s;:()[\]{},"'#`])+;/;
 const PRIMITIVE = /^\[*[ZBSCIJFDV]/;
 const DIRECTIVE = /^\.(?:end|restart)[ \t]+[a-z-]+|^\.[a-z][a-z-]*/;
 /** The first word of an instruction; not an annotation's element (`value = {`). */
@@ -56,7 +57,7 @@ const REGISTER = /^[vp]\d+\b/;
 const NUMBER = /^-?(?:0x[0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)[LlSsTtFfDd]?\b/;
 const LABEL = /^:[\p{L}\p{M}\p{N}_$-]+/u;
 /** A name: anything up to what ends one (`<init>`, `access$000`, Kotlin's `-$$Nest$m`). */
-const NAME = /^[^\s(),:;{}"'#=[\]]+/;
+const NAME = /^(?:`[^`]*`|[^\s(),:;{}"'#=[\]`]+)/;
 
 /** Only spaces before the stream's position on its line. */
 function lineStart(stream: StringStream): boolean {

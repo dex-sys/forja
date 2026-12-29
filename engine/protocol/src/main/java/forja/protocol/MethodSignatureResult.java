@@ -13,7 +13,10 @@ import java.util.List;
  * @param returns the same, or {@code void}
  * @param isGeneric whether the dex file keeps its generic signature: of a parameter {@code T} of a
  *     constructor, Frida then says {@code java.lang.Object} and not its erased type
- * @param overloads how many methods of that name the class declares, this one included
+ * @param hiddenParams whether it is a constructor whose generic signature leaves out some of its
+ *     parameters: Frida reads them there, so it would take each for another
+ * @param overloads how many methods of that name the class declares, this one included, and those
+ *     Frida keeps under the same one ({@code $x} and {@code _$x})
  * @param sameParams whether another of them takes the same parameters and returns something else,
  *     so {@code .overload} cannot tell them apart
  */
@@ -29,5 +32,6 @@ public record MethodSignatureResult(
         boolean isConstructor,
         boolean isStaticInit,
         boolean isGeneric,
+        boolean hiddenParams,
         int overloads,
         boolean sameParams) {}

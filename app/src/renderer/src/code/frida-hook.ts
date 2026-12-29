@@ -19,13 +19,14 @@ const inComment = (text: string) => literal(text).slice(1, -1);
 
 /**
  * How the script gets to the methods of that name. Frida keeps the properties with a "$" in front, and
- * `class`, for itself: a method called so is asked for by its other door.
+ * `class`, for itself: a method called so is asked for by its other door, where Frida 17 has `$x` as
+ * `_$x` and others may have it as it is.
  */
 function namesake(method: MethodSignatureResult): string {
   if (method.isConstructor) return 'cls["$init"]';
-  return method.name.startsWith('$') || method.name === 'class'
-    ? `cls.$find(${literal(method.name)})(cls)`
-    : `cls[${literal(method.name)}]`;
+  const find = (name: string) => `cls.$find(${literal(name)})`;
+  if (method.name.startsWith('$')) return `(${find(`_${method.name}`)} || ${find(method.name)})(cls)`;
+  return method.name === 'class' ? `${find('class')}(cls)` : `cls[${literal(method.name)}]`;
 }
 
 /** What Frida may call a type the dex file has erased: of `T extends View` it says Object. */
@@ -97,7 +98,11 @@ export function fridaHook(method: MethodSignatureResult): string {
     '  function show(value) {',
     '    if (value === null || value === undefined) return String(value);',
     '    try {',
-    '      if (typeof value !== "object" || typeof value.length !== "number") return String(value);',
+    '      if (typeof value !== "object") return String(value);',
+    '      if (typeof value.length !== "number") {',
+    '        // As an Object: what Frida has as an interface (a List) has no toString().',
+    '        return String(value.$className ? Java.cast(value, Java.use("java.lang.Object")) : value);',
+    '      }',
     '      const items = [];',
     `      for (let i = 0; i < value.length && i < ${String(MAX_LOGGED_ITEMS)}; i++) items.push(show(value[i]));`,
     `      const more = value.length > ${String(MAX_LOGGED_ITEMS)} ? ", ..." : "";`,

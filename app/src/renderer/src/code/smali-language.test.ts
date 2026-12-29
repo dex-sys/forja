@@ -69,6 +69,17 @@ describe('smali grammar (S2-09)', () => {
     expect(tokens('goto :\u00e9t\u00e9_0')).toContainEqual([':\u00e9t\u00e9_0', 'labelName']);
   });
 
+  it('reads names with spaces, between backticks, whole (#199)', () => {
+    const line = 'invoke-static {}, Lcom/`a b`/`C D`;->`two words`(L`E F`;)V';
+    expect(tokens(line)).toEqual(
+      expect.arrayContaining([
+        ['Lcom/`a b`/`C D`;', 'typeName'],
+        ['`two words`', 'variableName.function'],
+        ['L`E F`;', 'typeName'],
+      ]),
+    );
+  });
+
   it('reads a field declaration with its value', () => {
     expect(tokens('.field public static final synthetic t1:I = 0x7f0b0012')).toEqual([
       ['.field', 'meta'],

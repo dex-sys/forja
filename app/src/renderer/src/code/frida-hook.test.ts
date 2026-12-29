@@ -15,6 +15,7 @@ const signature = (over: Partial<MethodSignatureResult> = {}): MethodSignatureRe
   isConstructor: false,
   isStaticInit: false,
   isGeneric: false,
+  hiddenParams: false,
   overloads: 1,
   sameParams: false,
   ...over,
@@ -32,8 +33,9 @@ type Implementation = (this: unknown, ...args: unknown[]) => unknown;
  * The script run against a fake `Java`, in a context of its own with nothing else: what it uses,
  * which methods it hooks, and what calling the hook does. As Frida's own (class-factory.js), it keeps
  * for itself the names with a "$" in front and `class`, and `.overload` only takes the exact types.
+ * The class has the methods `kept`, as Frida keeps their names: `$x` is `_$x`.
  */
-function run(script: string, overloads: readonly Overload[]) {
+function run(script: string, overloads: readonly Overload[], kept: readonly string[] = []) {
   const logs: unknown[][] = [];
   const used: string[] = [];
   const asked: string[] = [];
@@ -63,7 +65,7 @@ function run(script: string, overloads: readonly Overload[]) {
     };
   };
   const own: Record<string, unknown> = {
-    $find: (name: string) => () => dispatcher(name),
+    $find: (name: string) => (kept.includes(name) ? () => dispatcher(name) : null),
     class: 'the java.lang.Class',
     get $init() {
       return dispatcher('$init');
@@ -79,9 +81,13 @@ function run(script: string, overloads: readonly Overload[]) {
         f();
       },
       use: (name: string) => {
+        if (name === 'java.lang.Object') return name;
         used.push(name);
         return cls;
       },
+      // As an Object, a wrapper has the toString() of the app: here, `text`.
+      cast: (value: { text?: string }, as: unknown) =>
+        as === 'java.lang.Object' && value.text !== undefined ? value.text : value,
     },
     console: { log: (...line: unknown[]) => logs.push(line) },
   };
@@ -111,7 +117,11 @@ const SHOW = `
   function show(value) {
     if (value === null || value === undefined) return String(value);
     try {
-      if (typeof value !== "object" || typeof value.length !== "number") return String(value);
+      if (typeof value !== "object") return String(value);
+      if (typeof value.length !== "number") {
+        // As an Object: what Frida has as an interface (a List) has no toString().
+        return String(value.$className ? Java.cast(value, Java.use("java.lang.Object")) : value);
+      }
       const items = [];
       for (let i = 0; i < value.length && i < 64; i++) items.push(show(value[i]));
       const more = value.length > 64 ? ", ..." : "";
@@ -248,10 +258,25 @@ ${SHOW}`,
     expect(() => box('[I')).toThrow('Frida finds no method');
   });
 
-  it.each(['$values', '$r8$lambda$x', 'class', '$init'])('reaches a method called %s', (name) => {
-    const hook = run(fridaHook(signature({ name })), [DECRYPT]);
-    expect(hook.asked).toEqual([name]);
-    expect(hook.hooked).toEqual([0]);
+  it.each([
+    ['$values', '_$values'],
+    ['$r8$lambda$x', '_$r8$lambda$x'],
+    ['$init', '_$init'],
+    ['class', 'class'],
+    // A Frida that keeps it as it is.
+    ['$values', '$values'],
+  ])('reaches a method called %s, which Frida keeps as %s', (name, kept) => {
+    for (const sameParams of [false, true]) {
+      const hook = run(fridaHook(signature({ name, sameParams })), [DECRYPT], [kept]);
+      expect(hook.asked).toEqual([kept]);
+      expect(hook.hooked).toEqual([0]);
+    }
+  });
+
+  it('logs what the app says of an argument Frida has as an interface', () => {
+    const hook = run(fridaHook(signature()), [DECRYPT]);
+    hook.invoke({}, [{ $className: 'java.util.List', text: '[a, b]' }, { valueOf: 1, toString: () => '7' }]);
+    expect(hook.logs[0]).toEqual(['com.a.B$C.decrypt', '[a, b]', '7']);
   });
 
   it('calls the method though the toString() of an argument fails', () => {

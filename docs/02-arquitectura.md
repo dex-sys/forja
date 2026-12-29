@@ -199,10 +199,18 @@ constructor o `<clinit>`, cuántos se llaman igual y si otro toma lo mismo y dev
   `.overloads` el que además devuelve ese tipo. Frida llama `java.lang.Object` a lo que en el código es un
   tipo genérico (`T extends View`), también en los parámetros de un constructor (`isGeneric`): si no hay uno
   exacto valen esos nombres, y si quedan varios se enganchan todos y se dice.
-- **Un método que empieza por `$` o se llama `class`** se pide con `$find`: Frida se guarda esos nombres.
+- **Un método que empieza por `$` o se llama `class`** se pide con `$find`: Frida se guarda esos nombres. Al que
+  empieza por `$` lo llama `_$x` (comprobado con Frida 17.31.1), junto con uno que se llame así de verdad: por eso
+  cuentan juntos en `overloads` y `sameParams`. Si no está, se prueba con `$x`.
+- **Un constructor al que le faltan parámetros en su firma genérica** (`hiddenParams`, protocolo 0.28) no se
+  engancha y se dice: el de un `enum` o el de una clase interna, si llevan tipos genéricos. Frida toma los
+  parámetros de esa firma, donde no están los que añade el compilador, y leería cada uno en el sitio de otro.
+- **Sobre `new Foo(…)`** en el Java no se copia nada, y se dice adónde ir: jadx da la clase, no cuál de sus
+  constructores. En el smali la llamada sí dice cuál es.
 - **Va al portapapeles por el evento `copy`** (`code/copy-text.ts`): la sesión deniega la Clipboard API. Una
   respuesta que llega tarde, con otra clase en pantalla u otro hook pedido, no copia nada.
-- **Sin probar en un dispositivo:** las pruebas ejecutan el script contra un `Java` falso.
+- **Las pruebas** ejecutan el script contra un `Java` falso, que guarda los nombres como Frida 17. Los scripts de un
+  método con `$` y de un constructor genérico se han probado también en un emulador (Android 14).
 
 **Llamadas alrededor de un método, S2-19.** `method/calls(shown, open, way, more)` recibe las funciones que
 hay en pantalla y, si `open` es una de ellas, añade hasta `more` (100 como mucho) de las que la llaman

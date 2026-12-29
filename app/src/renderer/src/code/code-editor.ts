@@ -36,6 +36,7 @@ import {
   type UsageTarget,
   usageTargetOf,
   renameTargetOf,
+  constructionAt,
   externalCallAt,
   externalSmaliCallAt,
   type TraceSymbol,
@@ -583,18 +584,39 @@ function flowAtPos(state: EditorState, doc: CodeDocument, pos: number): FlowTarg
 /** A method to show the call graph of (S2-19), or why there is none to show. */
 export type CallGraphTarget = MethodSymbol | { readonly refused: string; readonly name: string };
 
+/** Why there is no method at a place: it calls one outside the APK, or one jadx does not say. */
+interface NoMethod {
+  readonly why: 'outside' | 'construction' | 'none';
+  readonly name: string;
+}
+
 /** The method named at `pos`, or around it; null in what is not code. */
-function callGraphAt(doc: CodeDocument, pos: number): CallGraphTarget | null {
+function calledAt(doc: CodeDocument, pos: number): MethodSymbol | NoMethod | null {
   if (doc.language !== 'java' && doc.language !== 'smali') return null;
-  // A call to outside the APK is about that function, not about the method it is in.
-  const outside = annotationAt(doc.annotations, pos)
+  // A call is about that function, not about the method it is in.
+  const named = annotationAt(doc.annotations, pos);
+  if (doc.language === 'java' && named?.[2] !== 'method') {
+    const made = constructionAt(doc.code, pos);
+    if (made) {
+      // jadx gives the class of a `new`, not which of its constructors.
+      const ours = annotationAt(doc.annotations, made.start);
+      return { why: ours ? 'construction' : 'outside', name: made.name };
+    }
+  }
+  const outside = named
     ? null
     : (doc.language === 'java' ? externalCallAt : externalSmaliCallAt)(doc.code, pos);
-  if (outside) {
-    return { refused: strings.code.outsideMethod(outside.name), name: outside.name };
-  }
-  const method = methodAt(doc.code, doc.annotations, pos, doc.language);
-  return method ?? { refused: strings.code.noMethod, name: '' };
+  if (outside) return { why: 'outside', name: outside.name };
+  return methodAt(doc.code, doc.annotations, pos, doc.language) ?? { why: 'none', name: '' };
+}
+
+function callGraphAt(doc: CodeDocument, pos: number): CallGraphTarget | null {
+  const target = calledAt(doc, pos);
+  if (!target || !('why' in target)) return target;
+  const { why, name } = target;
+  const { outsideMethod, construction, noMethod } = strings.code;
+  if (why === 'none') return { refused: noMethod, name };
+  return { refused: why === 'outside' ? outsideMethod(name) : construction(name), name };
 }
 
 /**
@@ -602,12 +624,13 @@ function callGraphAt(doc: CodeDocument, pos: number): CallGraphTarget | null {
  * That it is abstract or outside the APK, only the engine knows.
  */
 function fridaHookAt(doc: CodeDocument, pos: number): CallGraphTarget | null {
-  const target = callGraphAt(doc, pos);
+  const target = calledAt(doc, pos);
   if (!target) return null;
-  if ('refused' in target) {
-    const { name } = target;
-    const refused = name ? strings.code.hook.outside(name) : strings.code.hook.noMethod;
-    return { refused, name };
+  if ('why' in target) {
+    const { why, name } = target;
+    const { outside, construction, noMethod } = strings.code.hook;
+    if (why === 'none') return { refused: noMethod, name };
+    return { refused: why === 'outside' ? outside(name) : construction(name), name };
   }
   return target.nodeId.includes('-><clinit>(')
     ? { refused: strings.code.hook.staticInit, name: '' }

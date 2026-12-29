@@ -1,6 +1,6 @@
 import type { AnnotationKind, CodeAnnotation } from '@shared/protocol';
 import { describe, expect, it } from 'vitest';
-import { canTrace, externalCallAt, externalSmaliCallAt, traceSymbolOf } from './code-model';
+import { canTrace, constructionAt, externalCallAt, externalSmaliCallAt, traceSymbolOf } from './code-model';
 
 const at = (kind: AnnotationKind, nodeId = 'x', declaration = false): CodeAnnotation => [
   4, 8, kind, nodeId, declaration,
@@ -96,6 +96,45 @@ describe('a call with no annotation', () => {
   });
 });
 
+describe('the construction at a place of the Java', () => {
+  const found = (marked: string) => {
+    const at = constructionAt(marked.replace('^', ''), marked.indexOf('^'));
+    return at && [at.name, marked.replace('^', '').slice(at.start, at.end)];
+  };
+
+  it('takes the class of a new, wherever its name is written', () => {
+    for (const line of [
+      'x = new ^Foo(1);',
+      'x = new Foo^(1);',
+      'f(new Bar(), new Fo^o(new Baz()));',
+      'x = new java.i^o.Foo(path);',
+      'x = new Outer^.Foo(path);',
+      'x = new Fo^o<>();',
+      'x = new Fo^o<Map<String, int[]>>(2);',
+      's = "//";\nx = new Fo^o() {',
+    ]) {
+      expect(found(line)).toEqual(['Foo', 'Foo']);
+    }
+  });
+
+  it('takes nothing else', () => {
+    for (const line of [
+      'x = n^ew Foo(1);',
+      'x = new Foo(1^);',
+      'x = new Fo^o[3];',
+      'x = new int[]{f^oo(1)};',
+      'x = Fo^o.make(1);',
+      'renew Fo^o(1);',
+      's = "new Fo^o(1)";',
+      '// new Fo^o(1)',
+      '/*\n new Fo^o(1)\n*/',
+      '\n^\n',
+    ]) {
+      expect(found(line)).toBeNull();
+    }
+  });
+});
+
 describe('the outside call of a smali line', () => {
   const found = (marked: string) =>
     externalSmaliCallAt(marked.replace('^', ''), marked.indexOf('^'))?.name ?? null;
@@ -106,6 +145,14 @@ describe('the outside call of a smali line', () => {
     expect(found(`${call}concat^(Ljava/lang/String;)Ljava/lang/String;`)).toBe('concat');
     expect(found('invoke-direct/range {v0 .. v7}, La/B;-><in^it>(I)V')).toBe('<init>');
     expect(found('invoke-virtual {v0}, [I->cl^one()Ljava/lang/Object;')).toBe('clone');
+  });
+
+  it('takes a name with spaces from between its backticks', () => {
+    for (const at of ['^two words', 'two^ words', 'two words^']) {
+      expect(found(`invoke-static {}, Lcom/\`a b\`/\`C D\`;->\`${at}\`(I)V`)).toBe('two words');
+    }
+    expect(found('invoke-static {}, Lcom/`a b`/C;->r^un()V')).toBe('run');
+    expect(found('invoke-static {}, Lcom/`a^ b`/C;->run()V')).toBeNull();
   });
 
   it('takes nothing else', () => {

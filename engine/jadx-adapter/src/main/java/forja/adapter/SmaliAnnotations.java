@@ -20,9 +20,10 @@ import org.jetbrains.annotations.Nullable;
  * smali as plain text, so it is read here, line by line; strings and comments are skipped.
  *
  * <p>Smali names things by their ids (see {@link forja.protocol.NodeIds}), so a class or member is
- * looked up as written. A member named through a subclass ({@code LDog;->describe()}, declared in
- * {@code Animal}) leads to its declaration, as jadx resolves it in the Java. Names outside the
- * project ({@code Ljava/lang/Object;}) get no annotation: the app's grammar colours them.
+ * looked up as written, less the backticks around a name with spaces ({@code Lcom/`a b`/C;}). A
+ * member named through a subclass ({@code LDog;->describe()}, declared in {@code Animal}) leads to
+ * its declaration, as jadx resolves it in the Java. Names outside the project ({@code
+ * Ljava/lang/Object;}) get no annotation: the app's grammar colours them.
  */
 final class SmaliAnnotations {
 
@@ -65,7 +66,7 @@ final class SmaliAnnotations {
                 int d = nextDescriptor(at, end);
                 if (d >= 0) {
                     int stop = classDescriptorEnd(d, end);
-                    current = classes.apply(code.substring(d, stop));
+                    current = classes.apply(id(d, stop));
                     if (current != null) {
                         out.add(new CodeAnnotation(d, stop, NodeKind.CLASS, Ids.of(current), true));
                     }
@@ -83,32 +84,43 @@ final class SmaliAnnotations {
         private int methodDeclaration(int at, int end) {
             int paren = code.indexOf('(', at);
             if (paren < 0 || paren >= end) return at;
-            int name = code.lastIndexOf(' ', paren) + 1;
+            int name = declaredName(paren);
             int stop = typeEnd(code.indexOf(')', paren) + 1, end);
             if (current == null || name <= at || stop < 0) return at;
-            MethodNode mth = current.searchMethodByShortId(code.substring(name, stop));
-            if (mth != null) {
-                out.add(new CodeAnnotation(name, paren, NodeKind.METHOD, Ids.of(mth), true));
-            }
+            MethodNode mth = current.searchMethodByShortId(id(name, stop));
+            if (mth != null) add(name, paren, NodeKind.METHOD, Ids.of(mth), true);
             return paren;
         }
 
         /** {@code .field <flags> name:type [= value]}: the name is declared. */
         private int fieldDeclaration(int at, int end) {
             int colon = at;
-            // The first token holding a colon: the flags hold none, the value comes after it.
+            // The first token holding a colon: flags and names hold none, the value comes after it.
             while (colon < end && code.charAt(colon) != ':' && code.charAt(colon) != '=') colon++;
             if (colon >= end || code.charAt(colon) != ':') return at;
-            int name = code.lastIndexOf(' ', colon) + 1;
+            int name = declaredName(colon);
             int stop = typeEnd(colon + 1, end);
             if (current == null || name <= at || stop < 0) return at;
-            FieldNode fld = current.searchFieldByShortId(code.substring(name, stop));
-            if (fld != null) {
-                out.add(
-                        new CodeAnnotation(
-                                name, colon, Annotations.fieldKind(fld), Ids.of(fld), true));
-            }
+            FieldNode fld = current.searchFieldByShortId(id(name, stop));
+            if (fld != null) add(name, colon, Annotations.fieldKind(fld), Ids.of(fld), true);
             return colon;
+        }
+
+        /** Where the name that ends at {@code end} starts, its backtick included. */
+        private int declaredName(int end) {
+            if (code.charAt(end - 1) == '`') return code.lastIndexOf('`', end - 2);
+            return code.lastIndexOf(' ', end) + 1;
+        }
+
+        /** The id written there: smali puts a name with spaces between backticks. */
+        private String id(int start, int end) {
+            return code.substring(start, end).replace("`", "");
+        }
+
+        /** A member's name, without its backticks. */
+        private void add(int start, int end, String kind, String nodeId, boolean declaration) {
+            int quote = code.charAt(start) == '`' ? 1 : 0;
+            out.add(new CodeAnnotation(start + quote, end - quote, kind, nodeId, declaration));
         }
 
         /** Every class of the project the line names, and the members named through them. */
@@ -129,7 +141,7 @@ final class SmaliAnnotations {
                     at++;
                     continue;
                 }
-                ClassNode cls = classes.apply(code.substring(at, stop));
+                ClassNode cls = classes.apply(id(at, stop));
                 if (cls != null) {
                     out.add(new CodeAnnotation(at, stop, NodeKind.CLASS, Ids.of(cls), false));
                 }
@@ -142,7 +154,8 @@ final class SmaliAnnotations {
          * project. Returns where its signature starts, read on for the classes it names.
          */
         private int member(@Nullable ClassNode cls, int name, int end) {
-            int sep = name;
+            int sep = name < end && code.charAt(name) == '`' ? quotedEnd(name, end) : name;
+            if (sep < 0) return name + 1;
             while (sep < end && code.charAt(sep) != '(' && code.charAt(sep) != ':') {
                 if (code.charAt(sep) == ' ') return sep;
                 sep++;
@@ -151,18 +164,14 @@ final class SmaliAnnotations {
             boolean method = code.charAt(sep) == '(';
             int stop = method ? typeEnd(code.indexOf(')', sep) + 1, end) : typeEnd(sep + 1, end);
             if (stop < 0 || cls == null) return sep;
-            String shortId = code.substring(name, stop);
+            String shortId = id(name, stop);
             if (method) {
                 MethodNode mth = method(cls, shortId, new HashSet<>());
-                if (mth != null) {
-                    out.add(new CodeAnnotation(name, sep, NodeKind.METHOD, Ids.of(mth), false));
-                }
+                if (mth != null) add(name, sep, NodeKind.METHOD, Ids.of(mth), false);
             } else {
                 FieldNode fld = field(cls, shortId, new HashSet<>());
                 if (fld != null) {
-                    out.add(
-                            new CodeAnnotation(
-                                    name, sep, Annotations.fieldKind(fld), Ids.of(fld), false));
+                    add(name, sep, Annotations.fieldKind(fld), Ids.of(fld), false);
                 }
             }
             return sep;
@@ -239,9 +248,20 @@ final class SmaliAnnotations {
             for (int i = at + 1; i < end; i++) {
                 char c = code.charAt(i);
                 if (c == ';') return i > at + 1 ? i + 1 : -1;
+                if (c == '`') {
+                    i = quotedEnd(i, end) - 1;
+                    if (i < 0) return -1;
+                    continue;
+                }
                 if (" \t:()[]{},\"'#".indexOf(c) >= 0) return -1;
             }
             return -1;
+        }
+
+        /** After the backtick that closes the one at {@code at}; -1 if none does on the line. */
+        private int quotedEnd(int at, int end) {
+            int close = code.indexOf('`', at + 1);
+            return close < 0 || close >= end ? -1 : close + 1;
         }
 
         /** After the one type descriptor starting at {@code at}; -1 if there is none. */

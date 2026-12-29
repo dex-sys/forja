@@ -647,6 +647,7 @@ export function CodePane({
         if (signature === 'unknown') say(strings.code.hook.outside(name));
         else if (signature.isStaticInit) say(strings.code.hook.staticInit);
         else if (signature.isAbstract) say(strings.code.hook.abstract(name));
+        else if (signature.hiddenParams) say(strings.code.hook.hiddenParams(name));
         else if (copyText(fridaHook(signature))) say(strings.code.hook.copied(name));
         else say(strings.code.hook.failed(name));
       },

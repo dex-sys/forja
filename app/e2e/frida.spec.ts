@@ -11,7 +11,7 @@ const clear = (app: ElectronApplication) =>
   app.evaluate(({ clipboard }) => clipboard.writeText('untouched'));
 /** The lines of a script that say which method it hooks. */
 const hooked = async (app: ElectronApplication) =>
-  (await clipboard(app)).split('\n').filter((l) => /Java\.use|^ {2}hook\(|^\/\/ com/.test(l));
+  (await clipboard(app)).split('\n').filter((l) => /^ {2}const cls|^ {2}hook\(|^\/\/ com/.test(l));
 
 const GREET = [
   '// com.forja.demo.Greeter.greet(java.lang.String): java.lang.String',
@@ -143,6 +143,34 @@ test('a constructor, an abstract method and a static initialiser', async ({ laun
   await level.press('Shift+F10');
   await expect(item(page)).toHaveAttribute('aria-disabled', 'true');
   expect(await clipboard(app)).toBe('untouched');
+});
+
+test('on a new, it says where the constructor is and not the method around', async ({ launch }) => {
+  const { app, page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'MainActivity', id('MainActivity'));
+  const editor = code(page, 'MainActivity.java');
+  await expect(editor).toBeFocused();
+  await clear(app);
+  const line = editor.locator('.cm-line', { hasText: 'new Greeter(' });
+  await line.getByText('Greeter', { exact: true }).last().click();
+  await editor.press('Control+Shift+H');
+  await expect(said(page)).toHaveText(
+    'To hook a constructor of Greeter, go to where Greeter declares it, or to this call in the smali.',
+  );
+  expect(await clipboard(app)).toBe('untouched');
+  // As it says: the call in the smali names it.
+  await editor.press('Control+Shift+S');
+  const smali = code(page, 'MainActivity.smali');
+  await expect(smali).toBeFocused();
+  const call = smali.locator('.cm-line', { hasText: /invoke-direct.*Greeter;-><init>/ });
+  await call.getByText('<init>', { exact: true }).click();
+  await smali.press('Control+Shift+H');
+  await expect(said(page)).toHaveText('Hook of <init> copied.');
+  expect((await hooked(app)).slice(1)).toEqual([
+    '  const cls = Java.use("com.forja.demo.Greeter");',
+    '  hook(cls["$init"].overload());',
+  ]);
 });
 
 interface Handlers {

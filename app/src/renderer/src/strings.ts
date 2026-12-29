@@ -515,6 +515,10 @@ export const strings = {
         `A Frida hook is made for a method of the APK, and ${name} is not one.`,
       abstract: (name: string) => `${name} is abstract: it has no body to hook.`,
       staticInit: 'Frida cannot hook a static initialiser (<clinit>).',
+      hiddenParams: (name: string) =>
+        `Frida cannot hook this constructor of ${name}: it misses the parameters the compiler added.`,
+      construction: (name: string) =>
+        `To hook a constructor of ${name}, go to where ${name} declares it, or to this call in the smali.`,
     },
     /** A symbol jadx left out of the code (a synthetic method, say): its class opens instead. */
     notInCode: (name: string) => `${name} is not in the decompiled code. Showing its class.`,
@@ -522,6 +526,8 @@ export const strings = {
     noMethod: 'Put the caret in a method, or on its name, to show its call graph.',
     outsideMethod: (name: string) =>
       `The call graph starts at a method of the APK, and ${name} is not one.`,
+    construction: (name: string) =>
+      `For the call graph of a constructor of ${name}, go to where ${name} declares it, or to this call in the smali.`,
     /** The same, going to the smali (S2-09). */
     notInSmali: (name: string) => `${name} is not in the smali. Showing its class.`,
   },
