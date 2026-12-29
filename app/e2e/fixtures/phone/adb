@@ -44,7 +44,22 @@ if (args[0] === 'track-devices') {
     console.log(text);
     process.exit(1);
   };
-  if (what === 'push') {
+  if (what === 'install') {
+    // `refuses`: the app that is there, or the phone, is in the way. `slow`: its owner is asked, and does not answer.
+    if (phone.slow) setInterval(() => undefined, 1_000);
+    else if (phone.refuses) fail(`adb: failed to install ${args.at(-1)}: Failure [${phone.refuses}]`);
+    else console.log('Performing Streamed Install\nSuccess');
+  } else if (what === 'uninstall') {
+    change(id, { refuses: undefined });
+    console.log('Success');
+  } else if (command.startsWith('pidof')) {
+    if (phone.frida === 'gadget') console.log('7');
+  } else if (command.startsWith('cmd package query-activities')) {
+    console.log(`1 activities found:\n  Activity #0:\n    ${command.split(' ').at(-1)}/.Main`);
+  } else if (command.startsWith('am start')) {
+    change(id, { frida: 'gadget', apps: [{ id: 'com.forja.summary', name: 'Notes', pid: 7 }] });
+    console.log('Starting: Intent { }');
+  } else if (what === 'push') {
     change(id, { copied: createHash('sha256').update(readFileSync(command)).digest('hex') });
   } else if (command === 'id -u') console.log(phone.root === 'adb' ? '0' : '2000');
   else if (command === "su -c 'id -u'") {

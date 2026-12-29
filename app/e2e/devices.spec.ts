@@ -46,7 +46,7 @@ test('follows the phone by itself: connected, authorized, with a server, gone', 
   // Started by hand: nobody says so, it is asked.
   phone.put([{ ...PIXEL, ...SERVER }]);
   // Past the list of the scripts, and what gets a server.
-  for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
+  for (let i = 0; i < 7; i++) await page.keyboard.press('Tab');
   await expect(region(page).getByRole('button', { name: 'Check again' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(says(page)).toHaveText('frida-server ready');
@@ -119,6 +119,7 @@ test('says what each device needs, and keeps the one chosen', async ({ launch },
   await expect(region(page).getByRole('button', { name: 'Copy the path' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(region(page).getByText('Copied')).toBeVisible();
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');

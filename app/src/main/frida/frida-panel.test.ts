@@ -66,7 +66,7 @@ function setUp({
     end = onEnd;
     return { stop };
   });
-  const tool: AdbTool = { there, shell, watch, push: vi.fn(), hold: vi.fn() };
+  const tool: AdbTool = { there, shell, watch, push: vi.fn(), hold: vi.fn(), install: vi.fn(), uninstall: vi.fn() };
   const panel = new FridaPanel({
     bridge,
     adb: () => tool,

@@ -19,7 +19,7 @@ Electron cuidada:
 - **Lector:** árbol de clases, Java decompilado con resaltado semántico, ir a definición,
   usos (xrefs), búsqueda global, smali y recursos (AndroidManifest, strings).
 - **Workbench de ingeniería inversa:** renombrar con persistencia, proyectos, marcadores,
-  notas, "copiar como hook de Frida" y los scripts de Frida del proyecto, que se cargan y recargan en la app abierta, con una terminal para hablar con ella. En un emulador o con root, Forja arranca `frida-server` por ti; sin root, mete el gadget de Frida en una copia del APK con `objection`.
+  notas, "copiar como hook de Frida" y los scripts de Frida del proyecto, que se cargan y recargan en la app abierta, con una terminal para hablar con ella. En un emulador o con root, Forja arranca `frida-server` por ti; sin root, mete el gadget de Frida en una copia del APK con `objection`, la instala en el móvil con `adb` y la abre.
 
 No reimplementa ningún descompilador: todo el análisis lo hace jadx.
 

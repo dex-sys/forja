@@ -82,6 +82,11 @@ export class ApkPatcher {
     return { plan: this.#plan, work: this.#work };
   }
 
+  /** The last one it made of the APK that is open. */
+  get made(): string | null {
+    return this.#work.state === 'done' && this.#seen?.apk === this.#deps.apk() ? this.#work.file : null;
+  }
+
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);

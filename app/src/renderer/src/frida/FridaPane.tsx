@@ -15,6 +15,7 @@ import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import type { FridaStore } from './frida-store';
 import { cardOf, deviceLabels, factsOf, serverPart, shownDevice } from './frida-view';
+import { InstallDialog } from './InstallDialog';
 import { PatchDialog } from './PatchDialog';
 import { ScriptsSide } from './ScriptsSide';
 import type { ScriptEditorHandle } from './ScriptEditor';
@@ -52,7 +53,7 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
   const script = scripts.items.find((i) => i.state.id === scripts.chosen);
   // Whose name is being typed: another one on screen ends it.
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [patching, setPatching] = useState(false);
+  const [dialog, setDialog] = useState<'patch' | 'install' | null>(null);
   const editor = useRef<ScriptEditorHandle>(null);
   const side = useRef<HTMLElement>(null);
   const toList = () => {
@@ -94,6 +95,20 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
       el.focus({ preventScroll: true });
     }
   }, [card.title, copy?.text, server?.actions.length, own?.own.state, scripts, renaming, session]);
+
+  // The button that a dialog was opened from has the focus again, unless another dialog came between.
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    if (dialog !== null) opened.current = true;
+    if (dialog !== null || !opened.current) return;
+    opened.current = false;
+    const timer = setTimeout(() => {
+      if (document.activeElement === document.body) region.current?.focus({ preventScroll: true });
+    }, 60);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [dialog]);
 
   // Before the editor, that would add a line.
   const onRunKey = (e: ReactKeyboardEvent) => {
@@ -245,10 +260,19 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
             {panel.computer.state === 'ready' && (
               <Button
                 onPress={() => {
-                  setPatching(true);
+                  setDialog('patch');
                 }}
               >
                 {s.patch.open}
+              </Button>
+            )}
+            {panel.adb.state === 'ready' && (
+              <Button
+                onPress={() => {
+                  setDialog('install');
+                }}
+              >
+                {s.install.openDialog}
               </Button>
             )}
             {!card.busy && (
@@ -326,11 +350,29 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
           )}
         </div>
       </div>
-      {patching && (
+      {dialog === 'patch' && (
         <PatchDialog
           arch={device ? device.arch : null}
           onClose={() => {
-            setPatching(false);
+            setDialog(null);
+          }}
+          onInstall={() => {
+            setDialog('install');
+          }}
+        />
+      )}
+      {dialog === 'install' && (
+        <InstallDialog
+          devices={panel.devices}
+          onClose={() => {
+            setDialog(null);
+          }}
+          onOpen={(opened) => {
+            setDialog(null);
+            store.choose(opened.device);
+            // One session at a time: the one before ends.
+            if (session.live.session.state !== 'none') store.live.detach();
+            void store.live.attach(scriptsStore, opened.device, opened.app, opened.how);
           }}
         />
       )}

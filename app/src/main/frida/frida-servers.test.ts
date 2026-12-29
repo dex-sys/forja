@@ -59,6 +59,8 @@ function phone(more: { root?: 'is' | 'su -c' | 'su 0' | 'none' | 'denied'; there
       state.there = true;
       return Promise.resolve(ok());
     },
+    install: () => Promise.resolve(no('')),
+    uninstall: () => Promise.resolve(no('')),
     hold: (_id, command, onText, onEnd) => {
       ran.push(command);
       state.running = true;

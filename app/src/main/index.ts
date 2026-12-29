@@ -27,7 +27,7 @@ import { CallsChannels } from '@shared/calls';
 import { TableChannels } from '@shared/table';
 import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { FlowChannels } from '@shared/flow';
-import { FridaChannels, type PatchAction, type SavedOutput } from '@shared/frida';
+import { FridaChannels, type InstallAction, type PatchAction, type SavedOutput } from '@shared/frida';
 import { NoteChannels } from '@shared/notes';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
 import { sameJadx, SettingsChannels, type SettingsView } from '@shared/settings';
@@ -42,7 +42,9 @@ import { Adb, findAdb } from './frida/adb';
 import { FridaBridge } from './frida/frida-bridge';
 import { FridaPanel } from './frida/frida-panel';
 import { FridaServers } from './frida/frida-servers';
+import { ApkInstaller } from './frida/apk-installer';
 import { ApkPatcher } from './frida/apk-patcher';
+import { findPatchTools } from './frida/patch-tools';
 import { ServerFiles } from './frida/server-file';
 import { gadgetFile } from './frida/gadget-file';
 import { messageOf } from './child';
@@ -51,6 +53,7 @@ import {
   parseAttachArgs,
   parseDeviceArgs,
   parseNamesArgs,
+  parseInstallArgs,
   parsePatchArgs,
   parsePatchLookArgs,
   parseServerArgs,
@@ -324,6 +327,42 @@ async function patchAct(action: PatchAction): Promise<void> {
       filters: [{ name: 'Android apps (.apk)', extensions: ['apk'] }],
     });
     if (!canceled && filePath) void patcher.start(action, filePath);
+  } finally {
+    dialogOpen = false;
+  }
+}
+
+// The patched APK, or another, in a device (S5-09).
+const installer: ApkInstaller = new ApkInstaller({
+  adb: () => new Adb(findAdb(process.env, homedir())),
+  aapt: () => findPatchTools(process.env, homedir()).tools.aapt,
+  folder: join(app.getPath('userData'), 'install'),
+  env: process.env,
+  look: async (device) => {
+    await frida.look(device);
+    return frida.state.devices.find((d) => d.id === device && d.link === 'ready');
+  },
+});
+installer.onChange(() => {
+  broadcast(FridaChannels.installChanged, installer.state);
+});
+
+async function installAct(action: InstallAction): Promise<void> {
+  if (action.do === 'look') return installer.look(patcher.made);
+  if (action.do === 'cancel') return installer.cancel();
+  if (action.do === 'close') return installer.close();
+  if (action.do === 'install') return void installer.install(action.device);
+  if (action.do === 'replace') return void installer.replace(action.device);
+  if (action.do === 'open') return void installer.open(action.device);
+  if (!mainWindow || dialogOpen) return;
+  dialogOpen = true;
+  try {
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose the APK to install',
+      properties: ['openFile'],
+      filters: [{ name: 'Android apps (.apk)', extensions: ['apk'] }],
+    });
+    if (!canceled && filePaths[0]) void installer.look(filePaths[0]);
   } finally {
     dialogOpen = false;
   }
@@ -604,7 +643,7 @@ const live = new LiveSession({
 });
 /** Nobody sees the panel any more: nothing of Frida is left running. */
 async function closeFrida(): Promise<void> {
-  const patched = patcher.cancel();
+  const patched = Promise.all([patcher.cancel(), installer.close()]);
   live.close();
   // The bridge first: it leaves the app in order, and needs the server for it.
   await frida.close();
@@ -891,6 +930,8 @@ frida.onState((state) => {
 handleFromApp(FridaChannels.patchState, appUrl, noArgs, () => patcher.state);
 handleFromApp(FridaChannels.patchLook, appUrl, parsePatchLookArgs, (arch) => patcher.look(arch));
 handleFromApp(FridaChannels.patchAct, appUrl, parsePatchArgs, patchAct);
+handleFromApp(FridaChannels.installState, appUrl, noArgs, () => installer.state);
+handleFromApp(FridaChannels.installAct, appUrl, parseInstallArgs, installAct);
 handleFromApp(FridaChannels.apps, appUrl, parseDeviceArgs, (device) => frida.appsAndOwn(device));
 handleFromApp(FridaChannels.live, appUrl, noArgs, () => live.live);
 handleFromApp(FridaChannels.attach, appUrl, parseAttachArgs, (session, device, id, how) =>

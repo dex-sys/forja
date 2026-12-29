@@ -13,7 +13,13 @@ import styles from './PatchDialog.module.css';
 const s = strings.frida.patch;
 const NOTHING: PatchState = { plan: null, work: { state: 'off' } };
 
-export function PatchDialog({ arch, onClose }: { readonly arch: string | null; readonly onClose: () => void }) {
+interface PatchDialogProps {
+  readonly arch: string | null;
+  readonly onClose: () => void;
+  readonly onInstall: () => void;
+}
+
+export function PatchDialog({ arch, onClose, onInstall }: PatchDialogProps) {
   const [{ plan, work }, setState] = useState(NOTHING);
   const [chosen, setChosen] = useState<string | null>(null);
   const [wait, setWait] = useState(false);
@@ -169,6 +175,11 @@ export function PatchDialog({ arch, onClose }: { readonly arch: string | null; r
             )}
             {plan && !can && !busy && (
               <Button onPress={() => void window.forja.patch.look(forArch)}>{s.again}</Button>
+            )}
+            {work.state === 'done' && (
+              <Button variant="primary" onPress={onInstall}>
+                {s.install}
+              </Button>
             )}
             {can && choice?.gadget && !busy && work.state !== 'done' && (
               <Button

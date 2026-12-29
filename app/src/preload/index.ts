@@ -47,6 +47,8 @@ import {
   type FridaApps,
   type FridaLive,
   type FridaPanelState,
+  type InstallAction,
+  type InstallState,
   type PatchAction,
   type PatchState,
   type SavedOutput,
@@ -320,6 +322,15 @@ const api = {
     onState: (listener: (state: PatchState) => void): (() => void) =>
       subscribe(FridaChannels.patchChanged, (state) => {
         listener(state as PatchState);
+      }),
+  },
+  install: {
+    state: (): Promise<InstallState> => ipcRenderer.invoke(FridaChannels.installState) as Promise<InstallState>,
+    act: (action: InstallAction): Promise<void> =>
+      ipcRenderer.invoke(FridaChannels.installAct, action) as Promise<void>,
+    onState: (listener: (state: InstallState) => void): (() => void) =>
+      subscribe(FridaChannels.installChanged, (state) => {
+        listener(state as InstallState);
       }),
   },
   /** The Frida scripts of the project (S5-05). `null`: another project opened. */
