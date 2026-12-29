@@ -2,6 +2,7 @@
 // written by a script, by an app or by a device.
 import {
   LOG_LEVELS,
+  type FridaAnswer,
   type FridaApp,
   type FridaDevice,
   type FridaDeviceInfo,
@@ -88,6 +89,16 @@ export const parseAgain = (value: unknown): number[] => {
   const { again } = fields(value);
   return Array.isArray(again) ? again.filter((n): n is number => typeof n === 'number') : [];
 };
+
+export function parseAnswer(value: unknown): FridaAnswer {
+  const f = fields(value);
+  return { kind: text(f, 'kind'), text: text(f, 'text'), cut: flag(f, 'cut') };
+}
+
+export const parseNames = listOf((value): string => {
+  if (typeof value !== 'string') throw new UnexpectedAnswerError('not a name');
+  return value;
+});
 
 export const parsePid = (value: unknown): number => integer(fields(value), 'pid');
 

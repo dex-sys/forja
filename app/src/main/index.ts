@@ -44,7 +44,7 @@ import { FridaPanel } from './frida/frida-panel';
 import { gadgetFile } from './frida/gadget-file';
 import { messageOf } from './child';
 import { LiveSession } from './frida/live-session';
-import { parseAttachArgs, parseDeviceArgs } from './frida/args';
+import { parseAttachArgs, parseDeviceArgs, parseNamesArgs, parseTalkArgs } from './frida/args';
 import { fridaCommand } from './frida/locate';
 import { noArgs } from './ipc-guards';
 import { parseSettingsArgs, SettingsFile } from './settings';
@@ -799,6 +799,12 @@ handleFromApp(FridaChannels.save, appUrl, parseScriptsArgs, async (session): Pro
     return { failed: messageOf(e) };
   }
 });
+handleFromApp(FridaChannels.talk, appUrl, parseTalkArgs, (asked) => live.talk(asked));
+handleFromApp(FridaChannels.giveUp, appUrl, noArgs, () => {
+  live.giveUp();
+});
+handleFromApp(FridaChannels.functions, appUrl, noArgs, () => live.functions());
+handleFromApp(FridaChannels.names, appUrl, parseNamesArgs, (script, before) => live.names(script, before));
 handleFromApp(FridaChannels.showSaved, appUrl, noArgs, () => {
   if (savedOutput === undefined) return;
   // "Save as" takes it along.

@@ -5,7 +5,9 @@ import { strings } from '../strings';
 
 const s = strings.frida.console;
 
-export type PartKind = 'time' | 'script' | 'link' | ConsoleLevel;
+export type PartKind = 'time' | 'script' | 'link' | 'prompt' | 'string' | 'number' | ConsoleLevel;
+
+export const PROMPT = '❯';
 
 export interface Part {
   readonly from: number;
@@ -48,15 +50,24 @@ export function shownLine({ at, level, script, text, more, line }: ConsoleLine):
     else add(`${script.file}:${String(line)}`, 'link');
     out += '  ';
   }
-  if (level !== 'info' && level !== 'note') {
+  if (level === 'input') {
+    add(PROMPT, 'prompt');
+    out += ' ';
+  } else if (level !== 'info' && level !== 'note' && level !== 'value') {
     add(s.levels[level], level);
     out += '  ';
   }
   // One kind of line break, that of the editor: the places of the parts count on it.
-  const said = text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text;
-  add(more > 0 ? `${said}… ${s.more(formatCount(more))}` : said, level);
+  const plain = text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text;
+  // The lines that follow the first one of what was asked, as they were written.
+  const said = level === 'input' ? plain.replaceAll('\n', '\n… ') : plain;
+  add(more > 0 ? `${said}… ${s.more(formatCount(more))}` : said, level === 'value' ? valueKind(said) : level);
   return { text: out, parts };
 }
+
+/** As the code would have it. */
+const valueKind = (text: string): PartKind =>
+  text.startsWith('"') ? 'string' : /^-?(?:\d|Infinity|NaN)/.test(text) ? 'number' : 'value';
 
 export type LevelFilter = 'all' | 'warning' | 'error';
 

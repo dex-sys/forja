@@ -48,6 +48,9 @@ import {
   type FridaLive,
   type FridaPanelState,
   type SavedOutput,
+  type ScriptFunctions,
+  type Talk,
+  type TalkAnswer,
 } from '@shared/frida';
 import { FlowChannels, type FlowAnswer, type FlowView } from '@shared/flow';
 import { TraceChannels, type TraceAnswer, type TraceExportAnswer } from '@shared/trace';
@@ -291,6 +294,15 @@ const api = {
     save: (project: number): Promise<SavedOutput> =>
       ipcRenderer.invoke(FridaChannels.save, project) as Promise<SavedOutput>,
     showSaved: (): Promise<void> => ipcRenderer.invoke(FridaChannels.showSaved) as Promise<void>,
+    /** The terminal (S5-10): what the user writes and confirms. It answers once the app has. */
+    talk: (asked: Talk): Promise<TalkAnswer> =>
+      ipcRenderer.invoke(FridaChannels.talk, asked) as Promise<TalkAnswer>,
+    giveUp: (): Promise<void> => ipcRenderer.invoke(FridaChannels.giveUp) as Promise<void>,
+    functions: (): Promise<readonly ScriptFunctions[]> =>
+      ipcRenderer.invoke(FridaChannels.functions) as Promise<readonly ScriptFunctions[]>,
+    /** To go on with what is written up to the caret: `script`, or null in the terminal's own place. */
+    names: (script: string | null, before: string): Promise<readonly string[]> =>
+      ipcRenderer.invoke(FridaChannels.names, script, before) as Promise<readonly string[]>,
   },
   /** The Frida scripts of the project (S5-05). `null`: another project opened. */
   scripts: {

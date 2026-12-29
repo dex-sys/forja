@@ -19,6 +19,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   se filtra, se copia y se limpia, y un error lleva a su línea. Aguanta 1.000 mensajes por segundo; si se pierde alguno, lo
   dice. Si la app se cierra o el móvil se desconecta, dice por qué, y volver es un botón. La salida solo se guarda si lo
   pides, en la carpeta `sessions/` del proyecto.
+- **Terminal de Frida** (#156), bajo la consola: se escribe cualquier JavaScript y responde la app, y lo que se define sigue
+  ahí. Se elige en qué script se ejecuta, o en ninguno. Tab completa, Mayús+Intro añade una línea, las flechas traen lo
+  anterior y Ctrl+C deja de esperar. También se llaman las funciones que exporta cada script y se le mandan mensajes. Solo
+  se ejecuta lo que escribes y confirmas.
 
 ## [0.4.1] - 2026-12-29
 

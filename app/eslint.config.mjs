@@ -12,6 +12,11 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
+    // It runs inside an app, where Frida puts these.
+    files: ['bridge/*.js'],
+    languageOptions: { globals: { Script: 'readonly', NativePointer: 'readonly', hexdump: 'readonly', rpc: 'writable' } },
+  },
+  {
     files: ['**/*.{ts,tsx}'],
     extends: [tseslint.configs.strictTypeChecked, tseslint.configs.stylisticTypeChecked],
     languageOptions: {

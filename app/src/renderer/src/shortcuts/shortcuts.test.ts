@@ -22,17 +22,19 @@ const press = (key: string, mods: Mods = {}): KeyPress => ({
 /** The same keys on purpose: each does its own thing where its `where` says. */
 const SHARED: Readonly<Record<string, readonly ShortcutId[]>> = {
   Esc: ['cancelOpen', 'goToClose', 'findClose', 'stepBack'],
-  Enter: ['goToOpen', 'runSearch', 'findEnter', 'consolePlace', 'traceOpen', 'openRow'],
+  Enter: ['goToOpen', 'runSearch', 'findEnter', 'consolePlace', 'terminalRun', 'traceOpen', 'openRow'],
   // The same key there and back, as in IDA.
   Space: ['flow', 'flowOpen', 'callsFlow'],
   E: ['callsUnfold', 'traceExpand'],
+  'Shift+Enter': ['findEnter', 'terminalLine'],
+  'Ctrl+C': ['copy', 'terminalStop'],
   'Ctrl+E': ['exportTrace', 'exportImage'],
   'Ctrl+Z': ['undo', 'egoUndo'],
   'Ctrl+Shift+Z': ['redo', 'egoRedo'],
   Delete: ['egoRemove', 'markDelete'],
   F2: ['rename', 'markEdit', 'renameInTree'],
-  '↑': ['goToChoose', 'traceMove', 'rows'],
-  '↓': ['goToChoose', 'toResults', 'traceMove', 'rows'],
+  '↑': ['goToChoose', 'terminalHistory', 'traceMove', 'rows'],
+  '↓': ['goToChoose', 'toResults', 'terminalHistory', 'traceMove', 'rows'],
   '←': ['traceMove', 'branches'],
   '→': ['traceMove', 'branches'],
   // The wheel's direction tells them apart.

@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import {
   MIN_FRIDA,
+  type FridaAnswer,
   type FridaApp,
   type FridaDevice,
   type FridaDeviceInfo,
@@ -14,14 +15,19 @@ import { lineSplitter } from './lines';
 import { type FridaCommand, FridaUnavailableError } from './locate';
 import {
   parseAgain,
+  parseAnswer,
   parseApps,
   parseDeviceInfo,
   parseDevices,
   parseEvent,
   parseInfo,
+  parseNames,
   parsePid,
   parseProcesses,
 } from './messages';
+
+/** The number of Forja's own script, where the terminal is when it is in none of the user's. */
+export const OWN_SCRIPT = 0;
 
 /** An error the bridge answers with; `line` is the script's, when it is wrong. */
 export class FridaError extends Error {
@@ -201,6 +207,43 @@ export class FridaBridge {
     return parseAgain(await this.#request('unload', { session, script }));
   }
 
+  /** Runs what the user writes, in a script or in Forja's own (`OWN_SCRIPT`), until `signal`. */
+  async run(session: number, script: number, source: string, signal: AbortSignal): Promise<FridaAnswer> {
+    return parseAnswer(await this.#wait('run', { session, script, source }, signal));
+  }
+
+  /** Calls one of the `functions` of a script, until `signal`. */
+  async call(
+    session: number,
+    script: number,
+    name: string,
+    args: readonly unknown[],
+    signal: AbortSignal,
+  ): Promise<FridaAnswer> {
+    return parseAnswer(await this.#wait('call', { session, script, name, args }, signal));
+  }
+
+  /** What a script has in `rpc.exports` now. */
+  async functions(session: number, script: number, signal?: AbortSignal): Promise<string[]> {
+    return parseNames(await this.#request('functions', { session, script }, signal));
+  }
+
+  /** The names that begin by `start` in what `path` leads to; all there are, if it is empty. */
+  async names(
+    session: number,
+    script: number,
+    path: readonly string[],
+    start: string,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    return parseNames(await this.#request('names', { session, script, path, start }, signal));
+  }
+
+  /** Sends a message to the `recv()` of a script. */
+  async post(session: number, script: number, message: unknown): Promise<void> {
+    await this.#request('post', { session, script, message });
+  }
+
   /** One given up may have joined the app all the same, just before: it is left. */
   async #join(method: string, session: number, params: object, signal?: AbortSignal): Promise<unknown> {
     try {
@@ -211,12 +254,22 @@ export class FridaBridge {
     }
   }
 
-  #request(method: string, params: object, signal?: AbortSignal): Promise<unknown> {
+  /** For as long as the app takes: it is the user who gives it up. */
+  #wait(method: string, params: object, signal: AbortSignal): Promise<unknown> {
+    return this.#request(method, params, signal, null);
+  }
+
+  #request(
+    method: string,
+    params: object,
+    signal?: AbortSignal,
+    timeoutMs: number | null = this.#options.requestTimeoutMs,
+  ): Promise<unknown> {
     const run = this.#run;
     if (!run || this.#status.state !== 'ready') {
       return Promise.reject(new FridaError('not-ready', `Frida is not ready (${this.#status.state}).`));
     }
-    return this.#send(run, method, params, this.#options.requestTimeoutMs, signal);
+    return this.#send(run, method, params, timeoutMs, signal);
   }
 
   /** One that takes too long, or that nobody waits for any more, is also given up in the bridge. */
@@ -224,7 +277,7 @@ export class FridaBridge {
     run: Run,
     method: string,
     params: object,
-    timeoutMs: number,
+    timeoutMs: number | null,
     signal?: AbortSignal,
   ): Promise<unknown> {
     if (signal?.aborted) return Promise.reject(new FridaError('cancelled', 'Cancelled.'));
@@ -238,9 +291,13 @@ export class FridaBridge {
     const onAbort = () => {
       giveUp(new FridaError('cancelled', 'Cancelled.'));
     };
-    const timer = setTimeout(() => {
-      giveUp(new FridaError('timed-out', `Frida did not answer in ${Math.round(timeoutMs / 1000)} s.`));
-    }, timeoutMs);
+    const timer =
+      timeoutMs === null
+        ? undefined
+        : setTimeout(() => {
+            const seconds = Math.round(timeoutMs / 1000);
+            giveUp(new FridaError('timed-out', `Frida did not answer in ${seconds} s.`));
+          }, timeoutMs);
     signal?.addEventListener('abort', onAbort, { once: true });
     run.pending.set(id, { resolve, reject });
     write(run, { id, method, params });

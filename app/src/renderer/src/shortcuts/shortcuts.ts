@@ -99,6 +99,11 @@ export const SHORTCUTS: readonly Shortcut[] = [
   entry('fridaHook', 'code', [['Ctrl', 'Shift', 'H']], WHERE.code),
   entry('runScript', 'code', [['Ctrl', 'Enter']], WHERE.frida),
   entry('consolePlace', 'code', [['Enter']], WHERE.console),
+  entry('terminalRun', 'code', [['Enter']], WHERE.terminal),
+  entry('terminalLine', 'code', [['Shift', 'Enter']], WHERE.terminal),
+  entry('terminalComplete', 'code', [['Tab']], WHERE.terminal),
+  entry('terminalHistory', 'code', [['↑'], ['↓']], WHERE.terminal),
+  entry('terminalStop', 'code', [['Ctrl', 'C']], WHERE.terminal),
   entry('selectAll', 'code', [['Ctrl', 'A']], WHERE.codeAndTable),
   entry('contextMenu', 'code', [['Shift', 'F10'], ['Menu']], WHERE.codeAndTabs),
 

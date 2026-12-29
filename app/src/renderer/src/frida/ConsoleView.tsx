@@ -26,6 +26,7 @@ import type { ConsoleStore } from './console-store';
 import { isFiltered, type LevelFilter } from './console-text';
 import type { LiveStore } from './live-store';
 import type { ScriptsStore } from './scripts-store';
+import { TerminalInput } from './TerminalInput';
 import styles from './Console.module.css';
 
 const s = strings.frida.console;
@@ -39,6 +40,10 @@ const look = EditorView.theme({
   '.con-note, .con-debug': { color: 'var(--color-fg-muted)' },
   '.con-warning': { color: 'var(--color-warning)' },
   '.con-error': { color: 'var(--color-danger)' },
+  '.con-prompt': { color: 'var(--color-accent-text)' },
+  '.con-input': { color: 'var(--color-fg-strong)' },
+  '.con-string': { color: 'var(--syntax-string)' },
+  '.con-number': { color: 'var(--syntax-number)' },
 });
 
 /** From what is on screen to the end. */
@@ -89,7 +94,7 @@ interface ConsoleViewProps {
 export function ConsoleView({ live, scripts, onPlace, onLeave }: ConsoleViewProps) {
   const store = live.console;
   const { filter, total, shown, gone, scripts: heard } = useSyncExternalStore(store.subscribe, store.snapshot);
-  const { full, saved } = useSyncExternalStore(live.subscribe, live.snapshot);
+  const { full, saved, live: now } = useSyncExternalStore(live.subscribe, live.snapshot);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const [typed, setTyped] = useState(filter.text);
@@ -372,6 +377,9 @@ export function ConsoleView({ live, scripts, onPlace, onLeave }: ConsoleViewProp
         )}
       </div>
       <div ref={host} className={cx(styles.text)} />
+      {now.session.state === 'attached' && (
+        <TerminalInput store={live.terminal} app={now.session.app} loaded={now.loaded} scripts={scripts} onLeave={onLeave} />
+      )}
     </section>
   );
 }

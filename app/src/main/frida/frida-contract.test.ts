@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MIN_FRIDA, type FridaEvent, type FridaMessage } from '@shared/frida';
-import { FridaBridge } from './frida-bridge';
+import { FridaBridge, OWN_SCRIPT } from './frida-bridge';
 import { type FridaCommand, fridaCommand } from './locate';
 
 const APP = fileURLToPath(new URL('../../../', import.meta.url));
@@ -309,6 +309,170 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     await bridge.detach(own);
     expect(target.exitCode).toBeNull();
     expect(events.some((e) => e.kind === 'detached')).toBe(false);
+  });
+
+  const run = (source: string, script = 1, signal = new AbortController().signal) =>
+    bridge.run(session, script, source, signal);
+  const said = async (source: string, script = 1) => {
+    const { kind, text } = await run(source, script);
+    return `${kind} ${text}`;
+  };
+
+  it('runs in a script what is written, and what it declares stays', async () => {
+    await load(`const top = 5; function twice(n) { return n * 2; }\nfunction bad() {\n  nope();\n}`);
+    expect(await said('twice(top)')).toBe('number 10');
+    expect(await said('let q = "a\\nb"')).toBe('undefined undefined');
+    expect(await said('q')).toBe('string "a\\nb"');
+    expect(await said(`{ user: 'alice', tries: 3 }`)).toBe('object { user: "alice", tries: 3 }');
+    expect(await said('await Promise.resolve([1, -0, 2n, null])')).toBe('object [1, -0, 2n, null]');
+    // Only what waits outside of a function is wrapped in one.
+    expect(await said('async function later() { await 1; return 5; }')).toBe('undefined undefined');
+    expect(await said('later()')).toBe('number 5');
+    expect(await said('class A { async m() { return await (3); } }')).toBe('undefined undefined');
+    expect(await said('new A().m()')).toBe('number 3');
+    expect(await said('await (later())')).toBe('number 5');
+    expect(await said('[await (later())]')).toBe('object [5]');
+    expect(await said('const waited = await later();')).toBe('undefined undefined');
+    expect(await said('waited + 1')).toBe('number 6');
+    expect(await said('"await " + waited')).toBe('string "await 5"');
+    expect(await said('if (await later()) 1')).toMatch(/^error SyntaxError: await has to be/);
+    expect(await said('ptr(4)')).toBe('object ptr("0x4")');
+    expect(await said('({ get a() { console.log("run"); return 1; } })')).toBe('object { a: [Getter] }');
+    expect(await said('const loop = {}; loop.me = loop; loop')).toBe('object { me: [Circular] }');
+    expect(await said('Process.mainModule')).toContain('name: "cat"');
+    expect(await said('new Proxy({}, { ownKeys() { throw 1; } })')).toBe('object {…}');
+    expect((await run('"x".repeat(5e6)')).text.length).toBeLessThan(200_100);
+    expect((await run('Array(1e6).fill({ a: "x".repeat(1e4) })')).text.length).toBeLessThan(400_000);
+    expect(messages()).toEqual([]);
+    expect(await said('console.log("one"); 7')).toBe('number 7');
+    expect(messages()).toMatchObject([{ script: 1, kind: 'log', text: 'one' }]);
+  });
+
+  it('says what goes wrong in what is written, without what is of Forja', async () => {
+    await load(`function bad() {\n  nope();\n}`);
+    expect(await said('nope()')).toBe("error ReferenceError: 'nope' is not defined");
+    expect(await said('bad()')).toMatch(/^error ReferenceError: 'nope' is not defined\n {4}at bad \(\/mine\.js:2(:\d+)?\)$/);
+    expect(await said('1 +')).toMatch(/^error SyntaxError: /);
+    expect(await said('\n\n1 +')).toMatch(/^error SyntaxError: .*\(line 3\)$/);
+    expect(await said('throw null')).toBe('error Thrown: null');
+    expect(await said('Promise.reject(null)')).toBe('error Thrown: null');
+    expect(await said('(() => { const e = new Error("x"); e.stack = 7; throw e; })()')).toBe('error Error: x');
+  });
+
+  it('has a place of its own for the terminal, that nothing takes away', async () => {
+    expect(await said('var mine = 1; console.log("here"); Java.available', OWN_SCRIPT)).toBe('boolean false');
+    expect(messages()).toMatchObject([{ script: OWN_SCRIPT, text: 'here' }]);
+    await load(`Java; rpc.exports = { a() {} };`);
+    await load(`Java;`, 2);
+    await load(`Java;`);
+    expect(await said('rpc.exports = null; mine', OWN_SCRIPT)).toBe('number 1');
+    expect(await bridge.functions(session, OWN_SCRIPT)).toEqual([]);
+    await load(`Java; console.log('still')`, 3);
+    await until(() => messages().some((m) => m.kind === 'log' && m.text === 'still'));
+    await expect(run('1', 9)).rejects.toMatchObject({ code: 'no-script' });
+  });
+
+  it('gives Java to a script that did not have it, that goes to the end of those that do', async () => {
+    await load(`1;`);
+    await load(`Java;`, 2);
+    expect(await said('typeof Java.use')).toBe('string "function"');
+    expect(await bridge.unload(session, 2)).toEqual([1]);
+    expect(await said('typeof globalThis["Ja" + "va"]')).toBe('string "undefined"');
+  });
+
+  it('calls what a script exports, whatever its name, and says what it has now', async () => {
+    await load(`rpc.exports = { ping: (a, b) => ({ a, b }), snake_case: () => Promise.resolve(1), bad() { throw new Error('no'); } };`);
+    expect(await bridge.functions(session, 1)).toEqual(['ping', 'snake_case', 'bad']);
+    const { signal } = new AbortController();
+    const call = (name: string, ...args: unknown[]) => bridge.call(session, 1, name, args, signal);
+    expect(await call('ping', 'alice', [1])).toEqual({ kind: 'object', text: '{ a: "alice", b: [1] }', cut: false });
+    expect(await call('snake_case')).toMatchObject({ text: '1' });
+    expect((await call('bad')).text).toMatch(/^Error: no\n {4}at bad \(\/mine\.js:1/);
+    expect(await call('$forja', 'run', '1')).toMatchObject({ kind: 'error' });
+    expect(await call('toString')).toMatchObject({ kind: 'error' });
+    await run('rpc.exports = Object.freeze({ other: () => 2 })');
+    expect(await bridge.functions(session, 1)).toEqual(['other']);
+    expect(await call('other')).toMatchObject({ text: '2' });
+  });
+
+  it('calls the functions of a package of frida-compile, that it cannot get into', async () => {
+    const code = `rpc.exports = { sum: (a, b) => ({ sum: a + b }), dump_keys: () => 1, tryPin: () => 2, bad() { throw new Error('no'); } };\n`;
+    await load(`📦\n${String(code.length)} /mine.js\n✄\n${code}`);
+    expect(await bridge.functions(session, 1)).toEqual(['sum', 'dump_keys', 'tryPin', 'bad']);
+    const { signal } = new AbortController();
+    expect(await bridge.call(session, 1, 'sum', [1, 2], signal)).toMatchObject({ text: '{"sum": 3}' });
+    expect(await bridge.call(session, 1, 'dump_keys', [], signal)).toMatchObject({ text: '1' });
+    expect(await bridge.call(session, 1, 'tryPin', [], signal)).toMatchObject({ text: '2' });
+    await expect(bridge.call(session, 1, 'bad', [], signal)).rejects.toThrow('no');
+    await expect(run('1')).rejects.toMatchObject({ code: 'package' });
+    expect(await bridge.names(session, 1, [], 'P')).toEqual([]);
+  });
+
+  it('completes names, and calls nothing', async () => {
+    await load(`const deep = { a: { b: { count: 1, run() { console.log('called'); } } } };`);
+    expect(await bridge.names(session, 1, ['Process'], 'enumerateM')).toEqual(['enumerateMallocRanges', 'enumerateModules']);
+    expect(await bridge.names(session, 1, ['deep', 'a', 'b'], '')).toEqual(['count', 'run']);
+    expect(await bridge.names(session, 1, [], 'Proc')).toEqual(['Process']);
+    expect(await bridge.names(session, 1, ['deep.a.b.run()'], '')).toEqual([]);
+    expect(await bridge.names(session, 1, ['nothing', 'x'], '')).toEqual([]);
+    expect(messages()).toEqual([]);
+  });
+
+  it('sends a message to who waits for one', async () => {
+    await load(`recv('go', (m) => { console.log(m.n); });`);
+    await bridge.post(session, 1, { type: 'go', n: 7 });
+    await until(() => messages().length === 1);
+    expect(messages()).toMatchObject([{ text: '7' }]);
+  });
+
+  it('gives up what does not answer, and the script goes on', async () => {
+    await load(`let n = 1; rpc.exports = { never: () => new Promise(() => undefined) };`);
+    const abort = new AbortController();
+    setTimeout(() => { abort.abort(); }, 200);
+    await expect(bridge.call(session, 1, 'never', [], abort.signal)).rejects.toMatchObject({ code: 'cancelled' });
+    expect(await said('n')).toBe('number 1');
+    expect(events.filter((e) => e.kind === 'interrupted')).toEqual([]);
+  });
+
+  it.skipIf(OLDEST).each([1, OWN_SCRIPT])('cuts what is in a loop when it is given up: %s', async (script) => {
+    await load(`1;`);
+    await run('var n = 1', script);
+    const abort = new AbortController();
+    setTimeout(() => { abort.abort(); }, 200);
+    await expect(run('while (true) {}', script, abort.signal)).rejects.toMatchObject({ code: 'cancelled' });
+    await until(() => events.some((e) => e.kind === 'interrupted' && e.script === script));
+    expect(await said('n', script)).toBe('number 1');
+  });
+
+  it('gives the right column of what the terminal defines in its place', async () => {
+    await run(`function g() { throw new Error('q'); }`, OWN_SCRIPT);
+    expect(await said('g()', OWN_SCRIPT)).toMatch(OLDEST ? /terminal\.js:1\)$/ : /terminal\.js:1:(2\d|3\d)\)$/);
+  });
+
+  it.skipIf(OLDEST)('loads a script while the terminal is in a loop, that is cut', async () => {
+    await load(`setInterval(() => console.log('old'), 20);`);
+    const looping = said('while (true) {}', OWN_SCRIPT);
+    await new Promise((done) => setTimeout(done, 100));
+    await load(`console.log('new');`);
+    expect(await looping).toBe('error InternalError: interrupted');
+    expect(events).toContainEqual({ kind: 'interrupted', session, script: OWN_SCRIPT });
+    expect(await said('1', OWN_SCRIPT)).toBe('number 1');
+  });
+
+  it.skipIf(OLDEST)('refuses to get into a package that is busy, and leaves it be', async () => {
+    const code = `setTimeout(() => { const end = Date.now() + 1500; while (Date.now() < end); console.log('done'); }, 50);\n`;
+    await load(`📦\n${String(code.length)} /mine.js\n✄\n${code}`);
+    await new Promise((done) => setTimeout(done, 200));
+    await expect(run('1')).rejects.toMatchObject({ code: 'package' });
+    await until(() => messages().length === 1);
+    expect(events.some((e) => e.kind === 'interrupted')).toBe(false);
+  });
+
+  it.skipIf(OLDEST)('leaves an app whose terminal is in a loop', async () => {
+    void run('while (true) {}', OWN_SCRIPT).catch(() => undefined);
+    await new Promise((done) => setTimeout(done, 200));
+    await bridge.detach(session);
+    expect(target.exitCode ?? target.signalCode).toBeNull();
   });
 
   it('says what does not exist', async () => {

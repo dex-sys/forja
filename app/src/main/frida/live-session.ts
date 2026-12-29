@@ -5,20 +5,26 @@ import {
   type AttachHow,
   type ConsoleBatch,
   type EndReason,
+  type FridaAnswer,
   type FridaApp,
   type FridaEvent,
   type FridaLive,
   type LiveState,
   type LoadedScript,
+  type ScriptFunctions,
+  type Talk,
+  type TalkAnswer,
 } from '@shared/frida';
 import type { ScriptState } from '@shared/scripts';
 import { messageOf } from '../child';
 import { ConsoleLog, saidBy, type ConsoleLimits } from './console-log';
-import { type FridaBridge, FridaError } from './frida-bridge';
+import { type FridaBridge, FridaError, OWN_SCRIPT } from './frida-bridge';
+import { argumentsOf, declaredIn, jsonOf, wantedName } from '@shared/terminal';
 
 type Bridge = Pick<
   FridaBridge,
-  'onStatus' | 'onEvent' | 'newSession' | 'attach' | 'spawn' | 'resume' | 'detach' | 'load' | 'unload'
+  | 'onStatus' | 'onEvent' | 'newSession' | 'attach' | 'spawn' | 'resume' | 'detach' | 'load' | 'unload'
+  | 'run' | 'call' | 'functions' | 'names' | 'post'
 >;
 
 export interface LiveSessionDeps {
@@ -44,7 +50,15 @@ interface Run {
   readonly removed: Set<string>;
   /** Asked for again while they were busy, and the project they are of. */
   readonly wanted: Map<string, number>;
+  /** What was asked from the terminal and is not answered yet. */
+  asking: AbortController | undefined;
+  /** What each script declares, and what the terminal has in it: Frida does not list them all. */
+  readonly declared: Map<number, Set<string>>;
+  readonly texts: Map<number, string>;
 }
+
+/** How long to look for names, or functions: nobody waits longer with a key pressed. */
+const LOOK_MS = 2_000;
 
 type Usable = Extract<ScriptState, { text: string }>;
 
@@ -117,6 +131,9 @@ export class LiveSession {
       files: new Map(),
       removed: new Set(),
       wanted: new Map(),
+      asking: undefined,
+      declared: new Map(),
+      texts: new Map(),
     };
     this.#run = run;
     this.#become({ state: 'joining', device, app });
@@ -173,6 +190,7 @@ export class LiveSession {
     const joining = this.#state.state === 'joining';
     this.#run = undefined;
     this.#loaded = [];
+    run.asking?.abort();
     this.#become({ state: 'none' });
     if (joining) {
       run.given.abort();
@@ -189,6 +207,7 @@ export class LiveSession {
     this.#run = undefined;
     this.#loaded = [];
     run?.given.abort();
+    run?.asking?.abort();
     this.#log.clear();
     this.#become({ state: 'none' });
   }
@@ -222,6 +241,7 @@ export class LiveSession {
     const file = run.files.get(number)?.file ?? '';
     try {
       const again = await this.#deps.bridge.unload(run.number, number);
+      for (const n of again) this.#began(run, n);
       if (this.#is(run)) this.#note(`Unloaded ${file}${andAgain(run, again)}`);
     } catch (e) {
       if (this.#is(run)) this.#problem(`${file} did not go well out of the app: ${messageOf(e)}`);
@@ -229,6 +249,112 @@ export class LiveSession {
     if (!this.#is(run)) return;
     this.#drop(id);
     await this.#asked(run, id);
+  }
+
+  /** What the user writes in the terminal and confirms (S5-10): nothing else is ever run. */
+  async talk(asked: Talk): Promise<TalkAnswer> {
+    const run = this.#attached();
+    if (!run || run.asking) return null;
+    const number = this.#place(run, asked.script);
+    if (number === null) return { refused: 'That script is not in the app now.' };
+    const script = run.files.get(number) ?? null;
+    let ask: (signal: AbortSignal) => Promise<FridaAnswer | null>;
+    let text: string;
+    const { bridge } = this.#deps;
+    switch (asked.kind) {
+      case 'run': {
+        const { source } = asked;
+        text = source;
+        ask = (signal) => bridge.run(run.number, number, source, signal);
+        break;
+      }
+      case 'call': {
+        const { name } = asked;
+        const args = argumentsOf(asked.args);
+        if ('refused' in args) return args;
+        text = `${name}(${asked.args.trim()})`;
+        ask = (signal) => bridge.call(run.number, number, name, args.value, signal);
+        break;
+      }
+      case 'post': {
+        const message = jsonOf(asked.message);
+        if ('refused' in message) return message;
+        text = `post(${asked.message.trim()})`;
+        ask = () => bridge.post(run.number, number, message.value).then(() => null);
+      }
+    }
+    const asking = new AbortController();
+    run.asking = asking;
+    this.#log.add({ level: 'input', script, text, line: null, column: null });
+    try {
+      const answer = await ask(asking.signal);
+      if (!this.#is(run)) return null;
+      if (asked.kind === 'run') this.#declare(run, number, asked.source);
+      if (answer) {
+        const level = answer.kind === 'error' ? 'error' : 'value';
+        this.#log.add({ level, script, text: answer.text + (answer.cut ? '…' : ''), line: null, column: null });
+      }
+    } catch (e) {
+      if (!this.#is(run)) return null;
+      if (asking.signal.aborted) this.#note('Stopped waiting for the answer.');
+      else this.#log.add({ level: 'error', script, text: messageOf(e), line: null, column: null });
+    }
+    run.asking = undefined;
+    return null;
+  }
+
+  /** The user does not wait for the answer any more. */
+  giveUp(): void {
+    this.#run?.asking?.abort();
+  }
+
+  /** What each script lets call, now. */
+  async functions(): Promise<readonly ScriptFunctions[]> {
+    const run = this.#attached();
+    if (!run) return [];
+    const signal = AbortSignal.timeout(LOOK_MS);
+    return Promise.all(
+      this.#loaded.map(async ({ id }) => {
+        const number = this.#place(run, id);
+        const names =
+          number === null ? null : await this.#deps.bridge.functions(run.number, number, signal).catch(() => null);
+        return { script: id, names };
+      }),
+    );
+  }
+
+  /** The names that go on with what is written up to the caret. Only looks: it calls nothing. */
+  async names(script: string | null, before: string): Promise<readonly string[]> {
+    const run = this.#attached();
+    const number = run ? this.#place(run, script) : null;
+    const wanted = wantedName(before);
+    if (!run || number === null || !wanted) return [];
+    const { path, start } = wanted;
+    const own = path.length === 0 ? [...(run.declared.get(number) ?? [])] : [];
+    const theirs = await this.#deps.bridge
+      .names(run.number, number, path, start, AbortSignal.timeout(LOOK_MS))
+      .catch(() => []);
+    return [...new Set([...own.filter((n) => n.startsWith(start)), ...theirs])].sort();
+  }
+
+  /** The number of a script that is in the app, and not going in or out. */
+  #place(run: Run, script: string | null): number | null {
+    if (script === null) return OWN_SCRIPT;
+    const loaded = this.#loaded.find((s) => s.id === script);
+    return loaded && !loaded.busy ? (run.numbers.get(script) ?? null) : null;
+  }
+
+  /** From the start: what the terminal had declared in it is gone. */
+  #began(run: Run, number: number, text = run.texts.get(number) ?? ''): void {
+    run.texts.set(number, text);
+    run.declared.delete(number);
+    this.#declare(run, number, text);
+  }
+
+  #declare(run: Run, number: number, text: string): void {
+    const known = run.declared.get(number) ?? new Set();
+    for (const name of declaredIn(text)) known.add(name);
+    run.declared.set(number, known);
   }
 
   /** What was asked of a script while it was busy. */
@@ -273,6 +399,8 @@ export class LiveSession {
     try {
       const again = await this.#deps.bridge.load(run.number, number, file, text);
       if (!this.#is(run)) return;
+      this.#began(run, number, text);
+      for (const n of again) this.#began(run, n);
       this.#put({ id, stamp, busy: false });
       this.#note(`${before ? 'Reloaded' : 'Loaded'} ${file}${andAgain(run, again)}`);
     } catch (e) {
@@ -311,7 +439,7 @@ export class LiveSession {
         return;
       case 'interrupted': {
         if (event.session !== run.number) return;
-        const file = run.files.get(event.script)?.file ?? 'A script';
+        const file = event.script === OWN_SCRIPT ? 'The terminal' : (run.files.get(event.script)?.file ?? 'A script');
         this.#problem(`${file} did not answer, and was interrupted.`, 'warning');
         return;
       }
@@ -334,6 +462,7 @@ export class LiveSession {
     this.#run = undefined;
     this.#loaded = [];
     run.given.abort();
+    run.asking?.abort();
     this.#problem(`${endText(run.app, why)} The session has ended.`, 'warning');
     this.#become({ state: 'ended', device: run.device, app: run.app, why });
   }
