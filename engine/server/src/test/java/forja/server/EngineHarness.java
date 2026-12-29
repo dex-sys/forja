@@ -26,6 +26,9 @@ final class EngineHarness implements AutoCloseable {
     /** The shared workers: a test may keep them busy. */
     final ExecutorService workers = Main.newWorkerPool();
 
+    /** The service itself: a test may hold the project as a request would. */
+    final ProjectService projects;
+
     private final Future<Void> serverListening;
     private final Future<Void> clientListening;
     private final RemoteEndpoint toEngine;
@@ -48,20 +51,16 @@ final class EngineHarness implements AutoCloseable {
         toClient = new PipedOutputStream(clientIn);
 
         var tasks = new Tasks(lifecycle, workers);
+        projects =
+                new ProjectService(
+                        tasks,
+                        JadxProject.Options.defaults(),
+                        decompilers == null ? ProjectService.newDecompilers(2) : decompilers,
+                        tracer == null ? ProjectService.newTracer() : tracer);
         var server = new EngineServer(lifecycle, tasks, exitCodes::add);
         Launcher<ForjaClient> serverLauncher =
                 Main.launcher(
-                        List.of(
-                                server,
-                                new ProjectService(
-                                        tasks,
-                                        JadxProject.Options.defaults(),
-                                        decompilers == null
-                                                ? ProjectService.newDecompilers(2)
-                                                : decompilers,
-                                        tracer == null ? ProjectService.newTracer() : tracer),
-                                new TextService(tasks),
-                                new TestService(tasks)),
+                        List.of(server, projects, new TextService(tasks), new TestService(tasks)),
                         serverIn,
                         toClient);
         server.connect(serverLauncher.getRemoteProxy());

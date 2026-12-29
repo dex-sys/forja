@@ -103,6 +103,9 @@ const api = {
     /** Renames a symbol, or with a null name takes its name back (S3-01); `null`: another project. */
     rename: (session: number, node: string, name: string | null): Promise<RenameAnswer | null> =>
       ipcRenderer.invoke(ProjectChannels.rename, session, node, name) as Promise<RenameAnswer | null>,
+    /** Cancels the rename under way, if it has not begun: it answers `null` (#195). */
+    cancelRename: (session: number): Promise<void> =>
+      ipcRenderer.invoke(ProjectChannels.cancelRename, session) as Promise<void>,
     /** The main process asks for the work as it is now; `collected` answers it. */
     onCollect: (listener: () => void): (() => void) =>
       subscribe(ProjectChannels.collect, listener),

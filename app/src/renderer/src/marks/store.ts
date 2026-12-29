@@ -66,6 +66,8 @@ export interface Renamed {
 export interface MarksApi {
   /** Renames (S3-01); absent where nothing is renamed. */
   readonly rename?: (node: string, name: string | null) => Promise<RenameAnswer | null>;
+  /** Cancels the one asked, if it still waits: it answers null. */
+  readonly cancelRename?: () => void;
   readonly onRenamed?: (renamed: Renamed) => void;
   /** An undo or a redo of a rename that was refused, or that could not be asked. */
   readonly onRenameFailed?: (step: RenameStep, why: RenameAnswer | { readonly error: unknown }) => void;
@@ -205,12 +207,23 @@ export class MarksStore {
 
   /**
    * Renames `node`, shown as `label`, or takes its name back (null). Undone with the rest. Rejects
-   * if it could not be asked; `null` if the project is not the open one any more.
+   * if it could not be asked; `null` if the project is not the open one any more, or `signal` was
+   * aborted before the engine began it.
    */
-  rename(node: string, label: string, name: string | null): Promise<RenameAnswer | null> {
+  rename(
+    node: string,
+    label: string,
+    name: string | null,
+    signal?: AbortSignal,
+  ): Promise<RenameAnswer | null> {
     if (!isMarkNode(node)) return Promise.reject(new Error(strings.notes.tooLong));
     return this.#enqueue(async () => {
-      const answer = await this.#api.rename?.(node, name);
+      if (signal?.aborted) return null;
+      const cancel = () => this.#api.cancelRename?.();
+      signal?.addEventListener('abort', cancel);
+      const answer = await this.#api
+        .rename?.(node, name)
+        .finally(() => signal?.removeEventListener('abort', cancel));
       if (!answer || 'refused' in answer) return answer ?? null;
       if (answer.before !== name) {
         const step: RenameStep = {
@@ -269,6 +282,10 @@ export class MarksStore {
     }
     if (!answer) return;
     const { edits } = this.#snapshot;
+    if ('refused' in answer && answer.refused === 'dropped') {
+      this.#api.onRenameFailed?.(step, answer); // it stays, to be tried again
+      return;
+    }
     if ('refused' in answer) {
       // Dropped, so it does not block the ones before it.
       this.#set({ ...this.#snapshot, edits: takeStep(edits, step, way, false) });

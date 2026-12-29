@@ -227,6 +227,37 @@ describe('ProjectController', () => {
     });
   });
 
+  it('opens in a new engine if a class of the APK before does not end (#195)', async () => {
+    const t = setup();
+    const done = t.controller.open('/re/b.apk');
+    await flush();
+    t.pending[0]?.reject(new RpcError(ErrorCodes.ProjectBusy, 'busy'));
+    await flush();
+    expect(t.controller.state).toMatchObject({ kind: 'opening', path: '/re/b.apk' });
+    expect(t.engine.restart).toHaveBeenCalledOnce();
+    expect(t.pending).toHaveLength(1); // once the new one is up
+    t.finishRestart();
+    await flush();
+    t.pending[1]?.resolve(result('b.apk'));
+    await done;
+    expect(t.controller.state).toMatchObject({ kind: 'open', path: '/re/b.apk' });
+    expect(t.remember).toHaveBeenCalledOnce();
+  });
+
+  it('does not restart the engine for ever (#195)', async () => {
+    const t = setup();
+    const done = t.controller.open('/re/b.apk');
+    await flush();
+    t.pending[0]?.reject(new RpcError(ErrorCodes.ProjectBusy, 'busy'));
+    await flush();
+    t.finishRestart();
+    await flush();
+    t.pending[1]?.reject(new RpcError(ErrorCodes.ProjectBusy, 'Still busy.'));
+    await done;
+    expect(t.engine.restart).toHaveBeenCalledOnce();
+    expect(t.controller.state).toMatchObject({ kind: 'none', failure: { message: 'Still busy.' } });
+  });
+
   it('cancels by restarting the engine and ignores a late answer', async () => {
     const t = setup();
     const done = t.controller.open('/re/big.apk');

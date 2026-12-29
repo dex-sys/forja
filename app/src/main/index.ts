@@ -82,7 +82,7 @@ import {
   parseNotesCancelArgs,
   parsePlacesArgs,
 } from './project/notes-service';
-import { parseRenameArgs } from './project/rename-service';
+import { parseCancelRenameArgs, parseRenameArgs } from './project/rename-service';
 import { parsePictureArgs, parsePictureNameArgs, PictureExport } from './project/picture-export';
 import { FlowService, parseFlowArgs, parseFlowCancelArgs } from './project/flow-service';
 import { exportTrace, parseTraceExportArgs } from './project/trace-export';
@@ -565,6 +565,9 @@ handleFromApp(ProjectChannels.collected, appUrl, parseCollectedArgs, (sent) => {
 handleFromApp(ProjectChannels.rename, appUrl, parseRenameArgs, (session, node, name) =>
   work.rename(session, node, name),
 );
+handleFromApp(ProjectChannels.cancelRename, appUrl, parseCancelRenameArgs, (session) => {
+  work.cancelRename(session);
+});
 handleFromApp(ProjectChannels.fileState, appUrl, noArgs, () => work.fileState);
 handleFromApp(ProjectChannels.save, appUrl, noArgs, () => work.save());
 handleFromApp(ProjectChannels.saveAs, appUrl, noArgs, () => work.saveAs());

@@ -169,6 +169,17 @@ export class ProjectController {
       cancelling: false,
     });
 
+    await this.#openIn(attempt, path, check.name, rememberAs);
+  }
+
+  /** The open itself; in a new engine if the one there is does not let go of the APK before. */
+  async #openIn(
+    attempt: Attempt,
+    path: string,
+    name: string,
+    rememberAs: string | undefined,
+    again = false,
+  ): Promise<void> {
     await this.#engineOfNow(attempt);
     if (this.#stale(attempt)) return;
     const status = await this.#deps.engine.start();
@@ -179,7 +190,7 @@ export class ProjectController {
       this.#finish(attempt, {
         kind: 'none',
         failure: {
-          name: check.name,
+          name,
           reason: 'engineStopped',
           message: 'The engine is not running. Restart it and open the file again.',
         },
@@ -204,10 +215,15 @@ export class ProjectController {
       );
     } catch (e) {
       // A cancelled attempt ends in cancel(); a replaced one is no longer shown.
-      if (!this.#stale(attempt)) {
-        const failure = describeOpenError(e, check.name);
-        this.#finish(attempt, { kind: 'none', failure: this.#withMemory(failure) });
+      if (this.#stale(attempt)) return;
+      // A class of the APK before is still being decompiled, and jadx cannot stop it (#195).
+      if (!again && errorCode(e) === ErrorCodes.ProjectBusy) {
+        await this.#whileRestarting(this.#deps.engine.restart());
+        if (!this.#stale(attempt)) await this.#openIn(attempt, path, name, rememberAs, true);
+        return;
       }
+      const failure = describeOpenError(e, name);
+      this.#finish(attempt, { kind: 'none', failure: this.#withMemory(failure) });
       return;
     }
     // An answer that beat the cancel to the engine still dies with the restart cancel() makes.

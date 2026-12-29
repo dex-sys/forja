@@ -1,4 +1,4 @@
-import { Methods, type NodeDescribeParams, type RenamesSetParams } from '@shared/protocol';
+import { ErrorCodes, Methods, type NodeDescribeParams, type RenamesSetParams } from '@shared/protocol';
 import { chmod, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -98,8 +98,17 @@ describe('ProjectWork', () => {
     const refusals: object[] = [];
     /** The engine: it renames what it is asked to, and applies every name. */
     const asked: [string, object | undefined][] = [];
-    const request = <R,>(method: string, params?: object): Promise<R> => {
+    /** Whether a rename waits, as for a class being decompiled, until it is cancelled. */
+    const waits = { rename: false };
+    const request = <R,>(method: string, params?: object, signal?: AbortSignal): Promise<R> => {
       asked.push([method, params]);
+      if (method === Methods.nodeRename && waits.rename) {
+        return new Promise<R>((_, reject) => {
+          signal?.addEventListener('abort', () => {
+            reject(Object.assign(new Error('Cancelled'), { code: ErrorCodes.RequestCancelled }));
+          });
+        });
+      }
       const { name } = (params ?? {}) as { name?: string | null };
       // Of the APK, all but what is of `LGone;`.
       if (method === Methods.renamesCheck) {
@@ -144,9 +153,11 @@ describe('ProjectWork', () => {
       versions: { app: '0.3.0', protocol: '1.0' },
       remember: (e) => recents.push(e),
       onFileState: (s) => states.push(s),
+      flushTimeoutMs: 1_000,
     });
     return {
       work,
+      waits,
       dialogs,
       opened,
       recovered,
@@ -979,6 +990,35 @@ describe('ProjectWork', () => {
     await saving;
     expect(await work.settle('Quit anyway')).toBe(true);
     expect(await notesOnDisk(path)).toEqual([note('one', 'a'), note('two', 'b')]);
+  });
+
+  it('cancels a rename that waits, and goes on with the next (#195)', async () => {
+    const { work, waits } = setup();
+    await work.openPath(apk);
+    const { session: id } = await session(work);
+    work.cancelRename(id); // with none, nothing
+    waits.rename = true;
+    const waiting = work.rename(id, 'La;', 'One');
+    await new Promise((done) => setTimeout(done, 10));
+    work.cancelRename(id + 1); // of another project
+    work.cancelRename(id);
+    expect(await waiting).toBeNull();
+    waits.rename = false;
+    expect(await work.rename(id, 'Lb;', 'Two')).toMatchObject({ name: 'Two' });
+    expect((await session(work)).renames).toEqual([{ node: 'Lb;', name: 'Two' }]);
+  });
+
+  it('saves without a rename that waits for too long, and says it was not done (#195)', async () => {
+    const { work, waits, dialogs } = setup();
+    await work.openPath(apk);
+    const { session: id } = await session(work);
+    await work.rename(id, 'La;', 'One');
+    waits.rename = true;
+    const waiting = work.rename(id, 'Lb;', 'Two');
+    expect(await work.settle('Quit anyway')).toBe(true);
+    expect(await waiting).toEqual({ refused: 'dropped' });
+    expect(dialogs.giveUp).not.toHaveBeenCalled();
+    expect((await onDisk(auto())).renames).toEqual([{ node: 'La;', name: 'One' }]);
   });
 
   it('takes a rename made during "Save as" to the new file', async () => {

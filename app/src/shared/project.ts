@@ -127,6 +127,7 @@ export const ProjectChannels = {
   save: 'project:save',
   saveAs: 'project:save-as',
   retrySave: 'project:retry-save',
+  cancelRename: 'project:cancel-rename',
   /** Names and comments of a jadx-gui project the user chooses (S3-13). */
   importJadx: 'project:import-jadx',
   fileState: 'project:file-state',
@@ -155,8 +156,11 @@ export type RenameAnswer =
       readonly family: readonly string[];
     }
   | {
-      /** `full`: the project has as many renames as it can keep. */
-      readonly refused: RenameRefusalReason | 'full';
+      /**
+       * `full`: the project has as many renames as it can keep. `dropped`: it waited for a class
+       * being decompiled when the project had to be saved.
+       */
+      readonly refused: RenameRefusalReason | 'full' | 'dropped';
       readonly detail?: string;
     };
 

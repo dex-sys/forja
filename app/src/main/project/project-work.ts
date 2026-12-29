@@ -7,6 +7,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { FileState, Notice, ProjectState, RenameAnswer, WorkAnswer } from '@shared/project';
 import { NO_FILE } from '@shared/project';
 import {
+  ErrorCodes,
   Methods,
   MAX_RENAMES,
   type NodeDescribeResult,
@@ -138,6 +139,9 @@ const sameRenames = (a: ProjectFile, b: ProjectFile) => {
 const sameStamp = (a: Stamp, b: Stamp | null | undefined) =>
   a.mtimeMs === b?.mtimeMs && a.size === b.size;
 
+const isCancelled = (e: unknown) =>
+  e instanceof Error && 'code' in e && e.code === ErrorCodes.RequestCancelled;
+
 const notApplied = (n: number) =>
   `${n === 1 ? '1 name was' : `${String(n)} names were`} not applied; ${n === 1 ? 'it is' : 'they are'} kept in the project.`;
 
@@ -161,6 +165,8 @@ export class ProjectWork {
   #attaching: Promise<unknown> = Promise.resolve();
   /** One rename at a time, in the order asked: engine, then file (S3-01). */
   #renaming: Promise<unknown> = Promise.resolve();
+  /** The rename the engine has now, and why it was cancelled, if it was. */
+  #renameNow: { readonly abort: AbortController; dropped: boolean } | undefined;
   /** A question or a "Save as" write under way, which settling waits for. */
   #asking: Promise<unknown> | undefined;
   /** Counts the changes between open and not: a load that one overtakes is dropped. */
@@ -226,6 +232,29 @@ export class ProjectWork {
     return done;
   }
 
+  /**
+   * Cancels the rename under way (#195): one waiting for a class to be decompiled changes nothing
+   * and answers null. One the engine has begun is done all the same.
+   */
+  cancelRename(session: number): void {
+    if (this.#current?.session === session) this.#renameNow?.abort.abort();
+  }
+
+  /** The renames under way, done; one that waits for too long is dropped, and says so. */
+  async #renamed(): Promise<void> {
+    const timer = setTimeout(() => {
+      const now = this.#renameNow;
+      if (!now) return;
+      now.dropped = true;
+      now.abort.abort();
+    }, (this.#deps.flushTimeoutMs ?? FLUSH_TIMEOUT_MS) / 2);
+    try {
+      await this.#renaming;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async #rename(
     session: number,
     node: string,
@@ -237,10 +266,21 @@ export class ProjectWork {
     if (name !== null && renames.length >= MAX_RENAMES && !renames.some((r) => r.node === node)) {
       return { refused: 'full' };
     }
-    const result = await this.#deps.request<NodeRenameResult>(Methods.nodeRename, {
-      nodeId: node,
-      name,
-    });
+    const asked = { abort: new AbortController(), dropped: false };
+    this.#renameNow = asked;
+    let result: NodeRenameResult;
+    try {
+      result = await this.#deps.request<NodeRenameResult>(
+        Methods.nodeRename,
+        { nodeId: node, name },
+        asked.abort.signal,
+      );
+    } catch (e) {
+      if (!asked.abort.signal.aborted || !isCancelled(e)) throw e;
+      return asked.dropped ? { refused: 'dropped' } : null;
+    } finally {
+      if (this.#renameNow === asked) this.#renameNow = undefined;
+    }
     // "Save as" keeps the session and takes another saver: the one of now.
     const now = this.#current;
     if (now?.session !== session) return null;
@@ -492,7 +532,7 @@ export class ProjectWork {
         }, this.#deps.flushTimeoutMs ?? FLUSH_TIMEOUT_MS);
       });
       // A rename under way is part of what there is to save.
-      const flushed = this.#renaming.then(() => now.saver.flush());
+      const flushed = this.#renamed().then(() => now.saver.flush());
       const written = await Promise.race([flushed, late]);
       clearTimeout(timer);
       if (written === true) return true;
