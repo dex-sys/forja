@@ -170,6 +170,8 @@ export interface FileState {
   readonly reason?: string;
   /** Something to tell once about the project that was opened. */
   readonly notice?: string;
+  /** Which notice it is: another number is news, also with the same words. */
+  readonly noticeId?: number;
 }
 
 export const NO_FILE: FileState = { session: null, name: null, status: 'saved' };

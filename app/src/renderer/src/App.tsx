@@ -286,7 +286,7 @@ export function App() {
     readonly of: object;
   } | null>(null);
   // The notice about the project's file that was closed, by its session.
-  const [noticed, setNoticed] = useState<number | null>(null);
+  const [noticed, setNoticed] = useState<number>();
   // The React Native notice closed (S3-14), by the session it was closed in: once per opening.
   const [rnNoticed, setRnNoticed] = useState<number | null>(null);
   // Counts the openings that take the focus to the code: the class already on screen still moves it.
@@ -1281,12 +1281,12 @@ export function App() {
               <p className="visually-hidden" role="status">
                 {project.engine === 'ready' && project.life > 0 ? strings.engine.back : ''}
               </p>
-              {projectFile.notice !== undefined && projectFile.session !== noticed && (
+              {projectFile.notice !== undefined && projectFile.noticeId !== noticed && (
                 <div className={styles.notice}>
                   <ProjectNotice
                     message={projectFile.notice}
                     onDismiss={() => {
-                      setNoticed(projectFile.session);
+                      setNoticed(projectFile.noticeId);
                     }}
                   />
                 </div>

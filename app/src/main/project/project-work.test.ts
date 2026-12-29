@@ -1,8 +1,8 @@
 import { Methods, type NodeDescribeParams, type RenamesSetParams } from '@shared/protocol';
 import { chmod, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileState, ProjectState } from '@shared/project';
 import { newProject, serializeProject, type ProjectFile, type UiWork } from '@shared/project-file';
@@ -610,6 +610,86 @@ describe('ProjectWork', () => {
     }
   });
 
+  it('writes nothing over the link to a project that is out of reach, and joins it when it is back', async () => {
+    const drive = join(dir, 'drive');
+    const away = join(dir, 'away');
+    await mkdir(drive);
+    const { work, dialogs, states, collects } = setup();
+    await work.openPath(apk);
+    dialogs.saveAs.mockResolvedValue(join(drive, 'p.forja.json'));
+    await work.saveAs();
+    // On two places: of two on one, only the newer is kept.
+    const before = { ...note('before', 'a'), offset: 1 };
+    const meanwhile = { ...note('meanwhile', 'b'), offset: 2 };
+    const add = async (mark: typeof before) => {
+      work.marksChanged((await session(work)).session, change(mark));
+    };
+    await add(before);
+    expect(await work.settle('Quit anyway')).toBe(true);
+    const link = await readFile(auto(), 'utf8');
+    await rename(drive, away);
+
+    await work.openPath(apk);
+    await add(meanwhile);
+    expect(await work.settle('Quit anyway')).toBe(false);
+    expect(states.at(-1)).toMatchObject({ status: 'failed' });
+    expect(work.fileState.notice).toContain('p.forja.json, is not where it was');
+    expect(await readFile(auto(), 'utf8')).toBe(link);
+
+    await rename(away, drive);
+    // What the window had not sent yet counts too.
+    const { session: id } = await session(work);
+    collects(() => {
+      work.changed(id, ui(5));
+    });
+    await work.retry();
+    expect((await session(work)).ui).toEqual(ui(5));
+    expect(work.fileState).toMatchObject({ name: 'p.forja.json' });
+    expect(work.fileState.notice).toBeUndefined();
+    expect(await work.settle('Quit anyway')).toBe(true);
+    expect(await notesOnDisk(join(drive, 'p.forja.json'))).toEqual([before, meanwhile]);
+    expect(await readFile(auto(), 'utf8')).toBe(link);
+  });
+
+  it('opens the project that is open again with what changed meanwhile', async () => {
+    const { work, checks, reopens, dialogs } = setup();
+    const path = await saved();
+    await work.openPath(path);
+    const { session: id } = await session(work);
+    // While its APK is read, and up to the moment it opens.
+    checks(() => {
+      work.changed(id, ui(9));
+    });
+    await work.openPath(path);
+    const next = await session(work);
+    expect(next.session).not.toBe(id);
+    expect(next.ui).toEqual(ui(9));
+    checks(() => undefined);
+    reopens(() => {
+      work.changed(next.session, ui(11));
+    });
+    await work.openPath(path);
+    const last = await session(work);
+    expect(last.ui).toEqual(ui(11));
+    // Nobody else wrote there: the next change is saved with no question.
+    work.changed(last.session, ui(12));
+    expect(await work.settle('Quit anyway')).toBe(true);
+    expect(dialogs.conflict).not.toHaveBeenCalled();
+    expect((await onDisk(path)).ui).toEqual(ui(12));
+  });
+
+  it('takes what someone else wrote in the open project when it is opened again', async () => {
+    const { work, checks } = setup();
+    const path = await saved();
+    await work.openPath(path);
+    await session(work);
+    checks(() => {
+      writeFileSync(path, readFileSync(path, 'utf8').replace('"line": 7', '"line": 1234'));
+    });
+    await work.openPath(path);
+    expect((await session(work)).ui).toEqual(ui(1234));
+  });
+
   it('keeps what changes while a project is being opened', async () => {
     const { work, checks, set } = setup();
     await work.openPath(apk);
@@ -907,6 +987,41 @@ describe('ProjectWork', () => {
     expect(work.fileState.notice).toContain('1 name was not applied');
     await restart();
     expect(work.fileState.notice).toBeUndefined();
+  });
+
+  it('numbers its notices: another one when there is something new to say, and only then', async () => {
+    const { work, dialogs, refusals, stopEngine } = setup();
+    const refusal = { node: 'La;', reason: 'taken' };
+    const restart = async (...refuse: object[]) => {
+      refusals.push(...refuse);
+      stopEngine();
+      await work.recover();
+      return work.fileState;
+    };
+    refusals.push(refusal);
+    await work.openPath(await saved({ renames: [{ node: 'La;', name: 'One' }, { node: 'Lb;', name: 'Two' }] }));
+    await session(work);
+    const first = work.fileState;
+    expect(first.notice).toContain('1 name was not applied');
+    // The same one is no news.
+    expect((await restart(refusal)).noticeId).toBe(first.noticeId);
+    const second = await restart(refusal, refusal);
+    expect(second).toMatchObject({ session: first.session, notice: expect.stringContaining('2 names') as string });
+    expect(second.noticeId).not.toBe(first.noticeId);
+    // Gone, and back.
+    expect((await restart()).notice).toBeUndefined();
+    expect((await restart(refusal, refusal)).noticeId).not.toBe(second.noticeId);
+
+    // "Save as" that cannot write the link: the profile's folder is a file.
+    const before = work.fileState;
+    await rm(files.dir, { recursive: true, force: true });
+    await mkdir(dirname(files.dir), { recursive: true });
+    await writeFile(files.dir, '');
+    dialogs.saveAs.mockResolvedValue(join(dir, 'as.forja.json'));
+    await work.saveAs();
+    expect(work.fileState.session).toBe(before.session);
+    expect(work.fileState.notice).toContain('could not note it');
+    expect(work.fileState.noticeId).not.toBe(before.noticeId);
   });
 
   it('sends the names of a file reloaded while settling, if nothing else opens', async () => {

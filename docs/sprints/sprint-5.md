@@ -59,3 +59,4 @@ Ubuntu e importar un `.jadx` guardado por la propia jadx-gui.
 | Fecha | Issue | Estado | Nota |
 |---|---|---|---|
 | 2026-12-28 | #190 Ficheros dañados | Hecho | Un nombre enorme en la tabla de recursos agotaba la memoria al abrir el APK; reproducido, y arreglado con un tope. Un proyecto con millones de entradas se rechaza, y Forja no escribe lo que después no abriría. Lo que el motor escribe en la terminal va sin caracteres de control. Los tres APK del corpus abren igual. |
+| 2026-12-29 | #191 El proyecto guardado | Hecho | Si el proyecto guardado no está o no se puede usar, el enlace no se toca: Forja lo avisa y no guarda hasta que vuelva o se elija otro sitio. Reabrir el proyecto abierto toma lo último, también lo escrito mientras se lee el APK. Los avisos van numerados, y cerrar uno no esconde el siguiente. De paso, "Try again" ya recoge lo que la ventana aún no había mandado. |

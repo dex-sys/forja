@@ -189,22 +189,22 @@ export class ProjectFiles {
           }
         }
         const name = basename(found.to);
-        // A new one here would take the link's place, and that project would not be found again.
-        if (
+        const newer =
           target.kind === 'project' &&
           'refused' in target.parsed &&
-          target.parsed.refused === 'newer'
-        ) {
-          return blockedAt(path, fresh, `Its project, ${name}, was made by a newer Forja.`);
-        }
+          target.parsed.refused === 'newer';
+        const why =
+          target.kind === 'none'
+            ? 'is not where it was'
+            : newer
+              ? 'was made by a newer Forja'
+              : 'cannot be used';
+        const blocked = `Its project, ${name}, ${why}.`;
+        // A new one here would take the link's place, and that project would not be found again:
+        // its drive may only be away.
         return {
-          path,
-          file: fresh,
-          stamp: found.stamp,
-          notice:
-            target.kind === 'none'
-              ? `Its project, ${name}, is not where it was: a new one was started.`
-              : `Its project, ${name}, could not be used: a new one was started.`,
+          ...blockedAt(path, fresh, blocked),
+          notice: `${blocked} Nothing you do is saved until you put that right and choose “Try again”, or choose “Save project as…”.`,
         };
       }
       case 'project': {

@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -241,6 +242,57 @@ test('a write that fails is said, and can be tried again', async ({ launch }) =>
   } finally {
     chmodSync(folder, 0o700);
   }
+});
+
+test('a saved project that is out of reach is waited for, not replaced', async ({ launch }) => {
+  const first = await launch();
+  await projectOpen(first.page);
+  await keep(first.page, 'Greeter');
+  const drive = join(first.home, 'drive');
+  mkdirSync(drive);
+  await saveTo(first, join(drive, 'demo.forja.json'));
+  await first.app.close();
+  const [file] = readdirSync(profile(first.home));
+  const link = join(profile(first.home), file ?? '');
+  const before = readFileSync(link, 'utf8');
+  expect(before).toContain('forja-link');
+  const away = join(first.home, 'away');
+  renameSync(drive, away);
+
+  const second = await launch({ home: first.home });
+  const { page } = second;
+  await projectOpen(page);
+  const notice = page.getByRole('status').filter({ hasText: 'demo.forja.json, is not where it was' });
+  await expect(notice.filter({ hasText: 'Nothing you do is saved' })).toBeVisible();
+  const unsaved = page.getByRole('status').filter({ hasText: 'Not saved: Its project' });
+  await expect(unsaved).toBeVisible();
+  await screen(page, '191-1-out-of-reach');
+  await keep(page, 'Report');
+  // Longer than it waits to save.
+  await page.waitForTimeout(3000);
+  expect(readFileSync(link, 'utf8')).toBe(before);
+
+  // Closing that notice does not hide the next one: here, a "Save as" the profile cannot note.
+  await page.getByRole('button', { name: 'Dismiss' }).first().click();
+  await expect(notice.filter({ hasText: 'Nothing you do is saved' })).toHaveCount(0);
+  chmodSync(profile(first.home), 0o500);
+  try {
+    await saveTo(second, join(first.home, 'other.forja.json'));
+    await expect(page.getByText('Forja could not note it')).toBeVisible();
+    await expect(unsaved).toHaveCount(0);
+  } finally {
+    chmodSync(profile(first.home), 0o700);
+  }
+  await second.app.close();
+  expect(readFileSync(link, 'utf8')).toBe(before);
+
+  const third = await launch({ home: first.home });
+  await projectOpen(third.page);
+  await keep(third.page, 'LongList');
+  renameSync(away, drive);
+  await third.page.getByRole('button', { name: 'Try again' }).press('Enter');
+  await expect(third.page.getByRole('banner')).toContainText('demo.forja.json');
+  await expect(tabs(third.page)).toHaveText(['Greeter', 'LongList']);
 });
 
 test('names that look like markup are text in the header', async ({ launch }, info) => {
