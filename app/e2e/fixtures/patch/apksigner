@@ -1,0 +1,3 @@
+#!/bin/sh
+# `verify` fails when the test wants it to.
+! grep -q unsigned "$FORJA_FAKE_PATCH"

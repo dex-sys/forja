@@ -122,6 +122,10 @@ export const FridaChannels = {
   giveUp: 'frida:give-up',
   functions: 'frida:functions',
   names: 'frida:names',
+  patchState: 'frida:patch-state',
+  patchChanged: 'frida:patch-changed',
+  patchLook: 'frida:patch-look',
+  patchAct: 'frida:patch-act',
 } as const;
 
 /** What Frida's gadget calls itself among the apps. */
@@ -167,6 +171,7 @@ export type ServerProblem =
   | 'denied'
   | 'file'
   | 'not-server'
+  | 'not-gadget'
   | 'other-arch'
   | 'other-version'
   | 'changed'
@@ -200,6 +205,62 @@ export interface DeviceServer {
 
 export type ServerAction = 'start' | 'stop' | 'download' | 'choose';
 export const SERVER_ACTIONS: readonly ServerAction[] = ['start', 'stop', 'download', 'choose'];
+
+/** Why an APK cannot be patched, or was not (S5-08). */
+export type PatchProblem =
+  | ServerProblem
+  | 'no-apk'
+  | 'unreadable'
+  | 'split'
+  | 'no-launcher'
+  | 'processors'
+  | 'objection'
+  | 'not-patched'
+  | 'signature'
+  | 'original';
+
+export type PatchStep = 'download' | 'file' | 'copy' | 'unpack' | 'build' | 'sign' | 'check';
+
+/** A processor that the patched app can be for, and the gadget there is for it. */
+export interface PatchChoice {
+  readonly abi: string;
+  /** `version`: null if it is not known. */
+  readonly gadget: { readonly version: string | null; readonly from: 'forja' | 'objection' } | null;
+  readonly offer: { readonly version: string; readonly megabytes: number } | null;
+}
+
+/** What is known of the open APK before it is patched. */
+export interface PatchPlan {
+  readonly name: string;
+  /** Programs that this computer does not have. */
+  readonly missing: readonly string[];
+  readonly problem: { readonly why: PatchProblem; readonly detail: string } | null;
+  /** It asks for the network already: if not, it will. */
+  readonly internet: boolean;
+  readonly choices: readonly PatchChoice[];
+  /** The best for the device on screen. */
+  readonly suggested: string | null;
+}
+
+export type PatchWork =
+  | { readonly state: 'off' }
+  | { readonly state: 'busy'; readonly step: PatchStep; readonly done: number; readonly total: number }
+  | { readonly state: 'done'; readonly file: string }
+  | { readonly state: 'failed'; readonly why: PatchProblem; readonly detail: string; readonly log: string };
+
+export interface PatchState {
+  /** Null while it is looked at. */
+  readonly plan: PatchPlan | null;
+  readonly work: PatchWork;
+}
+
+export type PatchAction =
+  | { readonly do: 'download'; readonly abi: string }
+  | { readonly do: 'choose'; readonly abi: string }
+  /** `wait`: the app waits for somebody to attach. `certificates`: it trusts those of the user. */
+  | { readonly do: 'start'; readonly abi: string; readonly wait: boolean; readonly certificates: boolean }
+  | { readonly do: 'cancel' }
+  | { readonly do: 'show' };
 
 export type AdbState =
   | { readonly state: 'starting' | 'ready' | 'missing' }

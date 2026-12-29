@@ -74,7 +74,24 @@ la original, Android la rechaza (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`), como se 
 `objection` da por bueno. Si a `objection` se le cambia la carpeta personal, `apktool` tiene que conservar la suya, o no
 arranca.
 
-**Sin probar:** un móvil de verdad sin root.
+**S5-08 (2026-12-29, móvil Samsung sin root, Android 14, `arm64-v8a`):** con Frida 17.31.1 y una app de prueba que no es
+`debuggable`:
+
+- Parchear desde Forja tarda 7 s. El APK se instala, se abre, el panel dice "Gadget ready" y la terminal responde.
+- **"Wait for Forja at start"** hace que la app no dibuje nada hasta que Forja se conecta, y entonces sigue.
+- `objection` no intenta ninguna conexión: lo cuenta una prueba con el de verdad. Además, Forja le pone un proxy que no lleva
+  a ninguna parte, por si una versión nueva lo intentara.
+
+Lo que hacía `objection` y Forja evita:
+
+| Qué hacía | Qué hace Forja |
+|---|---|
+| Vaciar la carpeta de *frameworks* de `apktool` del usuario | Le da a `apktool` una carpeta propia, y no deja que vacíe la del usuario |
+| Dejar ficheros de Java en `/tmp` al cancelar | Todo va a una carpeta de trabajo, que se borra siempre |
+| Poner el gadget de 64 bits en una app que solo trae librerías de 32 | Solo ofrece los procesadores que trae la app. Android busca en una única carpeta: si no, la app perdería sus librerías |
+| Exigir `adb` aunque no lo use | No hace falta para parchear |
+
+La CI no tiene `objection` ni `apktool`: allí se prueba con unos simulados, y con los de verdad en el equipo del desarrollador.
 
 ## Consecuencias
 

@@ -1,5 +1,6 @@
-// The frida-server that Forja puts in a device (S5-07): one file for each processor, taken from what
-// the user has or from what Frida publishes, and kept to be used again.
+// The frida-server that Forja puts in a device (S5-07) and the gadget it puts in an APK (S5-08): one
+// file for each processor, taken from what the user has or from what Frida publishes, and kept to be
+// used again.
 import { createHash } from 'node:crypto';
 import {
   closeSync,
@@ -33,8 +34,14 @@ const ARCHES: Readonly<Record<string, string>> = {
 export const archOf = (abi: string): string | null => ARCHES[abi] ?? null;
 
 /** What one takes to download, more or less: said before anybody asks the network. */
-const MEGABYTES: Readonly<Record<string, number>> = { arm64: 25, arm: 10, x86_64: 45, x86: 23 };
-export const megabytesOf = (arch: string): number => MEGABYTES[arch] ?? 45;
+const MEGABYTES: Readonly<Record<FridaPart, Readonly<Record<string, number>>>> = {
+  server: { arm64: 25, arm: 10, x86_64: 45, x86: 23 },
+  gadget: { arm64: 10, arm: 8, x86_64: 10, x86: 11 },
+};
+export type FridaPart = 'server' | 'gadget';
+export const megabytesOf = (arch: string, part: FridaPart = 'server'): number => MEGABYTES[part][arch] ?? 45;
+/** How the file ends, in what Frida publishes. */
+const END: Readonly<Record<FridaPart, string>> = { server: '', gadget: '.so' };
 
 /** Of a server, in bytes: more than twice what the biggest takes now. */
 const MAX_DOWNLOAD = 150_000_000;
@@ -62,6 +69,8 @@ export interface ServerFile {
 export type Progress = (done: number, total: number) => void;
 
 export interface ServerFilesDeps {
+  /** Which of the two; the server, if it is not said. */
+  readonly part?: FridaPart;
   readonly folder: string;
   /** Takes a file out of its `.xz`. */
   readonly unpack: (from: string, to: string) => Promise<void>;
@@ -84,9 +93,11 @@ const XZ = Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]);
 
 export class ServerFiles {
   readonly #deps: ServerFilesDeps;
+  readonly #part: FridaPart;
 
   constructor(deps: ServerFilesDeps) {
     this.#deps = deps;
+    this.#part = deps.part ?? 'server';
   }
 
   /** The one there is for a processor. */
@@ -108,17 +119,17 @@ export class ServerFiles {
     const arch = archOf(abi);
     if (arch === null) throw new ServerError('other-arch', abi);
     const path = this.#path(arch);
-    const room = this.#room();
+    const room = roomIn(this.#deps.folder);
     const part = join(room, 'server');
     try {
       if (startOf(from).equals(XZ)) await this.#deps.unpack(from, part);
       else {
-        if (statSync(from).size > MAX_SERVER) throw new ServerError('not-server');
+        if (statSync(from).size > MAX_SERVER) throw new ServerError(this.#other);
         await pipeline(createReadStream(from), createWriteStream(part), { signal });
       }
       signal?.throwIfAborted();
       const machine = machineOf(part);
-      if (machine === -1) throw new ServerError('not-server');
+      if (machine === -1 || (this.#part === 'gadget' && isProgram(part))) throw new ServerError(this.#other);
       if (machine !== MACHINES[abi]) throw new ServerError('other-arch', abi);
       const sha256 = await sha256Of(part);
       signal?.throwIfAborted();
@@ -133,6 +144,10 @@ export class ServerFiles {
     } finally {
       rmSync(room, { recursive: true, force: true });
     }
+  }
+
+  get #other(): 'not-server' | 'not-gadget' {
+    return this.#part === 'server' ? 'not-server' : 'not-gadget';
   }
 
   /** What the device said when it was run. */
@@ -153,10 +168,10 @@ export class ServerFiles {
     const arch = archOf(abi);
     if (arch === null) throw new ServerError('other-arch', abi);
     if (!isRelease(version)) throw new ServerError('not-published', version);
-    const room = this.#room();
+    const room = roomIn(this.#deps.folder);
     const packed = join(room, 'server.xz');
     try {
-      const asset = await this.#published(`frida-server-${version}-android-${arch}.xz`, version, signal);
+      const asset = await this.#published(`frida-${this.#part}-${version}-android-${arch}${END[this.#part]}.xz`, version, signal);
       const sha256 = await this.#fetchTo(packed, asset.url, asset.size, onProgress, signal);
       if (sha256 !== asset.sha256) throw new ServerError('bad-sum');
       return await this.take(abi, packed, version, signal);
@@ -266,29 +281,28 @@ export class ServerFiles {
     }
   }
 
-  /** An empty folder for a job. What Forja left there when it was killed goes, once it is old. */
-  #room(): string {
-    const { folder } = this.#deps;
-    try {
-      mkdirSync(folder, { recursive: true });
-      for (const name of readdirSync(folder)) {
-        const old = join(folder, name);
-        if (name.startsWith(NEW) && Date.now() - statSync(old).mtimeMs > DAY_MS) {
-          rmSync(old, { recursive: true, force: true });
-        }
-      }
-      return mkdtempSync(join(folder, NEW));
-    } catch (e) {
-      throw new ServerError('file', messageOf(e));
-    }
-  }
-
   #path(arch: string): string {
-    return join(this.#deps.folder, `frida-server-android-${arch}`);
+    return join(this.#deps.folder, `frida-${this.#part}-android-${arch}${END[this.#part]}`);
   }
 
   #remember({ path, version, sha256 }: ServerFile): void {
     writeFileSync(`${path}.json`, JSON.stringify({ version, sha256 }));
+  }
+}
+
+/** An empty folder for a job. What Forja left there when it was killed goes, once it is old. */
+export function roomIn(folder: string): string {
+  try {
+    mkdirSync(folder, { recursive: true });
+    for (const name of readdirSync(folder)) {
+      const old = join(folder, name);
+      if (name.startsWith(NEW) && Date.now() - statSync(old).mtimeMs > DAY_MS) {
+        rmSync(old, { recursive: true, force: true });
+      }
+    }
+    return mkdtempSync(join(folder, NEW));
+  } catch (e) {
+    throw new ServerError('file', messageOf(e));
   }
 }
 
@@ -302,14 +316,17 @@ function networkError(e: unknown): ServerError {
   return new ServerError('network', messageOf(cause));
 }
 
+/** One that runs by itself, as the server does: a library, as the gadget is, asks for no linker. */
+export const isProgram = (path: string): boolean => startOf(path, 4096).includes('/system/bin/linker');
+
 export async function sha256Of(path: string): Promise<string> {
   const hash = createHash('sha256');
   await pipeline(createReadStream(path), hash);
   return hash.digest('hex');
 }
 
-function startOf(path: string): Buffer {
-  const start = Buffer.alloc(XZ.length);
+function startOf(path: string, bytes = XZ.length): Buffer {
+  const start = Buffer.alloc(bytes);
   const fd = openSync(path, 'r');
   try {
     readSync(fd, start, 0, start.length, 0);

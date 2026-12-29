@@ -1,16 +1,10 @@
 /** Frida and the devices (S5-03), with the keyboard only, and an adb and a Frida that are not real. */
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { answerOpenDialog, expect, projectOpen, screen, SUMMARY_APK, tabs, test } from './helpers';
-import { FAKES, fakes, openFrida, PIXEL, region, SERVER, violations } from './phones';
-
-/** Where a program is, past its links: java looks for the rest beside itself. */
-function onPath(name: string): string {
-  const folder = (process.env.PATH ?? '').split(':').find((f) => existsSync(join(f, name)));
-  return folder ? realpathSync(join(folder, name)) : name;
-}
+import { FAKES, fakes, onPath, openFrida, PIXEL, region, SERVER, violations } from './phones';
 
 const says = (page: Page) => region(page).getByRole('status').getByRole('heading');
 const fact = (page: Page, name: string) =>
@@ -52,7 +46,7 @@ test('follows the phone by itself: connected, authorized, with a server, gone', 
   // Started by hand: nobody says so, it is asked.
   phone.put([{ ...PIXEL, ...SERVER }]);
   // Past the list of the scripts, and what gets a server.
-  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
   await expect(region(page).getByRole('button', { name: 'Check again' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(says(page)).toHaveText('frida-server ready');
@@ -125,6 +119,7 @@ test('says what each device needs, and keeps the one chosen', async ({ launch },
   await expect(region(page).getByRole('button', { name: 'Copy the path' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(region(page).getByText('Copied')).toBeVisible();
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(region(page).getByText('Copied')).toHaveCount(0);

@@ -27,7 +27,7 @@ import { CallsChannels } from '@shared/calls';
 import { TableChannels } from '@shared/table';
 import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { FlowChannels } from '@shared/flow';
-import { FridaChannels, type SavedOutput } from '@shared/frida';
+import { FridaChannels, type PatchAction, type SavedOutput } from '@shared/frida';
 import { NoteChannels } from '@shared/notes';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
 import { sameJadx, SettingsChannels, type SettingsView } from '@shared/settings';
@@ -42,11 +42,20 @@ import { Adb, findAdb } from './frida/adb';
 import { FridaBridge } from './frida/frida-bridge';
 import { FridaPanel } from './frida/frida-panel';
 import { FridaServers } from './frida/frida-servers';
+import { ApkPatcher } from './frida/apk-patcher';
 import { ServerFiles } from './frida/server-file';
 import { gadgetFile } from './frida/gadget-file';
 import { messageOf } from './child';
 import { LiveSession } from './frida/live-session';
-import { parseAttachArgs, parseDeviceArgs, parseNamesArgs, parseServerArgs, parseTalkArgs } from './frida/args';
+import {
+  parseAttachArgs,
+  parseDeviceArgs,
+  parseNamesArgs,
+  parsePatchArgs,
+  parsePatchLookArgs,
+  parseServerArgs,
+  parseTalkArgs,
+} from './frida/args';
 import { fridaCommand } from './frida/locate';
 import { noArgs } from './ipc-guards';
 import { parseSettingsArgs, SettingsFile } from './settings';
@@ -267,6 +276,54 @@ async function chooseServer(device: string, arch: string): Promise<void> {
     });
     const [path] = filePaths;
     if (!canceled && path) void servers.take(device, arch, path);
+  } finally {
+    dialogOpen = false;
+  }
+}
+
+// Frida's gadget, put in a copy of the open APK (S5-08).
+const patcher = new ApkPatcher({
+  apk: () => (project.state.kind === 'open' ? project.state.path : null),
+  files: new ServerFiles({
+    part: 'gadget',
+    folder: join(app.getPath('userData'), 'frida-gadget'),
+    unpack: (from, to) => fridaBridge.unpack(from, to),
+  }),
+  folder: join(app.getPath('userData'), 'patch'),
+  env: process.env,
+  home: homedir(),
+  version: () => (fridaBridge.status.state === 'ready' ? fridaBridge.status.info.frida : null),
+});
+patcher.onChange(() => {
+  broadcast(FridaChannels.patchChanged, patcher.state);
+});
+
+async function patchAct(action: PatchAction): Promise<void> {
+  if (action.do === 'cancel') return patcher.cancel();
+  const { work, plan } = patcher.state;
+  if (action.do === 'show') {
+    if (work.state === 'done') shell.showItemInFolder(work.file);
+    return;
+  }
+  if (action.do === 'download') return void patcher.download(action.abi);
+  if (!mainWindow || dialogOpen || project.state.kind !== 'open') return;
+  const { path } = project.state;
+  dialogOpen = true;
+  try {
+    if (action.do === 'choose') {
+      const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+        title: `Choose Frida’s gadget for ${action.abi}`,
+        properties: ['openFile'],
+      });
+      if (!canceled && filePaths[0]) void patcher.take(action.abi, filePaths[0]);
+      return;
+    }
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save the patched APK as',
+      defaultPath: join(dirname(path), `${(plan?.name ?? 'app').replace(/\.apk$/i, '')}-frida.apk`),
+      filters: [{ name: 'Android apps (.apk)', extensions: ['apk'] }],
+    });
+    if (!canceled && filePath) void patcher.start(action, filePath);
   } finally {
     dialogOpen = false;
   }
@@ -547,10 +604,11 @@ const live = new LiveSession({
 });
 /** Nobody sees the panel any more: nothing of Frida is left running. */
 async function closeFrida(): Promise<void> {
+  const patched = patcher.cancel();
   live.close();
   // The bridge first: it leaves the app in order, and needs the server for it.
   await frida.close();
-  await servers.stopAll();
+  await Promise.all([servers.stopAll(), patched]);
 }
 /**
  * The session goes first: with the server gone under it, its scripts could not be taken out. Not to
@@ -830,6 +888,9 @@ handleFromApp(FridaChannels.server, appUrl, parseServerArgs, (id, action) => {
 frida.onState((state) => {
   broadcast(FridaChannels.stateChanged, state);
 });
+handleFromApp(FridaChannels.patchState, appUrl, noArgs, () => patcher.state);
+handleFromApp(FridaChannels.patchLook, appUrl, parsePatchLookArgs, (arch) => patcher.look(arch));
+handleFromApp(FridaChannels.patchAct, appUrl, parsePatchArgs, patchAct);
 handleFromApp(FridaChannels.apps, appUrl, parseDeviceArgs, (device) => frida.appsAndOwn(device));
 handleFromApp(FridaChannels.live, appUrl, noArgs, () => live.live);
 handleFromApp(FridaChannels.attach, appUrl, parseAttachArgs, (session, device, id, how) =>

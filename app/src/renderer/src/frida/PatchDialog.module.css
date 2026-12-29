@@ -1,0 +1,124 @@
+/* "Patch the APK…" (S5-08): the frame of the settings. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: var(--space-8);
+  background: rgba(5, 7, 9, 0.35);
+}
+.modal {
+  width: min(600px, calc(100vw - 64px));
+  outline: none;
+}
+.dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 2 * var(--space-8));
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--elevation-overlay);
+  color: var(--color-fg-default);
+  font-size: var(--size-sm);
+  line-height: 1.5;
+  outline: none;
+}
+.title {
+  flex: none;
+  margin: 0;
+  padding: var(--space-5) var(--space-6) var(--space-3);
+  color: var(--color-fg-strong);
+  font-size: var(--size-md);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-6) var(--space-5);
+  overflow-wrap: anywhere;
+}
+.body p {
+  margin: 0;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.muted {
+  color: var(--color-fg-muted);
+}
+.select {
+  height: 26px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-raised);
+  color: var(--color-fg-default);
+  font-family: var(--font-code);
+  font-size: var(--size-xs);
+}
+.select:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.notes ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-6);
+  color: var(--color-fg-muted);
+}
+.command {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  color: var(--color-fg-strong);
+  font-family: var(--font-code);
+}
+.wrong {
+  color: var(--color-danger);
+}
+.said:empty {
+  display: none;
+}
+.log pre {
+  max-height: 180px;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  font-family: var(--font-code);
+  font-size: var(--size-xs);
+  white-space: pre-wrap;
+  user-select: text;
+}
+.log pre:focus-visible,
+.log summary:focus-visible {
+  outline: var(--size-focus-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.buttons,
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.foot {
+  flex: none;
+  justify-content: flex-end;
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--color-line-default);
+}
