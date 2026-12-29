@@ -225,6 +225,19 @@ Arrancar y parar `frida-server` 17.31.1, con Android 14 `x86_64` y `su 0`:
 **Sin probar en un móvil de verdad:** `su -c` y `adb` como root. Solo están probados con un `adb` simulado, así que la
 historia sigue abierta.
 
+**S5-07, con root (2026-12-29, emulador con Android 14, `x86_64`, Frida 17.31.1).** Con `adb` como root y con el `su -c` de
+Magisk 31.1:
+
+| Prueba | Resultado |
+|---|---|
+| Arrancar | El servidor corre como root y escucha solo en `127.0.0.1:27042` |
+| "Stop", cerrar Forja y matarla de golpe | No queda ningún proceso ni el puerto abierto, en los seis casos |
+| Con Magisk, abrir una app que no es `debuggable` | Se entra en ella, y la terminal responde |
+| Magisk no da el permiso | Se dice que hay que permitirlo para "Shell" en la app que gestiona el root |
+
+Falta un móvil de verdad: el aviso con el que Magisk pregunta en la pantalla no salió en el emulador, y el permiso se dio con su
+propia herramienta. Tampoco se han probado otros gestores de root.
+
 ## Consecuencias
 
 - (+) Ni un MB más en el AppImage, y siempre la versión de Frida que el usuario usa fuera de Forja.
