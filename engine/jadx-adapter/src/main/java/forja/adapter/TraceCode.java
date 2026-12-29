@@ -210,6 +210,8 @@ final class TraceCode {
      */
     record Sites(List<Site> sites, boolean partial, int many) {}
 
+    private static final String OBJECT = "Ljava/lang/Object;";
+
     /** More functions than these behind one call are not followed. */
     static final int MAX_TARGETS = 12;
 
@@ -347,15 +349,54 @@ final class TraceCode {
 
     /**
      * A function outside the project, named by the class that is: {@code this.getString(…)} in an
-     * activity is Activity's.
+     * activity is Activity's, and {@code run()} on an interface of the project that extends
+     * Runnable, Runnable's.
      */
     private Targets outside(Ref ref, @Nullable ClassNode from) {
-        String owner = ref.owner();
-        for (ClassNode c = from; c != null; c = classOf(owner)) {
-            if (c.getSuperClass() == null) break;
-            owner = Hierarchy.type(c.getSuperClass());
-        }
+        String owner = from == null ? ref.owner() : outsideOwner(from, ref);
         return new Targets(List.of(), new Ref(owner, ref.name(), ref.args(), ref.type()), Set.of());
+    }
+
+    private String outsideOwner(ClassNode from, Ref ref) {
+        String shortId = ref.shortId();
+        Set<ClassNode> passed = new LinkedHashSet<>();
+        String parent = null;
+        for (ClassNode c = from; c != null && passed.add(c); c = classOf(parent)) {
+            if (c.getSuperClass() == null) break;
+            parent = Hierarchy.type(c.getSuperClass());
+        }
+        if (parent != null && classOf(parent) == null && hasMethod(parent, shortId)) return parent;
+        // Not of the parent class, as far as is known: of an interface, its own or an inherited.
+        String unknown = null;
+        var todo = new ArrayDeque<>(passed);
+        while (!todo.isEmpty()) {
+            for (ArgType i : todo.poll().getInterfaces()) {
+                String type = Hierarchy.type(i);
+                ClassNode own = classOf(type);
+                if (own != null) {
+                    if (passed.add(own)) todo.add(own);
+                } else if (hasMethod(type, shortId)) {
+                    return type;
+                } else if (unknown == null && known(type) == null) {
+                    unknown = type;
+                }
+            }
+        }
+        // Nobody known has it: of what is not known, if anything. Object is, and has it not.
+        if (parent != null && classOf(parent) == null && !parent.equals(OBJECT)) return parent;
+        return unknown != null ? unknown : ref.owner();
+    }
+
+    /** Whether {@code type}, outside the project, is known to have a function, or to inherit it. */
+    private boolean hasMethod(String type, String shortId) {
+        ClspClass known = known(type);
+        if (known == null) return false;
+        if (known.getMethodsMap().containsKey(shortId)) return true;
+        for (String above : hierarchy.root.getClsp().getSuperTypes(name(type))) {
+            ClspClass k = known("L" + above.replace('.', '/') + ";");
+            if (k != null && k.getMethodsMap().containsKey(shortId)) return true;
+        }
+        return false;
     }
 
     /** The class of the object {@code at} is called on, if it is made in this same function. */

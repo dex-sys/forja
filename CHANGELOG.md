@@ -21,6 +21,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   y da la misma lista antes y después de abrir esas clases (#193).
 - "Find usages" ya no calla las clases que usan un símbolo sin que su Java lo muestre, como un `super()` que jadx omite:
   salen al final, en "Only in the smali", y llevan a su smali (#100).
+- Los grafos y los rastreos ya no dibujan una función de `Object` que no existe cuando el código llama a través de una
+  interfaz propia que amplía una de Android o de Java: sale la de verdad, y esa llamada aparece entre las suyas (#194).
 
 ## [0.4.0] - 2026-12-28
 
