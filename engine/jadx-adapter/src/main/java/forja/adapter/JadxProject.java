@@ -137,6 +137,7 @@ public final class JadxProject implements AutoCloseable {
 
     private final Traces traces;
     private final Renames renames;
+    private final UseLists uses;
     private final LoadMarks marks;
     private final ReentrantLock renaming = new ReentrantLock(); // one rename at a time
     private final Flows flows;
@@ -169,7 +170,7 @@ public final class JadxProject implements AutoCloseable {
                         this::searchedHermes,
                         textStore(inputs, options));
         this.hidden = hidden(tree);
-        var uses = new UseLists(jadx.getRoot());
+        this.uses = new UseLists(jadx.getRoot());
         this.renames = new Renames(jadx.getRoot(), tree, uses, names, this::listed);
         this.traces = new Traces(jadx.getRoot(), uses, this::codeInfo, this::smali, this::listed);
         this.flows = new Flows(this::codeInfo, this::smali);
@@ -711,9 +712,11 @@ public final class JadxProject implements AutoCloseable {
      */
     public UsagesResult usages(String nodeId, boolean everywhere) {
         if (!Usages.searchable(nodeId)) throw new UnknownNodeException(String.valueOf(nodeId));
-        var found = Usages.classes(tree, this::listed, jadx.getRoot(), nodeId, everywhere);
+        var found = Usages.classes(tree, this::listed, jadx.getRoot(), uses, nodeId, everywhere);
         return new UsagesResult(
-                found.classes().stream().map(tree::classNode).toList(), found.partial());
+                found.classes().stream().map(tree::classNode).toList(),
+                found.partial(),
+                found.used().stream().map(Ids::of).toList());
     }
 
     /** As {@link #usages(String, boolean)}, the classes jadx lists. */

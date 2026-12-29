@@ -1,4 +1,4 @@
-import type { TreeNode, UsagePlace } from "@shared/protocol";
+import type { CodeAnnotation, TreeNode, UsagePlace } from "@shared/protocol";
 import type { UsageTarget } from "./code-model";
 
 /** A search for usages, as the code asks for it (S2-04). */
@@ -42,6 +42,19 @@ export function sortGroups(
   return [...groups].sort(
     (a, b) => (rank.get(a.classNode.id) ?? 0) - (rank.get(b.classNode.id) ?? 0),
   );
+}
+
+/**
+ * Where the smali of a class first uses a symbol, from its annotations (#100): the symbol itself,
+ * else a class inside it, or the method of a parent through which it is called. 0 if nowhere.
+ */
+export function firstUse(annotations: readonly CodeAnnotation[], nodeId: string): number {
+  const uses = annotations.filter(([, , , , declaration]) => !declaration);
+  const arrow = nodeId.indexOf('->');
+  const near = (id: string) =>
+    arrow < 0 ? id.startsWith(`${nodeId.slice(0, -1)}$`) : id.endsWith(nodeId.slice(arrow));
+  const use = uses.find(([, , , id]) => id === nodeId) ?? uses.find(([, , , id]) => near(id));
+  return use?.[0] ?? 0;
 }
 
 /** How many usages there are in all. */

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ENGINE_STOPPED } from "@shared/project";
+import type { TreeNode } from "@shared/protocol";
 import { engineStopped, useEngine } from "../engine/engine-life";
 import { ipcErrorMessage } from "../ipc";
 import {
@@ -20,6 +21,8 @@ export interface UsagesState {
   readonly failed: number;
   /** Some uses may be missing: jadx wrote a constant by name where its lists do not say. */
   readonly partial: boolean;
+  /** Classes that use it in the bytecode, and whose Java does not name it (#100). */
+  readonly unwritten: readonly TreeNode[];
   /** Stops the search where it is; what was found stays. */
   readonly stop: () => void;
 }
@@ -38,6 +41,7 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
     progress: { kind: "starting" },
     failed: 0,
     partial: false,
+    unwritten: [],
   });
   const stopRef = useRef<() => void>(() => undefined);
   // A search the engine stopped under is run again when it is back (S3-11).
@@ -77,6 +81,7 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
         progress: { kind: "done", total: 1 },
         failed: 0,
         partial: false,
+        unwritten: [],
       });
       return () => {
         run.live = false;
@@ -88,6 +93,7 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
       progress: { kind: "starting" },
       failed: 0,
       partial: false,
+      unwritten: [],
     });
     const { nodeId } = request.target;
     void (async () => {
@@ -103,6 +109,7 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
           progress: { kind: "failed", error: ipcErrorMessage(e) },
           failed: 0,
           partial: false,
+          unwritten: [],
         });
         return;
       }
@@ -112,8 +119,11 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
         return;
       }
       const { search, classes, partial } = started;
+      const used = new Set(started.used);
       const order = classes.map((c) => c.id);
+      const rank = new Map(order.map((id, i) => [id, i]));
       let groups: UsageGroup[] = [];
+      let unwritten: readonly TreeNode[] = [];
       let done = 0;
       let failed = 0;
       let next = 0;
@@ -122,6 +132,7 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
         progress: { kind: "searching", done, total: classes.length },
         failed,
         partial,
+        unwritten,
       });
       const worker = async () => {
         while (isLive() && next < classes.length) {
@@ -142,6 +153,10 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
               groups = sortGroups(
                 [...groups, { classNode, places: found.places }],
                 order,
+              );
+            } else if (used.has(classNode.id)) {
+              unwritten = [...unwritten, classNode].sort(
+                (a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0),
               );
             }
           } catch (e) {
@@ -164,6 +179,7 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
             progress: { kind: "searching", done, total: classes.length },
             failed,
             partial,
+            unwritten,
           });
         }
       };
@@ -174,6 +190,7 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
           progress: { kind: "done", total: classes.length },
           failed,
           partial,
+          unwritten,
         });
       }
     })();
@@ -189,6 +206,7 @@ export function useUsages(request: UsagesRequest | null): UsagesState {
     progress: current?.progress ?? { kind: "starting" },
     failed: current?.failed ?? 0,
     partial: current?.partial ?? false,
+    unwritten: current?.unwritten ?? [],
     stop: () => {
       stopRef.current();
     },

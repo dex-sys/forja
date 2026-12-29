@@ -7,9 +7,30 @@ import {
   openFromFilter,
   projectOpen,
   screen,
+  SUMMARY_APK,
   tabs,
   test,
 } from './helpers';
+
+test('a use the Java does not show is listed, and leads to the smali (#100)', async ({ launch }) => {
+  const { page } = await launch({ from: SUMMARY_APK });
+  await projectOpen(page);
+  await openFromFilter(page, 'Ledger', 'Lcom/forja/summary/Ledger;');
+  const ledger = code(page, 'Ledger.java');
+  await caretIn(ledger, 'Ledger', 1);
+  await ledger.press('Shift+F12');
+  const panel = page.getByRole('region', { name: 'Usages' });
+  await expect(panel.getByRole('status')).toHaveText(
+    'No usages found. 1 class uses it only in the smali.',
+  );
+  await expect(panel.getByRole('row', { name: /^Only in the smali/ })).toBeFocused();
+  await screen(page, '100-only-in-smali');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const smali = code(page, 'DailyLedger.smali');
+  // At the call, not at the top of the class.
+  await expect(smali.locator('.cm-activeLine')).toContainText('Ledger;-><init>()V');
+});
 
 test('definitions, usages, back and forward, go to class', async ({ launch }) => {
   const { page } = await launch();

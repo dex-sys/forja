@@ -11,5 +11,8 @@ import java.util.List;
  * @param partial jadx may also have written the symbol where its lists do not say: a constant
  *     (javac copies its value into the code, and jadx writes the name back, {@code R.id.share}), or
  *     a class holding one. Only asking {@code everywhere} finds those
+ * @param used the ids of those of {@code classes} whose bytecode uses the symbol. If the Java of
+ *     one does not name it (jadx wrote it another way, or could not decompile the method), the app
+ *     says so and leads to its smali
  */
-public record UsagesResult(List<TreeNode> classes, boolean partial) {}
+public record UsagesResult(List<TreeNode> classes, boolean partial, List<String> used) {}

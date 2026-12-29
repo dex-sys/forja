@@ -45,6 +45,7 @@ export function GroupContent({
   name,
   where,
   count,
+  plain = false,
 }: {
   readonly level: number;
   /** The expand control; by default the one of a React Aria tree. */
@@ -53,16 +54,18 @@ export function GroupContent({
   readonly name: string;
   readonly where: string;
   readonly count: string;
+  /** `name` and `where` are words, not names of the code. */
+  readonly plain?: boolean;
 }) {
   return (
     <ResultRow level={level}>
       {twisty}
       {glyph}
-      <span className={cx(styles.className, 'ident')}>
+      <span className={cx(styles.className, !plain && 'ident')}>
         <OddName text={name} />
       </span>
       {where && (
-        <span className={cx(styles.package, 'ident')}>
+        <span className={cx(styles.package, !plain && 'ident')}>
           <OddName text={where} />
         </span>
       )}

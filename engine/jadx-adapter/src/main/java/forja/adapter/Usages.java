@@ -14,8 +14,10 @@ import jadx.core.dex.nodes.RootNode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -32,8 +34,13 @@ final class Usages {
 
     private Usages() {}
 
-    /** The classes to search, and whether jadx's lists may have missed some. */
-    record Found(List<ClassNode> classes, boolean partial) {}
+    /**
+     * The classes to search, and whether jadx's lists may have missed some.
+     *
+     * @param used those of {@code classes} whose own bytecode uses it: if their Java does not name
+     *     it, that is to be said (#100)
+     */
+    record Found(List<ClassNode> classes, boolean partial, List<ClassNode> used) {}
 
     /**
      * The top-level classes whose code may use {@code nodeId}, by full name: those jadx lists, and
@@ -49,34 +56,60 @@ final class Usages {
             PackageTree tree,
             Function<ClassNode, ClassNode> listed,
             RootNode root,
+            UseLists uses,
             String nodeId,
             boolean everywhere) {
         Set<ClassNode> users = new LinkedHashSet<>();
+        // The methods that use it, by way of a function of the compiler too (#193).
+        Set<MethodNode> direct = new LinkedHashSet<>();
+        // Those that call a method it overrides, by the method called: they may run it.
+        Map<MethodNode, Set<MethodNode>> through = new LinkedHashMap<>();
+        FieldNode fld = null;
         boolean partial;
         int arrow = nodeId.indexOf("->");
         if (arrow < 0) {
             ClassNode cls = tree.clazz(nodeId);
-            classUsers(users, cls);
+            classUsers(users, direct, uses, cls);
             partial = holdsConstant(cls, globalConstants(root));
         } else {
             ClassNode cls = tree.clazz(nodeId.substring(0, arrow));
             String member = nodeId.substring(arrow + 2);
             users.add(cls);
             MethodNode mth = cls.searchMethodByShortId(member);
-            FieldNode fld = mth == null ? cls.searchFieldByShortId(member) : null;
+            fld = mth == null ? cls.searchFieldByShortId(member) : null;
             if (mth == null && fld == null) throw new UnknownNodeException(nodeId);
-            for (MethodNode m : mth != null ? mth.getUseIn() : fld.getUseIn()) {
-                users.add(m.getParentClass());
-            }
+            direct.addAll(mth != null ? uses.of(mth) : uses.of(fld));
+            direct.addAll(mth != null ? mth.getUseIn() : fld.getUseIn());
             if (mth != null) {
                 for (MethodNode parent : overridden(mth)) {
                     // Its class too: jadx does not list every use a class makes of its own members.
                     users.add(parent.getParentClass());
-                    for (MethodNode m : parent.getUseIn()) users.add(m.getParentClass());
+                    Set<MethodNode> calls = new LinkedHashSet<>(uses.of(parent));
+                    calls.addAll(parent.getUseIn());
+                    through.put(parent, calls);
+                    for (MethodNode m : uses.withCallers(calls)) users.add(m.getParentClass());
                 }
             }
             partial = fld != null && globalConstants(root).contains(fld.getFieldInfo());
         }
+        Set<ClassNode> used = new HashSet<>();
+        for (MethodNode m : uses.withCallers(direct)) users.add(m.getParentClass());
+        for (MethodNode m : direct) {
+            // What a field starts with is written where it is declared, not as a use.
+            if (fld != null && startsFields(m) && m.getParentClass() == fld.getParentClass()) {
+                continue;
+            }
+            if (hasItsOwnCode(m)) used.add(listed.apply(m.getParentClass()));
+        }
+        through.forEach((parent, calls) -> {
+            for (MethodNode m : calls) {
+                ClassNode top = listed.apply(m.getParentClass());
+                if (used.contains(top) || !hasItsOwnCode(m)) continue;
+                if (mayRunAnOverride(m, parent)) used.add(top);
+            }
+        });
+        // A class names itself all the time, and jadx leaves its own name out.
+        if (arrow < 0) used.remove(listed.apply(tree.clazz(nodeId)));
         Set<ClassNode> tops = new LinkedHashSet<>();
         if (everywhere) tops.addAll(tree.topLevel());
         else for (ClassNode c : users) tops.add(listed.apply(c));
@@ -85,7 +118,31 @@ final class Usages {
                 tops.stream()
                         .sorted(Comparator.comparing(c -> c.getClassInfo().getFullName()))
                         .toList();
-        return new Found(sorted, partial && !everywhere);
+        return new Found(
+                sorted, partial && !everywhere, sorted.stream().filter(used::contains).toList());
+    }
+
+    /**
+     * Whether what {@code mth} does is to be read in its class. An accessor or a bridge of the
+     * compiler is not: jadx writes it where it is called, or leaves it out. A lambda's body is.
+     */
+    private static boolean hasItsOwnCode(MethodNode mth) {
+        return !UseLists.isMadeByCompiler(mth) || mth.getName().startsWith("lambda$");
+    }
+
+    private static boolean startsFields(MethodNode mth) {
+        return mth.getMethodInfo().isConstructor() || mth.getMethodInfo().isClassInit();
+    }
+
+    /** Whether {@code mth} calls {@code parent} other than by {@code super}. */
+    private static boolean mayRunAnOverride(MethodNode mth, MethodNode parent) {
+        String shortId = parent.getMethodInfo().getShortId();
+        for (MethodCode.Insn i : new MethodCode(mth).insns) {
+            if (i.call == MethodCode.Call.VIRTUAL
+                    && i.ref != null
+                    && i.ref.shortId().equals(shortId)) return true;
+        }
+        return false;
     }
 
     /**
@@ -177,11 +234,14 @@ final class Usages {
      * The classes that use {@code cls} or any class inside it: the code names an outer class
      * whenever it names an inner one ({@code R.id.share}), and jadx records only the inner one.
      */
-    private static void classUsers(Set<ClassNode> users, ClassNode cls) {
+    private static void classUsers(
+            Set<ClassNode> users, Set<MethodNode> direct, UseLists uses, ClassNode cls) {
         users.add(cls);
+        users.addAll(uses.of(cls));
         users.addAll(cls.getUseIn());
-        for (MethodNode m : cls.getUseInMth()) users.add(m.getParentClass());
-        for (ClassNode inner : cls.getInnerClasses()) classUsers(users, inner);
+        direct.addAll(uses.methodsUsing(cls));
+        direct.addAll(cls.getUseInMth());
+        for (ClassNode inner : cls.getInnerClasses()) classUsers(users, direct, uses, inner);
     }
 
     /**
