@@ -14,7 +14,7 @@ import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import type { FridaStore } from './frida-store';
-import { cardOf, deviceLabels, factsOf, shownDevice } from './frida-view';
+import { cardOf, deviceLabels, factsOf, serverPart, shownDevice } from './frida-view';
 import { ScriptsSide } from './ScriptsSide';
 import type { ScriptEditorHandle } from './ScriptEditor';
 import type { ScriptsStore } from './scripts-store';
@@ -78,6 +78,8 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
   const device = shownDevice(panel.devices, chosen);
   const card = cardOf(panel, device);
   const facts = factsOf(panel, device);
+  const own = panel.servers.find((v) => v.id === device?.id);
+  const server = serverPart(own, device);
   const { copy } = card;
   const labels = deviceLabels(panel.devices);
   if (copied && copied.text !== copy?.text) setCopied(undefined);
@@ -89,7 +91,7 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
     if (inside.current && el && document.activeElement === document.body) {
       el.focus({ preventScroll: true });
     }
-  }, [card.title, copy?.text, scripts, renaming, session]);
+  }, [card.title, copy?.text, server?.actions.length, own?.own.state, scripts, renaming, session]);
 
   // Before the editor, that would add a line.
   const onRunKey = (e: ReactKeyboardEvent) => {
@@ -145,6 +147,16 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
           <span className={cx(styles.dot)} data-tone={card.tone} aria-hidden="true" />
           {card.title}
         </span>
+        {device && own?.own.state === 'on' && (
+          <Button
+            variant="ghost"
+            onPress={() => {
+              store.server(device.id, 'stop');
+            }}
+          >
+            {s.server.stopShort}
+          </Button>
+        )}
         <SessionBar store={store.live} scripts={scriptsStore} device={device} />
       </div>
       <div className={cx(styles.main)}>
@@ -203,7 +215,22 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
             <p className={cx(styles.text)}>{card.text}</p>
           </div>
           {copy && <code className={cx(styles.copy)}>{copy.text}</code>}
+          <p className={cx(styles.server)} role="status" data-wrong={server?.wrong ? true : undefined}>
+            {server?.text}
+          </p>
           <div className={cx(styles.buttons)}>
+            {device &&
+              server?.actions.map(({ action, label, first }) => (
+                <Button
+                  key={action}
+                  {...(first ? { variant: 'primary' as const } : {})}
+                  onPress={() => {
+                    store.server(device.id, action);
+                  }}
+                >
+                  {label}
+                </Button>
+              ))}
             {copy && (
               <Button
                 onPress={() => {

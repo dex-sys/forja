@@ -23,6 +23,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   ahí. Se elige en qué script se ejecuta, o en ninguno. Tab completa, Mayús+Intro añade una línea, las flechas traen lo
   anterior y Ctrl+C deja de esperar. También se llaman las funciones que exporta cada script y se le mandan mensajes. Solo
   se ejecuta lo que escribes y confirmas.
+- **Forja arranca `frida-server`** (#153) en un emulador o en un móvil con root, y lo para con "Stop", al cerrar la pestaña o
+  al salir; uno que no arrancó Forja no se toca. Usa el fichero que elijas o lo descarga de GitHub con un botón que dice qué,
+  cuánto y de dónde, y comprueba su SHA-256. Escucha solo dentro del dispositivo. Si no puede, dice por qué: sin root, sin
+  permiso, otro procesador, otra versión, el puerto ocupado o sin red. Es la única vez que Forja sale a internet, y solo si
+  lo pides.
 
 ## [0.4.1] - 2026-12-29
 

@@ -1,7 +1,7 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { delimiter, join } from 'node:path';
 import type { PanelDevice } from '@shared/frida';
-import { messageOf, printable } from '../child';
+import { messageOf, printable, settlesWithin } from '../child';
 import { find } from './locate';
 
 export interface Phone {
@@ -25,7 +25,21 @@ export interface AdbTool {
   /** Says which phones there are now, and each time that changes, until it is stopped or ends. */
   watch(onPhones: (phones: Phone[]) => void, onEnd: (why: string) => void): Watch;
   /** Runs a command of ours on the phone: nothing of the APK or the phone goes in it unchecked. */
-  shell(id: string, command: string): Promise<ShellAnswer>;
+  shell(id: string, command: string, options?: ShellOptions): Promise<ShellAnswer>;
+  /** Copies a file of this computer to the phone. */
+  push(id: string, from: string, to: string, signal: AbortSignal): Promise<ShellAnswer>;
+  /** Runs a command that goes on until its input ends: with `stop`, or with this process gone. */
+  hold(id: string, command: string, onText: (text: string) => void, onEnd: () => void): Held;
+}
+
+export interface ShellOptions {
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+}
+
+export interface Held {
+  /** Ends its input, and resolves once it is over; after `ms` it is cut. */
+  stop(ms: number): Promise<void>;
 }
 
 /** Beside the PATH: where Android's own tools leave it. */
@@ -38,6 +52,8 @@ export function findAdb(env: NodeJS.ProcessEnv, home: string): string | undefine
 }
 
 const SHELL_TIMEOUT_MS = 5_000;
+/** A server takes 100 MB, and a cable may be slow. */
+const PUSH_TIMEOUT_MS = 5 * 60_000;
 const MAX_ANSWER = 256 * 1024;
 
 export class Adb implements AdbTool {
@@ -88,12 +104,47 @@ export class Adb implements AdbTool {
     };
   }
 
-  shell(id: string, command: string): Promise<ShellAnswer> {
+  shell(id: string, command: string, options: ShellOptions = {}): Promise<ShellAnswer> {
+    return this.#run(['-s', id, 'shell', command], { timeoutMs: SHELL_TIMEOUT_MS, ...options });
+  }
+
+  push(id: string, from: string, to: string, signal: AbortSignal): Promise<ShellAnswer> {
+    return this.#run(['-s', id, 'push', from, to], { timeoutMs: PUSH_TIMEOUT_MS, signal });
+  }
+
+  hold(id: string, command: string, onText: (text: string) => void, onEnd: () => void): Held {
+    const child = spawn(this.#path ?? '', ['-s', id, 'shell', command], { stdio: 'pipe' });
+    const { promise: over, resolve: markOver } = Promise.withResolvers<undefined>();
+    const hear = (chunk: Buffer) => {
+      onText(chunk.toString('utf8'));
+    };
+    child.stdin.on('error', () => undefined);
+    child.stdout.on('data', hear);
+    child.stderr.on('data', hear);
+    child.on('error', (e) => {
+      onText(messageOf(e));
+    });
+    child.on('close', () => {
+      markOver(undefined);
+      onEnd();
+    });
+    return {
+      stop: async (ms) => {
+        // A line, too: an old adb does not say that the input has ended.
+        child.stdin.end('\n');
+        if (await settlesWithin(over, ms)) return;
+        child.kill('SIGKILL');
+        await over;
+      },
+    };
+  }
+
+  #run(args: string[], { timeoutMs, signal }: ShellOptions): Promise<ShellAnswer> {
     return new Promise((resolve) => {
       execFile(
         this.#path ?? '',
-        ['-s', id, 'shell', command],
-        { timeout: SHELL_TIMEOUT_MS, maxBuffer: MAX_ANSWER, encoding: 'utf8' },
+        args,
+        { timeout: timeoutMs, signal, maxBuffer: MAX_ANSWER, encoding: 'utf8' },
         (error, out, err) => {
           resolve({ ok: error === null, out: out + err });
         },

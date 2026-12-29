@@ -13,6 +13,8 @@ export interface FakePhone {
   readonly server?: string;
   readonly programs?: readonly string[];
   readonly debuggable?: boolean;
+  /** Who gives root in it: adb itself, or `su`. Nobody, without it. */
+  readonly root?: 'adb' | 'su';
   readonly props?: readonly string[];
   /** The bridge says of it what the test puts here: without its app, the session ends. */
   readonly apps?: readonly { readonly id: string; readonly name: string; readonly pid: number }[];
@@ -48,6 +50,8 @@ export function fakes(dir: string) {
   put([]);
   return {
     put,
+    /** What the phones are now: what is done in them changes it. */
+    phones: () => (JSON.parse(readFileSync(file, 'utf8')) as { phones: FakePhone[] }).phones,
     runs,
     /** The processes started here that are still running. */
     alive: () =>

@@ -151,6 +151,11 @@ export class FridaBridge {
     return parseDeviceInfo(await this.#request('device', { device }));
   }
 
+  /** Takes a file out of its `.xz`. */
+  async unpack(from: string, to: string): Promise<void> {
+    await this.#request('unpack', { from, to });
+  }
+
   async apps(device: string): Promise<FridaApp[]> {
     return parseApps(await this.#request('apps', { device }));
   }

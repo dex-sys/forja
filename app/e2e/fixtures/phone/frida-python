@@ -97,6 +97,12 @@ createInterface({ input: process.stdin })
       else say({ id, error: { code: 'no-frida', message: "ModuleNotFoundError: No module named 'frida'" } });
       return;
     }
+    if (method === 'unpack') {
+      // Not a real .xz: only its start is.
+      writeFileSync(params.to, readFileSync(params.from).subarray(6));
+      say({ id, result: {} });
+      return;
+    }
     if (method === 'cancel') {
       if (params.request === given) say({ id: given, error: { code: 'cancelled', message: 'Cancelled' } });
       return;

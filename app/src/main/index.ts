@@ -41,10 +41,12 @@ import { automaticMb, engineCommand, heapMb, memoryChoices } from './engine/loca
 import { Adb, findAdb } from './frida/adb';
 import { FridaBridge } from './frida/frida-bridge';
 import { FridaPanel } from './frida/frida-panel';
+import { FridaServers } from './frida/frida-servers';
+import { ServerFiles } from './frida/server-file';
 import { gadgetFile } from './frida/gadget-file';
 import { messageOf } from './child';
 import { LiveSession } from './frida/live-session';
-import { parseAttachArgs, parseDeviceArgs, parseNamesArgs, parseTalkArgs } from './frida/args';
+import { parseAttachArgs, parseDeviceArgs, parseNamesArgs, parseServerArgs, parseTalkArgs } from './frida/args';
 import { fridaCommand } from './frida/locate';
 import { noArgs } from './ipc-guards';
 import { parseSettingsArgs, SettingsFile } from './settings';
@@ -235,7 +237,43 @@ const fridaBridge = new FridaBridge(
     },
   },
 );
+// The server it starts in a device with root (S5-07), and the files it does it with.
+const serverFiles = new ServerFiles({
+  folder: join(app.getPath('userData'), 'frida-server'),
+  unpack: (from, to) => fridaBridge.unpack(from, to),
+});
+const servers: FridaServers = new FridaServers({
+  adb: () => new Adb(findAdb(process.env, homedir())),
+  files: serverFiles,
+  version: () => (fridaBridge.status.state === 'ready' ? fridaBridge.status.info.frida : null),
+  reaches: (device) =>
+    fridaBridge.device(device).then(
+      ({ access }) => access === 'full',
+      () => false,
+    ),
+  look: (device) => frida.look(device),
+});
+servers.onChange(() => {
+  frida.tell();
+});
+
+async function chooseServer(device: string, arch: string): Promise<void> {
+  if (!mainWindow || dialogOpen) return;
+  dialogOpen = true;
+  try {
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: `Choose frida-server for ${arch}`,
+      properties: ['openFile'],
+    });
+    const [path] = filePaths;
+    if (!canceled && path) void servers.take(device, arch, path);
+  } finally {
+    dialogOpen = false;
+  }
+}
+
 const frida = new FridaPanel({
+  server: (device) => servers.of(device),
   bridge: fridaBridge,
   adb: () => new Adb(findAdb(process.env, homedir())),
   packageName: async () => {
@@ -510,7 +548,18 @@ const live = new LiveSession({
 /** Nobody sees the panel any more: nothing of Frida is left running. */
 async function closeFrida(): Promise<void> {
   live.close();
+  // The bridge first: it leaves the app in order, and needs the server for it.
   await frida.close();
+  await servers.stopAll();
+}
+/**
+ * The session goes first: with the server gone under it, its scripts could not be taken out. Not to
+ * give up a download or a start: a session there goes by another way.
+ */
+async function stopServer(device: string): Promise<void> {
+  const { session } = live.live;
+  if (servers.runs(device) && session.state === 'attached' && session.device === device) await live.detach();
+  await servers.stop(device);
 }
 /** The last output saved. */
 let savedOutput: string | undefined;
@@ -767,6 +816,16 @@ handleFromApp(FridaChannels.close, appUrl, noArgs, () => {
 });
 handleFromApp(FridaChannels.check, appUrl, noArgs, () => {
   frida.check();
+});
+handleFromApp(FridaChannels.server, appUrl, parseServerArgs, (id, action) => {
+  if (action === 'stop') return stopServer(id);
+  const device = frida.state.devices.find((d) => d.id === id);
+  if (device?.link !== 'ready') return undefined;
+  const { arch, frida: there } = device;
+  if (action === 'choose') return chooseServer(id, arch);
+  if (action === 'download') return void servers.download(id, arch);
+  // Never over one that somebody else started.
+  return there.state === 'none' ? void servers.start(id, arch) : undefined;
 });
 frida.onState((state) => {
   broadcast(FridaChannels.stateChanged, state);

@@ -1,5 +1,5 @@
 // The Frida panel (S5-03), outside React: coming back to its tab finds the same device chosen.
-import type { FridaPanelState } from '@shared/frida';
+import type { FridaPanelState, ServerAction } from '@shared/frida';
 import { canAttach } from './live-view';
 import { LiveStore, type LiveApi } from './live-store';
 import { shownDevice } from './frida-view';
@@ -9,6 +9,7 @@ export interface FridaApi extends LiveApi {
   open(): Promise<void>;
   close(): Promise<void>;
   check(): Promise<void>;
+  server(device: string, action: ServerAction): Promise<void>;
   onState(listener: (state: FridaPanelState) => void): () => void;
 }
 
@@ -22,6 +23,7 @@ const NOTHING: FridaPanelState = {
   computer: { state: 'starting' },
   adb: { state: 'starting' },
   devices: [],
+  servers: [],
   checking: false,
 };
 
@@ -70,6 +72,11 @@ export class FridaStore {
 
   check(): void {
     void this.#api.check();
+  }
+
+  /** The server that Forja starts in a device. */
+  server(device: string, action: ServerAction): void {
+    void this.#api.server(device, action);
   }
 
   choose(id: string): void {

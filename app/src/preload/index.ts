@@ -49,6 +49,7 @@ import {
   type FridaPanelState,
   type SavedOutput,
   type ScriptFunctions,
+  type ServerAction,
   type Talk,
   type TalkAnswer,
 } from '@shared/frida';
@@ -267,6 +268,9 @@ const api = {
     open: (): Promise<void> => ipcRenderer.invoke(FridaChannels.open) as Promise<void>,
     close: (): Promise<void> => ipcRenderer.invoke(FridaChannels.close) as Promise<void>,
     check: (): Promise<void> => ipcRenderer.invoke(FridaChannels.check) as Promise<void>,
+    /** The server that Forja puts in a device with root (S5-07). */
+    server: (device: string, action: ServerAction): Promise<void> =>
+      ipcRenderer.invoke(FridaChannels.server, device, action) as Promise<void>,
     onState: (listener: (state: FridaPanelState) => void): (() => void) =>
       subscribe(FridaChannels.stateChanged, (state) => {
         listener(state as FridaPanelState);

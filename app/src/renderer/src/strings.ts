@@ -1263,6 +1263,47 @@ export const strings = {
       full: 'Full height',
       notFull: 'Show the script',
     },
+    server: {
+      start: 'Start frida-server',
+      stop: 'Stop frida-server',
+      stopShort: 'Stop',
+      cancel: 'Cancel',
+      choose: 'Choose a file…',
+      chooseOther: 'Choose another file…',
+      download: (megabytes: number) => `Download (${megabytes} MB)`,
+      has: (version: string | null) =>
+        version === null ? 'Forja has a frida-server for this device.' : `Forja has frida-server ${version} for this device.`,
+      offer: (version: string, arch: string, megabytes: number) =>
+        `Forja needs its file first. It can download frida-server ${version} for ${arch}, about ${megabytes} MB, from github.com, where Frida publishes it, and check that it is that one. Nothing of yours is sent.`,
+      needs: 'Forja needs its file first: choose the frida-server for this device.',
+      downloading: (done: string, total: string) => `Downloading: ${done} of ${total} MB.`,
+      steps: {
+        download: 'Asking github.com…',
+        file: 'Checking the file…',
+        root: 'Asking for root: the phone may ask you to allow it…',
+        copy: 'Copying it to the device…',
+        start: 'Starting it…',
+        stop: 'Stopping it…',
+      },
+      problems: {
+        gone: 'The device was disconnected.',
+        'no-root': 'This device has no root. Without it, Frida only gets into an app that carries its gadget: patch the APK with it, or use an emulator.',
+        denied: 'The device did not give root to Forja. Allow it for “Shell” in the app that manages root, and start it again.',
+        file: 'The file could not be used.',
+        'not-server': 'That file is not a frida-server for Android.',
+        'other-arch': 'That file is for another processor.',
+        'other-version': 'This computer has another major version of Frida, and they have to be the same, so Forja has not kept the file. It is of version',
+        changed: 'The file is not the one that was checked: something changed it. Forja has deleted it: get it again.',
+        copy: 'It could not be copied to the device.',
+        port: 'Port 27042 of the device is in use: another program listens there, maybe a frida-server with another name.',
+        start: 'It did not start.',
+        ended: 'It stopped by itself, or the device was disconnected.',
+        network: 'github.com could not be reached. Without network, choose a file that you have.',
+        'not-published': 'Frida does not publish that file. Choose one that you have.',
+        'no-sum': 'GitHub gives no checksum for that version, so it could not be checked, and nothing was downloaded. Choose a file that you have.',
+        'bad-sum': 'What came is not what Frida publishes: its SHA-256 is another. It has been deleted.',
+      },
+    },
     terminal: {
       label: 'Terminal',
       placeholder: 'Any JavaScript, in the app',
@@ -1338,16 +1379,18 @@ export const strings = {
       },
       none: {
         title: 'Frida is not running on the device',
-        text: 'Start frida-server on it, which needs root or an emulator, or open an app that carries Frida’s gadget. Then check again.',
+        text: 'With root, or in an emulator, Forja can start frida-server. Without root, open an app that carries Frida’s gadget, and check again.',
       },
       debuggable: { title: 'This app can be debugged' },
       noGadget: { title: 'This app can be debugged: a file is missing' },
       failed: { title: 'The device could not be asked' },
     },
-    serverText: (version: string | null) =>
-      version === null
-        ? 'It is running on the device. Forja did not start it, so it will not stop it.'
-        : `Version ${version}. Forja did not start it, so it will not stop it.`,
+    serverText: (version: string | null, own: boolean) =>
+      `${version === null ? 'It is running on the device.' : `Version ${version}.`} ${
+        own
+          ? 'Forja started it, and stops it when you close this tab or quit.'
+          : 'Forja did not start it, so it will not stop it.'
+      }`,
     otherText: (here: string, there: string | null) =>
       `This computer has ${here}, and the device ${there ?? 'another major version'}. The first number has to be the same.`,
     debuggableText: (app: string) =>

@@ -1,12 +1,19 @@
 #!/usr/bin/env node
 // An adb with the phones of $FORJA_FAKE_PHONE, a JSON file the test rewrites. Each run is written
 // down beside it. Only what Forja asks for is answered.
-const { appendFileSync, readFileSync, watch } = require('node:fs');
+const { createHash } = require('node:crypto');
+const { appendFileSync, readFileSync, renameSync, watch, writeFileSync } = require('node:fs');
 const { basename, dirname } = require('node:path');
 
 const file = process.env.FORJA_FAKE_PHONE;
 const read = () => JSON.parse(readFileSync(file, 'utf8'));
 const args = process.argv.slice(2);
+/** Changes a phone, as something done in it does. */
+function change(id, more) {
+  const { computer, phones } = read();
+  writeFileSync(`${file}.adb`, JSON.stringify({ computer, phones: phones.map((p) => (p.id === id ? { ...p, ...more } : p)) }));
+  renameSync(`${file}.adb`, file);
+}
 appendFileSync(`${file}.log`, `adb ${args.join(' ')} [${process.pid}]\n`);
 
 if (args[0] === 'track-devices') {
@@ -27,15 +34,37 @@ if (args[0] === 'track-devices') {
   });
   say();
 } else {
-  const [, id, , command] = args;
+  const [, id, what, command] = args;
   const phone = read().phones.find((p) => p.id === id);
   if (!phone) {
     console.error(`adb: device '${id}' not found`);
     process.exit(1);
   }
-  if (command.startsWith('getprop')) console.log(phone.props.join('\n'));
+  const fail = (text) => {
+    console.log(text);
+    process.exit(1);
+  };
+  if (what === 'push') {
+    change(id, { copied: createHash('sha256').update(readFileSync(command)).digest('hex') });
+  } else if (command === 'id -u') console.log(phone.root === 'adb' ? '0' : '2000');
+  else if (command === "su -c 'id -u'") {
+    if (phone.root !== 'su') fail('/system/bin/sh: su: inaccessible or not found');
+    console.log('0');
+  } else if (command.startsWith('sha256sum')) {
+    if (!phone.copied) fail('sha256sum: No such file or directory');
+    console.log(`${phone.copied}  ${command.split(' ')[1]}`);
+  } else if (command.includes('forja-pid')) {
+    // The server lives until the input ends.
+    const stop = () => {
+      change(id, { frida: 'none', programs: [] });
+      process.exit(0);
+    };
+    change(id, { frida: 'server', server: '17.31.1', programs: ['/data/local/tmp/forja-frida-server-0 -l'] });
+    console.log('forja-pid 1');
+    process.stdin.on('data', stop).on('end', stop);
+  } else if (command.startsWith('getprop')) console.log(phone.props.join('\n'));
   else if (command.startsWith('ps')) console.log(['ARGS', 'init', ...(phone.programs ?? [])].join('\n'));
-  else if (command.endsWith('--version')) console.log(phone.server);
+  else if (command.endsWith('--version')) console.log(phone.server ?? '17.31.1');
   else if (command.startsWith('run-as') && !phone.debuggable) {
     console.log(`run-as: package not debuggable: ${command.split(' ')[1]}`);
     process.exit(1);
