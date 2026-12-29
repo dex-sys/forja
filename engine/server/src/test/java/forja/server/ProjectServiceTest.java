@@ -24,6 +24,7 @@ import forja.protocol.MethodSignatureParams;
 import forja.protocol.NodeDescribeParams;
 import forja.protocol.NodeKind;
 import forja.protocol.NodeRenameParams;
+import forja.protocol.NodeRenameResult;
 import forja.protocol.NoteAnchor;
 import forja.protocol.NoteAnchorParams;
 import forja.protocol.NotePlacesParams;
@@ -63,6 +64,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
@@ -288,6 +290,118 @@ class ProjectServiceTest {
             release.countDown();
             pool.shutdownNow();
         }
+    }
+
+    /** Holds the open project as a class that does not end does, until {@code release}. */
+    private CompletableFuture<Void> decompiling(CountDownLatch release) throws Exception {
+        var holds = new CountDownLatch(1);
+        var held =
+                CompletableFuture.runAsync(
+                        () ->
+                                h.projects.withProject(p -> {
+                                    holds.countDown();
+                                    return waitFor(release);
+                                }),
+                        r -> new Thread(r).start());
+        assertThat(holds.await(5, SECONDS)).isTrue();
+        return held;
+    }
+
+    private static Void waitFor(CountDownLatch release) {
+        try {
+            release.await();
+            return null;
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void anotherFileDoesNotWaitForeverForAClassThatDoesNotEnd() throws Exception {
+        var file = new OpenProjectParams(hello().toString(), null);
+        h.engine.open(file).get(30, SECONDS);
+        var release = new CountDownLatch(1);
+        try {
+            decompiling(release);
+            assertThat(errorCode(h.engine.open(file))).isEqualTo(ErrorCodes.PROJECT_BUSY);
+            // The project of before stays: the app opens the file in another engine.
+            assertThat(h.engine.children(new TreeChildrenParams(null)).get(5, SECONDS).children())
+                    .isNotEmpty();
+        } finally {
+            release.countDown();
+        }
+        assertThat(h.engine.open(file).get(30, SECONDS).roots()).isNotEmpty();
+    }
+
+    @Test
+    void anotherFileWaitsForAClassThatEndsSoon() throws Exception {
+        var file = new OpenProjectParams(hello().toString(), null);
+        h.engine.open(file).get(30, SECONDS);
+        var release = new CountDownLatch(1);
+        var held = decompiling(release);
+        var open = h.engine.open(file);
+        Thread.sleep(300);
+        assertThat(open).isNotDone();
+        // What is asked meanwhile does not begin, or it would be waited for too.
+        assertThat(errorCode(h.engine.children(new TreeChildrenParams(null))))
+                .isEqualTo(ErrorCodes.PROJECT_NOT_OPEN);
+        release.countDown();
+        assertThat(open.get(30, SECONDS).roots()).isNotEmpty();
+        held.get(5, SECONDS);
+    }
+
+    @Test
+    void aRenameThatWaitsCanBeCancelledAndChangesNothing() throws Exception {
+        h.engine.open(new OpenProjectParams(hello().toString(), null)).get(30, SECONDS);
+        String greet = HELLO + "->greet(Ljava/lang/String;)Ljava/lang/String;";
+        var holds = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        // Nothing can be renamed while another rename is changing names.
+        var other =
+                CompletableFuture.runAsync(
+                        () ->
+                                h.projects.withProject(p ->
+                                        p.rename(
+                                                HELLO,
+                                                "Other",
+                                                () -> {},
+                                                () -> {
+                                                    holds.countDown();
+                                                    waitFor(release);
+                                                })),
+                        r -> new Thread(r).start());
+        try {
+            assertThat(holds.await(5, SECONDS)).isTrue();
+            var rename = h.engine.rename(new NodeRenameParams(greet, "salute"));
+            Thread.sleep(300);
+            assertThat(rename).isNotDone();
+            h.cancel(3); // initialize, open and this one
+            assertThat(errorCode(rename)).isEqualTo(ErrorCodes.REQUEST_CANCELLED);
+        } finally {
+            release.countDown();
+        }
+        other.get(5, SECONDS);
+        String code = h.engine.classCode(new ClassCodeParams(HELLO)).get(30, SECONDS).code();
+        assertThat(code).contains("class Other", "greet(").doesNotContain("salute");
+    }
+
+    @Test
+    void aRenameThatHasBegunIsAnsweredThoughItIsCancelled() {
+        var answer = new ProjectService.RenameAnswer();
+        var task = new CompletableFuture<NodeRenameResult>();
+        answer.follow(task);
+        answer.begin();
+        assertThat(answer.cancel(true)).isFalse();
+        assertThat(task).isNotCancelled();
+        var done = new NodeRenameResult("salute", null, List.of(), List.of());
+        task.complete(done);
+        assertThat(answer.join()).isEqualTo(done);
+
+        var waiting = new ProjectService.RenameAnswer();
+        waiting.follow(new CompletableFuture<>());
+        assertThat(waiting.cancel(true)).isTrue();
+        assertThatThrownBy(waiting::begin)
+                .isInstanceOf(java.util.concurrent.CancellationException.class);
     }
 
     @Test

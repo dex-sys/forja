@@ -68,6 +68,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
@@ -93,7 +94,8 @@ import org.slf4j.LoggerFactory;
  *
  * <ul>
  *   <li>Requests that read the project hold a read lock while they use it; opening and closing swap
- *       it under the write lock. A project is never closed while a request is using it.
+ *       it under the write lock. A project is never closed while a request is using it: one that
+ *       does not end makes the open fail with {@link ErrorCodes#PROJECT_BUSY} (#195).
  *   <li>Opens and closes run one at a time on their own thread, never on the shared workers: a load
  *       of 25 s must not keep the tree and the code waiting.
  *   <li>Decompiles run on their own threads, never on the shared workers either: jadx cannot stop a
@@ -118,6 +120,13 @@ public final class ProjectService {
     static final int DEFAULT_NAMES_LIMIT = 500;
     static final int MAX_NAMES_LIMIT = 2_000;
     static final int MAX_SEARCH_SLICE = 256;
+
+    /** How long an open waits for the requests of the project before it. */
+    static final long BUSY_WAIT_MS = 2_000;
+
+    /** The longest it holds the new requests back without looking whether it was cancelled. */
+    private static final long WAIT_SLICE_MS = 100;
+
     static final int DEFAULT_TRACE_LIMIT = 100;
     static final int MAX_TRACE_LIMIT = 1_500;
 
@@ -152,6 +161,10 @@ public final class ProjectService {
 
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
     private JadxProject current; // guarded by lock
+
+    /** The project is about to be replaced: nothing new begins with it. */
+    private volatile boolean leaving;
+
     private volatile CompletableFuture<?> pendingOpen;
 
     /**
@@ -289,7 +302,7 @@ public final class ProjectService {
                 null,
                 opener,
                 ctx -> {
-                    install(null);
+                    install(null, ctx);
                     return null;
                 });
     }
@@ -549,11 +562,55 @@ public final class ProjectService {
         }
         String id = params.nodeId();
         String name = params.name();
-        return tasks.submit(
-                "Rename " + id,
-                null,
-                renamer,
-                ctx -> withProject(p -> p.rename(id, name, ctx::checkCancelled)));
+        var answer = new RenameAnswer();
+        answer.follow(
+                tasks.submit(
+                        "Rename " + id,
+                        null,
+                        renamer,
+                        ctx ->
+                                withProject(p ->
+                                        p.rename(id, name, ctx::checkCancelled, answer::begin))));
+        slow.add(answer);
+        answer.whenComplete((r, e) -> slow.remove(answer));
+        return answer;
+    }
+
+    /**
+     * The answer to a rename, which can be cancelled only until it begins to change names: one that
+     * is done is said to be, or the app would go on with the old name (#195).
+     */
+    static final class RenameAnswer extends CompletableFuture<NodeRenameResult> {
+        private enum Step {
+            WAITING,
+            BEGUN,
+            CANCELLED
+        }
+
+        private final AtomicReference<Step> step = new AtomicReference<>(Step.WAITING);
+        private volatile CompletableFuture<NodeRenameResult> task;
+
+        void follow(CompletableFuture<NodeRenameResult> task) {
+            this.task = task;
+            task.whenComplete((r, e) -> {
+                if (e == null) complete(r);
+                else completeExceptionally(e);
+            });
+        }
+
+        void begin() {
+            if (!step.compareAndSet(Step.WAITING, Step.BEGUN)) {
+                throw new CancellationException("Cancelled while waiting to rename");
+            }
+        }
+
+        @Override
+        public boolean cancel(boolean mayInterruptIfRunning) {
+            if (!step.compareAndSet(Step.WAITING, Step.CANCELLED)) return isCancelled();
+            CompletableFuture<NodeRenameResult> running = task;
+            if (running != null) running.cancel(mayInterruptIfRunning);
+            return super.cancel(mayInterruptIfRunning);
+        }
     }
 
     /** All the names the user gave, when a project opens. */
@@ -877,14 +934,15 @@ public final class ProjectService {
             JadxOptions jadx,
             Path cacheDir,
             Tasks.TaskContext ctx,
-            AtomicReference<JadxProject> installed) {
+            AtomicReference<JadxProject> installed)
+            throws InterruptedException {
         long start = System.nanoTime();
         JadxProject project;
         FileFacts facts;
         try {
             ctx.report(OpenPhase.READING, null);
             facts = FileFacts.read(path, ctx);
-            install(null);
+            install(null, ctx);
             var onDisk = cacheDir == null ? null : new JadxProject.OnDisk(cacheDir, facts.sha256());
             project =
                     JadxProject.open(List.of(path), options.with(jadx).with(onDisk), listener(ctx));
@@ -893,7 +951,7 @@ public final class ProjectService {
         }
         try {
             installed.set(project);
-            install(project);
+            install(project, ctx);
             long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             var summary =
                     new ProjectSummary(
@@ -914,12 +972,28 @@ public final class ProjectService {
         }
     }
 
-    /** Makes {@code project} the current one and closes the previous project. */
-    private void install(JadxProject project) {
+    /**
+     * Makes {@code project} the current one and closes the previous project, unless a request goes
+     * on using that one: jadx cannot stop a class halfway, and some take minutes or never end.
+     */
+    private void install(JadxProject project, Tasks.TaskContext ctx) throws InterruptedException {
         // Their answer is of the old project, and one may go through all its code.
         slow.forEach(c -> c.cancel(true));
         JadxProject old;
-        lock.writeLock().lock(); // waits for the requests using the old project
+        long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BUSY_WAIT_MS);
+        leaving = true;
+        try {
+            while (!lock.writeLock().tryLock(WAIT_SLICE_MS, TimeUnit.MILLISECONDS)) {
+                ctx.checkCancelled();
+                if (System.nanoTime() - until >= 0) {
+                    throw Lifecycle.error(
+                            ErrorCodes.PROJECT_BUSY,
+                            "A class of the open APK is still decompiling.");
+                }
+            }
+        } finally {
+            leaving = false; // with the lock, or with the project of before still open
+        }
         try {
             old = current;
             current = project;
@@ -950,10 +1024,10 @@ public final class ProjectService {
     }
 
     /** Runs {@code use} with the current project, which stays open until it returns. */
-    private <T> T withProject(Function<JadxProject, T> use) {
+    <T> T withProject(Function<JadxProject, T> use) {
         lock.readLock().lock();
         try {
-            JadxProject p = current;
+            JadxProject p = leaving ? null : current;
             if (p == null) throw Lifecycle.error(ErrorCodes.PROJECT_NOT_OPEN, "No APK is open.");
             return use.apply(p);
         } catch (UnknownNodeException e) {

@@ -801,11 +801,22 @@ public final class JadxProject implements AutoCloseable {
      * @param checkCancelled called while waiting; throws to stop, and then nothing changes
      */
     public NodeRenameResult rename(String nodeId, @Nullable String name, Runnable checkCancelled) {
+        return rename(nodeId, name, checkCancelled, () -> {});
+    }
+
+    /**
+     * As {@link #rename(String, String, Runnable)}.
+     *
+     * @param begin called once the wait is over, just before the first change: throws to stop, and
+     *     then nothing changes. After it, the rename is done whether or not it is still wanted.
+     */
+    public NodeRenameResult rename(
+            String nodeId, @Nullable String name, Runnable checkCancelled, Runnable begin) {
         oneAtATime(checkCancelled);
         try {
             return VarIds.isVarId(nodeId)
-                    ? renameVariable(nodeId, name, checkCancelled)
-                    : renameNode(nodeId, name, checkCancelled);
+                    ? renameVariable(nodeId, name, checkCancelled, begin)
+                    : renameNode(nodeId, name, checkCancelled, begin);
         } finally {
             renaming.unlock();
         }
@@ -822,11 +833,12 @@ public final class JadxProject implements AutoCloseable {
     }
 
     private NodeRenameResult renameNode(
-            String nodeId, @Nullable String name, Runnable checkCancelled) {
+            String nodeId, @Nullable String name, Runnable checkCancelled, Runnable begin) {
         NodeRenameResult result =
                 changingNames(
                         checkCancelled,
                         () -> {
+                            begin.run();
                             Renames.Outcome done = alsoShowing(renames.rename(nodeId, name));
                             search.words(renames.words());
                             forget(done.changed());
@@ -862,7 +874,7 @@ public final class JadxProject implements AutoCloseable {
 
     /** A variable is only in its own class, whose code says what it is called and can be. */
     private NodeRenameResult renameVariable(
-            String renameId, @Nullable String name, Runnable checkCancelled) {
+            String renameId, @Nullable String name, Runnable checkCancelled, Runnable begin) {
         Renames.Variable var = renames.variable(renameId, name);
         if (var.refused() != null) return refusedVariable("", var.refused());
         ClassCodeResult code = classCode(Ids.of(var.top()));
@@ -880,11 +892,11 @@ public final class JadxProject implements AutoCloseable {
                 return refusedVariable(current, new RenameRefusal(RenameRefusal.TAKEN, holder));
             }
         }
-        setVariable(renameId, name, var.top(), checkCancelled);
+        setVariable(renameId, name, var.top(), checkCancelled, begin);
         String now = VarIds.nameIn(classCode(Ids.of(var.top())), renameId);
         if (now == null || (name != null && !now.equals(name))) {
             // jadx did not take it: as it was, whether or not the request is still wanted.
-            setVariable(renameId, before, var.top(), () -> {});
+            setVariable(renameId, before, var.top(), () -> {}, () -> {});
             return refusedVariable(current, new RenameRefusal(RenameRefusal.NOT_RENAMABLE, null));
         }
         return new NodeRenameResult(now, null, List.of(Ids.of(var.top())), List.of());
@@ -895,10 +907,15 @@ public final class JadxProject implements AutoCloseable {
     }
 
     private void setVariable(
-            String renameId, @Nullable String name, ClassNode top, Runnable checkCancelled) {
+            String renameId,
+            @Nullable String name,
+            ClassNode top,
+            Runnable checkCancelled,
+            Runnable begin) {
         changingNames(
                 checkCancelled,
                 () -> {
+                    begin.run();
                     renames.setVariable(renameId, name);
                     forget(Set.of(top));
                     return null;

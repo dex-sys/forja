@@ -31,6 +31,12 @@ public final class ErrorCodes {
     /** The method has no code (abstract, native), or its bytecode cannot be read. */
     public static final int NO_CODE = -32015;
 
+    /**
+     * Another file cannot be opened: a class of the open project is still being decompiled, which
+     * cannot be stopped. A new engine can open it.
+     */
+    public static final int PROJECT_BUSY = -32016;
+
     /** Request cancelled with {@code $/cancelRequest}. Same code as LSP. */
     public static final int REQUEST_CANCELLED = -32800;
 }

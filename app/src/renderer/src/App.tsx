@@ -235,6 +235,9 @@ function newMarks(
 ): MarksStore {
   return new MarksStore(work, {
     rename: (node, name) => window.forja.project.rename(session, node, name),
+    cancelRename: () => {
+      void window.forja.project.cancelRename(session);
+    },
     onRenamed: on.renamed,
     onRenameFailed: on.failed,
     send: (change) => {

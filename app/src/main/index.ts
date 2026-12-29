@@ -82,7 +82,7 @@ import {
   parseNotesCancelArgs,
   parsePlacesArgs,
 } from './project/notes-service';
-import { parseRenameArgs } from './project/rename-service';
+import { parseCancelRenameArgs, parseRenameArgs } from './project/rename-service';
 import { parsePictureArgs, parsePictureNameArgs, PictureExport } from './project/picture-export';
 import { FlowService, parseFlowArgs, parseFlowCancelArgs } from './project/flow-service';
 import { exportTrace, parseTraceExportArgs } from './project/trace-export';
@@ -354,6 +354,15 @@ const workDialogs: WorkDialogs = {
     });
     return answer === 0;
   },
+  async renameWaits(choice) {
+    const answer = await ask(1, {
+      message: 'A rename is still waiting',
+      detail:
+        'It waits for a class that is being decompiled. If you go on now it will not be done. The rest of your work is saved.',
+      buttons: [choice, 'Cancel'],
+    });
+    return answer === 0;
+  },
   async saveAs(defaultPath) {
     if (!mainWindow || dialogOpen) return null;
     dialogOpen = true;
@@ -565,6 +574,9 @@ handleFromApp(ProjectChannels.collected, appUrl, parseCollectedArgs, (sent) => {
 handleFromApp(ProjectChannels.rename, appUrl, parseRenameArgs, (session, node, name) =>
   work.rename(session, node, name),
 );
+handleFromApp(ProjectChannels.cancelRename, appUrl, parseCancelRenameArgs, (session) => {
+  work.cancelRename(session);
+});
 handleFromApp(ProjectChannels.fileState, appUrl, noArgs, () => work.fileState);
 handleFromApp(ProjectChannels.save, appUrl, noArgs, () => work.save());
 handleFromApp(ProjectChannels.saveAs, appUrl, noArgs, () => work.saveAs());

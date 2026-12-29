@@ -4,7 +4,11 @@ import { nameProblem } from '@shared/java-name';
 import { isMarkNode, type Rename } from '@shared/project-file';
 import { Methods, type RenamesSetParams, type RenamesSetResult } from '@shared/protocol';
 
-export type EngineRequest = <R>(method: string, params?: object) => Promise<R>;
+export type EngineRequest = <R>(
+  method: string,
+  params?: object,
+  signal?: AbortSignal,
+) => Promise<R>;
 
 /** `project:rename`: the session, a node and its name, or null to take the name back. */
 export function parseRenameArgs(args: readonly unknown[]): [number, string, string | null] {
@@ -20,6 +24,15 @@ export function parseRenameArgs(args: readonly unknown[]): [number, string, stri
     throw new Error('Not a Java name');
   }
   return [session, node, name];
+}
+
+/** `project:cancel-rename`: the session. */
+export function parseCancelRenameArgs(args: readonly unknown[]): [number] {
+  const [session] = args;
+  if (args.length !== 1 || typeof session !== 'number' || !Number.isSafeInteger(session)) {
+    throw new Error('Expected a session');
+  }
+  return [session];
 }
 
 /**

@@ -233,4 +233,27 @@ describe('renames', () => {
     });
     expect(store.snapshot().edits.undo).toHaveLength(0);
   });
+
+  it('cancels a rename that waits, or that has not been asked yet (#195)', async () => {
+    let answer: (a: null) => void = () => undefined;
+    const rename = vi.fn(() => new Promise<null>((done) => { answer = done; }));
+    const cancelRename = vi.fn(() => { answer(null); });
+    const store = new MarksStore(
+      { notes: [], bookmarks: [], unread: 0, unreadBookmarks: 0 },
+      { send: vi.fn(), describe: () => Promise.resolve(null), rename, cancelRename },
+    );
+    const first = new AbortController();
+    const second = new AbortController();
+    const one = store.rename('La;', 'a', 'token', first.signal);
+    const two = store.rename('Lb;', 'b', 'other', second.signal);
+    await vi.waitFor(() => { expect(rename).toHaveBeenCalledOnce(); });
+    second.abort();
+    expect(cancelRename).not.toHaveBeenCalled(); // it is the first that is under way
+    first.abort();
+    expect(await one).toBeNull();
+    expect(await two).toBeNull();
+    expect(cancelRename).toHaveBeenCalledOnce();
+    expect(rename).toHaveBeenCalledOnce();
+    expect(store.snapshot().edits.undo).toHaveLength(0);
+  });
 });

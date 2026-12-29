@@ -127,6 +127,7 @@ export const ProjectChannels = {
   save: 'project:save',
   saveAs: 'project:save-as',
   retrySave: 'project:retry-save',
+  cancelRename: 'project:cancel-rename',
   /** Names and comments of a jadx-gui project the user chooses (S3-13). */
   importJadx: 'project:import-jadx',
   fileState: 'project:file-state',

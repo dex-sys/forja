@@ -23,6 +23,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   salen al final, en "Only in the smali", y llevan a su smali (#100).
 - Los grafos y los rastreos ya no dibujan una función de `Object` que no existe cuando el código llama a través de una
   interfaz propia que amplía una de Android o de Java: sale la de verdad, y esa llamada aparece entre las suyas (#194).
+- Abrir otro APK ya no se queda en "Reading the file" si una clase del anterior no termina de decompilarse, y Esc cancela
+  un renombrado que está esperando a una clase así (#195).
 
 ## [0.4.0] - 2026-12-28
 

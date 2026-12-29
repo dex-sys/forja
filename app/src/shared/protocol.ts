@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 26 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 27 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -80,6 +80,7 @@ export const ErrorCodes = {
   InputUnreadable: -32013,
   TraceNotFound: -32014,
   NoCode: -32015,
+  ProjectBusy: -32016,
   RequestCancelled: -32800,
 } as const;
 

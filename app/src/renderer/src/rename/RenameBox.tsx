@@ -59,7 +59,8 @@ function problemText(problem: NameProblem, text: string): string {
 }
 
 /**
- * The box that renames a symbol (S3-01), at its name: Enter renames, Esc cancels. It goes when
+ * The box that renames a symbol (S3-01), at its name: Enter renames, Esc cancels, also a rename
+ * that waits for a class being decompiled (#195). It goes when
  * the tab or the project in front does; a rename under way goes on and is said in the status bar.
  */
 export function RenameBox({
@@ -122,6 +123,8 @@ function Box({
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const gone = useRef(false);
+  /** Of the rename under way. */
+  const under = useRef<AbortController | null>(null);
   const original = originalName(node);
   const isOther = original !== null && original !== name;
   const canRestore = isRenamed(store.snapshot().renamed, node, name);
@@ -143,6 +146,8 @@ function Box({
     }
     setBusy('yes');
     setFailure(null);
+    // The button is off from now on, and would lose the focus: Esc has to reach the box.
+    field.current?.focus();
     const slow = setTimeout(() => {
       setBusy((b) => (b === 'yes' ? 'slow' : b));
     }, SLOW_RENAME_MS);
@@ -154,8 +159,10 @@ function Box({
       setBusy('no');
       setFailure(why);
     };
+    const abort = new AbortController();
+    under.current = abort;
     store
-      .rename(node, name, to)
+      .rename(node, name, to, abort.signal)
       .then(
         (answer) => {
           if (answer && 'refused' in answer) failed(refusedText(answer));
@@ -219,6 +226,7 @@ function Box({
         if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
         e.preventDefault();
         e.stopPropagation();
+        under.current?.abort();
         close();
       }}
     >
