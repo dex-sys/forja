@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// An adb with the phones of $FORJA_FAKE_PHONE, a JSON file the test rewrites. Each run is written
+// down beside it. Only what Forja asks for is answered.
+const { appendFileSync, readFileSync, watch } = require('node:fs');
+const { basename, dirname } = require('node:path');
+
+const file = process.env.FORJA_FAKE_PHONE;
+const read = () => JSON.parse(readFileSync(file, 'utf8'));
+const args = process.argv.slice(2);
+appendFileSync(`${file}.log`, `adb ${args.join(' ')} [${process.pid}]\n`);
+
+if (args[0] === 'track-devices') {
+  let last;
+  const say = () => {
+    let list;
+    try {
+      list = read().phones.map((p) => `${p.id}\t${p.state}\n`).join('');
+    } catch {
+      return; // half written
+    }
+    if (list === last) return;
+    last = list;
+    process.stdout.write(Buffer.byteLength(list).toString(16).padStart(4, '0') + list);
+  };
+  watch(dirname(file), (_what, name) => {
+    if (name === basename(file)) say();
+  });
+  say();
+} else {
+  const [, id, , command] = args;
+  const phone = read().phones.find((p) => p.id === id);
+  if (!phone) {
+    console.error(`adb: device '${id}' not found`);
+    process.exit(1);
+  }
+  if (command.startsWith('getprop')) console.log(phone.props.join('\n'));
+  else if (command.startsWith('ps')) console.log(['ARGS', 'init', ...(phone.programs ?? [])].join('\n'));
+  else if (command.endsWith('--version')) console.log(phone.server);
+  else if (command.startsWith('run-as') && !phone.debuggable) {
+    console.log(`run-as: package not debuggable: ${command.split(' ')[1]}`);
+    process.exit(1);
+  }
+}

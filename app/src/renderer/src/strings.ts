@@ -83,6 +83,7 @@ export const strings = {
     shortcuts: 'Keyboard shortcuts',
     stringsTable: 'Strings table',
     summary: 'APK summary',
+    frida: 'Frida',
     about: 'About Forja',
     palette: 'Command palette…',
   },
@@ -109,6 +110,7 @@ export const strings = {
       stringsTable: 'resources',
       settings: 'preferences options font size ligatures memory jadx deobfuscate comments inconsistent',
       summary: 'manifest permissions exported components package version sdk',
+      frida: 'device phone emulator adb server gadget attach dynamic',
     } as Partial<Record<string, string>>,
   },
   /** Settings (S3-07): Ctrl+, and the File menu. */
@@ -1096,6 +1098,101 @@ export const strings = {
     noMatchesExample: 'okhttp3.Call',
     filterFailed: (message: string) => `Could not filter: ${message}`,
     loadFailed: (message: string) => `Could not open this branch of the tree. ${message}`,
+  },
+  /** Frida and the devices (S5-03). */
+  frida: {
+    /** On its tab. */
+    tab: 'Frida',
+    spokenTab: () => 'Frida',
+    region: 'Frida',
+    device: 'Device',
+    again: 'Check again',
+    checking: 'Checking…',
+    copy: 'Copy the command',
+    copyPath: 'Copy the path',
+    copied: 'Copied',
+    notCopied: 'It could not be copied: select the text and copy it.',
+    unnamed: (id: string) => `Device ${id}`,
+    links: {
+      ready: '',
+      unauthorized: 'not authorized',
+      forbidden: 'no permission',
+      offline: 'not ready',
+    },
+    facts: 'What is there',
+    model: 'Device',
+    serial: 'Serial',
+    android: 'Android',
+    arch: 'Architecture',
+    here: 'Frida on this computer',
+    there: 'Frida on the device',
+    hereVersion: (frida: string, python: string) => `${frida} (Python ${python})`,
+    noJava: 'Without frida-tools: scripts will not have Java.',
+    unknown: 'Not known',
+    notRunning: 'Not running',
+    inApp: 'Inside the app',
+    states: {
+      starting: { title: 'Starting Frida…', text: 'Looking for the Frida of this computer.' },
+      missing: {
+        title: 'Frida is not installed',
+        text: 'Forja uses the Frida of this computer, version 17 or later.',
+        command: 'pipx install frida-tools',
+      },
+      old: { title: 'Frida is too old', command: 'pipx upgrade frida-tools' },
+      broken: { title: 'Frida does not start' },
+      crashed: {
+        title: 'Frida stopped working',
+        text: 'The rest of Forja goes on as it was. Check again to start it.',
+      },
+      noAdb: {
+        title: 'adb is not installed',
+        text: 'Forja finds the devices with adb. On Debian and Ubuntu:',
+        command: 'sudo apt install adb',
+      },
+      adbFailed: { title: 'adb does not answer' },
+      looking: { title: 'Looking for devices…', text: 'adb may take a moment to start.' },
+      noDevice: {
+        title: 'No device',
+        text: 'Connect a phone with USB debugging on, or start an emulator.',
+      },
+      unauthorized: {
+        title: 'Not authorized',
+        text: 'Accept this computer’s key on the phone’s screen. This changes by itself when you do.',
+      },
+      forbidden: {
+        title: 'This computer may not use the phone',
+        text: 'adb sees it, but the system does not let it in. On Debian and Ubuntu these rules allow it; connect the phone again after installing them:',
+        command: 'sudo apt install android-sdk-platform-tools-common',
+      },
+      offline: {
+        title: 'The device is not ready',
+        text: 'It is starting, or it does not answer adb. Unlock it, or connect it again.',
+      },
+      asking: { title: 'Asking the device…', text: 'What there is of Frida in it.' },
+      server: { title: 'frida-server ready' },
+      otherVersion: { title: 'Another version of Frida' },
+      gadget: {
+        title: 'Gadget ready',
+        text: 'An app with Frida inside is open. If it was waiting, it goes on when somebody attaches.',
+      },
+      none: {
+        title: 'Frida is not running on the device',
+        text: 'Start frida-server on it, which needs root or an emulator, or open an app that carries Frida’s gadget. Then check again.',
+      },
+      debuggable: { title: 'This app can be debugged' },
+      noGadget: { title: 'This app can be debugged: a file is missing' },
+      failed: { title: 'The device could not be asked' },
+    },
+    serverText: (version: string | null) =>
+      version === null
+        ? 'It is running on the device. Forja did not start it, so it will not stop it.'
+        : `Version ${version}. Forja did not start it, so it will not stop it.`,
+    otherText: (here: string, there: string | null) =>
+      `This computer has ${here}, and the device ${there ?? 'another major version'}. The first number has to be the same.`,
+    debuggableText: (app: string) =>
+      `Frida can go into ${app} without root and without a patch: it is debuggable, and Frida’s gadget file is on this computer.`,
+    noGadgetText: (app: string) =>
+      `Frida can go into ${app} without root and without a patch: it is debuggable. But it needs its gadget, for the architecture of the device, in this file:`,
   },
   /** What the Manifest says of the APK (S2-14). */
   summary: {

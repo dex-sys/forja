@@ -14,12 +14,19 @@ import { AboutChannels, type AboutInfo } from '@shared/about';
 import { IpcChannels } from '@shared/engine-status';
 import { ProjectChannels } from '@shared/project';
 import { PROJECT_SUFFIX } from '@shared/project-file';
-import { formatProtocolVersion, PROTOCOL_VERSION, type ProjectSummary } from '@shared/protocol';
+import {
+  formatProtocolVersion,
+  Methods,
+  PROTOCOL_VERSION,
+  type ApkSummaryResult,
+  type ProjectSummary,
+} from '@shared/protocol';
 import { CodeChannels } from '@shared/code';
 import { CallsChannels } from '@shared/calls';
 import { TableChannels } from '@shared/table';
 import { PictureChannels, type PictureChosen } from '@shared/picture';
 import { FlowChannels } from '@shared/flow';
+import { FridaChannels } from '@shared/frida';
 import { NoteChannels } from '@shared/notes';
 import { TraceChannels, type TraceExportAnswer } from '@shared/trace';
 import { sameJadx, SettingsChannels, type SettingsView } from '@shared/settings';
@@ -30,6 +37,11 @@ import { APP_ENTRY } from './app-files';
 import { registerAppScheme, serveApp } from './app-protocol';
 import { EngineProcess, newTempDir } from './engine/engine-process';
 import { automaticMb, engineCommand, heapMb, memoryChoices } from './engine/locate';
+import { Adb, findAdb } from './frida/adb';
+import { FridaBridge } from './frida/frida-bridge';
+import { FridaPanel } from './frida/frida-panel';
+import { gadgetFile } from './frida/gadget-file';
+import { fridaCommand } from './frida/locate';
 import { noArgs } from './ipc-guards';
 import { parseSettingsArgs, SettingsFile } from './settings';
 import { fileFromArgv } from './project/cli';
@@ -194,6 +206,31 @@ const flow = new FlowService({ engine: project.projectEngine, state: () => proje
 const calls = new CallsService({ engine: project.projectEngine, state: () => project.state });
 const table = new StringsService({ engine: project.projectEngine, state: () => project.state });
 const notes = new NotesService({ engine: project.projectEngine, state: () => project.state });
+
+// Frida and adb (S5-03): nothing of them runs until the panel is open (RNF-16).
+const frida = new FridaPanel({
+  bridge: new FridaBridge(
+    () =>
+      fridaCommand({
+        isPackaged: app.isPackaged,
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath,
+        home: homedir(),
+        env: process.env,
+      }),
+    {
+      onLog: (line) => {
+        console.error(`[frida] ${line}`);
+      },
+    },
+  ),
+  adb: () => new Adb(findAdb(process.env, homedir())),
+  packageName: async () => {
+    const summary = await project.projectEngine.request<ApkSummaryResult>(Methods.apkSummary);
+    return summary.packageName ?? null;
+  },
+  gadget: (arch) => gadgetFile(arch, process.env, homedir()),
+});
 
 // The licence texts of "About" (S3-10): where they are packaged, or in a build from source.
 const electronDir = app.isPackaged
@@ -513,8 +550,14 @@ function createWindow(): void {
     zoom(win, direction);
   });
 
+  // A page that goes, or is loaded again, cannot close its panel.
+  win.webContents.on('did-start-loading', () => {
+    void frida.close();
+  });
+
   // Out of memory, say: without this the window stays blank, with everything else still running.
   win.webContents.on('render-process-gone', (_event, { reason }) => {
+    void frida.close();
     if (reason !== 'clean-exit' && !quitting) void recoverWindow(win, reason);
   });
 
@@ -648,6 +691,19 @@ handleFromApp(TableChannels.summary, appUrl, parseStringsCancelArgs, (request) =
 handleFromApp(TableChannels.cancel, appUrl, parseStringsCancelArgs, (request) => {
   table.cancel(request);
 });
+handleFromApp(FridaChannels.state, appUrl, noArgs, () => frida.state);
+handleFromApp(FridaChannels.open, appUrl, noArgs, () => {
+  frida.open();
+});
+handleFromApp(FridaChannels.close, appUrl, noArgs, () => {
+  void frida.close();
+});
+handleFromApp(FridaChannels.check, appUrl, noArgs, () => {
+  frida.check();
+});
+frida.onState((state) => {
+  broadcast(FridaChannels.stateChanged, state);
+});
 handleFromApp(TraceChannels.start, appUrl, parseTraceStartArgs, (classId, nodeId, start) =>
   trace.start(classId, nodeId, start),
 );
@@ -761,7 +817,7 @@ app.on('before-quit', (event) => {
         if (mainWindow?.webContents.isCrashed()) void recoverWindow(mainWindow, 'crashed');
         return;
       }
-      await Promise.all([engine.stop(), settings.settled()]).finally(() => {
+      await Promise.all([engine.stop(), frida.close(), settings.settled()]).finally(() => {
         engineStopped = true;
         app.quit();
       });

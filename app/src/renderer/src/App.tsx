@@ -133,6 +133,8 @@ import { MarksStore, type MarksWork } from './marks/store';
 import { nextRequest } from './marks/useMarkPlaces';
 import type { NodeDescription } from '@shared/protocol';
 import { PanelSplitter } from './ui/PanelSplitter';
+import { FridaPane } from './frida/FridaPane';
+import { FridaStore } from './frida/frida-store';
 import { SummaryPane } from './summary/SummaryPane';
 import { SummaryStore } from './summary/summary-store';
 import { StringsPane, type StringsPaneHandle } from './table/StringsPane';
@@ -279,6 +281,8 @@ function newGraphs(project: string | null) {
     tables: new Map<GraphNode['id'], TableStore>(),
     // One summary (S2-14), as the strings table.
     summaries: new Map<GraphNode['id'], SummaryStore>(),
+    // One Frida panel (S5-03): its tab closed, nothing of Frida is left running.
+    fridas: new Map<GraphNode['id'], FridaStore>(),
     // The tables of the Hermes files (S3-14), by their node.
     hermes: new Map<string, HermesStore>(),
   };
@@ -367,7 +371,8 @@ export function App() {
         const box = area.querySelector<HTMLElement>(
           '[data-box][tabindex="0"], [role=row][tabindex="0"]',
         );
-        (box ?? area.querySelector<HTMLElement>('input, button'))?.focus();
+        const field = 'input:enabled, select:enabled, button:enabled';
+        (box ?? area.querySelector<HTMLElement>(field) ?? area).focus();
       }
     },
     usages: (area) => {
@@ -435,6 +440,7 @@ export function App() {
       for (const store of traced.egos.values()) store.close();
       for (const store of traced.tables.values()) store.close();
       for (const store of traced.summaries.values()) store.close();
+      for (const store of traced.fridas.values()) store.close();
       for (const store of traced.hermes.values()) store.close();
     },
     [traced],
@@ -448,6 +454,7 @@ export function App() {
     for (const [id, store] of traced.egos) if (!open.has(id)) store.close();
     for (const [id, store] of traced.tables) if (!open.has(id)) store.close();
     for (const [id, store] of traced.summaries) if (!open.has(id)) store.close();
+    for (const [id, store] of traced.fridas) if (!open.has(id)) store.close();
     for (const [id, store] of traced.hermes) {
       if (open.has(id)) store.resume();
       else store.close();
@@ -651,6 +658,7 @@ export function App() {
       const egoStore = graph ? traced.egos.get(graph.id) : undefined;
       const table = graph ? traced.tables.get(graph.id) : undefined;
       const summary = graph ? traced.summaries.get(graph.id) : undefined;
+      const fridaStore = graph ? traced.fridas.get(graph.id) : undefined;
       const covered = searching || graph !== null;
       // The usages panel stays in reach under the strings table (S2-11), which asks for it.
       const panelCovered = covered && !(table && !searching);
@@ -1093,6 +1101,18 @@ export function App() {
           target: null,
         });
       };
+      // Frida and the devices (S5-03): one tab per project.
+      const showFrida = () => {
+        let [id] = traced.fridas.keys();
+        if (!id) {
+          id = `graph:${String(++traceCount.current)}` as GraphNode['id'];
+          traced.fridas.set(id, new FridaStore(window.forja.frida));
+        }
+        go({
+          node: { id, kind: 'graph', what: 'frida', name: '', hasChildren: false },
+          target: null,
+        });
+      };
       // From a row to its line in the XML (the XML as resource/content serves it).
       const openString = ({ file, line }: StringRow) => {
         openAt(file, { at: 0, view: 'java', position: { line, column: 1 }, restored: true });
@@ -1210,6 +1230,7 @@ export function App() {
           goTo: actions.goTo,
           search: actions.search,
           filter: () => tree.current?.focusFilter(),
+          frida: showFrida,
           ...(hasResources && { stringsTable: actions.stringsTable, summary: showSummary }),
         };
         // The code behind Search or a graph is out of reach, as its keys are.
@@ -1653,6 +1674,25 @@ export function App() {
                       }}
                       onOpenClass={(classId) => {
                         go({ node: classNodeOf(classId), target: null });
+                      }}
+                      onLeave={() => {
+                        tree.current?.focus(undefined);
+                      }}
+                    />
+                  </div>
+                )}
+                {graph && fridaStore && (
+                  <div className={styles.search} data-behind={searching || undefined}>
+                    <FridaPane
+                      key={graph.id}
+                      store={fridaStore}
+                      behind={searching}
+                      focusRequest={openings}
+                      history={{
+                        canGoBack: canGoBack(historyHere),
+                        canGoForward: canGoForward(historyHere),
+                        onBack: () => travel?.(-1),
+                        onForward: () => travel?.(1),
                       }}
                       onLeave={() => {
                         tree.current?.focus(undefined);

@@ -102,8 +102,6 @@ export function parseEvent(name: unknown, params: unknown): FridaEvent {
       };
     case 'interrupted':
       return { kind: 'interrupted', session: integer(f, 'session'), script: integer(f, 'script') };
-    case 'devices-changed':
-      return { kind: 'devices-changed' };
     default:
       throw new UnexpectedAnswerError('an event nobody knows');
   }

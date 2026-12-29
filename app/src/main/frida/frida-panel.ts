@@ -1,0 +1,238 @@
+import type {
+  AdbState,
+  FridaOnDevice,
+  FridaPanelState,
+  FridaTarget,
+  PanelDevice,
+} from '@shared/frida';
+import { messageOf, printable } from '../child';
+import type { AdbTool, Phone, Watch } from './adb';
+import { type FridaBridge, FridaError } from './frida-bridge';
+
+type Bridge = Pick<FridaBridge, 'start' | 'stop' | 'status' | 'onStatus' | 'device' | 'apps'>;
+
+export interface FridaPanelDeps {
+  readonly bridge: Bridge;
+  /** Looked for each time: it may have been installed meanwhile. */
+  readonly adb: () => AdbTool;
+  /** The package of the open APK, if it has one. */
+  readonly packageName: () => Promise<string | null>;
+  /** Where Frida looks for the gadget of a device, and whether one for it is there. */
+  readonly gadget: (arch: string) => Pick<FridaTarget, 'gadgetFile' | 'hasGadget'>;
+}
+
+/** What Frida's gadget calls itself among the apps. */
+const GADGET = 're.frida.Gadget';
+/** What names an app in Android: it goes in a command. */
+const PACKAGE = /^[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/;
+/**
+ * The server as people name it, `frida-server`, `frida-server-17.31.1-android-arm64`…, and only in
+ * the folder where it is put, which no app can write in. A process says of itself the name it
+ * wants: an app could pass for it, and have its own program run with more rights than it has.
+ */
+const SERVER = /^(?:\/data\/local\/tmp\/)?([\w.+-]*frida-server[\w.+-]*)$/;
+const SERVER_FOLDER = '/data/local/tmp/';
+
+/**
+ * What the Frida panel shows (S5-03): this computer's Frida, and the devices adb sees with what
+ * there is of Frida in each. Nothing runs until `open`, and nothing is left running after `close`
+ * but adb's own server, which other programs use (ADR-0008).
+ */
+export class FridaPanel {
+  readonly #deps: FridaPanelDeps;
+  readonly #listeners = new Set<(state: FridaPanelState) => void>();
+  #open = false;
+  #tool: AdbTool | undefined;
+  #watch: Watch | undefined;
+  #adb: AdbState = { state: 'starting' };
+  #devices: readonly PanelDevice[] = [];
+  /** The last look at each device: an earlier one that ends later says nothing. */
+  readonly #looks = new Map<string, symbol>();
+
+  constructor(deps: FridaPanelDeps) {
+    this.#deps = deps;
+    deps.bridge.onStatus((status) => {
+      if (!this.#open) return;
+      this.#changed();
+      if (status.state === 'ready') this.#lookAtAll();
+    });
+  }
+
+  get state(): FridaPanelState {
+    return {
+      computer: this.#deps.bridge.status,
+      adb: this.#adb,
+      devices: this.#devices,
+      checking: this.#looks.size > 0,
+    };
+  }
+
+  onState(listener: (state: FridaPanelState) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** Again while it is open, nothing. */
+  open(): void {
+    if (this.#open) return;
+    this.#open = true;
+    void this.#deps.bridge.start();
+    this.#watchPhones();
+  }
+
+  async close(): Promise<void> {
+    this.#open = false;
+    this.#watch?.stop();
+    this.#watch = undefined;
+    this.#adb = { state: 'starting' };
+    this.#devices = [];
+    this.#looks.clear();
+    await this.#deps.bridge.stop();
+  }
+
+  /** "Check again": what is missing is looked for, and the devices are asked. */
+  check(): void {
+    if (!this.#open) return;
+    if (!this.#watch) this.#watchPhones();
+    const { state } = this.#deps.bridge.status;
+    if (state === 'ready') this.#lookAtAll();
+    else if (state !== 'starting') void this.#deps.bridge.start();
+  }
+
+  #watchPhones(): void {
+    const tool = this.#deps.adb();
+    this.#tool = tool;
+    this.#devices = [];
+    this.#looks.clear();
+    this.#adb = { state: tool.there ? 'starting' : 'missing' };
+    this.#changed();
+    if (!tool.there) return;
+    const watch = tool.watch(
+      (phones) => {
+        this.#adb = { state: 'ready' };
+        this.#phones(phones);
+      },
+      (message) => {
+        if (this.#watch !== watch) return;
+        this.#watch = undefined;
+        this.#adb = { state: 'failed', message };
+        this.#devices = [];
+        this.#looks.clear();
+        this.#changed();
+      },
+    );
+    this.#watch = watch;
+  }
+
+  /** Only those that are new, or that can be used now, are asked. */
+  #phones(phones: readonly Phone[]): void {
+    const before = new Map(this.#devices.map((d) => [d.id, d]));
+    const fresh: string[] = [];
+    this.#devices = phones.map(({ id, link }) => {
+      const known = before.get(id);
+      if (known?.link === link) return known;
+      this.#looks.delete(id);
+      if (link === 'ready') fresh.push(id);
+      return { id, link, name: '', android: '', arch: '', frida: { state: 'unknown' } };
+    });
+    const now = new Set(phones.map((p) => p.id));
+    for (const id of [...this.#looks.keys()]) if (!now.has(id)) this.#looks.delete(id);
+    for (const id of fresh) void this.#look(id);
+    this.#changed();
+  }
+
+  #lookAtAll(): void {
+    for (const { id, link } of this.#devices) if (link === 'ready') void this.#look(id);
+    this.#changed();
+  }
+
+  async #look(id: string): Promise<void> {
+    const tool = this.#tool;
+    if (!tool) return;
+    const look = Symbol(id);
+    this.#looks.set(id, look);
+    const put = (change: Partial<PanelDevice>): boolean => {
+      if (this.#looks.get(id) !== look) return false;
+      this.#devices = this.#devices.map((d) => (d.id === id ? { ...d, ...change } : d));
+      return true;
+    };
+    const about = await describe(tool, id);
+    if (!put(about)) return;
+    this.#changed();
+    // Without Frida on this computer nobody can ask: it is what the panel says first.
+    const ready = this.#deps.bridge.status.state === 'ready';
+    const frida: FridaOnDevice = ready ? await this.#fridaOn(tool, id, about.arch) : { state: 'unknown' };
+    if (!put({ frida })) return;
+    this.#looks.delete(id);
+    this.#changed();
+  }
+
+  async #fridaOn(tool: AdbTool, id: string, arch: string): Promise<FridaOnDevice> {
+    try {
+      const { access } = await this.#deps.bridge.device(id);
+      if (access === 'full') return { state: 'server', version: await serverVersion(tool, id) };
+      const apps = await this.#deps.bridge.apps(id);
+      if (apps.some((app) => app.id === GADGET && app.pid > 0)) return { state: 'gadget' };
+      return { state: 'none', target: await this.#target(tool, id, arch) };
+    } catch (e) {
+      if (e instanceof FridaError && e.code === 'protocol') {
+        return { state: 'other-version', version: await serverVersion(tool, id) };
+      }
+      return { state: 'failed', message: short(messageOf(e), 500) };
+    }
+  }
+
+  /** The open APK's app in that device. Android itself says whether it can be debugged. */
+  async #target(tool: AdbTool, id: string, arch: string): Promise<FridaTarget | null> {
+    const name = await this.#deps.packageName().catch(() => null);
+    if (name === null || name.length > 255 || !PACKAGE.test(name)) return null;
+    const { ok, out } = await tool.shell(id, `run-as ${name} true`);
+    // An old adb always says that it went well: what it writes, too, has to be nothing.
+    return {
+      id: name,
+      installed: !out.includes('unknown package'),
+      debuggable: ok && out.trim() === '',
+      ...this.#deps.gadget(arch),
+    };
+  }
+
+  #changed(): void {
+    if (!this.#open) return;
+    const { state } = this;
+    for (const listener of this.#listeners) listener(state);
+  }
+}
+
+/** What a device says goes on screen: one line, of a length, with nothing hidden in it. */
+const short = (text: string, max = 80): string => printable(text.trim()).slice(0, max);
+
+const PROPERTIES = [
+  'ro.product.manufacturer',
+  'ro.product.model',
+  'ro.build.version.release',
+  'ro.product.cpu.abi',
+];
+
+async function describe(
+  tool: AdbTool,
+  id: string,
+): Promise<Pick<PanelDevice, 'name' | 'android' | 'arch'>> {
+  const { ok, out } = await tool.shell(id, PROPERTIES.map((p) => `getprop ${p}`).join('; '));
+  const [maker = '', model = '', android = '', arch = ''] = ok
+    ? out.split('\n').map((line) => short(line))
+    : [];
+  const whole = model.toLowerCase().startsWith(maker.toLowerCase()) ? model : `${maker} ${model}`;
+  return { name: id.startsWith('emulator-') ? 'Android emulator' : whole.trim(), android, arch };
+}
+
+/** Frida does not say it: the program that runs is asked. Null if it is not found by its name. */
+async function serverVersion(tool: AdbTool, id: string): Promise<string | null> {
+  const { out } = await tool.shell(id, 'ps -A -o ARGS');
+  const programs = out.split('\n').map((line) => line.trim().split(/\s/)[0] ?? '');
+  const names = programs.flatMap((name) => (name.length < 300 ? (SERVER.exec(name)?.[1] ?? []) : []));
+  const [program] = names;
+  if (program === undefined) return null;
+  const { ok, out: version } = await tool.shell(id, `${SERVER_FOLDER}${program} --version`);
+  return ok && /^\d+\.\d+\.\d+$/.test(version.trim()) ? version.trim() : null;
+}
+

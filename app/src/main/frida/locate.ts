@@ -54,7 +54,7 @@ function pythonOfFrida(o: LocateFridaOptions): string {
 }
 
 /** Only in absolute folders: one relative to where Forja was opened could be anybody's. */
-function find(name: string, folders: readonly string[]): string | undefined {
+export function find(name: string, folders: readonly string[]): string | undefined {
   return folders
     .filter((folder) => isAbsolute(folder))
     .map((folder) => join(folder, name))

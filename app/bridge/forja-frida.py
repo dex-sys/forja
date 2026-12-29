@@ -39,6 +39,8 @@ MAX_NAME = 300
 MAX_LIST = 10_000
 # How long leaving the apps in order may take when Forja ends.
 LEAVE_SECONDS = 2
+# How long to look for a device that is connected.
+FIND_SECONDS = 1.5
 # How long a script may take to answer before it is taken for one in an endless loop.
 PATIENCE_SECONDS = 1
 
@@ -179,7 +181,8 @@ class Loaded:
         self.prefix = prefix
         self.script = None
         self._first_line = re.compile(re.escape(self.file) + r":1:(\d{1,9})")
-        self._place = re.compile(r"\(" + re.escape(self.file) + r":(\d{1,9}):(\d{1,9})\)")
+        # The first versions of Frida 17 do not say the column there.
+        self._place = re.compile(r"\(" + re.escape(self.file) + r":(\d{1,9})(?::(\d{1,9}))?\)")
 
     def column(self, line, column):
         return max(1, column - len(self.prefix)) if line == 1 else column
@@ -194,7 +197,7 @@ class Loaded:
             found = self._place.search(str(message.get("stack", "")))
             if found is None:
                 return None, None
-            line, column = int(found[1]), int(found[2])
+            line, column = int(found[1]), int(found[2] or 1)
         return line, self.column(line, column)
 
     def stack(self, stack):
@@ -228,6 +231,13 @@ def number_of(params, key):
     return value
 
 
+def new_manager():
+    if hasattr(frida, "DeviceManager"):
+        return frida.DeviceManager()
+    # The first versions of Frida 17 only give everybody the same one.
+    return frida.core.DeviceManager(frida.core._frida.DeviceManager())
+
+
 def is_offered(device):
     """Never this computer: a script of somebody else's project would run in it (ADR-0008)."""
     return device.type == "usb"
@@ -244,7 +254,8 @@ class Bridge:
         self._current = threading.local()
         self._closing = False
         self._java = None
-        self._watching = False
+        self._manager = None
+        self._retired = []
         self._methods = {
             "hello": self._hello,
             "devices": self._devices,
@@ -321,6 +332,7 @@ class Bridge:
         finally:
             with self._lock:
                 self._requests.pop(request, None)
+            self._tidy()
 
     def _fail(self, request, code, message, line=None):
         error = {"code": code, "message": cut(message, 10_000)[0]}
@@ -339,25 +351,54 @@ class Bridge:
         }
 
     def _devices(self, _params):
-        manager = frida.get_device_manager()
-        with self._lock:
-            watch, self._watching = not self._watching, True
-        if watch:
-            manager.on("changed", lambda: self._output.event("devices-changed", {}))
         return [
             {"id": name_of(d.id), "name": name_of(d.name)}
-            for d in manager.enumerate_devices()
+            for d in self._devices_now().enumerate_devices()
             if self._offered(d)
         ][:MAX_LIST]
 
+    def _devices_now(self):
+        with self._lock:
+            if self._manager is None:
+                self._manager = new_manager()
+            return self._manager
+
     def _device(self, params):
-        wanted = text_of(params, "device")
-        for device in frida.get_device_manager().enumerate_devices():
-            if device.id == wanted and self._offered(device):
-                return device
-        raise Refused("no-device", "That device is not connected")
+        wanted, manager = text_of(params, "device"), self._devices_now()
+        end = time.monotonic() + FIND_SECONDS
+        while True:
+            for device in manager.enumerate_devices():
+                if device.id == wanted:
+                    if self._offered(device):
+                        return device
+                    raise Refused("no-device", "That device is not offered")
+            # One just made takes a moment to see them.
+            if time.monotonic() > end or self._given_up():
+                raise Refused("no-device", "That device is not connected")
+            time.sleep(0.02)
+
+    def _look_again(self):
+        """
+        Frida remembers how a device answered first: a server started, or stopped, after that is
+        never seen. Only somebody new sees it. The one before stays while a session is from it.
+        """
+        with self._lock:
+            if self._manager is not None:
+                self._retired.append(self._manager)
+            self._manager = new_manager()
+
+    def _tidy(self):
+        """Once nobody can be using them, the managers from before go."""
+        with self._lock:
+            if self._sessions or self._requests:
+                return
+            unused, self._retired = self._retired, []
+        for manager in unused:
+            # Not in the first versions of Frida 17: there they go by themselves.
+            quietly(getattr(manager, "close", lambda: None))
 
     def _device_info(self, params):
+        self._look_again()
         said = self._device(params).query_system_parameters()
         system = said.get("os") if isinstance(said.get("os"), dict) else {}
         level = said.get("api-level")
@@ -398,12 +439,41 @@ class Bridge:
     def _spawn(self, params):
         number, app = self._free(params), text_of(params, "app")
         device = self._device(params)
-        pid = device.spawn(app)
+        pid = self._open(device, app)
         try:
             return self._join(number, device, pid, True)
         except BaseException:
             self._aside(quietly, device.kill, pid)  # nobody would ever let it go on
             raise
+
+    def _open(self, device, app):
+        """
+        Opens an app, stopped. Not cancelled half way: the first versions of Frida 17 may leave it
+        there without saying which it is. Given up, it is closed as soon as it is open.
+        """
+        opened, ended, given_up = [], threading.Event(), []
+
+        def run():
+            try:
+                opened.append(device.spawn(app))
+            except Exception as e:
+                opened.append(e)
+            with self._lock:
+                ended.set()
+                unwanted = bool(given_up)
+            if unwanted and not isinstance(opened[0], Exception):
+                quietly(device.kill, opened[0])
+
+        self._aside(run)
+        while not ended.wait(0.02):
+            if self._given_up():
+                with self._lock:
+                    if not ended.is_set():
+                        given_up.append(True)
+                        raise Refused("cancelled", "Cancelled")
+        if isinstance(opened[0], Exception):
+            raise opened[0]
+        return opened[0]
 
     def _join(self, number, device, pid, paused):
         session = device.attach(pid)
