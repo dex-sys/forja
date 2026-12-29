@@ -146,10 +146,22 @@ val optionsApk = tasks.register<JavaExec>("optionsApk") {
     args(out.get().asFile.path, resources.asFile.path, smali.asFile.path)
 }
 
+val longNamesApk = tasks.register<JavaExec>("longNamesApk") {
+    description = "Builds build/fixture/forja-long-names.apk: names of 5,000 characters (#189)."
+    val resources = layout.projectDirectory.dir("src/fixture/apk")
+    val out = layout.buildDirectory.file("fixture/forja-long-names.apk")
+    inputs.dir(resources)
+    outputs.file(out)
+    classpath = fixture.runtimeClasspath
+    mainClass = "forja.fixture.LongNamesApk"
+    jvmArgs("-Djava.awt.headless=true")
+    args(out.get().asFile.path, resources.asFile.path)
+}
+
 tasks.register<JavaExec>("fixtureApk") {
     description = "Builds build/fixture/forja-fixtures.apk from the smali fixtures and resources."
     // the end-to-end tests need them all
-    dependsOn(traceApk, flowApk, callsApk, stringsApk, hermesApk, jsApk, summaryApk, optionsApk)
+    dependsOn(traceApk, flowApk, callsApk, stringsApk, hermesApk, jsApk, summaryApk, optionsApk, longNamesApk)
     val contract = layout.projectDirectory.dir("src/test/resources/fixtures")
     val demo = layout.projectDirectory.dir("src/fixture/smali")
     val resources = layout.projectDirectory.dir("src/fixture/apk")

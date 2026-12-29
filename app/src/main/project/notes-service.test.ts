@@ -44,6 +44,10 @@ describe('the arguments about notes', () => {
       [anchor],
     ]);
     expect(parseDescribeArgs([2, ['La;']])).toEqual([2, ['La;']]);
+    // One of a long name has the rest with it (#189).
+    const long = `L${'x'.repeat(5_000)};`;
+    expect(parseDescribeArgs([2, ['La;', long]])).toEqual([2, ['La;', long]]);
+    expect(parsePlacesArgs([1, long, 'java', [{ node: long, offset: null }]])[3]).toEqual([{ node: long, offset: null }]);
     expect(parseNotesCancelArgs([3])).toEqual([3]);
     for (const bad of [
       () => parseAnchorArgs([1, 'La;', 'xml', 0]),

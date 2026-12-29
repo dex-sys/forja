@@ -1,7 +1,7 @@
 // Renames (S3-01) on the way to the engine: what the window sends is checked, and what the project
 // file keeps is given to an engine that has just opened the APK.
 import { nameProblem } from '@shared/java-name';
-import { MAX_TEXT, type Rename } from '@shared/project-file';
+import { isMarkNode, type Rename } from '@shared/project-file';
 import { Methods, type RenamesSetParams, type RenamesSetResult } from '@shared/protocol';
 
 export type EngineRequest = <R>(method: string, params?: object) => Promise<R>;
@@ -12,7 +12,7 @@ export function parseRenameArgs(args: readonly unknown[]): [number, string, stri
   if (args.length !== 3 || typeof session !== 'number' || !Number.isSafeInteger(session)) {
     throw new Error('Expected a session, a node and a name');
   }
-  if (typeof node !== 'string' || !node || node.length > MAX_TEXT || node.includes('\0')) {
+  if (!isMarkNode(node)) {
     throw new Error('Invalid node id');
   }
   // Whether a class can be called `var` is the engine's to say.

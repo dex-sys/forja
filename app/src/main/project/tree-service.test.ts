@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectState } from '@shared/project';
 import type { ProjectSummary, TreeFilterResult, TreeNode } from '@shared/protocol';
-import { MAX_FILTER_QUERY } from '@shared/tree';
+import { MAX_FILTER_QUERY, MAX_NODE_ID } from '@shared/tree';
 import { parseFilterArgs, parseNodeIdArgs, TreeService } from './tree-service';
 
 const summary = (name: string): ProjectSummary => ({
@@ -132,7 +132,10 @@ describe('TreeService', () => {
 describe('tree IPC arguments', () => {
   it('take one node id', () => {
     expect(parseNodeIdArgs(['pkg:com.a'])).toEqual(['pkg:com.a']);
-    for (const bad of [[], [''], ['a', 'b'], [1], ['a\0'], ['x'.repeat(4097)]]) {
+    // As an APK may name them (#189).
+    const long = `L${'x'.repeat(65_535)};`;
+    expect(parseNodeIdArgs([long])).toEqual([long]);
+    for (const bad of [[], [''], ['a', 'b'], [1], ['a\0'], ['x'.repeat(MAX_NODE_ID + 1)]]) {
       expect(() => parseNodeIdArgs(bad)).toThrow();
     }
   });

@@ -7,7 +7,7 @@ import {
   type JadxChecked,
   type JadxProject,
 } from './jadx-project';
-import { newProject, renamesOf, type ProjectFile } from './project-file';
+import { MAX_MARK_NODE, newProject, renamesOf, type ProjectFile } from './project-file';
 
 const M = 'm(I)V';
 const method = (shortId = M) => ({ refType: 'METHOD', declClass: 'com.a.B$C', shortId });
@@ -85,7 +85,7 @@ describe('a jadx-gui project', () => {
     ['a class that is another id', { nodeRef: { ...cls, declClass: 'a;->m()V#arg:0' }, newName: 'x' }],
     ['a method that is a variable', { nodeRef: method('m()V#arg:0'), newName: 'x' }],
     ['a NUL', { nodeRef: { ...cls, declClass: 'a\0b' }, newName: 'x' }],
-    ['a class that is too long', { nodeRef: { ...cls, declClass: 'a'.repeat(4096) }, newName: 'x' }],
+    ['a class that is too long', { nodeRef: { ...cls, declClass: 'a'.repeat(MAX_MARK_NODE) }, newName: 'x' }],
     ['a negative index', { nodeRef: method(), codeRef: at('VAR', -1), newName: 'x' }],
     ['an index past an int', { nodeRef: method(), codeRef: at('VAR', 2 ** 31), newName: 'x' }],
     ['an index that is text', { nodeRef: method(), codeRef: at('VAR', '1'), newName: 'x' }],
@@ -132,7 +132,7 @@ describe('a jadx-gui project', () => {
 });
 
 it('does not count a variable whose id is too long to be kept', () => {
-  const long = `m(${'I'.repeat(4096 - 'Lcom/a/B$C;->m()V'.length)})V`;
+  const long = `m(${'I'.repeat(MAX_MARK_NODE - 'Lcom/a/B$C;->m()V'.length)})V`;
   const found = parsed({
     renames: [{ nodeRef: method(long), codeRef: at('MTH_ARG', 0), newName: 'n' }],
   });

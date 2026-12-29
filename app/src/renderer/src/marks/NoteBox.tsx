@@ -27,8 +27,10 @@ interface NoteBoxProps {
   readonly isNew: boolean;
   /** Each change of the text, for what has to keep it if the box goes. */
   readonly onDraft?: (text: string) => void;
-  /** False if there is no room for the note: the box stays, and says so. */
+  /** False if the note cannot be kept: the box stays, and says so. */
   readonly onSave: (text: string) => boolean;
+  /** Why it cannot, if not for want of room. */
+  readonly refused?: string | undefined;
   /** Not offered for a name: the bookmark stays. */
   readonly onDelete?: () => void;
   readonly onCancel: () => void;
@@ -47,6 +49,7 @@ export function NoteBox({
   isNew,
   onDraft,
   onSave,
+  refused,
   onDelete,
   onCancel,
   style,
@@ -120,7 +123,7 @@ export function NoteBox({
       </div>
       {full && (
         <p role="alert" className={cx(styles.full)}>
-          {words.full(formatCount(most))}
+          {refused ?? words.full(formatCount(most))}
         </p>
       )}
     </div>

@@ -8,6 +8,7 @@ import { nameProblem } from './java-name';
 import {
   checkTree,
   isObject,
+  isMarkNode,
   isText,
   joinMarks,
   MAX_NOTE_TEXT,
@@ -87,18 +88,18 @@ function refOf(entry: Record<string, unknown>): Ref | null {
   const { nodeRef, codeRef } = entry;
   if (!isObject(nodeRef)) return null;
   const { refType, declClass, shortId } = nodeRef;
-  if (!isText(declClass) || NOT_IN_A_CLASS.test(declClass)) return null;
+  if (!isMarkNode(declClass) || NOT_IN_A_CLASS.test(declClass)) return null;
   const classId = `L${declClass.replaceAll('.', '/')};`;
   let node: string;
   if (refType === 'PKG') node = declClass;
   else if (refType === 'CLASS') node = classId;
   else if (refType === 'METHOD' || refType === 'FIELD') {
-    if (!isText(shortId) || shortId.includes('#') || shortId.includes('->')) return null;
+    if (!isMarkNode(shortId) || shortId.includes('#') || shortId.includes('->')) return null;
     const shape = refType === 'METHOD' ? /^[^()]+\([^()]*\)[^()]+$/ : /^[^():]+:[^():]+$/;
     if (!shape.test(shortId)) return null;
     node = `${classId}->${shortId}`;
   } else return null;
-  if (!isText(node)) return null;
+  if (!isMarkNode(node)) return null;
   if (codeRef === undefined || codeRef === null) return { node, kind: refType };
   if (refType !== 'METHOD' || !isObject(codeRef)) return null;
   const at = PARTS.find((p) => p === codeRef.attachType);
@@ -167,7 +168,7 @@ export function parseJadxProject(
     }
     const named = namedBy(ref);
     if ('why' in named) left.push({ what: label(ref), why: named.why });
-    else if (!isText(named.id)) left.push({ what: label(ref), why: WHY.invalid });
+    else if (!isMarkNode(named.id)) left.push({ what: label(ref), why: WHY.invalid });
     else if (nameProblem(entry.newName, ref.kind === 'CLASS') !== null) {
       left.push({ what: label(ref), why: WHY.name });
     } else out.renames.push({ node: named.id, name: entry.newName });

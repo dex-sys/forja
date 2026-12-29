@@ -7,5 +7,8 @@ export const TreeChannels = {
 /** Longest filter the engine takes (ProjectService.MAX_FILTER_QUERY). */
 export const MAX_FILTER_QUERY = 200;
 
-/** Longest node id the app sends: ids are type descriptors, far below this. */
-export const MAX_NODE_ID = 4096;
+/**
+ * Longest node id the app sends. They come from the engine and go back as they came: an APK may
+ * have names of any length, and the id of a method has all its types.
+ */
+export const MAX_NODE_ID = 4_000_000;

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -41,6 +42,12 @@ public final class FixtureApk {
         for (int i = 2; i < args.length; i++) {
             files(Path.of(args[i]), ".smali").forEach(p -> sources.add(p.toString()));
         }
+        build(out, resources, sources, Map.of());
+    }
+
+    /** {@code more}: entries of the APK that no file of the disk can have the name of. */
+    static void build(Path out, Path resources, List<String> sources, Map<String, byte[]> more)
+            throws Exception {
         Path dex = Files.createTempFile("forja-fixtures", ".dex");
         try {
             SmaliOptions options = new SmaliOptions();
@@ -51,7 +58,7 @@ public final class FixtureApk {
             if (!Smali.assemble(options, sources)) {
                 throw new IllegalStateException("smali could not assemble " + sources);
             }
-            var entries = new TreeMap<String, byte[]>();
+            var entries = new TreeMap<String, byte[]>(more);
             entries.put("classes.dex", Files.readAllBytes(dex));
             var table = new ArscBuilder();
             boolean strings = false;

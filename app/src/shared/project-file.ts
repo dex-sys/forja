@@ -15,6 +15,11 @@ export const MAX_TABS = 200;
 export const MAX_EXPANDED = 500;
 /** Of an id, a name, a path or a version. */
 export const MAX_TEXT = 4096;
+/**
+ * Of what a note, a bookmark or a name is on. Longer than any other text, for the methods with
+ * many types; the same as the engine's for renames (`ProjectService.MAX_NODE_ID`).
+ */
+export const MAX_MARK_NODE = 70_000;
 export const MAX_NOTES = 10_000;
 export const MAX_NOTE_TEXT = 4000;
 export const MAX_BOOKMARKS = 10_000;
@@ -204,6 +209,9 @@ export function checkTree(value: unknown): void {
 export const isText = (v: unknown, max = MAX_TEXT): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= max && !v.includes('\0');
 
+/** What a note, a bookmark or a name can be kept on. */
+export const isMarkNode = (v: unknown): v is string => isText(v, MAX_MARK_NODE);
+
 /** An optional field: what is wrong in it is left out, and never costs the rest of the file. */
 function treeOf(v: unknown): TreeWork | undefined {
   if (!isObject(v)) return undefined;
@@ -292,7 +300,7 @@ const isOffset = (v: unknown): v is number =>
 export function noteOf(v: unknown): Note | null {
   if (!isObject(v)) return null;
   const { id, node, offset, text: body, createdAt, updatedAt } = v;
-  if (!isText(id) || !isText(node) || !isText(body, MAX_NOTE_TEXT)) return null;
+  if (!isText(id) || !isMarkNode(node) || !isText(body, MAX_NOTE_TEXT)) return null;
   if (offset !== undefined && !isOffset(offset)) return null;
   if (!isTime(createdAt) || !isTime(updatedAt)) return null;
   return { id, node, ...(offset !== undefined && { offset }), text: body, createdAt, updatedAt };
@@ -304,7 +312,7 @@ const BOOKMARK_FIELDS = ['id', 'node', 'offset', 'name', 'createdAt'];
 export function bookmarkOf(v: unknown): Bookmark | null {
   if (!isObject(v)) return null;
   const { id, node, offset, name, createdAt } = v;
-  if (!isText(id) || !isText(node) || !isTime(createdAt)) return null;
+  if (!isText(id) || !isMarkNode(node) || !isTime(createdAt)) return null;
   if (offset !== undefined && !isOffset(offset)) return null;
   if (name !== undefined && !isText(name, MAX_BOOKMARK_NAME)) return null;
   return {
@@ -322,7 +330,7 @@ const RENAME_FIELDS = ['node', 'name', 'jadx'];
 export function renameOf(v: unknown): Rename | null {
   if (!isObject(v)) return null;
   const { node, name, jadx } = v;
-  if (!isText(node) || typeof name !== 'string' || nameProblem(name) !== null) return null;
+  if (!isMarkNode(node) || typeof name !== 'string' || nameProblem(name) !== null) return null;
   if (jadx !== undefined && !isText(jadx)) return null;
   return { node, name, ...(jadx !== undefined && { jadx }) };
 }

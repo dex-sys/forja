@@ -1,3 +1,4 @@
+import { MAX_NODE_ID } from '@shared/tree';
 import type { ProjectState } from '@shared/project';
 import { Methods } from '@shared/protocol';
 import { describe, expect, it } from 'vitest';
@@ -38,7 +39,7 @@ function service(answer: (signal: AbortSignal | undefined) => Promise<unknown>) 
 describe('the arguments of the calls of a class', () => {
   it('takes a request number and a class', () => {
     expect(parseCallsArgs([1, 'La;'])).toEqual([1, 'La;']);
-    for (const bad of [[1], [-1, 'La;'], [1.5, 'La;'], [1, ''], [1, 'a\0b'], [1, 'x'.repeat(100_000)], [1, 'La;', 2]]) {
+    for (const bad of [[1], [-1, 'La;'], [1.5, 'La;'], [1, ''], [1, 'a\0b'], [1, 'x'.repeat(MAX_NODE_ID + 1)], [1, 'La;', 2]]) {
       expect(() => parseCallsArgs(bad)).toThrow();
     }
     expect(parseCallsCancelArgs([3])).toEqual([3]);

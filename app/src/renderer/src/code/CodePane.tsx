@@ -577,6 +577,7 @@ export function CodePane({
     }
     const done = current.toggleBookmark(anchor);
     if (done === 'full') say(strings.bookmarks.full(formatCount(MAX_BOOKMARKS)));
+    else if (done === 'tooLong') say(strings.notes.tooLong);
     else {
       setSaid(null);
       setHeard(strings.bookmarks[done](line));

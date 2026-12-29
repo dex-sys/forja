@@ -31,11 +31,12 @@ import {
   type ClassSymbol,
   type MethodSymbol,
 } from './code-model';
-import type { Note } from '@shared/project-file';
+import { isMarkNode, type Note } from '@shared/project-file';
 import type { NoteAnchor } from '@shared/protocol';
 import { onSaveDrafts } from '../marks/drafts';
 import { NoteBox } from '../marks/NoteBox';
 import type { NoteTarget } from '../marks/store';
+import { strings } from '../strings';
 import { setBookmarks, setNotes, type PlacedBookmark, type PlacedNote } from './code-marks';
 import { CodeMenu, type CodeMenuState } from './CodeMenu';
 import styles from './CodeView.module.css';
@@ -903,6 +904,7 @@ export function CodeView({
             endBox();
             return true;
           }}
+          refused={isMarkNode(box.anchor.node) ? undefined : strings.notes.tooLong}
           onDelete={() => {
             if (box.note) box.notes.remove(box.note.id);
             endBox();

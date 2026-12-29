@@ -14,6 +14,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   Forja lo dice y no guarda nada hasta que vuelva y pulses "Try again", o hasta que elijas "Save project as…"; antes
   empezaba otro vacío en su lugar. Volver a abrir el proyecto que ya tienes abierto conserva lo último que hiciste. Y
   cerrar un aviso ya no esconde los siguientes.
+- Las clases, los métodos y los ficheros con nombres larguísimos se abren como los demás, con sus grafos, su rastreo y sus
+  notas (#189). Antes salían en el árbol, pero no se podían abrir, y una nota en un método así se perdía sin avisar.
 
 ## [0.4.0] - 2026-12-28
 
