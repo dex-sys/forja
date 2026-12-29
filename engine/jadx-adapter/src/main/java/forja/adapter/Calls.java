@@ -531,7 +531,7 @@ final class Calls {
         boolean certain = targets.one();
         for (MethodNode m : targets.methods()) {
             String through = null;
-            if (named == null) through = through(FunctionName.of(ref));
+            if (named == null) through = through(FunctionName.of(code.root(), ref));
             else if (named != m) through = through(FunctionName.of(named));
             out.add(new Call(Target.of(m), certain, through, Set.of(), named, insn.offset));
         }
@@ -621,7 +621,7 @@ final class Calls {
         var notes = new ArrayList<String>();
         int many = implementations.getOrDefault(t.id, 0);
         if (t.mth == null) {
-            FunctionName name = FunctionName.of(t.ref);
+            FunctionName name = FunctionName.of(code.root(), t.ref);
             return node(t.id, name, t.ref.owner(), true, false, many, notes, callers, callees);
         }
         var flags = t.mth.getAccessFlags();

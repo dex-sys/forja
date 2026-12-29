@@ -242,6 +242,10 @@ final class TraceCode {
         this.used = used;
     }
 
+    RootNode root() {
+        return hierarchy.root;
+    }
+
     MethodCode of(MethodNode mth) {
         return codes.computeIfAbsent(mth, MethodCode::new);
     }

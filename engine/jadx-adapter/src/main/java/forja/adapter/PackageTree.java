@@ -273,7 +273,7 @@ final class PackageTree {
                 false,
                 null,
                 null,
-                SymbolIndex.shortType(fld.getType()),
+                Headers.type(fld.root(), fld.getType()),
                 flags.isSynthetic() ? Boolean.TRUE : null);
     }
 
@@ -291,8 +291,10 @@ final class PackageTree {
                 name,
                 false,
                 null,
-                info.isClassInit() ? null : SymbolIndex.parameters(info.getArgumentsTypes()),
-                typed ? SymbolIndex.shortType(info.getReturnType()) : null,
+                info.isClassInit()
+                        ? null
+                        : Headers.parameters(mth.root(), info.getArgumentsTypes()),
+                typed ? Headers.type(mth.root(), info.getReturnType()) : null,
                 flags.isSynthetic() || flags.isBridge() ? Boolean.TRUE : null);
     }
 

@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -104,6 +105,42 @@ class RenameContractTest {
                         "(?<![\\p{L}\\p{N}_$])" + Pattern.quote(word) + "(?![\\p{L}\\p{N}_$])")
                 .matcher(code.replaceAll("(?s)/\\*.*?\\*/|//[^\n]*", ""))
                 .find();
+    }
+
+    /** What the lists write next to a name (#185): of the symbols found, and of the tree. */
+    private List<String> written(String id) {
+        String name = name(id);
+        SymbolHit hit =
+                project.searchSymbols(name, 50, () -> {}).hits().stream()
+                        .filter(h -> h.id().equals(id))
+                        .findFirst()
+                        .orElseThrow();
+        TreeNode node =
+                project.children(id.substring(0, id.indexOf("->"))).stream()
+                        .filter(n -> n.id().equals(id))
+                        .findFirst()
+                        .orElseThrow();
+        return Arrays.asList(hit.detail(), node.params(), node.type());
+    }
+
+    @Test
+    void theListsWriteTheTypesOfASignatureWithTheNamesOfNow() {
+        String go = USER + "->go(" + SUB + ")I";
+        String some = P + "Holder;->some:Ljava/util/List;";
+        assertThat(written(go)).containsExactly("(Sub)", "(Sub)", "int");
+        assertThat(written(some))
+                .containsExactly("List<? extends Item>", null, "List<? extends Item>");
+
+        done(SUB, "Screen");
+        done(P + "Item;", "Product");
+        assertThat(written(go)).containsExactly("(Screen)", "(Screen)", "int");
+        assertThat(written(some))
+                .containsExactly("List<? extends Product>", null, "List<? extends Product>");
+        // And with its own name changed too, or both back.
+        done(go, "open");
+        assertThat(written(go)).containsExactly("(Screen)", "(Screen)", "int");
+        project.setRenames(List.of());
+        assertThat(written(go)).containsExactly("(Sub)", "(Sub)", "int");
     }
 
     @Test

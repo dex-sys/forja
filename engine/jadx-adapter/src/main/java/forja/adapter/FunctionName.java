@@ -4,6 +4,7 @@ import forja.protocol.TraceNode;
 import jadx.core.dex.info.ClassInfo;
 import jadx.core.dex.instructions.args.ArgType;
 import jadx.core.dex.nodes.MethodNode;
+import jadx.core.dex.nodes.RootNode;
 
 /**
  * How a graph names a function: see {@link TraceNode}, whose kinds these are.
@@ -22,11 +23,11 @@ record FunctionName(String kind, String name, String owner, String packageName, 
                 kind.equals(TraceNode.CONSTRUCTOR) ? cls.getAliasShortName() : info.getAlias(),
                 cls.getAliasNameWithoutPackage(),
                 cls.getAliasPkg(),
-                SymbolIndex.parameters(info.getArgumentsTypes()));
+                Headers.parameters(mth.root(), info.getArgumentsTypes()));
     }
 
     /** A function that is not in the APK: what the bytecode writes is all there is. */
-    static FunctionName of(MethodCode.Ref ref) {
+    static FunctionName of(RootNode root, MethodCode.Ref ref) {
         String type = ref.owner();
         String full =
                 type.startsWith("L")
@@ -42,7 +43,7 @@ record FunctionName(String kind, String name, String owner, String packageName, 
                         : ref.name(),
                 owner,
                 dot < 0 ? "" : full.substring(0, dot),
-                SymbolIndex.parameters(ref.args().stream().map(ArgType::parse).toList()));
+                Headers.parameters(root, ref.args().stream().map(ArgType::parse).toList()));
     }
 
     private static String kind(String name) {

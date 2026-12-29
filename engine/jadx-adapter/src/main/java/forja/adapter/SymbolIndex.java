@@ -4,7 +4,6 @@ import forja.protocol.NodeKind;
 import forja.protocol.SymbolHit;
 import forja.protocol.SymbolSearchResult;
 import jadx.core.dex.attributes.AFlag;
-import jadx.core.dex.instructions.args.ArgType;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.FieldNode;
 import jadx.core.dex.nodes.MethodNode;
@@ -31,7 +30,11 @@ final class SymbolIndex {
             String original,
             String detail,
             String owner,
-            String classId) {}
+            String classId) {
+        Entry withDetail(String now) {
+            return new Entry(id, kind, name, original, now, owner, classId);
+        }
+    }
 
     private static final int CHECK_EVERY = 8192;
 
@@ -162,7 +165,7 @@ final class SymbolIndex {
                             NodeKind.METHOD,
                             mth.getAlias(),
                             renamed(mth.getAlias(), mth.getName()),
-                            parameters(mi.getArgumentsTypes()),
+                            Headers.parameters(cls.root(), mi.getArgumentsTypes()),
                             owner,
                             classId));
         }
@@ -174,7 +177,7 @@ final class SymbolIndex {
                             Annotations.fieldKind(fld),
                             fld.getAlias(),
                             renamed(fld.getAlias(), fld.getName()),
-                            shortType(fld.getType()),
+                            Headers.type(cls.root(), fld.getType()),
                             owner,
                             classId));
         }
@@ -183,26 +186,6 @@ final class SymbolIndex {
 
     static String renamed(String alias, String name) {
         return alias.equals(name) ? null : name;
-    }
-
-    static String parameters(List<ArgType> args) {
-        var out = new StringBuilder("(");
-        for (int i = 0; i < args.size(); i++) {
-            if (i > 0) out.append(", ");
-            out.append(shortType(args.get(i)));
-        }
-        return out.append(')').toString();
-    }
-
-    /**
-     * {@code java.lang.String[]} → {@code String[]}; {@code a.Outer$Inner} → {@code Outer.Inner}.
-     */
-    static String shortType(ArgType type) {
-        String full = type.toString();
-        int generic = full.indexOf('<');
-        String head = generic < 0 ? full : full.substring(0, generic);
-        String tail = generic < 0 ? "" : full.substring(generic);
-        return head.substring(head.lastIndexOf('.') + 1).replace('$', '.') + tail;
     }
 
     /**

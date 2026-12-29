@@ -708,14 +708,21 @@ final class Renames {
         var changed = new HashMap<String, Object>();
         for (Object member : done.members()) changed.put(id(member), member);
         var owners = new HashMap<String, String>(); // by class id: the full name they show
+        var types = new HashSet<String>(); // those whose name, or that of one around, changed
         for (ClassNode cls : done.classes()) {
             changed.put(Ids.of(cls), cls);
             var inside = new HashSet<ClassNode>();
             cls.getInnerAndInlinedClassesRecursive(inside);
             inside.add(cls);
-            for (ClassNode c : inside) owners.put(Ids.of(c), c.getClassInfo().getAliasFullName());
+            for (ClassNode c : inside) {
+                owners.put(Ids.of(c), c.getClassInfo().getAliasFullName());
+                types.add(c.getClassInfo().getType().getObject());
+            }
         }
-        return e -> {
+        Map<String, String> details = types.isEmpty() ? Map.of() : details(types);
+        return entry -> {
+            String detail = details.get(entry.id());
+            SymbolIndex.Entry e = detail == null ? entry : entry.withDetail(detail);
             Object node = changed.get(e.id());
             boolean isClass = e.id().indexOf("->") < 0;
             String owner = isClass ? null : owners.get(e.classId());
@@ -732,6 +739,27 @@ final class Renames {
                     owner == null ? e.owner() : owner,
                     e.classId());
         };
+    }
+
+    /**
+     * By id, what the members that write one of these classes in their signature show of it now.
+     */
+    private Map<String, String> details(Set<String> types) {
+        var out = new HashMap<String, String>();
+        for (ClassNode cls : root.getClasses(true)) {
+            for (FieldNode fld : cls.getFields()) {
+                if (mentions(fld.getType(), types)) {
+                    out.put(Ids.of(fld), Headers.type(root, fld.getType()));
+                }
+            }
+            for (MethodNode mth : cls.getMethods()) {
+                List<ArgType> args = mth.getMethodInfo().getArgumentsTypes();
+                if (anyMentions(args, types, MAX_TYPE_DEPTH)) {
+                    out.put(Ids.of(mth), Headers.parameters(root, args));
+                }
+            }
+        }
+        return out;
     }
 
     private static String rawName(Object node) {

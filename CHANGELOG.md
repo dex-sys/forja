@@ -45,6 +45,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   proyecto como estaba; después de abrir otra vez el mismo APK, las tablas y la búsqueda ya no dicen que el motor está
   parado; las carpetas temporales de jadx se borran al terminar; y las opciones de Java que tengas en el sistema
   (`JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`) ya no afectan al motor.
+- "Go to class or symbol", la búsqueda de nombres, el árbol y los grafos escriben los tipos de las firmas con el nombre que
+  tienen en el código, también después de renombrar una clase o con "Deobfuscate names"; antes salía el del APK (#185).
 
 ## [0.4.0] - 2026-12-28
 
