@@ -44,6 +44,8 @@ LEAVE_SECONDS = 2
 FIND_SECONDS = 1.5
 # How long a script may take to answer before it is taken for one in an endless loop.
 PATIENCE_SECONDS = 1
+# How many times what does not let an app be left is cut short.
+LEAVE_TRIES = 3
 
 
 class Refused(Exception):
@@ -166,8 +168,6 @@ SYNTAX = re.compile(r"script\(line (\d+)\): (.*)", re.DOTALL)
 # and then, before the app does anything. In the box: how many, whether it is time, the class loader,
 # the two folders, and the functions.
 OPENING_SLOTS = 512
-# The one of an app that was already open: there is nothing to wait for (see `_first_of_java`).
-FIRST = "if (Java.available) Java.vm.perform(() => {});"
 # What a script has to reach Java, in seconds, before the app it waits for goes on.
 HEAD_START = 0.3
 OPENING = (
@@ -176,7 +176,8 @@ const box = Memory.alloc(40 + 8 * SLOTS);
 rpc.exports = { box: () => box.toString() };
 if (Java.available) Java.perform(() => {
   const { classFactory } = Java;
-  const given = [
+  // A process that is not of an app has none.
+  const given = classFactory.loader === null ? [] : [
     Java.vm.getEnv().newGlobalRef(classFactory.loader.$h),
     Memory.allocUtf8String(classFactory.cacheDir),
     Memory.allocUtf8String(classFactory.codeCacheDir),
@@ -199,8 +200,11 @@ WAITS = " ".join(
   const J = globalThis.Java;
   if (!J.available) return;
   const waiting = [];
+  let gone = false;
   const go = () => {
-    J.performNow(() => {
+    if (gone) return;
+    gone = true;
+    if (!box.add(16).readPointer().isNull()) J.performNow(() => {
       const [loader, cache, code] = [16, 24, 32].map((at) => box.add(at).readPointer());
       J.classFactory.loader = J.cast(loader, J.use('java.lang.ClassLoader'));
       J.classFactory.cacheDir = cache.readUtf8String();
@@ -219,6 +223,7 @@ WAITS = " ".join(
   Object.defineProperty(J, 'forjaReady', { value: ready });
   Script.bindWeak(J, () => { slot.writePointer(NULL); });
   J.perform = (run) => { waiting.push(run); };
+  if (box.add(8).readU32() === 1) go();
 })(ptr('BOX'), SLOTS);
 """.strip().splitlines()
 ).replace("SLOTS", str(OPENING_SLOTS))
@@ -287,12 +292,13 @@ class Attached:
         self.pid = pid
         self.paused = paused
         self.scripts = {}
-        # The first script that uses Java, which is Forja's, and where the others say who they are if
-        # it is waiting for the app to have its classes.
+        # The first script that uses Java, which is Forja's, and where the others say who they are
+        # while it waits for the app to have its classes.
         self.first = None
         self.box = None
         self.late = False  # it went on before its scripts were all there
         self.lock = threading.Lock()  # one load or unload at a time
+        self.leaving = False  # nothing else goes in
 
 
 def text_of(params, key):
@@ -645,7 +651,7 @@ class Bridge:
                 self._aside(quietly, give_up, loaded)
                 raise
             self._put_in(attached, which, loaded)
-        return {"again": above}
+            return {"again": [n for n in above if n in attached.scripts]}
 
     def _create(self, number, attached, which, name, source):
         loaded = Loaded(name, source, java_prefix(source, self._java, attached.box))
@@ -659,6 +665,8 @@ class Bridge:
     def _put_in(self, attached, which, loaded):
         attached.scripts[which] = loaded
         try:
+            if attached.leaving:
+                raise Refused("cancelled", "Cancelled")
             loaded.script.load()
         except BaseException:
             attached.scripts.pop(which, None)
@@ -678,14 +686,26 @@ class Bridge:
         return [n for n in after if uses_java(attached.scripts[n].source)]
 
     def _take_out(self, number, attached, which, above):
-        """Takes a script out, with those `above` it, which go in again. A new one is the last then."""
+        """
+        Takes a script out, with those `above` it, which go in again. A new one is the last then. One
+        that does not come back is said: nobody asked for it.
+        """
         if which not in attached.scripts:
             return
         out = {n: attached.scripts.pop(n) for n in [which, *above]}
         for n in reversed(out):
-            out[n].script.unload()
+            try:
+                out[n].script.unload()
+            except Exception as e:
+                print(f"{type(e).__name__}: {e}", file=sys.stderr)
+                self._aside(quietly, give_up, out[n])  # its request may have been given up
         for n in above:
-            self._put_in(attached, n, self._create(number, attached, n, out[n].name, out[n].source))
+            try:
+                self._put_in(attached, n, self._create(number, attached, n, out[n].name, out[n].source))
+            except Exception as e:
+                self._output.event(
+                    "lost", {"session": number, "script": n, "why": cut(str(e) or type(e).__name__)[0]}
+                )
 
     def _unstick(self, number, attached, which):
         """It may only be busy, so it is said."""
@@ -697,19 +717,21 @@ class Bridge:
     def _first_of_java(self, attached):
         """
         Before any script that uses Java, one of Forja's, that stays until the end: the first in is
-        whom Frida has Java's own things by, and if it goes before the others the app falls. In an
-        app that is stopped before its beginning, it is also the one that waits for its classes.
+        whom Frida has Java's own things by, and if it goes before the others the app falls. It is
+        also the one that waits for the classes of an app that is beginning.
         """
         if attached.first is not None:
             return
-        paused = attached.paused
-        code = OPENING if paused else FIRST
-        first = attached.session.create_script(java_prefix(code, self._java) + code, name="forja-first")
-        attached.first = first
-        with self._going_on(attached):
-            first.load()
-        if paused:
+        source = java_prefix(OPENING, self._java) + OPENING
+        first = attached.session.create_script(source, name="forja-first")
+        try:
+            with self._going_on(attached):
+                first.load()
             attached.box = first.exports_sync.box()
+        except BaseException:
+            self._aside(quietly, first.unload)
+            raise
+        attached.first = first
 
     @contextlib.contextmanager
     def _going_on(self, attached):
@@ -739,7 +761,7 @@ class Bridge:
                 unstick([attached.scripts[which]])  # that one is going: nothing to say
                 self._unstick(number, attached, above)
             self._take_out(number, attached, which, above)
-        return {"again": above}
+            return {"again": [n for n in above if n in attached.scripts]}
 
     def _log(self, session, script, level, text):
         said, was_cut = cut(text)
@@ -802,10 +824,15 @@ class Bridge:
 
 
 def leave(attached):
+    attached.leaving = True
     if attached.paused:
         quietly(attached.device.resume, attached.pid)
+    # Not while some are out, to go in again: it waits for them, and the one that holds it is cut.
+    for _ in range(LEAVE_TRIES):
+        unstick(list(attached.scripts.values()))
+        if attached.lock.acquire(timeout=0.5):
+            break
     scripts = list(attached.scripts.values())
-    unstick(scripts)
     if attached.first is not None:
         for loaded in reversed(scripts):
             quietly(loaded.script.unload)

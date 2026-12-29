@@ -40,6 +40,10 @@ interface Run {
   /** The number the bridge knows each script by, and what it was called. */
   readonly numbers: Map<string, number>;
   readonly files: Map<number, { readonly id: string; readonly file: string }>;
+  /** Not in the project any more: they are not to be in the app. */
+  readonly removed: Set<string>;
+  /** Asked for again while they were busy, and the project they are of. */
+  readonly wanted: Map<string, number>;
 }
 
 type Usable = Extract<ScriptState, { text: string }>;
@@ -53,6 +57,7 @@ export class LiveSession {
   #loaded: readonly LoadedScript[] = [];
   /** What is under way, or on: what comes from any other is left out. */
   #run: Run | undefined;
+  #leaving: Promise<void> = Promise.resolve();
 
   constructor(deps: LiveSessionDeps) {
     this.#deps = deps;
@@ -110,10 +115,15 @@ export class LiveSession {
       given: new AbortController(),
       numbers: new Map(),
       files: new Map(),
+      removed: new Set(),
+      wanted: new Map(),
     };
     this.#run = run;
     this.#become({ state: 'joining', device, app });
     let opened = false;
+    // The one before may be still taking its scripts out of the same app.
+    await this.#leaving;
+    if (!this.#is(run)) return;
     try {
       const found = (await this.#deps.apps(device)).find((a) => a.id === app);
       if (this.#run !== run) return;
@@ -169,7 +179,8 @@ export class LiveSession {
       return;
     }
     this.#note(`Detached from ${run.app}`);
-    await this.#deps.bridge.detach(run.number).catch(() => undefined);
+    this.#leaving = this.#deps.bridge.detach(run.number).catch(() => undefined);
+    await this.#leaving;
   }
 
   /** There is nobody to see it any more. The bridge, which ends too, leaves the app in order. */
@@ -186,8 +197,20 @@ export class LiveSession {
   async load(project: number, id: string): Promise<void> {
     const run = this.#attached();
     if (!run) return;
+    run.removed.delete(id);
+    if (this.#loaded.find((s) => s.id === id)?.busy) {
+      run.wanted.set(id, project);
+      return;
+    }
     const script = (await this.#deps.scripts(project))?.find((s) => s.id === id);
     if (script && this.#is(run)) await this.#load(run, script);
+  }
+
+  /** It is not in the project any more, and nothing on screen could take it out of the app. */
+  async remove(id: string): Promise<void> {
+    this.#run?.removed.add(id);
+    this.#run?.wanted.delete(id);
+    await this.unload(id);
   }
 
   async unload(id: string): Promise<void> {
@@ -203,14 +226,25 @@ export class LiveSession {
     } catch (e) {
       if (this.#is(run)) this.#problem(`${file} did not go well out of the app: ${messageOf(e)}`);
     }
-    if (this.#is(run)) this.#drop(id);
+    if (!this.#is(run)) return;
+    this.#drop(id);
+    await this.#asked(run, id);
+  }
+
+  /** What was asked of a script while it was busy. */
+  async #asked(run: Run, id: string): Promise<void> {
+    if (!this.#is(run)) return;
+    const project = run.wanted.get(id);
+    run.wanted.delete(id);
+    if (run.removed.has(id)) await this.unload(id);
+    else if (project !== undefined) await this.load(project, id);
   }
 
   async #loadAll(run: Run, project: number): Promise<void> {
     const wanted = (await this.#deps.scripts(project).catch(() => null))?.filter((s) => s.enabled);
     for (const script of wanted ?? []) {
       if (!this.#is(run)) return;
-      await this.#load(run, script);
+      if (!run.removed.has(script.id)) await this.#load(run, script);
     }
   }
 
@@ -227,6 +261,7 @@ export class LiveSession {
       return;
     }
     await this.#send(run, script, before);
+    await this.#asked(run, id);
   }
 
   async #send(run: Run, { id, file, text, stamp }: Usable, before: LoadedScript | undefined) {
@@ -278,6 +313,14 @@ export class LiveSession {
         if (event.session !== run.number) return;
         const file = run.files.get(event.script)?.file ?? 'A script';
         this.#problem(`${file} did not answer, and was interrupted.`, 'warning');
+        return;
+      }
+      case 'lost': {
+        if (event.session !== run.number) return;
+        const known = run.files.get(event.script);
+        if (!known) return;
+        this.#drop(known.id);
+        this.#problem(`${known.file} did not go in again: ${event.why}`);
         return;
       }
       case 'detached':

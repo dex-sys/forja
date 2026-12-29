@@ -59,6 +59,8 @@ export class LiveStore {
   /** Goes up with each "Clear": what was on its way then is of before. */
   #cleared = 0;
   #asked = 0;
+  /** How Frida was in the device whose apps they are. */
+  #frida = '';
   #state: LiveSnapshot = {
     live: NOTHING,
     apps: [],
@@ -131,9 +133,11 @@ export class LiveStore {
   }
 
   /** The apps of the device on screen; null: of none, or it cannot be asked. */
-  appsFor(device: string | null): void {
-    if (device === this.#state.appsOf) return;
-    this.#set({ apps: [], appsOf: device });
+  appsFor(device: string | null, frida = '', again = false): void {
+    const same = device === this.#state.appsOf;
+    if (same && frida === this.#frida && !again) return;
+    this.#frida = frida;
+    if (!same) this.#set({ apps: [], appsOf: device });
     void this.refreshApps();
   }
 

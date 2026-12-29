@@ -82,7 +82,10 @@ test('attaches to an app, loads the scripts, and says what they say', async ({ l
   await expect(row(page, 'accept-any-pin')).toContainText('Off');
 
   // An error takes to its line, with the mouse and with the keyboard.
-  // The pointer first, as anybody would: a click in the same frame as the scroll goes elsewhere.
+  // As anybody would, with the wheel, that lets go of the end, and the pointer there first: a click
+  // in the same frame as the scroll goes elsewhere.
+  await text(page).hover();
+  await page.mouse.wheel(0, -60);
   await line(page, "'boom' is not defined").getByText('log-network.js:3').hover();
   await page.evaluate(() => new Promise(requestAnimationFrame));
   await line(page, "'boom' is not defined").getByText('log-network.js:3').click();

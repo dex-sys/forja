@@ -48,10 +48,14 @@ export class FridaStore {
   readonly snapshot = (): FridaSnapshot => this.#state;
 
   #set(change: Partial<FridaSnapshot>): void {
+    const { checking } = this.#state.panel;
     this.#state = { ...this.#state, ...change };
     for (const listener of this.#listeners) listener();
     const device = shownDevice(this.#state.panel.devices, this.#state.chosen);
-    this.live.appsFor(canAttach(device) ? (device?.id ?? null) : null);
+    const there = canAttach(device) ? device : null;
+    // Looked at again, or with another Frida: its apps may be others, or not have come before.
+    const again = checking && !this.#state.panel.checking;
+    this.live.appsFor(there?.id ?? null, there?.frida.state, again);
   }
 
   /** Its tab is on screen. From here on Frida and adb run, until `close`. */

@@ -174,6 +174,33 @@ export async function writeSession(
   }
 }
 
+/**
+ * What the sessions said goes with the project. One that cannot be taken stays where it was, and
+ * nothing there is written over.
+ */
+export async function takeSessions(from: string, to: string, modes: Modes): Promise<void> {
+  const old = join(from, 'sessions');
+  const names = await fs.readdir(old).catch(() => []);
+  const files = names.filter((name) => name.endsWith('.jsonl'));
+  if (files.length === 0 || !(await fs.lstat(old)).isDirectory()) return;
+  const sessions = join(to, 'sessions');
+  await makeFolder(to, modes, sessions);
+  for (const name of files) {
+    const path = join(old, name);
+    if (!(await fs.lstat(path)).isFile()) continue;
+    // Its name is taken first, with who may read it there.
+    if (!(await takeName(join(sessions, name), modes))) continue;
+    try {
+      await fs.copyFile(path, join(sessions, name));
+    } catch (e) {
+      await fs.rm(join(sessions, name), { force: true }).catch(() => undefined);
+      throw e;
+    }
+    await fs.rm(path);
+  }
+  await fs.rmdir(old).catch(() => undefined);
+}
+
 /** Writes a script of the project that is not there any more, with the name it had. */
 export async function writeAgain(
   folder: string,
@@ -271,8 +298,10 @@ export async function removeCopied(
   copy: string,
   scripts: readonly Script[],
 ): Promise<void> {
-  if (await folderProblem(folder)) return;
-  for (const { file } of scripts) {
+  // It may have had only what its sessions said.
+  const problem = await folderProblem(folder);
+  if (problem && problem !== 'missing') return;
+  for (const { file } of problem ? [] : scripts) {
     const [there, here] = await Promise.all([readScript(copy, file), readScript(folder, file)]);
     if ('text' in there && 'text' in here && there.text === here.text) await removeScript(folder, file);
   }

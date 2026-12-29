@@ -95,7 +95,9 @@ export type FridaEvent =
       readonly crash: string | null;
     }
   /** A script that did not answer was cut short, to put a new version in its place. */
-  | { readonly kind: 'interrupted'; readonly session: number; readonly script: number };
+  | { readonly kind: 'interrupted'; readonly session: number; readonly script: number }
+  /** One that was taken out to change another, and did not come back. */
+  | { readonly kind: 'lost'; readonly session: number; readonly script: number; readonly why: string };
 
 export const FridaChannels = {
   state: 'frida:state',

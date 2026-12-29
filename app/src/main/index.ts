@@ -1,4 +1,5 @@
 import { arch, homedir, release, totalmem, type } from 'node:os';
+import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import {
   app,
@@ -710,7 +711,7 @@ handleFromApp(ScriptChannels.approve, appUrl, parseScriptTextArgs, (session, id,
 handleFromApp(ScriptChannels.remove, appUrl, parseScriptArgs, async (session, id) => {
   const answer = await work.removeScript(session, id);
   // Nothing on screen could take it out of the app any more.
-  if (answer && 'script' in answer) void live.unload(id);
+  if (answer && 'script' in answer) void live.remove(id);
   return answer;
 });
 handleFromApp(ScriptChannels.restore, appUrl, parseScriptArgs, (session, id) =>
@@ -799,7 +800,10 @@ handleFromApp(FridaChannels.save, appUrl, parseScriptsArgs, async (session): Pro
   }
 });
 handleFromApp(FridaChannels.showSaved, appUrl, noArgs, () => {
-  if (savedOutput !== undefined) shell.showItemInFolder(savedOutput);
+  if (savedOutput === undefined) return;
+  // "Save as" takes it along.
+  const moved = join(work.scriptsFolder ?? '', 'sessions', basename(savedOutput));
+  shell.showItemInFolder(existsSync(savedOutput) ? savedOutput : moved);
 });
 live.onLive((state) => {
   broadcast(FridaChannels.liveChanged, state);

@@ -93,10 +93,10 @@ export function FridaPane({ store, scripts: scriptsStore, behind, focusRequest, 
 
   // Before the editor, that would add a line.
   const onRunKey = (e: ReactKeyboardEvent) => {
-    if (!script || !attached || !matches(e.nativeEvent, 'runScript')) return;
+    if (!script || !matches(e.nativeEvent, 'runScript')) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!e.repeat) void store.live.load(scriptsStore, script.state.id);
+    if (attached && !e.repeat) void store.live.load(scriptsStore, script.state.id);
   };
 
   const onKeyDown = (e: ReactKeyboardEvent) => {

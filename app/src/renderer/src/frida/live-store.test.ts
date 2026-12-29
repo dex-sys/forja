@@ -104,6 +104,12 @@ describe('LiveStore', () => {
     expect(t.api.apps).toHaveBeenCalledTimes(3);
     t.live({ ...ATTACHED, loaded: [{ id: '1', stamp: { mtimeMs: 1, size: 1 }, busy: true }] });
     expect(t.api.apps).toHaveBeenCalledTimes(3);
+    // Another Frida there, or the user looked again.
+    t.store.appsFor('B', 'server');
+    t.store.appsFor('B', 'server');
+    expect(t.api.apps).toHaveBeenCalledTimes(4);
+    t.store.appsFor('B', 'server', true);
+    expect(t.api.apps).toHaveBeenCalledTimes(5);
     t.store.appsFor(null);
     expect(t.store.snapshot().apps).toEqual([]);
   });

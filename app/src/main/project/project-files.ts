@@ -18,7 +18,7 @@ import {
   type Script,
 } from '@shared/project-file';
 import { isTemporaryName, stampOf, writeAtomic, type Stamp } from './atomic-write';
-import { copyScripts, exists, folderOf, removeCopied, type Modes } from './script-files';
+import { copyScripts, exists, folderOf, removeCopied, takeSessions, type Modes } from './script-files';
 
 export const LINK_FORMAT = 'forja-link';
 /** Automatic projects with nothing of the user's that are kept. */
@@ -231,6 +231,7 @@ export class ProjectFiles {
   /** The project of the profile at `from` is at `to` now: its folder goes, or is put aside. */
   async leaveScripts(from: string, to: string, scripts: readonly Script[]): Promise<void> {
     const folder = folderOf(from);
+    await takeSessions(folder, folderOf(to), this.modesFor(to)).catch(() => undefined);
     await removeCopied(folder, folderOf(to), scripts);
     if (!(await exists(folder))) return;
     let kept = `${folder}.kept`;

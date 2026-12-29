@@ -185,6 +185,55 @@ describe('LiveSession', () => {
     expect(t.live.live.session).toMatchObject({ state: 'ended', why: 'frida' });
   });
 
+  it('does what was asked of a script while it was busy, once it is not', async () => {
+    const t = setUp([script('a')]);
+    await t.attach();
+    const first = Promise.withResolvers<number[]>();
+    t.bridge.load.mockReturnValueOnce(first.promise);
+    const loading = t.live.load(1, 'a');
+    await vi.waitFor(() => { expect(t.live.live.loaded[0]?.busy).toBe(true); });
+    await t.live.load(1, 'a');
+    await t.live.load(1, 'a');
+    expect(t.bridge.load).toHaveBeenCalledTimes(2);
+    first.resolve([]);
+    await loading;
+    expect(t.bridge.load).toHaveBeenCalledTimes(3);
+    expect(t.live.live.loaded).toMatchObject([{ id: 'a', busy: false }]);
+  });
+
+  it('leaves in the app none that was deleted while they went in', async () => {
+    const t = setUp([script('a'), script('b')]);
+    t.bridge.load.mockImplementationOnce(async () => {
+      await t.live.remove('a');
+      await t.live.remove('b');
+      return [];
+    });
+    await t.attach();
+    expect(t.bridge.load).toHaveBeenCalledTimes(1);
+    expect(t.order).toEqual(['attach', 'unload 1']);
+    expect(t.loaded()).toEqual([]);
+    // Put back, it can go in.
+    await t.live.load(1, 'b');
+    expect(t.loaded()).toEqual(['b']);
+  });
+
+  it('says which did not come back, and does not go in before it has left', async () => {
+    const t = setUp([script('a'), script('b')]);
+    await t.attach();
+    t.say({ kind: 'lost', session: 1, script: 2, why: 'no' });
+    expect(t.loaded()).toEqual(['a']);
+    expect(t.said().at(-1)).toBe('b.js did not go in again: no');
+    let left: () => void = () => undefined;
+    t.bridge.detach.mockReturnValueOnce(new Promise((done) => (left = done)));
+    void t.live.detach();
+    const again = t.attach();
+    await new Promise((done) => setTimeout(done, 5));
+    expect(t.bridge.attach).toHaveBeenCalledTimes(1);
+    left();
+    await again;
+    expect(t.bridge.attach).toHaveBeenCalledTimes(2);
+  });
+
   it('says which others had to start again', async () => {
     const t = setUp([script('a'), script('b')]);
     await t.attach();
