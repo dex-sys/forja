@@ -81,6 +81,7 @@ interface Run {
   readonly child: ChildProcessWithoutNullStreams;
   readonly connection: MessageConnection;
   readonly stderrTail: string[];
+  /** The process ended; its folder may still be there (`#discarding`). */
   readonly exited: Promise<void>;
   /** `initialize` succeeded: an exit from now on is a crash, before it a failed start. */
   ready: boolean;
@@ -168,6 +169,7 @@ export class EngineProcess {
       run.child.kill('SIGKILL');
       await run.exited;
     }
+    await this.#discarding;
   }
 
   async restart(): Promise<EngineStatus> {
@@ -323,11 +325,9 @@ export class EngineProcess {
       } else if (run.exitStatus !== null) {
         this.#publish(run.exitStatus);
       }
-      // Whoever waits for the end, to quit, waits for this too.
+      // `stop` waits for this too.
       this.#discarding = discard(tempDir);
-      void this.#discarding.then(() => {
-        markExited(undefined);
-      });
+      markExited(undefined);
     });
     return run;
   }

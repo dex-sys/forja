@@ -96,6 +96,22 @@ describe('CodeService', () => {
     await expect(back).resolves.toEqual(CODE);
   });
 
+  it('asks for the smali beside the code on screen: only another one of its kind cancels it', async () => {
+    const { service, calls } = setup();
+    const java = service.classCode('Lcom/a/A;');
+    const beside = service.smaliBeside('Lcom/a/B;');
+    expect(calls[1]).toMatchObject({ method: 'class/smali', params: { classId: 'Lcom/a/B;' } });
+    expect(calls[0]?.signal?.aborted).toBe(false);
+    void service.classSmali('Lcom/a/C;');
+    expect(calls[1]?.signal?.aborted).toBe(false);
+    const next = service.smaliBeside('Lcom/a/D;');
+    expect(calls[1]?.signal?.aborted).toBe(true);
+    for (const call of calls) call.resolve(CODE);
+    await expect(java).resolves.toBeNull(); // of the smali on screen, asked for after it
+    await expect(beside).resolves.toBeNull();
+    await expect(next).resolves.toEqual(CODE);
+  });
+
   it('asks for a file of resources, which cancels the class on screen (S2-10)', async () => {
     const { service, calls } = setup();
     const java = service.classCode('Lcom/a/A;');

@@ -35,7 +35,6 @@ import {
   parseUiWork,
   PROJECT_SUFFIX,
   renamesOf,
-  serializeProject,
   type MarkChange,
   type ProjectFile,
   type UiWork,
@@ -44,7 +43,7 @@ import { writeAtomic, writeReason, type Stamp } from './atomic-write';
 import { importedText, importQuestion, type ImportQuestion } from './jadx-import';
 import type { FileCheck } from './open-file';
 import { inputPathFor, readText, type Apk, type Loaded, type ProjectFiles } from './project-files';
-import { ProjectSaver, type SaverState } from './project-saver';
+import { ProjectSaver, textOf, type SaverState } from './project-saver';
 import type { RecentEntry } from './recents';
 import { setAll, type EngineRequest } from './rename-service';
 
@@ -788,9 +787,15 @@ export class ProjectWork {
     const old = now.saver;
     await old.stop();
     const file = this.#prepare(now.apk, now.jadx, path, old.file, true);
+    const made = textOf(file);
+    if ('problem' in made) {
+      old.resume();
+      await dialogs.failed(made.problem);
+      return;
+    }
     let stamp;
     try {
-      stamp = await writeAtomic(path, serializeProject(file));
+      stamp = await writeAtomic(path, made.text);
     } catch (e) {
       old.resume();
       await dialogs.failed(writeReason(e));

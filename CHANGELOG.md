@@ -55,6 +55,8 @@ clases enormes y con el teclado.
 - Tres detalles (#201): un rastreo exportado como `login v1.2` se guarda con `.html`; buscar en una clase con más de 10.000
   coincidencias sigue desde el cursor, y F3 llega a todas; y una clase `package-info` se llama así en su pestaña, no
   `package`.
+- "Save project as…" ya no escribe un proyecto que Forja después no abriría por ser demasiado grande: lo dice, y todo sigue
+  en el fichero de antes.
 
 ## [0.4.0] - 2026-12-28
 

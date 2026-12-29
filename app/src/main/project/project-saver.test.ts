@@ -153,6 +153,20 @@ describe('ProjectSaver', () => {
     expect(await lineOnDisk()).toBe(2);
   });
 
+  it('writes again, when flushed, what changed during the write', async () => {
+    const s: ProjectSaver = saver({
+      write: async (...args) => {
+        const stamp = await writeAtomic(...args);
+        if (s.file.ui.tabs[0]?.line === 1) s.update(ui(2));
+        return stamp;
+      },
+    });
+    s.update(ui(1));
+    expect(await s.flush()).toBe(true);
+    expect(await lineOnDisk()).toBe(2);
+    expect(s.state).toEqual({ status: 'saved' });
+  });
+
   it('writes nothing that it would not open again, and says so', async () => {
     const s = saver({ file: { ...file, notes: Array(30_001).fill(0) } });
     s.update(ui(1));

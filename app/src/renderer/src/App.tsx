@@ -869,7 +869,7 @@ export function App() {
       const openSmaliUse = async (classId: string, nodeId: string) => {
         const turn = ++markTurn.current;
         // Without it, its tab says what is wrong with it.
-        const smali = await window.forja.code.classSmali(classId).catch(() => null);
+        const smali = await window.forja.code.smaliBeside(classId).catch(() => null);
         still(turn)?.({
           node: classNodeOf(classId),
           target: { at: smali ? firstUse(smali.annotations, nodeId) : 0, view: 'smali' },

@@ -148,6 +148,16 @@ describe('past the last match counted (#201)', () => {
     expect(toward(last, last + 1, 1)).toBe(0);
   });
 
+  it('goes to the first match inside a selection made by hand, as before the limit', () => {
+    const at = 5500 * line.length;
+    expect(toward(at + 2, at + 3 * line.length, 1)).toBe(at + 11);
+    // A match that is selected is not cut in two.
+    const pairs = EditorState.create({ doc: 'aaaa\n'.repeat(MAX_MATCHES) });
+    const aa = spec('aa');
+    const far = 5 * (MAX_MATCHES - 1);
+    expect(findToward(pairs, aa, findMatches(pairs, aa), far, far + 2, 1)).toEqual([far + 2, far + 4]);
+  });
+
   it('goes back one by one, and from the first to the last of the text', () => {
     const at = 5500 * line.length;
     expect(toward(at, at + 1, -1)).toBe(5499 * line.length + 11);

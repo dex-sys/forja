@@ -49,6 +49,16 @@ function workOf(file: ProjectFile): string {
   return JSON.stringify([orderedUi(file.ui), file.renames, file.notes, file.bookmarks]);
 }
 
+/** `file` as it is written, or why it is not: Forja would not open it again. */
+export function textOf(file: ProjectFile): { readonly text: string } | { readonly problem: string } {
+  const problem = tooMuch(file);
+  if (problem !== null) return { problem };
+  const text = serializeProject(file);
+  return Buffer.byteLength(text) > MAX_PROJECT_BYTES
+    ? { problem: 'It would be larger than 20 MB.' }
+    : { text };
+}
+
 export class ProjectSaver {
   readonly path: string;
   readonly blocked: string | undefined;
@@ -119,8 +129,14 @@ export class ProjectSaver {
   /** Writes now what is not written; whether everything is on disk. */
   async flush(): Promise<boolean> {
     this.#clear();
-    if (this.#state.status !== 'conflict') await this.#write();
-    else await this.idle();
+    if (this.#state.status !== 'conflict') {
+      await this.#write();
+      // Changed during the write, as by a rename that ended then: that too.
+      if (this.#state.status === 'pending' && !this.#stopped) {
+        this.#clear();
+        await this.#write();
+      }
+    } else await this.idle();
     return !this.dirty;
   }
 
@@ -197,18 +213,13 @@ export class ProjectSaver {
       if (this.#state.status !== 'failed') this.#set({ status: 'saving' });
       const file = this.#options.prepare(this.#file);
       const work = workOf(file);
-      const problem = tooMuch(file);
-      if (problem !== null) {
-        this.#set({ status: 'failed', reason: problem });
-        return;
-      }
-      const text = serializeProject(file);
-      if (Buffer.byteLength(text) > MAX_PROJECT_BYTES) {
-        this.#set({ status: 'failed', reason: 'It would be larger than 20 MB.' });
+      const made = textOf(file);
+      if ('problem' in made) {
+        this.#set({ status: 'failed', reason: made.problem });
         return;
       }
       const write = this.#options.write ?? writeAtomic;
-      this.#stamp = await write(this.path, text, { newMode: this.#options.newMode });
+      this.#stamp = await write(this.path, made.text, { newMode: this.#options.newMode });
       this.#written = work;
       if (workOf(this.#file) !== work) {
         this.#set({ status: 'pending' });

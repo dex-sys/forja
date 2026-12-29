@@ -74,10 +74,11 @@ Ubuntu e importar un `.jadx` guardado por la propia jadx-gui.
 | 2026-12-29 | #201 Tres detalles | Hecho | El nombre al exportar, la búsqueda más allá de 10.000 coincidencias (se siguen contando y marcando 10.000, pero F3 llega a todas, en los dos sentidos) y el título de `package-info`. Una prueba por caso. |
 | 2026-12-29 | `.deb` en Ubuntu | Hecho | En una máquina virtual con Ubuntu 24.04.5 y su restricción de AppArmor activa: se instala, abre un APK como usuario normal con el sandbox puesto, no intenta conectarse fuera y al desinstalarlo solo queda la caché de AppArmor. Era el paquete de la CI de #217, sin #185 ni #201. De paso, con las variables de Java puestas también abre (#200). |
 | 2026-12-29 | `.jadx` de jadx-gui | Hecho | Guardado por jadx-gui 1.5.7 con tres nombres y dos comentarios: entra todo, cada cosa en su sitio. El fichero se queda como prueba de punta a punta. |
+| 2026-12-29 | Revisión antes de publicar | Hecho | De todo lo que cambia desde la 0.4.0, a petición del PO. Seis hallazgos, arreglados con una prueba cada uno. El más serio, de #185: en un APK al que le falta la clase que contiene a otra, un campo con cierto tipo genérico dejaba sin funcionar «Go to class or symbol». |
 
 ## Review
 
-*Pendiente de que el PO la acepte.* Cierra con la `v0.4.1`, que publica él.
+*Pendiente de que el PO la acepte.* Cierra con la `v0.4.1`, que encargó publicar tras una última revisión.
 
 **Objetivo:** que lo que ya hace Forja lo haga bien, también con ficheros raros, clases enormes y solo con el teclado.
 Están hechas las 14 filas de la tabla y las dos comprobaciones sin puntos. No hay funciones nuevas.
@@ -95,12 +96,12 @@ Están hechas las 14 filas de la tabla y las dos comprobaciones sin puntos. No h
 | Las firmas usan los nombres del código; buscar, exportar y `package-info`, afinados | #185, #201 |
 
 - **Velocidad:** los 61 puntos de la tabla, como en los sprints 2, 3 y 4.
-- **Calidad al cierre:** la CI de #201 pasa entera. El motor tiene 570 métodos de prueba, contados en el código (545 en la
+- **Calidad al cierre:** la CI del último PR pasa entera. El motor tiene 571 métodos de prueba, contados en el código (545 en la
   0.4.0); las de la app y las de punta a punta, en la tabla de abajo.
 
 | Pruebas | 0.4.0 | 0.4.1 |
 |---|---|---|
-| Unitarias de la app | 1.074 | 1.133 |
+| Unitarias de la app | 1.074 | 1.138 |
 | De punta a punta | 142 | 166 |
 
 - **Rendimiento:** no era el objetivo. El índice de símbolos de NewPipe tarda 287 ms en vez de 224, una vez por APK.
@@ -134,8 +135,10 @@ Propuesta del equipo. El PO puede añadir puntos.
 - **Un cambio de protocolo a medias** (#216): subió en Java y no en TypeScript. Hay una prueba para eso, pero solo se había
   lanzado una parte de ellas antes de la revisión.
 - **El guion que comprueba el paquete supone un perfil limpio.** En Ubuntu pareció un fallo al reabrir, y era el guion.
+- **Ninguna revisión de PR vio el fallo más serio** que quedaba en #185. Salió al revisar el sprint entero.
 
 **Acciones**
 1. **Antes de pedir la revisión se lanzan todas las pruebas unitarias,** no solo las de la carpeta tocada.
 2. **Un arreglo pequeño se revisa igual que uno grande:** los tres detalles de #201 dieron siete hallazgos.
 3. **Frida se prueba en un móvil antes de programar nada** del Sprint 6. El emulador ya funciona.
+4. **Antes de cada versión se revisa todo lo que cambia desde la anterior,** no solo cada PR.

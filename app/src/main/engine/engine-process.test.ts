@@ -2,10 +2,21 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { getPriority } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EngineStatus } from '@shared/engine-status';
 import { ErrorCodes, type ProgressParams } from '@shared/protocol';
 import { ENGINE_NICE, EngineProcess, EngineUnavailableError, newTempDir } from './engine-process';
+
+/** How long deleting a folder takes, as on a busy disk. */
+const slowDisk = vi.hoisted(() => ({ ms: 0 }));
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>();
+  const rm: typeof fs.rm = async (...args) => {
+    if (slowDisk.ms > 0) await new Promise((done) => setTimeout(done, slowDisk.ms));
+    await fs.rm(...args);
+  };
+  return { ...fs, rm };
+});
 
 const FAKE = fileURLToPath(new URL('./__fixtures__/fake-engine.mjs', import.meta.url));
 
@@ -135,6 +146,24 @@ describe('EngineProcess', () => {
       expect((await none.e.start()).state).toBe('unavailable');
       expect(existsSync(none.tempDir)).toBe(false);
     });
+  });
+
+  it('says why it died as it started, also if its folder takes long to go', async () => {
+    slowDisk.ms = 800;
+    try {
+      const tempDir = newTempDir() ?? '';
+      engine = new EngineProcess(
+        () => ({ command: process.execPath, args: [FAKE, '--die-on-start'], tempDir }),
+        { client: { name: 'test', version: '0' } },
+      );
+      expect(await engine.start()).toMatchObject({
+        message: expect.stringContaining('exit code 7'),
+      });
+      await engine.stop();
+      expect(existsSync(tempDir)).toBe(false);
+    } finally {
+      slowDisk.ms = 0;
+    }
   });
 
   it('explains an engine that dies before answering initialize', async () => {
