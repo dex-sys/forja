@@ -614,6 +614,9 @@ export function CodePane({
             sayStopped: () => {
               setSaid({ text: ENGINE_STOPPED, name: '', doc: shownClass.doc });
             },
+            sayTooLong: () => {
+              setSaid({ text: strings.notes.tooLong, name: '', doc: shownClass.doc });
+            },
             member: (node) => {
               void store.describe([node]);
               return memberName(node, saved.names.get(node));

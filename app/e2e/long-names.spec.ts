@@ -83,6 +83,12 @@ test('a method with a long signature: its graph, and a note that is there again'
   await page.keyboard.press('Enter');
   await expect(editor).toBeFocused();
 
+  // One longer than what a project keeps: said, and nothing half saved.
+  await editor.locator('.cm-line', { hasText: 'tooMuch' }).click({ position: { x: 5, y: 5 } });
+  await editor.press(';');
+  await expect(page.getByText('too long to keep it in the project')).toBeVisible();
+  await expect(box(page)).toHaveCount(0);
+
   await line.click({ position: { x: 5, y: 5 } });
   await editor.press('Space');
   await expect(flow(page).locator('[data-box]').first()).toBeVisible();

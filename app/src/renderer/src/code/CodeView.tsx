@@ -36,7 +36,6 @@ import type { NoteAnchor } from '@shared/protocol';
 import { onSaveDrafts } from '../marks/drafts';
 import { NoteBox } from '../marks/NoteBox';
 import type { NoteTarget } from '../marks/store';
-import { strings } from '../strings';
 import { setBookmarks, setNotes, type PlacedBookmark, type PlacedNote } from './code-marks';
 import { CodeMenu, type CodeMenuState } from './CodeMenu';
 import styles from './CodeView.module.css';
@@ -81,6 +80,8 @@ export interface CodeNotes {
   readonly ready: boolean;
   /** Says that it cannot. */
   readonly sayStopped: () => void;
+  /** Says that the name of what the line is on is too long to keep a note on it. */
+  readonly sayTooLong: () => void;
   /** Writes a note, or a new one. False if there is no room for it. */
   readonly write: (target: NoteTarget, text: string) => boolean;
   readonly remove: (id: string) => void;
@@ -498,6 +499,11 @@ export function CodeView({
           notes.sayStopped();
           return;
         }
+        // There would be nowhere to keep it.
+        if (!isMarkNode(anchor.node)) {
+          notes.sayTooLong();
+          return;
+        }
         // Entered already, or the user is elsewhere by now: no box, and what was typed is a note.
         const now = latest.current.notes;
         if (entered || left || !now || current.state.doc !== doc || writing.current) {
@@ -904,7 +910,6 @@ export function CodeView({
             endBox();
             return true;
           }}
-          refused={isMarkNode(box.anchor.node) ? undefined : strings.notes.tooLong}
           onDelete={() => {
             if (box.note) box.notes.remove(box.note.id);
             endBox();

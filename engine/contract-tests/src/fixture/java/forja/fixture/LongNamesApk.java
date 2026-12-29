@@ -8,8 +8,8 @@ import java.util.Map;
 
 /**
  * An APK with names of over 4,096 characters (#189), as one made to be hard to read may have: a
- * class, a method that takes one, and a file. Usage: {@code LongNamesApk <out.apk> <resources
- * dir>}.
+ * class, a method that takes one and another that takes 15, and a file. Usage: {@code LongNamesApk
+ * <out.apk> <resources dir>}.
  */
 public final class LongNamesApk {
     private static final int LENGTH = 5_000;
@@ -43,7 +43,16 @@ public final class LongNamesApk {
                     return-object v0
                 .end method
                 """
-                        .formatted(type);
+                                .formatted(type)
+                        // Its id is over 70,000: a project keeps no notes on it.
+                        + """
+
+                        .method public static tooMuch(%s)V
+                            .registers 15
+                            return-void
+                        .end method
+                        """
+                                .formatted(type.repeat(15));
         Path smali = Files.createTempDirectory("forja-long-names");
         Path first = smali.resolve("Hidden.smali");
         Path second = smali.resolve("Caller.smali");

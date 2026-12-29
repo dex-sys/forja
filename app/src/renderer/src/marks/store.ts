@@ -29,6 +29,7 @@ import {
   type RenameStep,
 } from '../project/edits';
 import { isIn } from '../code/code-model';
+import { strings } from '../strings';
 
 /** The text of the line a bookmark is on, as seen in the code of its class. */
 export interface SeenLine {
@@ -207,6 +208,7 @@ export class MarksStore {
    * if it could not be asked; `null` if the project is not the open one any more.
    */
   rename(node: string, label: string, name: string | null): Promise<RenameAnswer | null> {
+    if (!isMarkNode(node)) return Promise.reject(new Error(strings.notes.tooLong));
     return this.#enqueue(async () => {
       const answer = await this.#api.rename?.(node, name);
       if (!answer || 'refused' in answer) return answer ?? null;

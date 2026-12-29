@@ -57,12 +57,13 @@ describe('writing', () => {
     expect(store.write({ node: 'Lb;', offset: null }, '')).toBe(true);
   });
 
-  it('does not take one on a name the project cannot keep, and takes the longest it can (#189)', () => {
+  it('does not take one on a name the project cannot keep, and takes the longest it can (#189)', async () => {
     const { store, send } = storeOf([]);
     const over = { node: 'x'.repeat(MAX_MARK_NODE + 1), offset: 3 };
     expect(store.write(over, 'mine')).toBe(false);
     expect(store.toggleBookmark(over)).toBe('tooLong');
     expect(send).not.toHaveBeenCalled();
+    await expect(store.rename(over.node, 'm', 'n')).rejects.toThrow('too long');
     const most = { node: 'x'.repeat(MAX_MARK_NODE), offset: 3 };
     expect(store.write(most, 'mine')).toBe(true);
     expect(store.toggleBookmark(most)).toBe('added');
