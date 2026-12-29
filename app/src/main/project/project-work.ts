@@ -14,6 +14,7 @@ import {
   type NodeRenameResult,
   type RenamesCheckResult,
 } from '@shared/protocol';
+import type { ScriptAnswer, ScriptStamp, ScriptState } from '@shared/scripts';
 import {
   parseJadxProject,
   planImport,
@@ -36,6 +37,7 @@ import {
   PROJECT_SUFFIX,
   renamesOf,
   isScriptFile,
+  scriptKey,
   MAX_SCRIPT_BYTES,
   MAX_SCRIPTS,
   scriptsOf,
@@ -57,11 +59,13 @@ import {
   folderOf,
   readScript,
   removeScript,
+  renameScript,
   scriptReason,
   scriptsNotice,
+  writeAgain,
   writeScript,
-  type ScriptRead,
 } from './script-files';
+import type { ApprovedScripts } from './approved-scripts';
 
 /** How long quitting, or opening something else, waits for a write. */
 export const FLUSH_TIMEOUT_MS = 3000;
@@ -101,6 +105,7 @@ export interface WorkDialogs {
 
 export interface ProjectWorkDeps {
   readonly files: ProjectFiles;
+  readonly approved: ApprovedScripts;
   readonly controller: WorkController;
   readonly dialogs: WorkDialogs;
   readonly checkFile: (path: string) => Promise<FileCheck>;
@@ -136,16 +141,17 @@ interface Current {
   unsent?: boolean;
 }
 
-/** A script of the project, and what its file says or why it cannot be used. */
-export type ScriptState = Script & ScriptRead;
-
-export type ScriptAnswer =
-  | { readonly script: Script; readonly stamp: Stamp }
-  | {
-      /** `changed`: another program wrote it, or took it away. */
-      readonly refused: 'name' | 'tooLarge' | 'full' | 'changed' | 'failed';
-      readonly detail?: string;
-    };
+/** What a script was before it was deleted, to put it back. */
+interface Removed {
+  readonly session: number;
+  readonly script: Script;
+  readonly index: number;
+  /** Null: its file could not be used, and is still there or never was. */
+  readonly text: string | null;
+  readonly approved: boolean;
+}
+/** Each may have 1 MB. */
+const MAX_REMOVED = 20;
 
 /** A project the user chose, waiting for its APK to open. */
 interface Pending {
@@ -170,6 +176,13 @@ const sameRenames = (a: ProjectFile, b: ProjectFile) => {
 
 const sameStamp = (a: Stamp, b: Stamp | null | undefined) =>
   a.mtimeMs === b?.mtimeMs && a.size === b.size;
+
+/** Why a script was not written, to show. */
+function whyNot({ refused, detail }: Extract<ScriptAnswer, { refused: unknown }>): string {
+  if (refused === 'tooLarge') return 'it is larger than 1 MB';
+  if (refused === 'changed') return 'another program changed it';
+  return (detail ?? 'it could not be written').replace(/\.$/, '');
+}
 
 const isCancelled = (e: unknown) =>
   e instanceof Error && 'code' in e && e.code === ErrorCodes.RequestCancelled;
@@ -203,6 +216,11 @@ export class ProjectWork {
   #asking: Promise<unknown> | undefined;
   /** One thing at a time with the folder of the scripts: also "Save as", which copies it. */
   #filing: Promise<unknown> = Promise.resolve();
+  /** The scripts whose last write was refused, and why: asked about before anything loses them. */
+  readonly #unwritten = new Map<string, string>();
+  /** What the user let go of, to not ask twice in one open. */
+  #letGo = '';
+  readonly #removed = new Map<string, Removed>();
   /** Counts the changes between open and not: a load that one overtakes is dropped. */
   #generation = 0;
   /** While settling, a conflict is asked about there and not twice. */
@@ -238,6 +256,11 @@ export class ProjectWork {
         ...(now.unapplied > 0 ? [{ id: now.unappliedId, text: notApplied(now.unapplied) }] : []),
       ],
     };
+  }
+
+  /** Beside the open project; null without one. It may not be there. */
+  get scriptsFolder(): string | null {
+    return this.#current ? folderOf(this.#current.saver.path) : null;
   }
 
   async work(): Promise<WorkAnswer | null> {
@@ -372,64 +395,199 @@ export class ProjectWork {
       const now = this.#current;
       if (now?.session !== session) return null;
       const states: ScriptState[] = [];
-      for (const script of scriptsOf(now.saver.file).scripts) {
-        states.push({ ...script, ...(await readScript(folderOf(now.saver.path), script.file)) });
-      }
+      for (const script of scriptsOf(now.saver.file).scripts) states.push(await this.#stateOf(now, script));
       return states;
     });
   }
 
-  /** A new script, with another name if there is one called so. Its file first: a cut loses nothing. */
-  addScript(session: number, file: string, text: string): Promise<ScriptAnswer | null> {
-    return this.#filed(async () => {
-      const now = this.#current;
-      if (now?.session !== session) return null;
-      const { path, blocked } = now.saver;
-      if (blocked !== undefined) return { refused: 'failed', detail: blocked };
-      if (!isScriptFile(file)) return { refused: 'name' };
-      if (Buffer.byteLength(text) > MAX_SCRIPT_BYTES) return { refused: 'tooLarge' };
-      const { scripts } = scriptsOf(now.saver.file);
-      if (scripts.length >= MAX_SCRIPTS) return { refused: 'full' };
-      const { files } = this.#deps;
-      let made;
-      try {
-        if (files.isOwn(path)) await fs.mkdir(files.dir, { recursive: true, mode: 0o700 });
-        made = await createScript(folderOf(path), file, text, scripts, files.modesFor(path));
-      } catch (e) {
-        return { refused: 'failed', detail: scriptReason(e) };
-      }
-      // The names are taken again by "Reload it": the project of now, if it is still the same.
-      const after = this.#current;
-      if (after?.session !== session) {
-        await removeScript(folderOf(path), made.file).catch(() => undefined);
-        return null;
-      }
-      const createdAt = new Date().toISOString();
-      const script = { id: randomUUID(), file: made.file, enabled: true, createdAt };
-      after.saver.change((f) => withScripts(f, [...scriptsOf(f).scripts, script]));
-      return { script, stamp: made.stamp };
-    });
+  async #stateOf(now: Current, script: Script): Promise<ScriptState> {
+    const read = await readScript(folderOf(now.saver.path), script.file);
+    if ('problem' in read) return { ...script, ...read };
+    return { ...script, ...read, approved: await this.#deps.approved.has(script.id, read.text) };
   }
 
-  /** What the user wrote in a script, unless its file is not the one of `stamp` any more. */
-  writeScript(
+  /** The folder of the scripts, once it can be written in. */
+  async #scriptsFolder(path: string) {
+    const { files } = this.#deps;
+    if (files.isOwn(path)) await fs.mkdir(files.dir, { recursive: true, mode: 0o700 });
+    return { folder: folderOf(path), modes: files.modesFor(path) };
+  }
+
+  /** What `run` does with one script of the project of `session`, one at a time. */
+  #withScript(
     session: number,
     id: string,
-    text: string,
-    stamp: Stamp,
+    run: (now: Current, script: Script) => Promise<ScriptAnswer | null>,
   ): Promise<ScriptAnswer | null> {
     return this.#filed(async () => {
       const now = this.#current;
       if (now?.session !== session) return null;
       const script = scriptsOf(now.saver.file).scripts.find((s) => s.id === id);
       if (!script) return { refused: 'changed' };
-      if (Buffer.byteLength(text) > MAX_SCRIPT_BYTES) return { refused: 'tooLarge' };
       try {
-        const written = await writeScript(folderOf(now.saver.path), script.file, text, stamp);
-        return written === 'changed' ? { refused: 'changed' } : { script, stamp: written };
+        return await run(now, script);
       } catch (e) {
-        return { refused: 'failed', detail: writeReason(e) };
+        return { refused: 'failed', detail: scriptReason(e) };
       }
+    });
+  }
+
+  #changeScript(now: Current, script: Script): void {
+    now.saver.change((f) =>
+      withScripts(f, scriptsOf(f).scripts.map((s) => (s.id === script.id ? script : s))),
+    );
+  }
+
+  /** A new script, with another name if there is one called so. Its file first: a cut loses nothing. */
+  addScript(session: number, file: string, text: string): Promise<ScriptAnswer | null> {
+    const createdAt = new Date().toISOString();
+    return this.#filed(() =>
+      this.#addScript(session, { id: randomUUID(), file, enabled: true, createdAt }, text, true),
+    );
+  }
+
+  async #addScript(
+    session: number,
+    wanted: Script,
+    text: string,
+    approved: boolean,
+    index = MAX_SCRIPTS,
+  ): Promise<ScriptAnswer | null> {
+    const now = this.#current;
+    if (now?.session !== session) return null;
+    const { path, blocked } = now.saver;
+    if (blocked !== undefined) return { refused: 'failed', detail: blocked };
+    if (!isScriptFile(wanted.file)) return { refused: 'name' };
+    if (Buffer.byteLength(text) > MAX_SCRIPT_BYTES) return { refused: 'tooLarge' };
+    const { scripts } = scriptsOf(now.saver.file);
+    if (scripts.length >= MAX_SCRIPTS) return { refused: 'full' };
+    let made;
+    try {
+      const { folder, modes } = await this.#scriptsFolder(path);
+      made = await createScript(folder, wanted.file, text, scripts, modes);
+    } catch (e) {
+      return { refused: 'failed', detail: scriptReason(e) };
+    }
+    if (approved) await this.#deps.approved.add(wanted.id, text);
+    // The names are taken again by "Reload it": the project of now, if it is still the same.
+    const after = this.#current;
+    if (after?.session !== session) {
+      await removeScript(folderOf(path), made.file).catch(() => undefined);
+      return null;
+    }
+    const script = { ...wanted, file: made.file };
+    after.saver.change((f) => withScripts(f, scriptsOf(f).scripts.toSpliced(index, 0, script)));
+    return { script: { ...script, text, stamp: made.stamp, approved } };
+  }
+
+  /**
+   * What the user wrote in a script, unless its file is not the one of `stamp` any more; null: it is
+   * not there, and is made again. What was approved goes on so; what was not still has to be read,
+   * as what is made again: nobody knows here what it came from.
+   */
+  async writeScript(
+    session: number,
+    id: string,
+    text: string,
+    stamp: ScriptStamp | null,
+  ): Promise<ScriptAnswer | null> {
+    let name = 'A script';
+    const answer = await this.#withScript(session, id, async (now, script) => {
+      name = script.file;
+      const { approved: known } = this.#deps;
+      if (Buffer.byteLength(text) > MAX_SCRIPT_BYTES) return { refused: 'tooLarge' };
+      const { folder, modes } = await this.#scriptsFolder(now.saver.path);
+      let approved = false;
+      let written;
+      if (stamp) {
+        const before = await this.#stateOf(now, script);
+        if (!('stamp' in before) || !sameStamp(before.stamp, stamp)) return { refused: 'changed' };
+        approved = before.approved;
+        written = await writeScript(folder, script.file, text, stamp);
+      } else written = await writeAgain(folder, script.file, text, modes);
+      if (written === 'changed') return { refused: 'changed' };
+      if (approved) await known.add(id, text);
+      return { script: { ...script, text, stamp: written, approved: await known.has(id, text) } };
+    });
+    if (answer && 'refused' in answer) {
+      this.#unwritten.set(id, `${name} has changes that are not saved: ${whyNot(answer)}.`);
+    } else this.#unwritten.delete(id);
+    return answer;
+  }
+
+  /** Its file first, as in `addScript`. */
+  renameScript(session: number, id: string, file: string): Promise<ScriptAnswer | null> {
+    return this.#withScript(session, id, async (now, script) => {
+      if (!isScriptFile(file)) return { refused: 'name' };
+      if (file === script.file) return { script: await this.#stateOf(now, script) };
+      const { scripts } = scriptsOf(now.saver.file);
+      if (scripts.some((s) => s.id !== id && scriptKey(s.file) === scriptKey(file))) {
+        return { refused: 'taken' };
+      }
+      const { folder, modes } = await this.#scriptsFolder(now.saver.path);
+      const done = await renameScript(folder, script.file, file, modes);
+      if (done !== 'done') return { refused: done };
+      const renamed = { ...script, file };
+      this.#changeScript(this.#current ?? now, renamed);
+      return { script: await this.#stateOf(now, renamed) };
+    });
+  }
+
+  enableScript(session: number, id: string, enabled: boolean): Promise<ScriptAnswer | null> {
+    return this.#withScript(session, id, async (now, script) => {
+      const changed = { ...script, enabled };
+      this.#changeScript(now, changed);
+      return { script: await this.#stateOf(now, changed) };
+    });
+  }
+
+  /** The user has read `text`, which is what its file says: another program may have just changed it. */
+  approveScript(session: number, id: string, text: string): Promise<ScriptAnswer | null> {
+    return this.#withScript(session, id, async (now, script) => {
+      const state = await this.#stateOf(now, script);
+      if (!('text' in state) || state.text !== text) return { refused: 'changed' };
+      await this.#deps.approved.add(id, text);
+      return { script: { ...state, approved: true } };
+    });
+  }
+
+  /** Off the list, and its file off the folder: one that is not a script that can be read stays. */
+  removeScript(session: number, id: string): Promise<ScriptAnswer | null> {
+    return this.#withScript(session, id, async (now, script) => {
+      const state = await this.#stateOf(now, script);
+      const text = 'text' in state ? state.text : null;
+      if (text !== null) await removeScript(folderOf(now.saver.path), script.file);
+      const { saver } = this.#current?.session === session ? this.#current : now;
+      const index = scriptsOf(saver.file).scripts.findIndex((s) => s.id === id);
+      this.#removed.set(id, { session, script, index, text, approved: 'text' in state && state.approved });
+      for (const oldest of this.#removed.keys()) {
+        if (this.#removed.size <= MAX_REMOVED) break;
+        this.#removed.delete(oldest);
+      }
+      saver.change((f) => withScripts(f, scriptsOf(f).scripts.filter((s) => s.id !== id)));
+      this.#unwritten.delete(id);
+      return { script: state };
+    });
+  }
+
+  /** Undoes `removeScript`: with another name if its own was taken meanwhile. */
+  restoreScript(session: number, id: string): Promise<ScriptAnswer | null> {
+    return this.#filed(async () => {
+      const now = this.#current;
+      const removed = this.#removed.get(id);
+      if (now?.session !== session) return null;
+      if (removed?.session !== session) return { refused: 'changed' };
+      const { script, index, text, approved } = removed;
+      if (text !== null) {
+        const answer = await this.#addScript(session, script, text, approved, index);
+        if (answer && 'script' in answer) this.#removed.delete(id);
+        return answer;
+      }
+      const { scripts } = scriptsOf(now.saver.file);
+      if (scripts.some((s) => scriptKey(s.file) === scriptKey(script.file))) return { refused: 'taken' };
+      now.saver.change((f) => withScripts(f, scriptsOf(f).scripts.toSpliced(index, 0, script)));
+      this.#removed.delete(id);
+      return { script: await this.#stateOf(now, script) };
     });
   }
 
@@ -677,6 +835,8 @@ export class ProjectWork {
     await this.#asking;
     const before = this.#current;
     if (!before) return true;
+    // The window sends again all that is not written.
+    this.#unwritten.clear();
     await this.#deps.collect();
     const now = this.#current;
     // Another file began to open meanwhile, and took it off the screen.
@@ -685,6 +845,12 @@ export class ProjectWork {
     try {
       if (!(await this.#inTime(this.#filing))) {
         return await this.#deps.dialogs.giveUp('Writing it took too long.', choice);
+      }
+      const unwritten = [...this.#unwritten.values()].join('\n');
+      const asked = `${choice} ${String(this.#turn)} ${unwritten}`;
+      if (unwritten && asked !== this.#letGo) {
+        if (!(await this.#deps.dialogs.giveUp(unwritten, choice))) return false;
+        this.#letGo = asked;
       }
       // A rename under way is part of what there is to save.
       const renamed = await this.#renamed();
@@ -1220,6 +1386,60 @@ export function parseMarksArgs(args: readonly unknown[]): [number, MarkChange] {
     throw new Error('Expected a session and a change of its notes or bookmarks');
   }
   return [session, change];
+}
+
+const isSession = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
+const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 10_000;
+/** Longer than any script or name: `ProjectWork` says what is wrong with those. */
+const isShort = (v: unknown): v is string =>
+  typeof v === 'string' && v.length <= 4 * MAX_SCRIPT_BYTES;
+
+function refuseScript(): never {
+  throw new Error('Expected a session and a script');
+}
+
+/** `scripts:list`. */
+export function parseScriptsArgs(args: readonly unknown[]): [number] {
+  const [session] = args;
+  return args.length === 1 && isSession(session) ? [session] : refuseScript();
+}
+
+/** `scripts:remove` and `scripts:restore`: the script. */
+export function parseScriptArgs(args: readonly unknown[]): [number, string] {
+  const [session, id] = args;
+  return args.length === 2 && isSession(session) && isId(id) ? [session, id] : refuseScript();
+}
+
+/** `scripts:add`, a name and a text; `scripts:rename` and `scripts:approve`, a script and a text. */
+export function parseScriptTextArgs(args: readonly unknown[]): [number, string, string] {
+  const [session, id, text] = args;
+  if (args.length !== 3 || !isSession(session) || !isId(id) || !isShort(text)) return refuseScript();
+  return [session, id, text];
+}
+
+/** `scripts:enable`. */
+export function parseEnableArgs(args: readonly unknown[]): [number, string, boolean] {
+  const [session, id, enabled] = args;
+  if (args.length !== 3 || !isSession(session) || !isId(id) || typeof enabled !== 'boolean') {
+    return refuseScript();
+  }
+  return [session, id, enabled];
+}
+
+/** `scripts:write`: the text, and what the file was; null if it is not there. */
+export function parseWriteScriptArgs(
+  args: readonly unknown[],
+): [number, string, string, ScriptStamp | null] {
+  const [session, id, text, stamp] = args;
+  // Of any length: `writeScript` refuses it and remembers it, or it would be lost without a question.
+  if (args.length !== 4 || !isSession(session) || !isId(id) || typeof text !== 'string') {
+    return refuseScript();
+  }
+  if (stamp === null) return [session, id, text, null];
+  if (typeof stamp !== 'object' || !('mtimeMs' in stamp) || !('size' in stamp)) return refuseScript();
+  const { mtimeMs, size } = stamp;
+  if (typeof mtimeMs !== 'number' || typeof size !== 'number') return refuseScript();
+  return [session, id, text, { mtimeMs, size }];
 }
 
 /** `project:collected`: the same, or nothing when the window has no work. */

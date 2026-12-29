@@ -248,6 +248,13 @@ export async function answerOpenDialog(app: ElectronApplication, path: string): 
   }, path);
 }
 
+/** Makes the next "Save" dialogs answer `path`. */
+export async function answerSaveDialog(app: ElectronApplication, path: string): Promise<void> {
+  await app.evaluate(({ dialog }, chosen) => {
+    dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: chosen });
+  }, path);
+}
+
 /** The engine this app started: a child of its main process. */
 export async function engineOf(app: ElectronApplication): Promise<number> {
   const main = String(await app.evaluate(() => process.pid));

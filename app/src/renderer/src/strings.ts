@@ -70,6 +70,7 @@ export const strings = {
     callGraph: 'Show call graph',
     rename: 'Rename…',
     fridaHook: 'Copy as Frida hook',
+    addHook: 'Add Frida hook to script…',
     filter: 'Filter classes and files',
     nextArea: 'Next area',
     previousArea: 'Previous area',
@@ -110,7 +111,7 @@ export const strings = {
       stringsTable: 'resources',
       settings: 'preferences options font size ligatures memory jadx deobfuscate comments inconsistent',
       summary: 'manifest permissions exported components package version sdk',
-      frida: 'device phone emulator adb server gadget attach dynamic',
+      frida: 'device phone emulator adb server gadget attach dynamic scripts',
     } as Partial<Record<string, string>>,
   },
   /** Settings (S3-07): Ctrl+, and the File menu. */
@@ -506,10 +507,12 @@ export const strings = {
       callGraph: 'Show call graph',
       copy: 'Copy',
       fridaHook: 'Copy as Frida hook',
+      addHook: 'Add Frida hook to script…',
       rename: 'Rename…',
     },
     /** What "Copy as Frida hook" says (S3-06). */
     hook: {
+      notAdded: (name: string) => `Could not add the hook of ${name}. Try again.`,
       copied: (name: string) => `Hook of ${name} copied.`,
       failed: (name: string) => `Could not copy the hook of ${name}. Try again.`,
       noMethod: 'Put the caret in a method, or on its name, to copy its Frida hook.',
@@ -1100,6 +1103,67 @@ export const strings = {
     loadFailed: (message: string) => `Could not open this branch of the tree. ${message}`,
   },
   /** Frida and the devices (S5-03). */
+  /** The scripts of the project, in the Frida tab (S5-05). */
+  scripts: {
+    title: 'Scripts',
+    list: 'Scripts of the project',
+    device: 'Device',
+    add: 'New script',
+    empty: 'None yet. Make one here, or choose “Add Frida hook to script…” on a method of the code.',
+    /** On its row. */
+    tags: { review: 'Review first', missing: 'Missing', wrong: 'Cannot be used', off: 'Off', conflict: 'Changed twice' },
+    editor: (file: string) => `Script ${file}`,
+    saved: 'Saved with the project',
+    writing: 'Saving…',
+    notSaved: (why: string) => `Not saved: ${why}`,
+    rename: 'Rename',
+    name: 'Name of the script',
+    remove: 'Delete',
+    removeMissing: 'Take it off the list',
+    enabled: 'Load when attached',
+    dismiss: 'Close the notice',
+    removed: (file: string) => `${file} deleted.`,
+    undo: 'Undo',
+    review: {
+      title: 'Read this script before you run it',
+      text: 'It came with the project, or another program changed it. It will do in the app whatever it says here.',
+      done: 'I have read it',
+    },
+    conflict: {
+      changed: 'Another program changed this script, and you have changes that are not saved',
+      gone: 'Another program deleted this script, and you have changes that are not saved',
+      wrong: (why: string) => `Your changes cannot be saved: ${why}`,
+      text: 'Choose which one stays. The other is lost.',
+      mine: 'Keep mine',
+      theirs: 'Load theirs',
+      again: 'Write it again',
+      discard: 'Discard mine',
+    },
+    problems: {
+      missing: 'This script is not in the project’s folder.',
+      link: 'This script is a link to another file: Forja does not follow it.',
+      tooLarge: 'This script is larger than 1 MB.',
+      notText: 'This script is not UTF-8 text.',
+      unreadable: 'This script cannot be read.',
+    },
+    problemHint: 'Taking it off the list leaves the file as it is.',
+    missingHint: 'Put the file back and it will show here, or take the script off the list.',
+    refused: {
+      name: 'Not a name for a script: it ends in .js and has no folders.',
+      taken: 'There is a script called so.',
+      tooLarge: 'It is larger than 1 MB.',
+      full: 'The project has as many scripts as it can.',
+      changed: 'Another program changed it.',
+      failed: 'It could not be written.',
+    },
+    /** "Add Frida hook to script…". */
+    choose: {
+      title: (name: string) => `Add the hook of ${name} to`,
+      list: 'Scripts',
+      new: 'New script',
+      hint: 'Enter adds it, Esc cancels',
+    },
+  },
   frida: {
     /** On its tab. */
     tab: 'Frida',

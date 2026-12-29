@@ -25,6 +25,7 @@ import { useHandOffFocus } from '../ui/useHandOffFocus';
 import type { CallGraphTarget, CodeDocument, SymbolRequest } from './code-editor';
 import { copyText } from './copy-text';
 import { fridaHook } from './frida-hook';
+import { hookFile, type MadeHook } from '../frida/scripts-view';
 import {
   classIdName,
   classPath,
@@ -312,6 +313,8 @@ interface CodePaneProps {
   readonly onCalls: (target: ClassSymbol) => void;
   /** Show the call graph of a method (S2-19). */
   readonly onCallGraph: (method: MethodSymbol) => void;
+  /** Adds a hook to a script (S5-05); `say` tells why not. */
+  readonly onAddHook: (hook: MadeHook, say: (text: string) => void) => void;
   /** How many times a class has been opened from the tree: each time, the focus comes here. */
   readonly opening: number;
   /** Esc in the pane: the focus goes back to the tree. */
@@ -395,6 +398,7 @@ export function CodePane({
   onFlow,
   onCalls,
   onCallGraph,
+  onAddHook,
   onShowTable,
   stale,
   onRename,
@@ -630,7 +634,13 @@ export function CodePane({
   // Find in the code (S2-08). It stays open, with its text and options, from class to class.
   // The last hook asked for: an earlier one that answers late is not copied.
   const hookAsked = useRef(0);
-  const copyHook = (target: CallGraphTarget, doc: CodeDocument) => {
+  /** Makes the hook of a method and gives it to `take`, or says why there is none. */
+  const makeHook = (
+    target: CallGraphTarget,
+    doc: CodeDocument,
+    failed: (name: string) => string,
+    take: (hook: MadeHook, say: (text: string) => void) => void,
+  ) => {
     const asked = ++hookAsked.current;
     const say = (text: string, name = target.name) => {
       setSaid({ text, name, doc });
@@ -654,14 +664,21 @@ export function CodePane({
         else if (signature.isAbstract) say(strings.code.hook.abstract(name));
         else if (signature.hiddenParams) {
           say(strings.code.hook.hiddenParams(target.owner), target.owner);
+        } else {
+          const file = hookFile(signature.className, signature.isConstructor ? 'new' : signature.name);
+          take({ name, text: fridaHook(signature), file }, say);
         }
-        else if (copyText(fridaHook(signature))) say(strings.code.hook.copied(name));
-        else say(strings.code.hook.failed(name));
       },
       (e: unknown) => {
-        if (!stale()) say(engineStopped(e) ? ENGINE_STOPPED : strings.code.hook.failed(target.name));
+        if (!stale()) say(engineStopped(e) ? ENGINE_STOPPED : failed(target.name));
       },
     );
+  };
+  const copyHook = (target: CallGraphTarget, doc: CodeDocument) => {
+    const { copied, failed } = strings.code.hook;
+    makeHook(target, doc, failed, ({ name, text }, say) => {
+      say(copyText(text) ? copied(name) : failed(name));
+    });
   };
 
   const [find, setFind] = useState<{
@@ -949,6 +966,9 @@ export function CodePane({
           onFridaHook={(target) => {
             copyHook(target, ready.doc);
           }}
+          onAddHook={(target) => {
+            makeHook(target, ready.doc, strings.code.hook.notAdded, onAddHook);
+          }}
           describe={describeSymbol}
         />
       </>
@@ -981,6 +1001,7 @@ export function CodePane({
         onCalls={() => undefined}
         onCallGraph={() => undefined}
         onFridaHook={() => undefined}
+        onAddHook={() => undefined}
         describe={noSymbol}
         onRename={() => undefined}
       />

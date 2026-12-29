@@ -9,6 +9,7 @@ import {
   type RecentFile,
   type WorkAnswer,
 } from '@shared/project';
+import { ScriptChannels, type ScriptAnswer, type ScriptStamp, type ScriptState } from '@shared/scripts';
 import type { MarkChange, UiWork } from '@shared/project-file';
 import {
   formatProtocolVersion,
@@ -259,6 +260,34 @@ const api = {
       subscribe(FridaChannels.stateChanged, (state) => {
         listener(state as FridaPanelState);
       }),
+  },
+  /** The Frida scripts of the project (S5-05). `null`: another project opened. */
+  scripts: {
+    list: (session: number): Promise<readonly ScriptState[] | null> =>
+      ipcRenderer.invoke(ScriptChannels.list, session) as Promise<readonly ScriptState[] | null>,
+    /** With another name if there is one called `file`. */
+    add: (session: number, file: string, text: string): Promise<ScriptAnswer | null> =>
+      ipcRenderer.invoke(ScriptChannels.add, session, file, text) as Promise<ScriptAnswer | null>,
+    /** Only over the file of `stamp`; with null, over none. */
+    write: (
+      session: number,
+      id: string,
+      text: string,
+      stamp: ScriptStamp | null,
+    ): Promise<ScriptAnswer | null> =>
+      ipcRenderer.invoke(ScriptChannels.write, session, id, text, stamp) as Promise<ScriptAnswer | null>,
+    rename: (session: number, id: string, file: string): Promise<ScriptAnswer | null> =>
+      ipcRenderer.invoke(ScriptChannels.rename, session, id, file) as Promise<ScriptAnswer | null>,
+    enable: (session: number, id: string, enabled: boolean): Promise<ScriptAnswer | null> =>
+      ipcRenderer.invoke(ScriptChannels.enable, session, id, enabled) as Promise<ScriptAnswer | null>,
+    /** The user has read `text`. */
+    approve: (session: number, id: string, text: string): Promise<ScriptAnswer | null> =>
+      ipcRenderer.invoke(ScriptChannels.approve, session, id, text) as Promise<ScriptAnswer | null>,
+    remove: (session: number, id: string): Promise<ScriptAnswer | null> =>
+      ipcRenderer.invoke(ScriptChannels.remove, session, id) as Promise<ScriptAnswer | null>,
+    restore: (session: number, id: string): Promise<ScriptAnswer | null> =>
+      ipcRenderer.invoke(ScriptChannels.restore, session, id) as Promise<ScriptAnswer | null>,
+    onChanged: (listener: () => void): (() => void) => subscribe(ScriptChannels.changed, listener),
   },
   /** The calls of a class (S2-18). `null`: cancelled, or another project opened. */
   calls: {

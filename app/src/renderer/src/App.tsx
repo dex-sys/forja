@@ -135,6 +135,10 @@ import type { NodeDescription } from '@shared/protocol';
 import { PanelSplitter } from './ui/PanelSplitter';
 import { FridaPane } from './frida/FridaPane';
 import { FridaStore } from './frida/frida-store';
+import { HookDialog } from './frida/HookDialog';
+import { ScriptsStore } from './frida/scripts-store';
+import { takesHook, whyRefused, type MadeHook } from './frida/scripts-view';
+import { onSaveDrafts } from './marks/drafts';
 import { SummaryPane } from './summary/SummaryPane';
 import { SummaryStore } from './summary/summary-store';
 import { StringsPane, type StringsPaneHandle } from './table/StringsPane';
@@ -261,6 +265,22 @@ function newMarks(
   });
 }
 
+/** The Frida scripts of one project (S5-05), read again as the window comes to the front. */
+function newScripts(session: number, before: ScriptsStore | undefined): ScriptsStore {
+  const api = {
+    ...window.forja.scripts,
+    onChanged: (listener: () => void) => {
+      window.addEventListener('focus', listener);
+      const stop = window.forja.scripts.onChanged(listener);
+      return () => {
+        window.removeEventListener('focus', listener);
+        stop();
+      };
+    },
+  };
+  return new ScriptsStore(session, api, before);
+}
+
 /** The bookmarks the APK has, in the order of the panel; empty while their names are unknown. */
 function inPanelOrder(store: MarksStore) {
   const { edits, names } = store.snapshot();
@@ -299,7 +319,20 @@ export function App() {
   const [restored, setRestored] = useState<number | null>(null);
   // The notes and bookmarks of that session (S3-05, S3-04), and which of the two their panel
   // shows, when it is on show in place of the usages one.
-  const [marksOf, setMarks] = useState<{ readonly project: string; readonly store: MarksStore }>();
+  const [marksOf, setMarks] = useState<{
+    readonly project: string;
+    readonly store: MarksStore;
+    /** Its Frida scripts (S5-05). */
+    readonly scripts: ScriptsStore;
+  }>();
+  // A hook that waits for the script it goes to (S5-05).
+  const [hookFor, setHookFor] = useState<{
+    readonly scripts: ScriptsStore;
+    readonly hook: MadeHook;
+    readonly say: (text: string) => void;
+  } | null>(null);
+  const showFridaRef = useRef<(() => void) | null>(null);
+  let frontFrida: (() => void) | null = null;
   const [marksOpen, setMarksOpen] = useState<{
     readonly project: string;
     readonly side: MarksSide;
@@ -470,7 +503,11 @@ export function App() {
     setStale(NOT_STALE);
     // Also of the same APK opened again: its tabs and history go, and what failed without an engine.
     setTraced(newGraphs(openProject));
-    setMarks({ project: openProject, store: newMarks(work.session, work, relay) });
+    setMarks({
+      project: openProject,
+      store: newMarks(work.session, work, relay),
+      scripts: newScripts(work.session, marksOf?.scripts),
+    });
     setTabs({ project: openProject, set });
     setHistory({
       project: openProject,
@@ -479,6 +516,16 @@ export function App() {
         : emptyHistory,
     });
   }
+  const scriptsNow = marksOf?.scripts;
+  useEffect(() => {
+    if (!scriptsNow) return;
+    if (scriptsNow.inherits) scriptsNow.run();
+    const forget = onSaveDrafts(() => scriptsNow.writeAll());
+    return () => {
+      forget();
+      scriptsNow.close();
+    };
+  }, [scriptsNow]);
   // Back where the user was, in the code (S3-03): the pane holds the focus until it is there.
   // Without a tab, in the tree, if the screen of opening left the focus nowhere (#198).
   const onRestored = useEffectEvent(() => {
@@ -1113,6 +1160,30 @@ export function App() {
           target: null,
         });
       };
+      frontFrida = showFrida;
+      const scripts = marksOf?.project === projectKey ? marksOf.scripts : null;
+      const takeHook = async (
+        to: ScriptsStore,
+        { name, text, file }: MadeHook,
+        id: string | null,
+        say: (text: string) => void,
+      ) => {
+        const done = id === null ? await to.add(file, text) : ((await to.append(id, text)) ?? { id });
+        if (!done) return;
+        if ('refused' in done) {
+          to.dismissRefusal();
+          say(`${strings.code.hook.notAdded(name)} ${whyRefused(done)}`);
+        } else showFridaRef.current?.();
+      };
+      const addHook = (hook: MadeHook, say: (text: string) => void) => {
+        if (!scripts) return;
+        scripts.run();
+        void scripts.refresh().then(() => {
+          // Nothing to choose from: to a new one.
+          if (scripts.snapshot().items.some(takesHook)) setHookFor({ scripts, hook, say });
+          else void takeHook(scripts, hook, null, say);
+        });
+      };
       // From a row to its line in the XML (the XML as resource/content serves it).
       const openString = ({ file, line }: StringRow) => {
         openAt(file, { at: 0, view: 'java', position: { line, column: 1 }, restored: true });
@@ -1518,6 +1589,7 @@ export function App() {
                     onFlow={showFlow}
                     onCalls={showCalls}
                     onCallGraph={showCallGraph}
+                    onAddHook={addHook}
                     onShowTable={showTable}
                     hermesOf={hermesOf}
                     onJump={(to) => {
@@ -1681,11 +1753,12 @@ export function App() {
                     />
                   </div>
                 )}
-                {graph && fridaStore && (
+                {graph && fridaStore && scripts && (
                   <div className={styles.search} data-behind={searching || undefined}>
                     <FridaPane
                       key={graph.id}
                       store={fridaStore}
+                      scripts={scripts}
                       behind={searching}
                       focusRequest={openings}
                       history={{
@@ -1783,6 +1856,23 @@ export function App() {
               else openAt(hit.classId, definitionOfHit(hit));
             }}
           />
+          {scripts && hookFor?.scripts === scripts && (
+            <HookDialog
+              name={hookFor.hook.name}
+              scripts={scripts
+                .snapshot()
+                .items.filter(takesHook)
+                .map((i) => i.state)}
+              onChoose={(id) => {
+                setHookFor(null);
+                void takeHook(scripts, hookFor.hook, id, hookFor.say);
+              }}
+              onClose={(from) => {
+                setHookFor(null);
+                giveFocusBack(from);
+              }}
+            />
+          )}
         </Shell>
       );
       break;
@@ -1793,6 +1883,7 @@ export function App() {
   const latestTravel = travel;
   const latestLanding = landing;
   const latestTabKey = onTabKey;
+  const latestFrida = frontFrida;
   const latestActions = actions;
   const latestMenu = projectMenu;
   const readScreenMenu = (): MenuBarState => {
@@ -1829,6 +1920,7 @@ export function App() {
     landingRef.current = latestLanding;
     tabKeyRef.current = latestTabKey;
     actionsRef.current = latestActions;
+    showFridaRef.current = latestFrida;
   });
 
   return (

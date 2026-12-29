@@ -50,8 +50,7 @@ export function useWorkSync(work: Work): () => void {
   useEffect(
     () =>
       window.forja.project.onCollect(() => {
-        saveDrafts();
-        void window.forja.project.collected(now());
+        void saveDrafts().then(() => window.forja.project.collected(now()));
       }),
     [now],
   );

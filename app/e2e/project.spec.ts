@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path';
 import Ajv from 'ajv';
 import type { ElectronApplication, Page } from '@playwright/test';
 import {
+  answerSaveDialog,
   answerOpenDialog,
   caretLine,
   code,
@@ -46,13 +47,6 @@ const valid = new Ajv().compile(
 );
 const readProject = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as Saved;
 const profile = (home: string) => join(home, '.config', 'Forja', 'projects');
-
-/** Makes the next "Save" dialogs answer `path`. */
-async function answerSaveDialog(app: ElectronApplication, path: string): Promise<void> {
-  await app.evaluate(({ dialog }, chosen) => {
-    dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: chosen });
-  }, path);
-}
 
 /** Answers every message box with the button `response`, and keeps what each one said. */
 async function answerMessages(app: ElectronApplication, response: number): Promise<void> {

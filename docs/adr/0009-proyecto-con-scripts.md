@@ -76,3 +76,16 @@ En el JSON se añade un solo campo:
 - **Un script nuevo se escribe antes que el proyecto.** Un corte entre los dos deja un fichero que el proyecto no conoce, y
   que nadie sobrescribe.
 - **La carpeta es la que está junto al fichero que se abre.** Si se abre a través de un enlace, se busca junto al enlace.
+
+## Al implementarlo (S5-05, 2026-12-29)
+
+- **Qué scripts se han leído se apunta en el perfil, nunca en el proyecto,** que podría decir de sí mismo que es de fiar:
+  el SHA-256 de cada contenido aprobado, por script (`approved-scripts.json`). Si ese fichero falta o está dañado, se
+  pide leerlos todos otra vez.
+- **Se aprueba el texto que se ve, no el script.** Si cambió mientras se leía, no se aprueba. Lo escrito en Forja sobre un
+  script aprobado sigue aprobado; tocar una letra de uno que no lo está no lo aprueba.
+- **Lo escrito se guarda solo,** un segundo después de la última tecla y al salir del editor. Si otro programa cambió el
+  fichero, no se escribe encima: se pregunta, también antes de cerrar.
+- **Borrar quita el fichero y se puede deshacer mientras el proyecto siga abierto.** Lo que no se puede leer (un enlace, algo
+  que no es texto) solo se quita de la lista.
+- **Se vigila la carpeta,** y además se relee al volver a la ventana, por si el sistema no avisa.

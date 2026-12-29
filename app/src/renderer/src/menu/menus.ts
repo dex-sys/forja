@@ -51,6 +51,7 @@ export const MENUS: readonly MenuSpec[] = [
     entries: [
       item('copy'),
       item('fridaHook'),
+      { id: 'addHook' },
       item('selectAll'),
       item('rename'),
       'separator',

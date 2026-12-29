@@ -58,6 +58,7 @@ export type CodeCommands = Partial<
     | 'calls'
     | 'callGraph'
     | 'fridaHook'
+    | 'addHook'
     | 'note'
     | 'rename'
     | 'bookmark',
@@ -204,6 +205,8 @@ interface CodeViewProps {
   readonly onCallGraph: (target: CallGraphTarget) => void;
   /** Copy the Frida hook of a method, or say why not (S3-06). */
   readonly onFridaHook: (target: CallGraphTarget) => void;
+  /** Its hook to a script of the project (S5-05). */
+  readonly onAddHook: (target: CallGraphTarget) => void;
   /** What a symbol is, for its tip (S2-13). */
   readonly describe: (id: string) => SymbolRequest;
   /** Show this file's strings as a table (S2-11); absent for any other code. */
@@ -242,6 +245,7 @@ export function CodeView({
   onCalls,
   onCallGraph,
   onFridaHook,
+  onAddHook,
   describe,
   onJump,
   find,
@@ -325,6 +329,7 @@ export function CodeView({
     onCalls,
     onCallGraph,
     onFridaHook,
+    onAddHook,
     describe,
     onJump,
     onFindStatus,
@@ -346,6 +351,7 @@ export function CodeView({
       onCalls,
       onCallGraph,
       onFridaHook,
+      onAddHook,
       describe,
       onJump,
       onFindStatus,
@@ -865,6 +871,9 @@ export function CodeView({
             fridaHook: () => {
               actions.current.fridaHook(fridaHook);
             },
+            addHook: () => {
+              latest.current.onAddHook(fridaHook);
+            },
           }),
         };
       },
@@ -1038,6 +1047,17 @@ export function CodeView({
                 // It opens nothing: the focus is the code's again, as after Copy.
                 view.current?.focus();
                 actions.current.fridaHook(fridaHook);
+              }, 0);
+            }
+          }}
+          onAddHook={() => {
+            setMenu(null);
+            const { fridaHook } = menu;
+            if (fridaHook) {
+              setTimeout(() => {
+                // Where it says why not, or closes its question, the focus is the code's again.
+                view.current?.focus();
+                latest.current.onAddHook(fridaHook);
               }, 0);
             }
           }}

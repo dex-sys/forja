@@ -1,0 +1,80 @@
+/** An adb and a Frida that are not real, and the tab that shows them (S5-03). */
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import type { Page } from '@playwright/test';
+import { axeSource, expect } from './helpers';
+
+export const FAKES = resolve(__dirname, 'fixtures/phone');
+
+export interface FakePhone {
+  readonly id: string;
+  readonly state: string;
+  readonly frida?: 'none' | 'server' | 'other' | 'gadget' | 'dies';
+  readonly server?: string;
+  readonly programs?: readonly string[];
+  readonly debuggable?: boolean;
+  readonly props?: readonly string[];
+}
+export const PIXEL: FakePhone = {
+  id: '0A1B2C3D',
+  state: 'device',
+  frida: 'none',
+  props: ['Google', 'Pixel 9', '14', 'arm64-v8a'],
+};
+export const SERVER = {
+  frida: 'server',
+  server: '17.31.1',
+  programs: ['/system/bin/adbd', 'frida-server-17.31.1-android-arm64 -D'],
+} as const;
+
+/** A folder with the tools and the file that says which phones there are. */
+export function fakes(dir: string) {
+  const bin = join(dir, 'bin');
+  mkdirSync(bin, { recursive: true });
+  for (const name of ['adb', 'frida-python']) {
+    copyFileSync(join(FAKES, name), join(bin, name));
+    chmodSync(join(bin, name), 0o755);
+  }
+  const file = join(dir, 'phones.json');
+  const put = (phones: readonly FakePhone[], computer: string | null = '17.31.1') => {
+    writeFileSync(`${file}.new`, JSON.stringify({ computer, phones }));
+    renameSync(`${file}.new`, file);
+  };
+  const runs = () => (existsSync(`${file}.log`) ? readFileSync(`${file}.log`, 'utf8').trim().split('\n') : []);
+  put([]);
+  return {
+    put,
+    runs,
+    /** The processes started here that are still running. */
+    alive: () =>
+      runs().filter((run) => existsSync(`/proc/${/\[(\d+)\]$/.exec(run)?.[1] ?? ''}`)),
+    env: {
+      PATH: `${bin}:${process.env.PATH ?? ''}`,
+      FORJA_FRIDA_PYTHON: join(bin, 'frida-python'),
+      FORJA_FAKE_PHONE: file,
+    },
+  };
+}
+
+export const region = (page: Page) => page.getByRole('region', { name: 'Frida' });
+export async function openFrida(page: Page) {
+  await page.keyboard.press('Control+Shift+P');
+  await page.keyboard.type('emulator');
+  await expect(page.getByRole('option', { name: /Frida/ })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(region(page)).toBeFocused();
+}
+
+export async function violations(page: Page): Promise<string[]> {
+  if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axeSource());
+  return page.evaluate(async () => {
+    const { axe } = window as unknown as {
+      axe: { run(context: Element, options: object): Promise<{ violations: { id: string }[] }> };
+    };
+    const found = await axe.run(document.querySelector('section[aria-label="Frida"]') ?? document.body, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+      preload: false,
+    });
+    return found.violations.map((v) => v.id);
+  });
+}
