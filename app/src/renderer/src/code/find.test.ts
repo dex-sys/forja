@@ -156,15 +156,30 @@ describe('past the last match counted (#201)', () => {
     expect(toward(11, 12, -1)).toBe(0);
   });
 
-  it('finds a match far back, and not half of a longer one', () => {
-    const words = `${'x '.repeat(MAX_MATCHES + 1)}${'y'.repeat(50)}${' '.repeat(60_000)}`;
+  it('finds whole matches there, and never what is between two', () => {
+    const words = '"one", "two";\n'.repeat(MAX_MATCHES);
     const far = EditorState.create({ doc: words });
-    const regexp = spec('x|y+', { regexp: true });
-    const start = 2 * (MAX_MATCHES + 1);
-    expect(findToward(far, regexp, findMatches(far, regexp), words.length, words.length, -1)).toEqual([
-      start,
-      start + 50,
-    ]);
+    const at = 14 * (MAX_MATCHES - 1); // the last line
+    const word = spec('\\w+', { regexp: true });
+    const literal = spec('"[^"]*"', { regexp: true });
+    const go = (s: FindSpec, from: number, to: number, dir: -1 | 0 | 1) =>
+      findToward(far, s, findMatches(far, s), from, to, dir);
+    expect(go(word, at + 1, at + 4, 1)).toEqual([at + 8, at + 11]);
+    // From inside a word, the next one: not its tail.
+    expect(go(word, at + 2, at + 2, 0)).toEqual([at + 8, at + 11]);
+    expect(go(literal, at + 7, at + 12, -1)).toEqual([at, at + 5]);
+    expect(go(literal, at, at + 5, -1)).toEqual([at - 7, at - 2]);
+    expect(isMatch(far, word, at + 1, at + 4)).toBe(true);
+    expect(isMatch(far, word, at + 2, at + 4)).toBe(false);
+  });
+
+  it('ends when the caret is inside the last one counted, on several lines', () => {
+    const blocks = EditorState.create({ doc: '{\n\n  a }\n'.repeat(MAX_MATCHES + 5) });
+    const open = spec('\\{\\s+', { regexp: true });
+    const found = findMatches(blocks, open);
+    const [from, to] = found.ranges.at(-1) ?? [0, 0];
+    expect(to).toBeGreaterThan(from + 3);
+    expect(findToward(blocks, open, found, from + 1, from + 1, -1)).toEqual([from, to]);
   });
 
   it('knows the selection is a match there too', () => {

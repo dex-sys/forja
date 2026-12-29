@@ -19,6 +19,9 @@ import {
   smaliClassPath,
   viewOfTarget,
   resolvePlace,
+  classAt,
+  renameTargetOf,
+  writtenName,
 } from './code-model';
 
 const CODE = [
@@ -489,6 +492,23 @@ describe('resolvePlace', () => {
 });
 
 /** As jadx writes an annotated package: a line break first. The walks up it never ended (#169). */
+describe('the name of a package-info (#201)', () => {
+  const id = 'Lcom/a/package-info;';
+  const code = 'package com.a;\n';
+  const declared: CodeAnnotation = [0, 7, 'class', id, true];
+
+  it('is its own, and not the keyword jadx declares it on', () => {
+    expect(classPath(code, [declared], id)).toEqual(['package-info']);
+    expect(writtenName(code, { from: 0, to: 7 }, id)).toBe('package-info');
+    expect(classAt(code, [declared], 3, 'java')).toMatchObject({ classId: id, name: 'package-info' });
+    expect(classAt(code, [declared], 14, 'java')).toMatchObject({ classId: id, name: 'package-info' });
+  });
+
+  it('cannot be changed there', () => {
+    expect(renameTargetOf(code, declared)).toBeNull();
+  });
+});
+
 describe('a package-info', () => {
   const code = '\n@Marked\npackage com.a;\n';
   const at = code.indexOf('com.a');

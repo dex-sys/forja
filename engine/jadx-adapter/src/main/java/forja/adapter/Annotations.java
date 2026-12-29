@@ -9,7 +9,6 @@ import jadx.api.metadata.ICodeNodeRef;
 import jadx.api.metadata.annotations.NodeDeclareRef;
 import jadx.api.metadata.annotations.VarNode;
 import jadx.api.metadata.annotations.VarRef;
-import jadx.core.dex.attributes.AFlag;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.FieldNode;
 import jadx.core.dex.nodes.MethodNode;
@@ -166,8 +165,6 @@ final class Annotations {
      */
     private static void classAt(
             List<CodeAnnotation> out, String code, int pos, ClassNode cls, boolean decl) {
-        // Its code never writes `package-info`: jadx declares it on the `package` keyword.
-        if (decl && cls.contains(AFlag.PACKAGE_INFO)) return;
         if (!classChainAt(out, code, pos, cls, decl)) {
             // Anything else (the `new` of an anonymous class): mark the word where jadx points.
             add(out, at(code, pos, NodeKind.CLASS, Ids.of(cls), decl));

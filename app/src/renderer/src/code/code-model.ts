@@ -21,8 +21,8 @@ const KIND_CLASS: Readonly<Record<AnnotationKind, string>> = {
 /** A declaration is drawn heavier (`isDecl` in jadx's metadata). */
 export const DECLARATION_CLASS = 'tok-decl';
 
-/** jadx annotates these keywords (a constructor call, an anonymous class): they stay keywords. */
-const KEYWORDS: ReadonlySet<string> = new Set(['this', 'super', 'new']);
+/** jadx annotates these keywords (a constructor call, an anonymous class, a package-info): they stay keywords. */
+const KEYWORDS: ReadonlySet<string> = new Set(['this', 'super', 'new', 'package']);
 
 /**
  * The semantic colouring of the code, from jadx's annotations: a field is a field where it is
@@ -142,9 +142,19 @@ export function classPath(
   for (let at = body.indexOf('$'); ; at = body.indexOf('$', at + 1)) {
     const id = at < 0 ? classId : `${body.slice(0, at)};`;
     const decl = declarationOf(annotations, id);
-    if (decl) names.push(code.slice(decl.from, decl.to));
+    if (decl) names.push(writtenName(code, decl, id));
     if (at < 0) return names;
   }
+}
+
+/** The name of a class where the code declares it: a package-info does so on `package` (#201). */
+export function writtenName(
+  code: string,
+  { from, to }: { readonly from: number; readonly to: number },
+  classId: string,
+): string {
+  const name = code.slice(from, to);
+  return name === 'package' ? classIdName(classId) : name;
 }
 
 /** The id that names `a` for good: a local's `nodeId` is its place in the code, its `renameId` not. */
@@ -331,7 +341,7 @@ export function definitionOf(code: string, a: CodeAnnotation): Definition | null
  */
 function nameOf(code: string, [from, to, kind, nodeId]: CodeAnnotation): string {
   const name = code.slice(from, to);
-  return kind === 'class' && name.includes('.') ? classIdName(nodeId) : name;
+  return kind === 'class' && (name.includes('.') || name === 'package') ? classIdName(nodeId) : name;
 }
 
 /** A class's simple name from its id: `Lcom/a/Outer$Inner;` → `Outer$Inner`. */
@@ -806,7 +816,7 @@ export function classAt(
   const method = methodAt(code, annotations, pos, view)?.nodeId;
   return {
     classId,
-    name: view === 'java' ? code.slice(around[0], around[1]) : classIdName(classId),
+    name: view === 'java' ? nameOf(code, around) : classIdName(classId),
     method: method?.startsWith(`${classId}->`) ? method : null,
   };
 }
