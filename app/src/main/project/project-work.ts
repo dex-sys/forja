@@ -4,7 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
-import type { FileState, ProjectState, RenameAnswer, WorkAnswer } from '@shared/project';
+import type { FileState, Notice, ProjectState, RenameAnswer, WorkAnswer } from '@shared/project';
+import { NO_FILE } from '@shared/project';
 import {
   Methods,
   MAX_RENAMES,
@@ -38,7 +39,7 @@ import {
   type ProjectFile,
   type UiWork,
 } from '@shared/project-file';
-import { writeAtomic, writeReason } from './atomic-write';
+import { writeAtomic, writeReason, type Stamp } from './atomic-write';
 import { importedText, importQuestion, type ImportQuestion } from './jadx-import';
 import type { FileCheck } from './open-file';
 import { inputPathFor, readText, type Apk, type Loaded, type ProjectFiles } from './project-files';
@@ -103,12 +104,14 @@ interface Current {
   readonly jadx: string;
   readonly classCount: number;
   readonly session: number;
-  readonly notice?: string | undefined;
+  readonly notice?: Notice | undefined;
   /**
    * Names of the file the engine does not have. Changed in place, as `unsent`: a "Save as" under
    * way knows its project by the object.
    */
   unapplied: number;
+  /** Of the notice that says so: another one when they are others. In place, too. */
+  unappliedId: number;
   /** The file took other names while settling, and the engine has not had them. */
   unsent?: boolean;
 }
@@ -118,7 +121,7 @@ interface Pending {
   readonly apkPath: string;
   readonly loaded: Loaded;
   /**
-   * The saver of the project it opens again as it is: what changes until the open is under way
+   * The saver of the project it opens again: what changes until the open is under way
    * counts too, so the file is taken from it once it ends.
    */
   readonly from?: ProjectSaver;
@@ -131,6 +134,9 @@ const sameRenames = (a: ProjectFile, b: ProjectFile) => {
     JSON.stringify(renamesOf(file).renames.map((r) => [r.node, r.name, r.jadx]).sort());
   return of(a) === of(b);
 };
+
+const sameStamp = (a: Stamp, b: Stamp | null | undefined) =>
+  a.mtimeMs === b?.mtimeMs && a.size === b.size;
 
 const notApplied = (n: number) =>
   `${n === 1 ? '1 name was' : `${String(n)} names were`} not applied; ${n === 1 ? 'it is' : 'they are'} kept in the project.`;
@@ -164,6 +170,7 @@ export class ProjectWork {
   /** How many `openPath` are under way. */
   #opens = 0;
   #sessions = 0;
+  #notices = 0;
   /** Counts what was asked to open: a newer one drops the older. */
   #turn = 0;
   #isOpen = false;
@@ -179,17 +186,16 @@ export class ProjectWork {
 
   get fileState(): FileState {
     const now = this.#current;
-    if (!now) return { session: null, name: null, status: 'saved' };
+    if (!now) return NO_FILE;
     const { saver } = now;
     return {
       session: now.session,
       name: this.#deps.files.isOwn(saver.path) ? null : basename(saver.path),
       ...saver.state,
-      ...((now.notice !== undefined || now.unapplied > 0) && {
-        notice: [now.notice, now.unapplied > 0 ? notApplied(now.unapplied) : undefined]
-          .filter(Boolean)
-          .join(' '),
-      }),
+      notices: [
+        ...(now.notice ? [now.notice] : []),
+        ...(now.unapplied > 0 ? [{ id: now.unappliedId, text: notApplied(now.unapplied) }] : []),
+      ],
     };
   }
 
@@ -317,7 +323,7 @@ export class ProjectWork {
       stamp,
       ...(blocked !== undefined && { blocked }),
       // It may not have been read yet.
-      ...(now.notice !== undefined && { notice: now.notice }),
+      ...(now.notice !== undefined && { notice: now.notice.text }),
     };
     await this.#openAgain(now, loaded, now.saver);
   }
@@ -343,6 +349,8 @@ export class ProjectWork {
         // "Save as" may have taken another object meanwhile, for the same project.
         const current = this.#current;
         if (current?.session !== open.session) return;
+        // The same ones as before were told already.
+        if (left !== current.unapplied) current.unappliedId = ++this.#notices;
         current.unapplied = left;
         current.unsent = false;
         this.#emit();
@@ -403,7 +411,7 @@ export class ProjectWork {
     // Before reading: it may be the project that is open.
     if (!(await this.settle('Open anyway')) || turn !== this.#turn) return;
     const name = basename(path);
-    const opened = await files.open(path);
+    let opened = await files.open(path);
     if (turn !== this.#turn) return;
     if (!opened.ok) {
       controller.refuse(name, opened.message);
@@ -427,14 +435,37 @@ export class ProjectWork {
       controller.refuse(name, `Cannot read ${check.name}.`);
       return;
     }
-    const changed = sha256 !== opened.file.inputs[0].sha256;
-    if (changed && !(await dialogs.confirmChanged())) return;
-    // The project on screen may have changed while the APK was read, or the user answered.
-    if (!(await this.settle('Open anyway')) || turn !== this.#turn) return;
+    let from: ProjectSaver | undefined;
+    let changed: boolean;
+    let expected: string;
+    do {
+      expected = opened.file.inputs[0].sha256;
+      changed = sha256 !== expected;
+      if (changed && !(await dialogs.confirmChanged())) return;
+      // The project on screen may have changed while the APK was read, or the user answered. It may
+      // be this one: what was read of it is old then.
+      if (!(await this.settle('Open anyway')) || turn !== this.#turn) return;
+      const own: ProjectSaver | undefined = this.#current?.saver;
+      const before = own?.stamp;
+      opened = await files.open(path);
+      if (turn !== this.#turn) return;
+      if (!opened.ok) {
+        controller.refuse(name, opened.message);
+        return;
+      }
+      const { stamp } = opened;
+      // It goes on until the open is under way, unless someone else wrote there.
+      from =
+        own && resolve(own.path) === resolve(path) && (sameStamp(stamp, before) || sameStamp(stamp, own.stamp))
+          ? own
+          : undefined;
+      // Now of another APK than the one it was of: that is asked about again.
+    } while (opened.file.inputs[0].sha256 !== expected);
     const unwritten = changed || apkPath !== opened.apkPath;
     this.#pending = {
       apkPath,
       loaded: { path, file: opened.file, stamp: opened.stamp, unwritten },
+      ...(from && { from }),
     };
     await controller.open(apkPath, path);
   }
@@ -494,32 +525,38 @@ export class ProjectWork {
   async retry(): Promise<void> {
     const now = this.#current;
     if (!now) return;
+    await this.#deps.collect();
+    if (this.#current !== now) return;
     const { saver } = now;
     if (saver.blocked !== undefined) {
       const loaded = await this.#deps.files.load(now.apk);
       await this.#renaming;
-      if (this.#current !== now || loaded.blocked !== undefined) return;
+      if (this.#current !== now) return;
+      if (loaded.blocked !== undefined) {
+        // Said again, as it may be for another reason.
+        const { file, dirty } = saver;
+        this.#current = {
+          ...now,
+          saver: this.#saverFor(now.apk, now.jadx, { ...loaded, file, unwritten: dirty }),
+          notice: this.#tell(loaded.notice),
+        };
+        this.#emit();
+        return;
+      }
       // What could not be read, with what was opened meanwhile, for the window to take again.
       const joined = saver.dirty ? joinUi(loaded.file.ui, saver.file.ui) : loaded.file.ui;
       const { renames } = renamesOf(saver.file);
       const withMine = joinMarks(loaded.file, { notes: [], bookmarks: [], renames });
-      // Names the engine does not have yet: the APK is opened again, with all of them.
       const differs = !sameRenames(withMine, saver.file);
-      if (!this.#settling && differs) {
-        const { notes } = notesOf(saver.file);
-        const { bookmarks } = bookmarksOf(saver.file);
-        const file = joinMarks({ ...withMine, ui: joined }, { notes, bookmarks });
-        await this.#openAgain(now, { ...loaded, file, unwritten: true });
-        return;
-      }
       const next = this.#saverFor(now.apk, now.jadx, loaded);
-      this.#current = {
+      const current: Current = {
         ...now,
         saver: next,
         session: ++this.#sessions,
-        notice: loaded.notice,
+        notice: this.#tell(loaded.notice),
         unsent: differs,
       };
+      this.#current = current;
       next.update(joined);
       const { notes } = notesOf(saver.file);
       const { bookmarks } = bookmarksOf(saver.file);
@@ -527,11 +564,18 @@ export class ProjectWork {
         next.change((file) => joinMarks(file, { notes, bookmarks, renames }));
       }
       this.#emit();
+      // Names the engine does not have yet: the APK is opened again, with all of them. First they
+      // go to disk: the open may be cancelled.
+      if (this.#settling || !differs) return;
+      if (!(await next.flush()) || this.#current !== current) return;
+      const { path, file, stamp } = next;
+      const { notice } = loaded;
+      await this.#openAgain(current, { path, file, stamp, ...(notice && { notice }) }, next);
       return;
     }
-    await this.#deps.collect();
     if (saver.state.status === 'conflict') await this.#askConflict();
-    else await saver.flush();
+    // Names that could not be written before go to the engine once they are.
+    else if ((await saver.flush()) && !this.#settling && this.#opens === 0) await this.#resend();
   }
 
   async saveAs(): Promise<void> {
@@ -698,7 +742,7 @@ export class ProjectWork {
     }
     if (this.#current !== now) return;
     const saver = this.#saverFor(now.apk, now.jadx, { path, file, stamp });
-    this.#current = { ...now, saver, notice };
+    this.#current = { ...now, saver, notice: this.#tell(notice) };
     // What changed while it was being written.
     saver.change((f) => ({
       ...f,
@@ -757,7 +801,7 @@ export class ProjectWork {
         const { from } = pending;
         await pending.ended;
         loaded = from
-          ? { ...pending.loaded, file: from.file, stamp: from.stamp, unwritten: from.dirty }
+          ? { ...pending.loaded, file: from.file, stamp: from.stamp, unwritten: from.dirty || pending.loaded.unwritten === true }
           : pending.loaded;
       } else loaded = await this.#deps.files.load(apk);
     } catch {
@@ -784,8 +828,9 @@ export class ProjectWork {
       jadx,
       classCount: state.project.classCount,
       session: ++this.#sessions,
-      notice: loaded.notice,
+      notice: this.#tell(loaded.notice),
       unapplied: left,
+      unappliedId: ++this.#notices,
     };
     this.#emit();
   }
@@ -906,6 +951,10 @@ export class ProjectWork {
     if (!(await saver.flush()) || this.#current !== now) return;
     now.unsent = false;
     await this.#openAgain(now, { path: saver.path, file: saver.file, stamp: saver.stamp }, saver);
+  }
+
+  #tell(text: string | undefined): Notice | undefined {
+    return text === undefined ? undefined : { id: ++this.#notices, text };
   }
 
   #emit(): void {

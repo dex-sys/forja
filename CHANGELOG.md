@@ -10,6 +10,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   de recursos ya no impide abrir el APK, un proyecto con millones de entradas se rechaza en vez de parar la ventana, lo
   que el motor escribe en la terminal va sin caracteres de control, y una pestaña de nombre imposible ya no evita que se
   guarden las demás.
+- El proyecto guardado ya no se sustituye ni se queda antiguo sin que te enteres (#191). Si está en un disco sin montar,
+  Forja lo dice y no guarda nada hasta que vuelva y pulses "Try again", o hasta que elijas "Save project as…"; antes
+  empezaba otro vacío en su lugar. Volver a abrir el proyecto que ya tienes abierto conserva lo último que hiciste. Y
+  cerrar un aviso ya no esconde los siguientes.
 
 ## [0.4.0] - 2026-12-28
 

@@ -70,9 +70,9 @@ export class ProjectSaver {
     this.#file = options.file;
     this.#stamp = options.stamp;
     this.#written = workOf(options.file);
+    if (options.unwritten) this.#written = '';
     if (options.blocked !== undefined) this.#state = { status: 'failed', reason: options.blocked };
     else if (options.unwritten) {
-      this.#written = '';
       this.#state = { status: 'pending' };
       this.#schedule();
     }

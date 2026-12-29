@@ -160,6 +160,12 @@ export type RenameAnswer =
       readonly detail?: string;
     };
 
+/** Something to tell once. Another number is news, also with the same words. */
+export interface Notice {
+  readonly id: number;
+  readonly text: string;
+}
+
 /** The open project's file, as the window shows it. Never a path. */
 export interface FileState {
   /** `null` while there is no project file. */
@@ -168,8 +174,8 @@ export interface FileState {
   readonly name: string | null;
   readonly status: 'saved' | 'pending' | 'saving' | 'failed' | 'conflict';
   readonly reason?: string;
-  /** Something to tell once about the project that was opened. */
-  readonly notice?: string;
+  /** About the project that was opened; each is closed by itself. */
+  readonly notices: readonly Notice[];
 }
 
-export const NO_FILE: FileState = { session: null, name: null, status: 'saved' };
+export const NO_FILE: FileState = { session: null, name: null, status: 'saved', notices: [] };

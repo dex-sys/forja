@@ -67,19 +67,22 @@ describe('ProjectFiles', () => {
     expect(await files.load(apk)).toMatchObject({ path: saved, file: project() });
   });
 
-  it('starts anew, saying so, when the saved project is gone, damaged or of another APK', async () => {
+  it('keeps the link, and says so, when the saved project is gone, damaged or of another APK', async () => {
     const saved = join(dir, 'mine.forja.json');
     await files.writeLink(SHA, saved, true);
     const link = await read(own());
-    expect((await files.load(apk)).notice).toBe(
-      'Its project, mine.forja.json, is not where it was: a new one was started.',
-    );
-    for (const content of ['{', serializeProject(project(OTHER))]) {
+    const away = await files.load(apk);
+    expect(away.blocked).toBe('Its project, mine.forja.json, is not where it was.');
+    expect(away.notice).toContain('Nothing you do is saved until');
+    expect(away.notice).toMatch(/^[ -~]+$/);
+    for (const [content, why] of [
+      ['{', 'cannot be used'],
+      [serializeProject(project(OTHER)), 'is of another APK now'],
+    ] as const) {
       await writeFile(saved, content);
       const loaded = await files.load(apk);
       expect(loaded).toMatchObject({ path: own(), file: { ui: { tabs: [] } } });
-      expect(loaded.notice).toContain('could not be used');
-      // Neither the project nor the link is touched until there is something to write.
+      expect(loaded.blocked).toBe(`Its project, mine.forja.json, ${why}.`);
       expect(await read(saved)).toBe(content);
       expect(await read(own())).toBe(link);
     }
