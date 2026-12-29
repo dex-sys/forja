@@ -222,9 +222,6 @@ Arrancar y parar `frida-server` 17.31.1, con Android 14 `x86_64` y `su 0`:
 
 **En un móvil sin root** (Samsung, Android 14) dice que no hay root y no copia nada.
 
-**Sin probar en un móvil de verdad:** `su -c` y `adb` como root. Solo están probados con un `adb` simulado, así que la
-historia sigue abierta.
-
 **S5-07, con root (2026-12-29, emulador con Android 14, `x86_64`, Frida 17.31.1).** Con `adb` como root y con el `su -c` de
 Magisk 31.1:
 
@@ -236,7 +233,7 @@ Magisk 31.1:
 | Magisk no da el permiso | Se dice que hay que permitirlo para "Shell" en la app que gestiona el root |
 
 Falta un móvil de verdad: el aviso con el que Magisk pregunta en la pantalla no salió en el emulador, y el permiso se dio con su
-propia herramienta. Tampoco se han probado otros gestores de root.
+propia herramienta. Tampoco se han probado otros gestores de root. La historia sigue abierta.
 
 ## Consecuencias
 
