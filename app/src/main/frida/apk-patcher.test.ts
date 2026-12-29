@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,7 +34,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function setUp({ version = '17.31.1', ...says }: Record<string, unknown> & { version?: string | null } = {}) {
+function setUp({ version = '17.31.1', first = '/nowhere', ...says }: Record<string, unknown> & { first?: string; version?: string | null } = {}) {
   const apk = join(dir, 'mine.apk');
   const told = join(dir, 'told.json');
   const tell = (what: object) => {
@@ -51,7 +51,7 @@ function setUp({ version = '17.31.1', ...says }: Record<string, unknown> & { ver
     apk: () => apk,
     files,
     folder: join(dir, 'work'),
-    env: { ...process.env, PATH: `${FAKES}:${process.env.PATH ?? ''}`, FORJA_FAKE_PATCH: told },
+    env: { ...process.env, PATH: [first, FAKES, process.env.PATH ?? ''].join(':'), FORJA_FAKE_PATCH: told },
     home: join(dir, 'home'),
     version: () => version,
   });
@@ -203,6 +203,29 @@ describe('patching', () => {
     writeFileSync(t.files.find('arm64-v8a')?.path ?? '', library(0xb7, 'another'));
     await t.patcher.start(START, t.to);
     expect(t.patcher.state.work).toMatchObject({ state: 'failed', why: 'changed' });
+    // Not kept, or no other would be offered.
+    expect(t.patcher.state.plan?.choices[0]?.gadget).toBeNull();
+  });
+
+  it('leaves alone what else is in that folder', async () => {
+    const t = await ready();
+    writeFileSync(`${t.to}.part`, 'of somebody');
+    const before = readdirSync(dir).sort();
+    await t.patcher.start(START, t.to);
+    expect(t.patcher.state.work.state).toBe('done');
+    expect(readFileSync(`${t.to}.part`, 'utf8')).toBe('of somebody');
+    expect(readdirSync(dir).filter((name) => !before.includes(name)).sort()).toEqual(['out.apk', 'told.json.args', 'work']);
+  });
+
+  it('says that objection could not be run, when what runs it is gone', async () => {
+    const broken = join(dir, 'broken');
+    mkdirSync(broken);
+    writeFileSync(join(broken, 'objection'), '#!/nowhere/python\n', { mode: 0o755 });
+    const t = setUp({ first: broken });
+    await t.look();
+    await t.patcher.take('arm64-v8a', t.gadget);
+    await t.patcher.start(START, t.to);
+    expect(t.patcher.state.work).toMatchObject({ state: 'failed', why: 'objection' });
   });
 
   it('says where it could not be saved', async () => {
@@ -259,6 +282,16 @@ describe('the programs it needs', () => {
     expect(env.HOME).not.toBe('/users/ana');
     expect(say('aapt', 'dump', 'a b')).toEqual(['/users/ana', 'dump', 'a b']);
     expect(say('apktool', 'decode', '-f', 'x')).toEqual(['/users/ana', 'decode', '--frame-path', join(dir, 'room/frames'), '-f', 'x']);
+    // What Java says of itself is no error, and the rest goes where it went.
+    writeFileSync(tool, '#!/bin/sh\necho "Picked up JAVA_TOOL_OPTIONS: x" >&2\necho out\necho "W: a  b" >&2\nexit 3\n', { mode: 0o755 });
+    for (const name of ['apktool', 'apksigner']) {
+      expect(spawnSync(join(dir, 'room/bin', name), ['build'], { env, encoding: 'utf8' })).toMatchObject({
+        status: 3,
+        stdout: 'out\n',
+        stderr: 'W: a  b\n',
+      });
+    }
+    writeFileSync(tool, '#!/bin/sh\necho "$HOME"\nfor a in "$@"; do echo "$a"; done\n', { mode: 0o755 });
     expect(say('apktool', '-version')).toEqual(['/users/ana', '-version']);
     // The user's are not emptied.
     expect(say('apktool', 'empty-framework-dir')).toEqual(['']);

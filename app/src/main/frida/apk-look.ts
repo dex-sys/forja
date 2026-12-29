@@ -18,8 +18,8 @@ const MAX_SAID = 64 * 1024 * 1024;
 function say(aapt: string, args: readonly string[], env: NodeJS.ProcessEnv, signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(aapt, args, { timeout: LOOK_MS, signal, env, maxBuffer: MAX_SAID, encoding: 'utf8' }, (error, out, err) => {
-      // It fails after telling what is needed when only an icon is missing, for one.
-      if (error && !out.startsWith('package: ')) reject(new Error(lastLine(err) || error.message));
+      // `badging` fails after telling what is needed when only an icon is missing, for one.
+      if (error && (error.killed || !out.startsWith('package: '))) reject(new Error(lastLine(err) || error.message));
       else resolve(out);
     });
   });
@@ -32,7 +32,7 @@ export async function lookAtApk(
   signal: AbortSignal,
 ): Promise<ApkLook> {
   const badging = await say(aapt, ['dump', 'badging', apk], env, signal);
-  const manifest = await say(aapt, ['dump', 'xmltree', apk, 'AndroidManifest.xml'], env, signal).catch(() => '');
+  const manifest = await say(aapt, ['dump', 'xmltree', apk, 'AndroidManifest.xml'], env, signal);
   return readLook(badging, manifest);
 }
 

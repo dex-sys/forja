@@ -1,8 +1,9 @@
 // Puts Frida's gadget in a copy of the open APK with the user's `objection` (S5-08, ADR-0010). What
 // `objection` says is not enough: the result is only good once the gadget is seen in it.
 import { spawn } from 'node:child_process';
-import { constants, copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { constants, readFileSync, statSync } from 'node:fs';
+import { copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import type { PatchChoice, PatchPlan, PatchProblem, PatchState, PatchStep, PatchWork } from '@shared/frida';
 import { messageOf, printable } from '../child';
 import { lookAtApk, type ApkLook } from './apk-look';
@@ -59,6 +60,8 @@ const configOf = (wait: boolean): string =>
   JSON.stringify({
     interaction: { type: 'listen', address: '127.0.0.1', port: 27042, on_load: wait ? 'wait' : 'resume' },
   });
+/** Of a folder that something killed may still be writing in. */
+const GONE = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 } as const;
 const major = (version: string): string | undefined => version.split('.')[0];
 
 export class ApkPatcher {
@@ -161,18 +164,10 @@ export class ApkPatcher {
       try {
         const made = await this.#patch(room, apk, gadget, found, options, signal);
         signal.throwIfAborted();
-        // Whole or not at all.
-        const part = `${to}.part`;
-        try {
-          copyFileSync(made, part, constants.COPYFILE_FICLONE);
-          renameSync(part, to);
-        } catch (e) {
-          rmSync(part, { force: true });
-          throw new PatchError('file', messageOf(e));
-        }
+        await leave(made, to);
         return { state: 'done', file: to };
       } finally {
-        rmSync(room, { recursive: true, force: true });
+        await rm(room, GONE);
       }
     });
   }
@@ -202,25 +197,31 @@ export class ApkPatcher {
     // It takes the gadget from there if it is told the same version; which one is all the same to it.
     const version = gadget.version ?? '1.0.0';
     try {
-      mkdirSync(join(kept, 'android', abi), { recursive: true });
-      copyFileSync(gadget.path, library, constants.COPYFILE_FICLONE);
-      copyFileSync(apk, join(room, 'app.apk'), constants.COPYFILE_FICLONE);
-      writeFileSync(join(kept, 'gadget_versions'), JSON.stringify({ [`android_${abi}`]: version }));
+      await mkdir(join(kept, 'android', abi), { recursive: true });
+      await copyFile(gadget.path, library, constants.COPYFILE_FICLONE);
+      await copyFile(apk, join(room, 'app.apk'), constants.COPYFILE_FICLONE);
+      await writeFile(join(kept, 'gadget_versions'), JSON.stringify({ [`android_${abi}`]: version }));
       // It has just looked for a newer one of itself, so it does not look.
-      writeFileSync(join(kept, 'version_info'), JSON.stringify({ remote_version: '0.0.0', last_check: stamp(new Date()) }));
-      writeFileSync(config, configOf(wait));
+      await writeFile(join(kept, 'version_info'), JSON.stringify({ remote_version: '0.0.0', last_check: stamp(new Date()) }));
+      await writeFile(config, configOf(wait));
     } catch (e) {
       throw new PatchError('file', messageOf(e));
     }
     const sum = await sha256Of(library);
-    if (gadget.sha256 !== undefined && gadget.sha256 !== sum) throw new PatchError('changed');
+    if (gadget.sha256 !== undefined && gadget.sha256 !== sum) {
+      // It will never do: without it, another is offered.
+      this.#deps.files.forget({ path: gadget.path, version: gadget.version, sha256: gadget.sha256 });
+      throw new PatchError('changed');
+    }
     signal.throwIfAborted();
     const args = ['patchapk', '-s', 'app.apk', '-a', abi, '-V', version, '-c', config, ...(certificates ? ['-N'] : [])];
-    const { log } = await run(tools.objection ?? '', args, { cwd: room, env, signal }, (line) => {
+    const { code, log } = await run(tools.objection ?? '', args, { cwd: room, env, signal }, (line) => {
       const step = STEPS.find(([start]) => line.startsWith(start))?.[1];
       if (step) this.#step(step);
     });
     signal.throwIfAborted();
+    // Not even started: it is there, and what runs it is not, for one.
+    if (code === null) throw new PatchError('objection', '', log);
     this.#step('check');
     const made = join(room, 'app.objection.apk');
     if (!exists(made)) throw new PatchError('not-patched', '', log);
@@ -336,6 +337,21 @@ function failed(e: unknown): PatchWork {
   return { state: 'failed', why, detail: printable(messageOf(e)).trim().slice(0, 500), log };
 }
 
+/** Whole or not at all, and without touching anything else that is there. */
+async function leave(made: string, to: string): Promise<void> {
+  let beside: string | undefined;
+  try {
+    beside = await mkdtemp(join(dirname(to), '.forja-'));
+    const part = join(beside, 'patched.apk');
+    await copyFile(made, part, constants.COPYFILE_FICLONE);
+    await rename(part, to);
+  } catch (e) {
+    throw new PatchError('file', messageOf(e));
+  } finally {
+    if (beside !== undefined) await rm(beside, GONE).catch(() => undefined);
+  }
+}
+
 function exists(path: string): boolean {
   try {
     return statSync(path).isFile();
@@ -359,6 +375,18 @@ function stamp(date: Date): string {
   const two = (n: number) => String(n).padStart(2, '0');
   const day = [date.getDate(), date.getMonth() + 1, date.getFullYear() % 100].map(two).join('');
   return `${day} ${[date.getHours(), date.getMinutes(), date.getSeconds()].map(two).join(':')}`;
+}
+
+/** Resolves once there is nothing left of a group, or after a while. */
+async function groupGone(pid: number | undefined): Promise<void> {
+  for (let i = 0; pid !== undefined && i < 60; i++) {
+    try {
+      process.kill(-pid, 0);
+    } catch {
+      return;
+    }
+    await new Promise((done) => setTimeout(done, 50));
+  }
 }
 
 /** Runs it with all that it runs in a group: given up, none of it goes on. */
@@ -398,10 +426,15 @@ function run(
       signal.removeEventListener('abort', kill);
       resolve({ code: null, log });
     });
-    child.on('close', (code) => {
+    child.on('close', (code, ended) => {
       signal.removeEventListener('abort', kill);
       hear(Buffer.from('\n'));
-      resolve({ code, log: log.trimEnd() });
+      // Ended by the system, for memory say, is not that it could not be run.
+      const answer = { code: ended ? -1 : code, log: log.trimEnd() };
+      // What it ran may take a little more to go than it did.
+      void groupGone(child.pid).then(() => {
+        resolve(answer);
+      });
     });
     // It may ask whether to replace the network configuration: the answer is yes.
     child.stdin.on('error', () => undefined);

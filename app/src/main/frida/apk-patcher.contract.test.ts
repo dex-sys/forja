@@ -65,6 +65,7 @@ describe.skipIf(!there)('patching, with objection', () => {
     const to = join(dir, 'out.apk');
     await patcher.start({ abi: 'arm64-v8a', wait: false, certificates: true }, to);
     expect(patcher.state.work).toEqual({ state: 'done', file: to });
+    expect(readdirSync(dir)).not.toContainEqual(expect.stringContaining('.forja-'));
     expect(await sha256InZip(to, 'lib/arm64-v8a/libfrida-gadget.so')).toBe(sha256(library()));
     expect([...steps]).toEqual(['copy', 'unpack', 'build', 'sign', 'check']);
     expect(existsSync(join(dir, 'spied'))).toBe(true);

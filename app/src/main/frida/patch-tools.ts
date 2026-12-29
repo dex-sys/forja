@@ -62,16 +62,24 @@ export function shims(
   };
   // Java does not follow TMPDIR: without this, what is cancelled would stay in /tmp.
   const java = [env.JAVA_TOOL_OPTIONS, `"-Djava.io.tmpdir=${temporary}"`].filter(Boolean).join(' ');
-  const as = `export HOME=${quoted(home)} JAVA_TOOL_OPTIONS=${quoted(java)}`;
+  const as = `export HOME=${quoted(home)}`;
+  // Java says on the way of the errors that it has been told so, and `objection` takes all that comes
+  // by there for a failure.
+  const quiet = (run: string) =>
+    `export JAVA_TOOL_OPTIONS=${quoted(java)}\n` +
+    `{ said=$( { ${run} 1>&3; } 2>&1 ); code=$?; } 3>&1\n` +
+    `[ -z "$said" ] || printf '%s\\n' "$said" | while IFS= read -r line; do\n` +
+    `  case "$line" in 'Picked up JAVA_TOOL_OPTIONS'*) ;; *) printf '%s\\n' "$line" >&2 ;; esac\ndone\nexit $code`;
   for (const name of TOOLS) {
     const path = quoted(tools[name] ?? name);
-    if (name !== 'apktool') put(name, `${as}\nexec ${path} "$@"`);
+    if (name === 'apksigner') put(name, `${as}\n${quiet(`${path} "$@"`)}`);
+    else if (name !== 'apktool') put(name, `${as}\nexec ${path} "$@"`);
     // `objection` empties the folder of frameworks: the user's stays as it is, and it has its own.
     else {
       put(
         name,
         `${as}\ncase "$1" in\n  empty-framework-dir) exit 0 ;;\n  decode|build) command=$1; shift; ` +
-          `exec ${path} "$command" --frame-path ${quoted(frames)} "$@" ;;\nesac\nexec ${path} "$@"`,
+          `set -- "$command" --frame-path ${quoted(frames)} "$@" ;;\nesac\n${quiet(`${path} "$@"`)}`,
       );
     }
   }

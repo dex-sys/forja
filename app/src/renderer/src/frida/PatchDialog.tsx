@@ -95,12 +95,16 @@ export function PatchDialog({ arch, onClose }: { readonly arch: string | null; r
                           : choice.offer
                             ? s.offer(choice.offer.version, choice.offer.megabytes)
                             : s.needs}
+                        {choice.gadget?.version === null &&
+                          choice.offer &&
+                          ` ${s.unknown(`${choice.offer.version.split('.')[0] ?? ''}.x`)}`}
                       </p>
                       {!busy && (
                         <div className={cx(styles.buttons)}>
-                          {!choice.gadget && choice.offer && (
+                          {/* Also when nobody knows whether the one there is will do. */}
+                          {!choice.gadget?.version && choice.offer && (
                             <Button
-                              variant="primary"
+                              variant={choice.gadget ? 'default' : 'primary'}
                               onPress={() => void window.forja.patch.act({ do: 'download', abi: choice.abi })}
                             >
                               {strings.frida.server.download(choice.offer.megabytes)}
@@ -119,7 +123,7 @@ export function PatchDialog({ arch, onClose }: { readonly arch: string | null; r
                           {s.waitText}
                         </p>
                       </div>
-                      <Switch label={s.wait} describedBy={waitText} isSelected={wait} onChange={setWait} />
+                      <Switch label={s.wait} describedBy={waitText} isSelected={wait} isDisabled={busy} onChange={setWait} />
                     </div>
                     <div className={cx(styles.row)}>
                       <div>
@@ -132,6 +136,7 @@ export function PatchDialog({ arch, onClose }: { readonly arch: string | null; r
                         label={s.certificates}
                         describedBy={certificatesText}
                         isSelected={certificates}
+                        isDisabled={busy}
                         onChange={setCertificates}
                       />
                     </div>

@@ -40,10 +40,18 @@ test('patches a copy of the APK, and says what comes out (S5-08)', async ({ laun
   await screen(page, 's5-08-offer');
   expect(await violations(page, '[role=dialog]')).toEqual([]);
 
+  // Nobody knows of which version it is: the download goes on there.
+  const unnamed = info.outputPath('gadget.so');
+  writeFileSync(unnamed, gadget());
+  await answerOpenDialog(app, unnamed);
+  await button('Choose a file…').press('Enter');
+  await expect(dialog).toContainText('If it is not a 17.x, as the Frida of this computer');
+  await expect(button('Download (10 MB)')).toBeVisible();
+
   const file = info.outputPath('frida-gadget-17.31.1-android-arm64.so');
   writeFileSync(file, gadget());
   await answerOpenDialog(app, file);
-  await button('Choose a file…').press('Enter');
+  await button('Choose another file…').press('Enter');
   await expect(dialog).toContainText('Version 17.31.1, kept by Forja.');
   await screen(page, 's5-08-ready');
 
@@ -63,6 +71,7 @@ test('patches a copy of the APK, and says what comes out (S5-08)', async ({ laun
   await button('Patch…').press('Enter');
   await expect(dialog).toContainText('Taking the APK apart…');
   await expect(button('Cancel')).toBeFocused();
+  await expect(dialog.getByRole('switch', { name: 'Wait for Forja at start' })).toBeDisabled();
   await screen(page, 's5-08-patching');
   await page.keyboard.press('Escape');
   await expect(button('Cancel')).toBeVisible();

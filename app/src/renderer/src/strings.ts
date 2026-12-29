@@ -1319,6 +1319,8 @@ export const strings = {
         `${version === null ? 'There is one' : `Version ${version}`}, ${own ? 'kept by Forja' : 'the one objection had'}.`,
       offer: (version: string, megabytes: number) =>
         `This computer has none for this processor. Forja can download version ${version}, about ${megabytes} MB, from github.com, where Frida publishes it, and check that it is that one. Nothing of yours is sent.`,
+      unknown: (here: string) =>
+        `The name of the file does not say its version. If it is not a ${here}, as the Frida of this computer, they will not understand each other.`,
       needs: 'This computer has none for this processor: choose its file.',
       wait: 'Wait for Forja at start',
       waitText: 'The app stays still when it is opened, until Forja attaches. To see what it does first.',
