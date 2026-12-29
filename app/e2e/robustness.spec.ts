@@ -30,6 +30,15 @@ const kill = async (app: ElectronApplication) => {
   process.kill(await engineOf(app), 'SIGKILL');
 };
 
+/** As the system does when memory runs out; a crash of its own may first be dumped, for minutes. */
+const killWindow = async (app: ElectronApplication) => {
+  const pid = await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.webContents.getOSProcessId(),
+  );
+  if (!pid) throw new Error('The window has no process');
+  process.kill(pid, 'SIGKILL');
+};
+
 /** From wherever the focus is, F6 round the areas to the banner, and Enter. */
 async function restartByKeyboard(page: Page): Promise<void> {
   for (let i = 0; i < 8; i++) {
@@ -211,7 +220,7 @@ test('the window killed: Forja offers to reload it, and the project is still the
   const engine = await engineOf(app);
   // The work goes to the main process a moment after.
   await page.waitForTimeout(1500);
-  await app.evaluate(({ dialog, BrowserWindow }) => {
+  await app.evaluate(({ dialog }) => {
     dialog.showMessageBox = ((_window: unknown, options: { message: string; buttons: string[] }) => {
       Object.assign(globalThis, { asked: options });
       return new Promise((resolve) => {
@@ -222,8 +231,8 @@ test('the window killed: Forja offers to reload it, and the project is still the
         });
       });
     }) as typeof dialog.showMessageBox;
-    BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer();
   });
+  await killWindow(app);
   const asked = () => app.evaluate(() => (globalThis as { asked?: unknown }).asked ?? null);
   await expect.poll(asked).toMatchObject({
     message: 'The window stopped working',
@@ -256,7 +265,7 @@ test('the window killed, Quit and then Cancel: it is offered again (#200)', asyn
   await page.keyboard.type('not saved');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(1500);
-  await app.evaluate(({ app: main, dialog, BrowserWindow }) => {
+  await app.evaluate(({ app: main, dialog }) => {
     const asked: string[] = [];
     Object.assign(globalThis, { asked });
     // Quit, as long as it cannot be saved; then Reload.
@@ -270,8 +279,8 @@ test('the window killed, Quit and then Cancel: it is offered again (#200)', asyn
     const folder = `${main.getPath('userData')}/projects`;
     fs.rmSync(folder, { recursive: true, force: true });
     fs.writeFileSync(folder, '');
-    BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer();
   });
+  await killWindow(app);
   await expect
     .poll(() => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked), {
       timeout: 20_000,
