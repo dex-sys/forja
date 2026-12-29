@@ -137,6 +137,17 @@ Android 14 `x86_64`, Frida 17.31.1, `adb` sin ser root y una app de prueba propi
 **Sin probar:** un móvil de verdad, con y sin root; `adb` como root; `su -c`; y el estado "sin autorizar", que un emulador
 no da.
 
+## Lo que se ha probado (S5-02, 2026-12-29)
+
+Con el puente que se reparte, Frida 17.31.1, sobre un proceso del PC y en el mismo emulador:
+
+- **Un script en un bucle sin fin** deja colgado a quien quiera quitarlo, desconectarse o cargar otro, y una vez pedido no
+  hay vuelta atrás. Por eso el puente pregunta antes si responde, y si no, lo interrumpe. La app sigue abierta.
+- **Los errores de `Java` saltan dentro de su propio fichero.** La línea del usuario se saca de la pila.
+- **Un mensaje con miles de niveles anidados** lo pierde el propio Frida antes de dárselo al puente: queda en el registro,
+  pero no en la consola.
+- **Arrancar una app parada, cargar un script y seguir** funciona: el script ve la primera actividad.
+
 ## Consecuencias
 
 - (+) Ni un MB más en el AppImage, y siempre la versión de Frida que el usuario usa fuera de Forja.

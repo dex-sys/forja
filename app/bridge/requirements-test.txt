@@ -1,0 +1,7 @@
+# Only for the contract tests of the bridge in CI: Forja uses the Frida each person has (ADR-0008).
+# frida-tools is there for its Java bridge, which needs none of its dependencies.
+frida==17.31.1 \
+    --hash=sha256:b9abfd9455ea1b24bc3d633431fea044d880c5186ab0a71ba6b9ff3f9c6be99a \
+    --hash=sha256:cabed2261b6c9fe38609374bbaf58c107857d79a0eea16839698c4184a07c9d7
+frida-tools==14.13.2 \
+    --hash=sha256:98c43665a08702c2d100bd942ab0356602481f99767fe9fa398aa423f5814db6

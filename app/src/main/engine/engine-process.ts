@@ -25,6 +25,7 @@ import {
   type InitializeResult,
   type ProgressParams,
 } from '@shared/protocol';
+import { messageOf, printable, settlesWithin, timeout } from '../child';
 
 /** How to launch the engine process. */
 export interface EngineCommand {
@@ -363,10 +364,6 @@ function threadsOf(pid: number): number[] {
   }
 }
 
-/** With its control characters written out: names of the APK are in it, and it goes to a terminal. */
-const printable = (line: string): string =>
-  line.replace(/[^\P{Cc}\t]|[\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`);
-
 /** Explains an engine that died before answering `initialize`; restarting will not help. */
 export function startupFailure(
   exitCode: number | null,
@@ -396,29 +393,4 @@ function rejectOnAbort(signal: AbortSignal): Promise<never> {
       { once: true },
     );
   });
-}
-
-function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
-function timeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const expired = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error(`no answer to '${what}' after ${ms} ms`));
-    }, ms);
-  });
-  return Promise.race([promise, expired]).finally(() => {
-    clearTimeout(timer);
-  });
-}
-
-async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
-  try {
-    await timeout(promise, ms, 'wait');
-    return true;
-  } catch {
-    return false;
-  }
 }

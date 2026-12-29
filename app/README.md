@@ -52,6 +52,24 @@ FORJA_BENCH_DIR=<carpeta de los APK> npm run bench              # o: npm run ben
 - El APK se copia al directorio temporal: si `/tmp` está en memoria, pon `TMPDIR` en disco (ruta
   corta). Element necesita 5 GB libres; si no los hay, se salta.
 
+## El puente con Frida (S5-02)
+
+`bridge/forja-frida.py` corre con el Python en el que el usuario tiene Frida
+([ADR-0008](../docs/adr/0008-frida-en-forja.md)); `src/main/frida/` lo busca, lo lanza y habla con él: un JSON por línea.
+
+- **Solo lo arranca `FridaBridge.start()`,** que llamará el panel de Frida (S5-03). Hasta entonces no hay ningún proceso.
+- **Qué Python:** el de la primera línea del `frida` del `PATH` o de `~/.local/bin`. `FORJA_FRIDA_PYTHON` dice otro.
+- **Nunca ofrece este PC.** Solo las pruebas, con un envoltorio que no se reparte (`__fixtures__/local-bridge.py`).
+- **`Java`** se añade en la primera línea del script, y solo si lo usa: así los errores conservan su línea. A los de esa
+  línea se les corrige la columna.
+- **Límites:** 1 MB de texto y 64 KB de binario por mensaje; lo que llega más rápido de lo que Forja lee se descarta, y se
+  dice cuánto.
+- **Un script atascado en un bucle** no deja quitarlo ni cargar otro. Antes de tocarlo se le pregunta algo que Frida
+  contesta siempre; si no responde en 1 s, se interrumpe. Al recargar
+  se avisa con el evento `interrupted`: quizá solo estaba ocupado.
+- **Pruebas de contrato** (`frida-contract.test.ts`): con un Frida de verdad y un proceso normal. Sin Frida se saltan; en
+  CI es obligatorio (`FORJA_FRIDA_REQUIRED=1`, versión fijada en `bridge/requirements-test.txt`).
+
 ## Vista de código (S1-10)
 
 - **Editor:** CodeMirror 6 de solo lectura (`code/`), con el tema sacado de los tokens:

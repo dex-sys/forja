@@ -74,6 +74,15 @@ jobs:
         run: npm run lint
       - name: Types
         run: npm run typecheck
+      # The bridge is tested with a real Frida on a normal process (S5-02): Ubuntu only lets a
+      # program trace its own children.
+      - name: Frida, for its contract tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/frida"
+          "$RUNNER_TEMP/frida/bin/pip" install --quiet --no-deps --only-binary=:all: --require-hashes -r bridge/requirements-test.txt
+          echo "FORJA_FRIDA_PYTHON=$RUNNER_TEMP/frida/bin/python" >> "$GITHUB_ENV"
+          echo "FORJA_FRIDA_REQUIRED=1" >> "$GITHUB_ENV"
+          sudo sysctl -w kernel.yama.ptrace_scope=0
       - name: Tests
         run: npm test
       - name: Build

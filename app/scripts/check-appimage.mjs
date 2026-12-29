@@ -46,6 +46,9 @@ try {
   const found = walk(root);
   const binaries = found.filter((f) => f.file && isElf(join(root, f.path))).map((f) => f.path);
   if (!binaries.includes('forja')) throw new Error(`No app in ${appimage}`);
+  if (!found.some((f) => f.path === 'resources/bridge/forja-frida.py')) {
+    throw new Error(`No Frida bridge in ${appimage}`);
+  }
   const left = unaccounted({
     files: found.map((f) => f.path),
     binaries,
