@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { AnnotationKind, CodeAnnotation } from '@shared/protocol';
-import { carry, isIn, renameTargetOf, usageTargetOf } from './code-model';
+import {
+  anchorOf,
+  carry,
+  isIn,
+  renameTargetOf,
+  revealSpot,
+  staleSpot,
+  usageTargetOf,
+  type CodeSpot,
+} from './code-model';
 
 /** Code with its symbols marked as `{id|name}`; a local's id is told apart by its place. */
 function code(marked: string) {
@@ -43,6 +52,47 @@ describe('carry', () => {
 
   it('falls back to the line and column where there is no symbol', () => {
     expect(carry(old, code('y\nzz = 2;\n'), 0)).toBe(0);
+  });
+});
+
+describe('a place left behind (#196)', () => {
+  const old = code('int {La;->f:I|a};\nvoid {La;->m()V|m}() {\n  {La;->f:I|a} = 1;\n}\n');
+  const next = code(
+    '// was a\nint {La;->f:I|total};\n// was m\nvoid {La;->m()V|run}() {\n  {La;->f:I|total} = 1;\n}\n',
+  );
+  const lineOf = (text: string, at: number) => text.slice(0, at).split('\n').length;
+  const left = (at: number, top: number): CodeSpot => {
+    const anchor = anchorOf(old, at);
+    const topAnchor = anchorOf(old, top);
+    return {
+      at,
+      view: 'java',
+      position: { line: lineOf(old.code, at), column: 1 },
+      top: lineOf(old.code, top),
+      scroll: { line: top, offset: -4, left: 300 },
+      ...(anchor && { anchor }),
+      ...(topAnchor && { topAnchor }),
+    };
+  };
+
+  it('is found by its symbol in the renamed code, and so is the first line in sight', () => {
+    const spot = left(old.code.lastIndexOf('a = 1'), old.code.indexOf('  a = 1'));
+    const there = revealSpot(next, staleSpot(spot) as CodeSpot);
+    expect(there.from).toBe(next.code.lastIndexOf('total = 1'));
+    expect(there.scroll).toEqual({ line: next.code.indexOf('  total = 1'), offset: -4, left: 300 });
+    // The same code: as it was.
+    expect(revealSpot(old, spot)).toEqual({ from: spot.at, scroll: spot.scroll });
+  });
+
+  it('is found by its line and column if its symbol is gone', () => {
+    const spot = left(old.code.lastIndexOf('a = 1'), 0);
+    const other = code('one\ntwo\nthree\n');
+    expect(revealSpot(other, staleSpot(spot) as CodeSpot).from).toBe(other.code.indexOf('three'));
+  });
+
+  it('is not tied to a local named only by where it is written', () => {
+    const local: CodeAnnotation = [4, 5, 'local', 'local:4', false];
+    expect(anchorOf({ code: 'int i;', annotations: [local] }, 5)).toBeNull();
   });
 });
 

@@ -13,14 +13,21 @@ export interface StatusItemProps {
   readonly children: ReactNode;
   /** `status` for an item whose changes should be announced. */
   readonly role?: 'status' | undefined;
+  /** Its text can be of any length: it gives way to the others, and is cut (StatusText). */
+  readonly long?: boolean;
 }
 
-export function StatusItem({ children, role }: StatusItemProps) {
+export function StatusItem({ children, role, long = false }: StatusItemProps) {
   return (
-    <span className={styles.item} role={role}>
+    <span className={cx(styles.item, long && styles.long)} role={role}>
       {children}
     </span>
   );
+}
+
+/** The text of a `long` item. */
+export function StatusText({ children }: { readonly children: ReactNode }) {
+  return <span className={cx(styles.text)}>{children}</span>;
 }
 
 /** An icon-only action as tall as the bar, with its name and keys in a tooltip. */

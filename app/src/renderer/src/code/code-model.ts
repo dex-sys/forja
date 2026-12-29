@@ -187,40 +187,68 @@ export function renameTargetOf(code: string, a: CodeAnnotation): RenameTarget | 
   return { node: nodeId, name: nameOf(code, a), kind };
 }
 
+/** Code and its symbols, sorted by where they start. */
+interface Annotated {
+  readonly code: string;
+  readonly annotations: readonly CodeAnnotation[];
+}
+
 /**
- * Where the caret at `pos` of the old code goes in the new one (S3-01): by the symbol it was in or
- * after, counted from the end, so an added import changes nothing; else the same line and column.
+ * A place by the symbol it is in or after, which finds it again in the code a rename changed
+ * (S3-01, #196): counted from the end, so an added import changes nothing.
  */
-export function carry(
-  old: { readonly code: string; readonly annotations: readonly CodeAnnotation[] },
-  next: { readonly code: string; readonly annotations: readonly CodeAnnotation[] },
-  pos: number,
-): number {
+export interface SymbolAnchor {
+  readonly id: string;
+  /** The times the symbol is written again after this one. */
+  readonly after: number;
+  /** Characters from the symbol's start if the place is in it, else from its end. */
+  readonly delta: number;
+  readonly inside: boolean;
+}
+
+/** The anchor of `pos`, or null with no symbol before it. */
+export function anchorOf({ annotations }: Annotated, pos: number): SymbolAnchor | null {
   let at = -1;
-  for (let lo = 0, hi = old.annotations.length - 1; lo <= hi; ) {
+  for (let lo = 0, hi = annotations.length - 1; lo <= hi; ) {
     const mid = (lo + hi) >> 1;
-    if ((old.annotations[mid]?.[0] ?? 0) <= pos) {
+    if ((annotations[mid]?.[0] ?? 0) <= pos) {
       at = mid;
       lo = mid + 1;
     } else hi = mid - 1;
   }
-  const mine = old.annotations[at];
-  if (mine) {
-    const id = symbolIdOf(mine);
-    let after = 0;
-    for (let i = at + 1; i < old.annotations.length; i++) {
-      const a = old.annotations[i];
-      if (a && symbolIdOf(a) === id) after++;
-    }
-    const same = next.annotations.filter((a) => symbolIdOf(a) === id);
-    const found = same[same.length - 1 - after];
-    if (found) {
-      const [from, to] = mine;
-      const moved =
-        pos <= to ? found[0] + Math.min(pos - from, found[1] - found[0]) : found[1] + (pos - to);
-      return Math.min(moved, next.code.length);
-    }
+  // A local without a rename id is named by its place, which in other code is another's.
+  while (at >= 0 && annotations[at]?.[2] === 'local' && annotations[at]?.[5] === undefined) at--;
+  const mine = annotations[at];
+  if (!mine) return null;
+  const id = symbolIdOf(mine);
+  let after = 0;
+  for (let i = at + 1; i < annotations.length; i++) {
+    const a = annotations[i];
+    if (a && symbolIdOf(a) === id) after++;
   }
+  const [from, to] = mine;
+  const inside = pos <= to;
+  return { id, after, delta: pos - (inside ? from : to), inside };
+}
+
+/** Where an anchor is in `next`, or null if its symbol is not there any more. */
+export function anchoredIn(next: Annotated, anchor: SymbolAnchor): number | null {
+  const same = next.annotations.filter((a) => symbolIdOf(a) === anchor.id);
+  const found = same[same.length - 1 - anchor.after];
+  if (!found) return null;
+  const [from, to] = found;
+  const pos = anchor.inside ? from + Math.min(anchor.delta, to - from) : to + anchor.delta;
+  return Math.min(pos, next.code.length);
+}
+
+/**
+ * Where the caret at `pos` of the old code goes in the new one (S3-01): by its symbol, else the
+ * same line and column.
+ */
+export function carry(old: Annotated, next: Annotated, pos: number): number {
+  const anchor = anchorOf(old, pos);
+  const found = anchor && anchoredIn(next, anchor);
+  if (found !== null) return found;
   let line = 1;
   let start = 0;
   for (let i = old.code.indexOf('\n'); i >= 0 && i < pos; i = old.code.indexOf('\n', i + 1)) {
@@ -299,12 +327,13 @@ export function classIdName(classId: string): string {
 /** Where the code jumps to when it opens: a definition's declaration, or a usage (S2-04). */
 /**
  * How the code was scrolled (S2-03): the first position of the line at the top of the view, and
- * where the caret's top was on that line, in pixels from the view's top (as scrollIntoView takes
- * it; a line cut off at the top gives less than the caret's place in its line).
+ * where that line started, in pixels from the view's top (less than none if it is cut off there).
  */
 export interface ScrollSpot {
   readonly line: number;
   readonly offset: number;
+  /** How far the code was scrolled to the right, in pixels (#196). */
+  readonly left?: number;
 }
 
 /** The two views of a class (S2-09, RF-30): jadx's Java, or the smali of its dex. */
@@ -322,7 +351,13 @@ export interface CodeSpot {
   readonly position?: Position;
   /** The first line in sight, from 1, as the project file keeps it (S3-03). */
   readonly top?: number;
-  /** Read from the project file: `position` says where, and `at` nothing. */
+  /** What `at` and the first line in sight are by, for code that a rename changes (#196). */
+  readonly anchor?: SymbolAnchor;
+  readonly topAnchor?: SymbolAnchor;
+  /**
+   * Of other code than the one shown now, or read from the project file: the anchors say where,
+   * else `position` and `top`, and `at` and `scroll.line` nothing.
+   */
   readonly restored?: boolean;
 }
 
@@ -333,8 +368,8 @@ export interface Position {
 }
 
 /**
- * A place kept in Java whose code is another now (S3-01): found by its line and column, as one
- * read from the project file.
+ * A place kept in Java whose code is another now (S3-01): found by its symbol, else by its line
+ * and column, as one read from the project file.
  */
 export function staleSpot(target: CodeTarget): CodeTarget {
   if (!('at' in target) || !target.position || (target.view ?? 'java') !== 'java') return target;
@@ -351,6 +386,27 @@ export function offsetOf(code: string, { line, column }: Position): number {
   }
   const end = code.indexOf('\n', from);
   return Math.min(from + column - 1, end < 0 ? code.length : end);
+}
+
+/** Where to show a place in the code; a search's is looked for again (S2-07). */
+export function revealSpot(
+  doc: Annotated,
+  spot: CodeSpot,
+): { readonly from: number; readonly scroll: ScrollSpot | undefined } {
+  const { code } = doc;
+  const anchored = (anchor: SymbolAnchor | undefined) =>
+    spot.restored && anchor ? anchoredIn(doc, anchor) : null;
+  const at =
+    anchored(spot.anchor) ??
+    (spot.restored && spot.position ? offsetOf(code, spot.position) : spot.at);
+  const from = spot.expect ? resolvePlace(code, at, spot.expect) : at;
+  if (!spot.restored || spot.top === undefined) return { from, scroll: spot.scroll };
+  const top = anchored(spot.topAnchor);
+  const line =
+    top === null
+      ? offsetOf(code, { line: spot.top, column: 1 })
+      : code.lastIndexOf('\n', top - 1) + 1;
+  return { from, scroll: { offset: 0, ...spot.scroll, line } };
 }
 
 /** A line as a search saw it (UsagePlace): its text without indentation and the match in it. */

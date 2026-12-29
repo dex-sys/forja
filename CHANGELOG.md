@@ -28,6 +28,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - El grafo de flujo de un método con cientos de bloques dentro de un `try` se dibuja al momento, con las líneas a cada
   `catch` juntas; antes podía tardar minutos. Y cerrar la pestaña de un grafo detiene su dibujo, así que ya no hace
   esperar a los demás (#197).
+- Después de renombrar, "Back" y las pestañas vuelven a la misma función, aunque el código se haya movido; antes volvían a
+  la misma línea, que ya era otra cosa. Las líneas largas conservan el desplazamiento lateral, un nombre muy largo ya no
+  ensancha la ventana, la caja de renombrar se cierra si otra clase ocupa su pestaña, y una nota o un marcador lento de
+  encontrar ya no te saca de la clase que has abierto mientras tanto (#196).
 
 ## [0.4.0] - 2026-12-28
 

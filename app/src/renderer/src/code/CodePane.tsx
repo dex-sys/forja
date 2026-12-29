@@ -33,13 +33,12 @@ import {
   definitionOfDeclaration,
   enclosingJava,
   enclosingSmali,
-  offsetOf,
   annotationAt,
   placesOf,
   renameTargetOf,
-  resolvePlace,
+  revealSpot,
+  staleSpot,
   smaliClassPath,
-  type CodeSpot,
   type CodeTarget,
   type ClassSymbol,
   type MethodSymbol,
@@ -204,17 +203,6 @@ function FailureBox({
   );
 }
 
-/** Where to show a place in the code; a search's is looked for again (S2-07). */
-function revealSpot(code: string, spot: CodeSpot) {
-  const at = spot.restored && spot.position ? offsetOf(code, spot.position) : spot.at;
-  const from = spot.expect ? resolvePlace(code, at, spot.expect) : at;
-  const scroll =
-    spot.restored && spot.top !== undefined
-      ? { line: offsetOf(code, { line: spot.top, column: 1 }), offset: 0 }
-      : spot.scroll;
-  return { from, scroll };
-}
-
 /**
  * The code of a class that arrived, ready for the editor, and where to show it: `target`'s
  * declaration when a definition opened it, else the class's own.
@@ -243,7 +231,7 @@ function useDocument(shown: ShownCode | null) {
     if (target && 'at' in target) {
       // A place in the other view means nothing in this one (S2-09): the class instead.
       const same = (target.view ?? 'java') === view;
-      const reveal = same ? revealSpot(result.code, target) : ownReveal;
+      const reveal = same ? revealSpot(result, target) : ownReveal;
       return { node, result, view, names, doc, reveal, missing: null };
     }
     const targetReveal = target && declarationOf(result.annotations, target.nodeId);
@@ -273,7 +261,10 @@ function useFile(shown: ShownCode | null) {
             language: resource.language ?? 'plain',
           }
         : null;
-    const reveal = target && 'at' in target ? revealSpot(resource.code ?? '', target) : null;
+    const reveal =
+      target && 'at' in target
+        ? revealSpot({ code: resource.code ?? '', annotations: resource.annotations }, target)
+        : null;
     return { node, resource, doc, reveal };
   }, [shown]);
 }
@@ -434,6 +425,7 @@ export function CodePane({
   // The text on screen, a class's or a file's: where the user is in it is a place to come back to.
   const text = ready ?? (file?.doc ? { node: file.node, view: 'java' as const } : null);
   const readyRef = useRef(text);
+  const outdatedRef = useRef(code.outdated);
   const onArriveRef = useRef(onArrive);
   const onRefreshedRef = useRef(onRefreshed);
   // What switching views does, as of the latest render (S2-09), for the handle.
@@ -442,6 +434,7 @@ export function CodePane({
   const findRef = useRef<{ open: () => void; step: (dir: -1 | 1) => void }>(undefined);
   useLayoutEffect(() => {
     readyRef.current = text;
+    outdatedRef.current = code.outdated;
     onArriveRef.current = onArrive;
     onRefreshedRef.current = onRefreshed;
   });
@@ -467,7 +460,10 @@ export function CodePane({
       here: () => {
         const spot = editor.current?.spot();
         const on = readyRef.current;
-        return spot && on ? { node: on.node, target: { ...spot, view: on.view } } : null;
+        if (!spot || !on) return null;
+        const target = { ...spot, view: on.view };
+        // The new code is on its way: this place is of the old one (#196).
+        return { node: on.node, target: outdatedRef.current ? staleSpot(target) : target };
       },
       switchView: () => {
         switchRef.current();

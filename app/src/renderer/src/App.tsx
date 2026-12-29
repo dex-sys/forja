@@ -796,7 +796,7 @@ export function App() {
       // From a note or a bookmark to its line: in Java if it is exact there, else in smali.
       // Where the user is once the engine has answered, and another one asked for meanwhile, are
       // of a later render: if either changed, there is nowhere to take them.
-      const place = `${projectKey} ${String(restored)} ${String(active?.id)} ${String(historyHere.index)}/${String(historyHere.visits.length)} ${String(searching)}`;
+      const place = `${projectKey} ${String(restored)} ${String(active?.id)} ${String(historyHere.moves)} ${String(searching)}`;
       landing = { place, go };
       /** The `go` to use for what was asked at `turn`, unless the user is elsewhere by now. */
       const still = (turn: number) => {
@@ -850,7 +850,8 @@ export function App() {
         setBookmarkSaid({ text, of: store.snapshot().edits });
       };
       // Everything that shows a name, when one changes (S3-01).
-      frontScope = `${projectKey} ${String(restored)} ${String(active?.id)} ${String(searching)}`;
+      // The class too: the preview tab takes another one (#196). Not `classId`, which its code tells.
+      frontScope = `${projectKey} ${String(restored)} ${String(active?.id)} ${String(active?.node.id)} ${String(searching)}`;
       renameHandlers = {
         renamed: ({ node, was, now, changed, family }) => {
           const tops = new Set(changed);

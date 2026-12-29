@@ -10,6 +10,7 @@ import { onCodeText } from '../ui/code-text';
 import { useHandOffFocus } from '../ui/useHandOffFocus';
 import {
   codeState,
+  scrollTo,
   findMatchesField,
   setFindMatches,
   symbolAtCaret,
@@ -20,6 +21,7 @@ import {
   type SymbolRequest,
 } from './code-editor';
 import {
+  anchorOf,
   annotationAt,
   carry,
   declarationOf,
@@ -635,7 +637,7 @@ export function CodeView({
     // Read here and not when the new code was asked for: the user has gone on meanwhile.
     const was =
       reveal === 'keep' && old
-        ? { old, selection: current.state.selection.main, scroll: spotOf(current).scroll }
+        ? { old, selection: current.state.selection.main, scroll: spotOf(current, old).scroll }
         : null;
     if (!was) keep.current();
     current.setState(codeState(doc, actions.current));
@@ -643,9 +645,9 @@ export function CodeView({
       const to = (pos: number) => Math.min(carry(was.old, doc, pos), current.state.doc.length);
       current.dispatch({
         selection: { anchor: to(was.selection.anchor), head: to(was.selection.head) },
-        effects: EditorView.scrollIntoView(current.state.doc.lineAt(to(was.scroll.line)).from, {
-          y: 'start',
-          yMargin: was.scroll.offset,
+        effects: scrollTo({
+          ...was.scroll,
+          line: current.state.doc.lineAt(to(was.scroll.line)).from,
         }),
       });
       // The note being written goes with its line.
@@ -668,12 +670,7 @@ export function CodeView({
     current.dispatch({
       selection: { anchor: at },
       effects: scroll
-        ? // The line that was at the top, as far up as it was (scrollIntoView puts the caret's
-          // top at yMargin from the view's top; see spot).
-          EditorView.scrollIntoView(Math.min(scroll.line, length), {
-            y: 'start',
-            yMargin: scroll.offset,
-          })
+        ? scrollTo({ ...scroll, line: Math.min(scroll.line, length) })
         : EditorView.scrollIntoView(at, { y: place ? 'center' : 'start' }),
     });
     applyFind(current, latest.current.find);
@@ -885,7 +882,7 @@ export function CodeView({
         const { from, to } = current.state.selection.main;
         return from !== to && matchAt(findMatches(current.state, spec), from, to) >= 0;
       },
-      spot: () => (view.current ? spotOf(view.current) : null),
+      spot: () => (view.current ? spotOf(view.current, inEditor.current) : null),
     }),
     [],
   );
@@ -1049,21 +1046,25 @@ export function CodeView({
 }
 
 /** Where the caret is and how the code is scrolled (S2-03). */
-function spotOf(current: EditorView) {
+function spotOf(current: EditorView, doc: CodeDocument | null) {
   // The height, in the document, at the top edge of the view.
   const top = current.scrollDOM.getBoundingClientRect().top - current.documentTop;
   const line = current.lineBlockAtHeight(Math.max(0, top));
-  // scrollIntoView places the caret's box, which starts below the line's top (the line is
-  // taller than the text): it is counted in, so the scroll comes back to the pixel.
-  const caretTop = current.coordsAtPos(line.from, 1)?.top;
-  const below = caretTop === undefined ? 0 : caretTop - (current.documentTop + line.top);
   const head = current.state.selection.main.head;
   const at = current.state.doc.lineAt(head);
+  const anchor = doc && anchorOf(doc, head);
+  const topAnchor = doc && anchorOf(doc, line.from);
   return {
     at: head,
     position: { line: at.number, column: head - at.from + 1 },
-    scroll: { line: line.from, offset: Math.min(0, line.top - top) + below },
+    scroll: {
+      line: line.from,
+      offset: line.top - top,
+      left: current.scrollDOM.scrollLeft,
+    },
     top: current.state.doc.lineAt(line.from).number,
+    ...(anchor && { anchor }),
+    ...(topAnchor && { topAnchor }),
   };
 }
 
