@@ -14,7 +14,7 @@ export interface FlowApi {
 
 /** Makes, of the engine's `graph`, what is drawn. */
 export interface FlowDrawer {
-  readonly draw: (graph: string) => Promise<FlowDrawing>;
+  readonly draw: (graph: string, signal: AbortSignal) => Promise<FlowDrawing>;
 }
 
 export interface FlowMethod {
@@ -79,6 +79,8 @@ export class FlowStore {
   /** The request on its way, the newest: what answers an older one is dropped. */
   #asking: number | null = null;
   #run = 0;
+  /** Of the drawing being made: one nobody waits for holds back those of other graphs. */
+  #making = new AbortController();
   /** The caret's place, until a drawing takes it. */
   #spot: FlowSpot | null;
   /** The view that could not be shown: what to try again. */
@@ -138,7 +140,7 @@ export class FlowStore {
         this.#set({ status: 'noCode', error: answer.reason, drawing: null, transform: null });
         return;
       }
-      const drawing = await this.#drawer.draw(answer.graph);
+      const drawing = await this.#drawer.draw(answer.graph, this.#making.signal);
       if (run === this.#run) this.#show(drawing);
     } catch (e) {
       if (run !== this.#run) return;
@@ -234,6 +236,8 @@ export class FlowStore {
   /** Cancels what is on its way. */
   #drop(): void {
     this.#run++;
+    this.#making.abort();
+    this.#making = new AbortController();
     if (this.#asking !== null) void this.#api.cancel(this.#asking);
     this.#asking = null;
   }

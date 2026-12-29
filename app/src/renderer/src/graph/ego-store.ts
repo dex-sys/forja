@@ -20,7 +20,7 @@ export interface EgoApi {
 }
 
 export interface EgoDrawer {
-  readonly draw: (input: EgoInput) => Promise<EgoDrawing>;
+  readonly draw: (input: EgoInput, signal: AbortSignal) => Promise<EgoDrawing>;
 }
 
 export interface EgoMethod {
@@ -88,6 +88,8 @@ export class EgoStore {
   #failed = false;
   #run = 0;
   #drawing = 0;
+  /** Of the drawing being made, if there is one: it holds back those of other graphs. */
+  #making: AbortController | null = null;
   #state: EgoSnapshot = {
     status: 'loading',
     error: null,
@@ -292,8 +294,19 @@ export class EgoStore {
     to?: { readonly selected: string | null; readonly reveal: boolean },
   ): Promise<void> {
     const drawn = ++this.#drawing;
-    const drawing = await this.#drawer.draw(this.#input());
-    // A later change has its own drawing.
+    this.#making?.abort();
+    const making = new AbortController();
+    this.#making = making;
+    let drawing: EgoDrawing;
+    try {
+      drawing = await this.#drawer.draw(this.#input(), making.signal);
+    } catch (e) {
+      // A later change has its own drawing, and may have stopped this one.
+      if (drawn !== this.#drawing) return;
+      throw e;
+    } finally {
+      if (this.#making === making) this.#making = null;
+    }
     if (drawn !== this.#drawing) return;
     const { drawing: before, transform, selected } = this.#state;
     const at = (id: string | null) => {
@@ -432,6 +445,8 @@ export class EgoStore {
   #drop(): void {
     this.#run++;
     this.#queue = [];
+    this.#making?.abort();
+    this.#making = null;
     this.#cancel();
   }
 
@@ -443,7 +458,7 @@ export class EgoStore {
 
   /** Its tab closed, or its project went: what is drawn stays, for the history to bring back. */
   close(): void {
-    const waiting = this.#state.status === 'loading';
+    const waiting = this.#state.status === 'loading' || this.#making !== null;
     this.#drop();
     if (waiting) this.#fail(null);
   }

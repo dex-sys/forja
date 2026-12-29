@@ -25,6 +25,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   interfaz propia que amplía una de Android o de Java: sale la de verdad, y esa llamada aparece entre las suyas (#194).
 - Abrir otro APK ya no se queda en "Reading the file" si una clase del anterior no termina de decompilarse, y Esc cancela
   un renombrado que está esperando a una clase así (#195).
+- El grafo de flujo de un método con cientos de bloques dentro de un `try` se dibuja al momento, con las líneas a cada
+  `catch` juntas; antes podía tardar minutos. Y cerrar la pestaña de un grafo detiene su dibujo, así que ya no hace
+  esperar a los demás (#197).
 
 ## [0.4.0] - 2026-12-28
 

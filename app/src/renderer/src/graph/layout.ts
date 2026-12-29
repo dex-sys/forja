@@ -52,12 +52,15 @@ export interface Slot {
 
 /** The height a line needs to go between two boxes. */
 const LANE = 12;
+/** Gaps to order and place. With more, the edges of one node share theirs (#197). */
+const MAX_GAPS = 20_000;
 const SWEEPS = 12;
 
 export function layoutGraph(
   nodes: readonly LayoutNode[],
   edges: readonly LayoutEdge[],
   { columnGap, rowGap }: LayoutOptions,
+  maxGaps = MAX_GAPS,
 ): Layout {
   if (nodes.length === 0) return { nodes: [], edges: [], width: 0, height: 0 };
   const columns = new Map<number, Slot[]>();
@@ -83,6 +86,8 @@ export function layoutGraph(
   // Each edge, as the slots it goes through from left to right. The two ways between a pair of
   // nodes, and the arguments of one call, share their gaps.
   const lanes = new Map<string, Slot[]>();
+  const gapFor = sharedGaps(slots, edges, index, maxGaps, (c) => add(slot(-1, c, 0, LANE)));
+  const linked = new Map<Slot, Set<Slot>>(); // edges that share gaps go the same way once
   const paths = edges.map((e) => {
     const a = slots[index.get(e.from) ?? -1];
     const b = slots[index.get(e.to) ?? -1];
@@ -94,11 +99,14 @@ export function layoutGraph(
     let path = lanes.get(key);
     if (!path) {
       path = [left];
-      for (let c = left.column + 1; c < right.column; c++) path.push(add(slot(-1, c, 0, LANE)));
+      for (let c = left.column + 1; c < right.column; c++) path.push(gapFor(left, right, c));
       path.push(right);
       for (let i = 1; i < path.length; i++) {
         const [one, next] = [path[i - 1], path[i]];
         if (!one || !next) continue;
+        const to = linked.get(one) ?? new Set();
+        if (to.has(next)) continue;
+        linked.set(one, to.add(next));
         one.after.push(next);
         next.before.push(one);
       }
@@ -149,6 +157,44 @@ export function layoutGraph(
     }),
     width: round(x - columnGap),
     height: round(bottom - top),
+  };
+}
+
+/**
+ * What gives the gap of a column to the edge from `left` to `right`: its own, or, if there would be
+ * more than `most`, that of all the edges of whichever of the two has more of them.
+ */
+function sharedGaps(
+  slots: readonly Slot[],
+  edges: readonly LayoutEdge[],
+  index: ReadonlyMap<string, number>,
+  most: number,
+  gap: (column: number) => Slot,
+): (left: Slot, right: Slot, column: number) => Slot {
+  const load = new Map<Slot, number>();
+  const seen = new Set<string>();
+  let total = 0;
+  for (const e of edges) {
+    const [a, b] = [index.get(e.from) ?? -1, index.get(e.to) ?? -1];
+    const [one, other] = [slots[a], slots[b]];
+    if (!one || !other) continue;
+    const key = `${String(Math.min(a, b))} ${String(Math.max(a, b))}`;
+    const gaps = Math.abs(one.column - other.column) - 1;
+    if (gaps <= 0 || seen.has(key)) continue;
+    seen.add(key);
+    total += gaps;
+    for (const s of [one, other]) load.set(s, (load.get(s) ?? 0) + gaps);
+  }
+  if (total <= most) return (_left, _right, column) => gap(column);
+  const shared = new Map<string, Slot>();
+  return (left, right, column) => {
+    // Its own beside each of its ends: its label goes there, on no other edge's.
+    if (column === left.column + 1 || column === right.column - 1) return gap(column);
+    const byRight = (load.get(right) ?? 0) >= (load.get(left) ?? 0);
+    const key = `${String((byRight ? right : left).node)} ${String(byRight)} ${String(column)}`;
+    let made = shared.get(key);
+    if (!made) shared.set(key, (made = gap(column)));
+    return made;
   };
 }
 
