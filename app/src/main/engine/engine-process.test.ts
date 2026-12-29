@@ -122,8 +122,12 @@ describe('EngineProcess', () => {
     it('goes too when it crashes, dies as it starts or cannot be launched', async () => {
       const crash = withFolder(process.execPath);
       await crash.e.start();
+      const crashed = nextStatus(crash.e, 'crashed');
       await crash.e.request('test/crash').catch(() => undefined);
-      await expect.poll(() => existsSync(crash.tempDir)).toBe(false);
+      await crashed;
+      // Quitting right after waits for it.
+      await crash.e.stop();
+      expect(existsSync(crash.tempDir)).toBe(false);
       const dead = withFolder(process.execPath, '--die-on-start');
       await dead.e.start();
       await expect.poll(() => existsSync(dead.tempDir)).toBe(false);

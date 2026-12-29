@@ -242,6 +242,12 @@ export class ProjectWork {
     if (this.#current?.session === session) this.#cancelNow();
   }
 
+  /** The window's process ended: whoever asked for a rename is gone. Resolves once none is under way. */
+  async windowLost(): Promise<void> {
+    this.#cancelNow();
+    await this.#renamed();
+  }
+
   #cancelNow(): void {
     this.#renameNow?.abort();
   }

@@ -247,6 +247,49 @@ test('the window killed: Forja offers to reload it, and the project is still the
   expect(await engineOf(app)).toBe(engine);
 });
 
+test('the window killed, Quit and then Cancel: it is offered again (#200)', async ({ launch }) => {
+  const { app, page } = await launch();
+  await projectOpen(page);
+  await openFromFilter(page, 'Greeter', id('Greeter'));
+  await caretIn(code(page, 'Greeter.java'), 'concat');
+  await page.keyboard.press(';');
+  await page.keyboard.type('not saved');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1500);
+  await app.evaluate(({ app: main, dialog, BrowserWindow }) => {
+    const asked: string[] = [];
+    Object.assign(globalThis, { asked });
+    // Quit, as long as it cannot be saved; then Reload.
+    dialog.showMessageBox = ((_window: unknown, { message }: { message: string }) => {
+      asked.push(message);
+      const response = asked.length === 1 ? 1 : message.startsWith('The window') ? 0 : 1;
+      return Promise.resolve({ response, checkboxChecked: false });
+    }) as typeof dialog.showMessageBox;
+    // Its folder is a file by now.
+    const fs = process.getBuiltinModule('node:fs');
+    const folder = `${main.getPath('userData')}/projects`;
+    fs.rmSync(folder, { recursive: true, force: true });
+    fs.writeFileSync(folder, '');
+    BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer();
+  });
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked), {
+      timeout: 20_000,
+    })
+    .toEqual([
+      'The window stopped working',
+      'The project could not be saved',
+      'The window stopped working',
+    ]);
+  await expect
+    .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.isCrashed()))
+    .toBe(false);
+  // "Quit anyway", for the test to end.
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () => Promise.resolve({ response: 0, checkboxChecked: false });
+  });
+});
+
 test('the same APK opened again after a crash: tables and search do not say it is stopped (#200)', async ({
   launch,
 }) => {
