@@ -1,0 +1,236 @@
+// The folder beside a project (ADR-0009): `p.forja/` for `p.forja.json`, with its scripts as normal
+// files. The project may come from someone else, so nothing here follows a link nor leaves it.
+import { constants } from 'node:fs';
+import * as fs from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+import { isScriptFile, MAX_SCRIPT_BYTES, scriptKey, type Script } from '@shared/project-file';
+import { stampOf, temporaryName, writeAtomic, type Stamp } from './atomic-write';
+
+export type ScriptProblem = 'missing' | 'link' | 'tooLarge' | 'notText' | 'unreadable';
+
+export type ScriptRead =
+  | { readonly text: string; readonly stamp: Stamp }
+  | { readonly problem: ScriptProblem };
+
+export const GITIGNORE = `# What a session says may have passwords in it, and a patched APK can be made again.
+sessions/
+patched/
+`;
+/** Who may read what is made: in the profile, only the user. */
+export interface Modes {
+  readonly folder: number;
+  readonly file: number;
+}
+
+export const folderOf = (projectPath: string): string => resolve(projectPath).replace(/\.json$/i, '');
+const scriptsIn = (folder: string) => join(folder, 'scripts');
+
+const codeOf = (e: unknown) => (e instanceof Error && 'code' in e ? String(e.code) : '');
+export const exists = (path: string): Promise<boolean> =>
+  fs.lstat(path).then(
+    () => true,
+    () => false,
+  );
+
+/** What is wrong with the folder, or with that of its scripts; null if they can be used. */
+async function folderProblem(folder: string): Promise<ScriptProblem | null> {
+  for (const path of [folder, scriptsIn(folder)]) {
+    try {
+      const info = await fs.lstat(path);
+      if (info.isSymbolicLink()) return 'link';
+      if (!info.isDirectory()) return 'missing';
+    } catch (e) {
+      return codeOf(e) === 'ENOENT' ? 'missing' : 'unreadable';
+    }
+  }
+  return null;
+}
+
+export async function readScript(folder: string, file: string): Promise<ScriptRead> {
+  const wrong = isScriptFile(file) ? await folderProblem(folder) : 'unreadable';
+  if (wrong) return { problem: wrong };
+  let handle;
+  try {
+    // A link is not followed, and a pipe does not wait for anybody.
+    const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = constants;
+    handle = await fs.open(join(scriptsIn(folder), file), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    const info = await handle.stat();
+    if (!info.isFile()) return { problem: 'unreadable' };
+    if (info.size > MAX_SCRIPT_BYTES) return { problem: 'tooLarge' };
+    const bytes = await handle.readFile();
+    if (bytes.length > MAX_SCRIPT_BYTES) return { problem: 'tooLarge' };
+    // Fatal, and with its mark if it has one: what is written back is what there was.
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    return { text, stamp: stampOf(info) };
+  } catch (e) {
+    if (e instanceof TypeError) return { problem: 'notText' };
+    const code = codeOf(e);
+    if (code === 'ELOOP') return { problem: 'link' };
+    return { problem: code === 'ENOENT' ? 'missing' : 'unreadable' };
+  } finally {
+    await handle?.close();
+  }
+}
+
+class NotAFolder extends Error {
+  readonly code = 'ENOTDIR';
+}
+
+async function makeFolder(folder: string, modes: Modes): Promise<void> {
+  for (const path of [folder, scriptsIn(folder)]) {
+    await fs.mkdir(path, { mode: modes.folder }).catch((e: unknown) => {
+      if (codeOf(e) !== 'EEXIST') throw e;
+    });
+  }
+  if (await folderProblem(folder)) throw new NotAFolder(`${basename(folder)} is not a folder`);
+  await fs
+    .writeFile(join(folder, '.gitignore'), GITIGNORE, { flag: 'wx', mode: modes.file })
+    .catch((e: unknown) => {
+      if (codeOf(e) !== 'EEXIST') throw e; // the user's own stays
+    });
+}
+
+/**
+ * A new script, called `file` or, if there is one or `taken` has it, `file-2`…: nothing that is
+ * there is written over, whether the project knows it or not.
+ */
+export async function createScript(
+  folder: string,
+  file: string,
+  text: string,
+  taken: readonly Script[],
+  modes: Modes,
+): Promise<{ readonly file: string; readonly stamp: Stamp }> {
+  await makeFolder(folder, modes);
+  const names = new Set(taken.map((s) => scriptKey(s.file)));
+  const stem = file.slice(0, -'.js'.length);
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? file : `${stem}-${String(n)}.js`;
+    if (names.has(scriptKey(name))) continue;
+    const path = join(scriptsIn(folder), name);
+    try {
+      // Takes the name; the text goes in whole or not at all.
+      await fs.writeFile(path, '', { flag: 'wx', mode: modes.file });
+    } catch (e) {
+      if (codeOf(e) === 'EEXIST') continue;
+      throw e;
+    }
+    try {
+      return { file: name, stamp: await writeAtomic(path, text) };
+    } catch (e) {
+      await fs.rm(path, { force: true }).catch(() => undefined);
+      throw e;
+    }
+  }
+}
+
+/** Writes a script that is there, if it is as it was when `stamp` was taken. */
+export async function writeScript(
+  folder: string,
+  file: string,
+  text: string,
+  stamp: Stamp,
+): Promise<Stamp | 'changed'> {
+  if (!isScriptFile(file) || (await folderProblem(folder))) return 'changed';
+  const path = join(scriptsIn(folder), file);
+  const info = await fs.lstat(path).catch(() => null);
+  if (!info?.isFile() || info.mtimeMs !== stamp.mtimeMs || info.size !== stamp.size) return 'changed';
+  return writeAtomic(path, text);
+}
+
+export async function removeScript(folder: string, file: string): Promise<void> {
+  if (isScriptFile(file) && !(await folderProblem(folder))) {
+    await fs.rm(join(scriptsIn(folder), file), { force: true });
+  }
+}
+
+/**
+ * The scripts that can be read, in a new folder beside where they are to go: whoever asks gives it
+ * its name once everything is in it. Null if there were none.
+ */
+export async function copyScripts(
+  from: string,
+  beside: string,
+  scripts: readonly Script[],
+  modes: Modes,
+): Promise<string | null> {
+  const folder = join(beside, temporaryName());
+  let copied = 0;
+  try {
+    for (const { file } of scripts) {
+      const read = await readScript(from, file);
+      if ('problem' in read) continue;
+      if (copied++ === 0) await makeFolder(folder, modes);
+      await fs.writeFile(join(scriptsIn(folder), file), read.text, {
+        flag: 'wx',
+        mode: modes.file,
+        flush: true,
+      });
+    }
+    return copied > 0 ? folder : null;
+  } catch (e) {
+    await fs.rm(folder, { recursive: true, force: true }).catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Removes from `folder` the scripts that `copy` has the same; what else there is stays. */
+export async function removeCopied(
+  folder: string,
+  copy: string,
+  scripts: readonly Script[],
+): Promise<void> {
+  if (await folderProblem(folder)) return;
+  for (const { file } of scripts) {
+    const [there, here] = await Promise.all([readScript(copy, file), readScript(folder, file)]);
+    if ('text' in there && 'text' in here && there.text === here.text) await removeScript(folder, file);
+  }
+  const ignore = join(folder, '.gitignore');
+  if ((await fs.readFile(ignore, 'utf8').catch(() => '')) === GITIGNORE) await fs.rm(ignore);
+  // Only if they are empty.
+  await fs.rmdir(scriptsIn(folder)).catch(() => undefined);
+  await fs.rmdir(folder).catch(() => undefined);
+}
+
+const PROBLEMS: Record<Exclude<ScriptProblem, 'missing'>, string> = {
+  link: 'it is a link',
+  tooLarge: 'it is larger than 1 MB',
+  notText: 'it is not UTF-8',
+  unreadable: 'it cannot be read',
+};
+const NAMED = 5;
+
+const named = (names: readonly string[]) =>
+  names.length <= NAMED
+    ? names.join(', ')
+    : `${names.slice(0, NAMED).join(', ')} and ${String(names.length - NAMED)} more`;
+
+/** What to tell of the scripts of a project as it opens; undefined if they are all there. */
+export async function scriptsNotice(
+  projectPath: string,
+  { scripts, unread }: { readonly scripts: readonly Script[]; readonly unread: number },
+): Promise<string | undefined> {
+  const folder = folderOf(projectPath);
+  const missing: string[] = [];
+  const wrong: string[] = [];
+  for (const { file } of scripts) {
+    const read = await readScript(folder, file);
+    if (!('problem' in read)) continue;
+    if (read.problem === 'missing') missing.push(file);
+    else wrong.push(`${file} (${PROBLEMS[read.problem]})`);
+  }
+  const said: string[] = [];
+  if (missing.length) {
+    const what = missing.length === 1 ? '1 script is' : `${String(missing.length)} scripts are`;
+    said.push(`${what} not in the folder ${basename(folder)}, beside the project: ${named(missing)}.`);
+  }
+  if (wrong.length) {
+    const what = wrong.length === 1 ? '1 script' : `${String(wrong.length)} scripts`;
+    said.push(`${what} cannot be used: ${named(wrong)}.`);
+  }
+  if (unread) {
+    const what = unread === 1 ? '1 entry' : `${String(unread)} entries`;
+    said.push(`${what} of its list of scripts cannot be used.`);
+  }
+  return said.length ? said.join(' ') : undefined;
+}

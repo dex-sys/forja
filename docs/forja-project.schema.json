@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Forja project (.forja.json), format 1",
-  "description": "ADR-0004. Fields not listed are allowed and are kept when Forja writes the file again. Keys named __proto__, constructor or prototype are refused, and the file may be 20 MB at most.",
+  "title": "Forja project (.forja.json), formats 1 and 2",
+  "description": "ADR-0004 and ADR-0009. Format 2 is the same with something in `frida`; without it, format 1 is written. Fields not listed are allowed and are kept when Forja writes the file again. Keys named __proto__, constructor or prototype are refused, and the file may be 20 MB at most.",
   "type": "object",
   "required": [
     "format",
@@ -18,7 +18,10 @@
       "const": "forja-project"
     },
     "formatVersion": {
-      "const": 1
+      "enum": [
+        1,
+        2
+      ]
     },
     "createdWith": {
       "type": "object",
@@ -114,6 +117,25 @@
           },
           {}
         ]
+      }
+    },
+    "frida": {
+      "type": "object",
+      "description": "Only in format 2. The files are in the folder beside the project: `scripts/` for the scripts.",
+      "properties": {
+        "scripts": {
+          "type": "array",
+          "maxItems": 1500,
+          "description": "Each entry is a script (definitions/script); Forja reads the first 500. One that is not is told, and written back as it was.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/script"
+              },
+              {}
+            ]
+          }
+        }
       }
     },
     "ui": {
@@ -346,6 +368,37 @@
           "maxLength": 200,
           "pattern": "^[^\\u0000]*$",
           "description": "Given by the user; absent for none."
+        },
+        "createdAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?Z$"
+        }
+      }
+    },
+    "script": {
+      "type": "object",
+      "required": [
+        "id",
+        "file",
+        "enabled",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\u0000]*$",
+          "description": "A UUID in what Forja writes."
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u0020./\\\\:*?\"<>|][^\\u0000-\\u001f/\\\\:*?\"<>|]*\\.js$",
+          "description": "A name, with no folder. No two that differ only in upper and lower case."
+        },
+        "enabled": {
+          "type": "boolean"
         },
         "createdAt": {
           "type": "string",

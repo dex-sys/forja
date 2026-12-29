@@ -15,8 +15,10 @@ import {
   type ProjectFile,
   type ProjectInput,
   type Refusal,
+  type Script,
 } from '@shared/project-file';
 import { isTemporaryName, stampOf, writeAtomic, type Stamp } from './atomic-write';
+import { copyScripts, exists, folderOf, removeCopied, type Modes } from './script-files';
 
 export const LINK_FORMAT = 'forja-link';
 /** Automatic projects with nothing of the user's that are kept. */
@@ -140,7 +142,11 @@ export function inputPathFor(projectPath: string, apkPath: string): string {
 }
 
 const hasUserWork = (file: ProjectFile) =>
-  file.renames.length + file.notes.length + file.bookmarks.length > 0;
+  file.renames.length + file.notes.length + file.bookmarks.length > 0 || file.frida !== undefined;
+
+async function moveIfThere(from: string, to: string): Promise<void> {
+  if (await exists(from)) await fs.rename(from, to);
+}
 
 export class ProjectFiles {
   readonly dir: string;
@@ -158,14 +164,72 @@ export class ProjectFiles {
     return dirname(resolve(path)) === resolve(this.dir);
   }
 
-  /** `name`, or `name.2`… if that is taken: nothing put aside is ever written over. */
+  /**
+   * `name`, or `name.2`… if that is taken: nothing put aside is ever written over. The folder of
+   * the project goes with it, called the same.
+   */
   async #putAside(path: string, suffix: string): Promise<string> {
-    let to = `${path}.${suffix}`;
-    for (let n = 2; await fs.lstat(to).then(() => true, () => false); n++) {
-      to = `${path}.${suffix}.${String(n)}`;
+    const folder = folderOf(path);
+    let end = `.${suffix}`;
+    for (let n = 2; (await exists(path + end)) || (await exists(folder + end)); n++) {
+      end = `.${suffix}.${String(n)}`;
     }
-    await fs.rename(path, to);
-    return basename(to);
+    await moveIfThere(path, path + end);
+    await moveIfThere(folder, folder + end);
+    return basename(path + end);
+  }
+
+  /** Who may read what is made beside the project at `path`. */
+  modesFor(path: string): Modes {
+    return this.isOwn(path) ? { folder: 0o700, file: 0o600 } : { folder: 0o777, file: 0o666 };
+  }
+
+  /**
+   * Leaves the scripts of the project at `from` where one at `to` has them. If another project has
+   * a folder there, both are put aside. Gives how to leave everything as it was, for when the
+   * project itself cannot be written.
+   */
+  async takeScripts(
+    from: string,
+    to: string,
+    scripts: readonly Script[],
+  ): Promise<() => Promise<void>> {
+    const nothing = () => Promise.resolve();
+    if (resolve(from) === resolve(to)) return nothing;
+    const folder = folderOf(to);
+    if (this.isOwn(to)) await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
+    const made = await copyScripts(folderOf(from), dirname(folder), scripts, this.modesFor(to));
+    let aside: string | undefined;
+    const back = async () => {
+      if (aside === undefined) return;
+      await moveIfThere(to + aside, to);
+      await moveIfThere(folder + aside, folder);
+    };
+    try {
+      // One without a project is only in the way of the scripts.
+      if ((await exists(folder)) && (made !== null || (await exists(to)))) {
+        aside = (await this.#putAside(to, 'kept')).slice(basename(to).length);
+      }
+      if (made) await fs.rename(made, folder);
+    } catch (e) {
+      if (made) await fs.rm(made, { recursive: true, force: true }).catch(() => undefined);
+      await back();
+      throw e;
+    }
+    return async () => {
+      if (made) await fs.rm(folder, { recursive: true, force: true });
+      await back();
+    };
+  }
+
+  /** The project of the profile at `from` is at `to` now: its folder goes, or is put aside. */
+  async leaveScripts(from: string, to: string, scripts: readonly Script[]): Promise<void> {
+    const folder = folderOf(from);
+    await removeCopied(folder, folderOf(to), scripts);
+    if (!(await exists(folder))) return;
+    let kept = `${folder}.kept`;
+    for (let n = 2; await exists(kept); n++) kept = `${folder}.kept.${String(n)}`;
+    await fs.rename(folder, kept);
   }
 
   /** The work of `apk`: of its project in the profile, or of the one that one points to. */
@@ -290,14 +354,16 @@ export class ProjectFiles {
     const names = await fs.readdir(this.dir).catch(() => []);
     const unused: { path: string; used: number }[] = [];
     for (const name of names) {
-      if (isTemporaryName(name)) await fs.rm(join(this.dir, name), { force: true });
+      if (isTemporaryName(name)) await fs.rm(join(this.dir, name), { recursive: true, force: true });
       if (!name.endsWith(PROJECT_SUFFIX)) continue;
       const path = join(this.dir, name);
       const info = await fs.lstat(path).catch(() => null);
       if (!info?.isFile()) continue;
       const found = await read(path);
       if (found.kind !== 'project' || !('file' in found.parsed)) continue;
-      if (!hasUserWork(found.parsed.file)) unused.push({ path, used: info.mtimeMs });
+      // A folder beside it is work too, whatever the project says.
+      if (hasUserWork(found.parsed.file) || (await exists(folderOf(path)))) continue;
+      unused.push({ path, used: info.mtimeMs });
     }
     unused.sort((a, b) => b.used - a.used);
     for (const { path } of unused.slice(KEPT_UNUSED)) await fs.rm(path, { force: true });

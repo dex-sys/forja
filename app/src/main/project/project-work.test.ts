@@ -1,5 +1,5 @@
 import { ErrorCodes, Methods, type NodeDescribeParams, type RenamesSetParams } from '@shared/protocol';
-import { chmod, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -1366,6 +1366,177 @@ describe('ProjectWork', () => {
       t.dialogs.confirmChanged.mockResolvedValue(true);
       await t.work.recover();
       expect((await session(t.work)).ui).toEqual(ui(4));
+    });
+  });
+
+  describe('with scripts', () => {
+    const folder = (path: string) => path.replace(/\.json$/, '');
+    const scriptAt = (path: string, file: string) =>
+      readFile(join(folder(path), 'scripts', file), 'utf8');
+    const add = async (work: ProjectWork, file: string, text = file) => {
+      const answer = await work.addScript((await session(work)).session, file, text);
+      if (!answer || !('script' in answer)) throw new Error(JSON.stringify(answer));
+      return answer;
+    };
+    const there = (path: string) => stat(path).then(() => true, () => false);
+    const listed = (file: ProjectFile) =>
+      (file.frida?.scripts ?? []).map((s) => (s as { file: string }).file);
+
+    it('writes format 2 with the first one, and nothing just by opening', async () => {
+      const { work } = setup();
+      const path = await saved();
+      const before = await readFile(path, 'utf8');
+      await work.openPath(path);
+      await session(work);
+      await work.settle('Quit anyway');
+      expect(await readFile(path, 'utf8')).toBe(before);
+      await add(work, 'login.js', 'send(1);\n');
+      await work.settle('Quit anyway');
+      const after = await onDisk(path);
+      expect(after.formatVersion).toBe(2);
+      expect(listed(after)).toEqual(['login.js']);
+      expect(await scriptAt(path, 'login.js')).toBe('send(1);\n');
+      expect(await work.scripts((await session(work)).session)).toMatchObject([
+        { file: 'login.js', enabled: true, text: 'send(1);\n' },
+      ]);
+    });
+
+    it('keeps those of an APK in the profile only for the user', async () => {
+      const { work } = setup();
+      await work.openPath(apk);
+      await add(work, 'a.js');
+      const at = folder(auto());
+      expect((await stat(at)).mode & 0o777).toBe(0o700);
+      expect((await stat(join(at, 'scripts', 'a.js'))).mode & 0o777).toBe(0o600);
+    });
+
+    it('refuses what is not a script, and says why', async () => {
+      const { work } = setup();
+      await work.openPath(await saved());
+      const { session: now } = await session(work);
+      expect(await work.addScript(now, '../a.js', '')).toEqual({ refused: 'name' });
+      expect(await work.addScript(now, 'a.js', 'ñ'.repeat(600_000))).toEqual({ refused: 'tooLarge' });
+      expect(await work.addScript(now + 1, 'a.js', '')).toBeNull();
+      expect(await there(join(dir, 'p.forja'))).toBe(false);
+      await writeFile(join(dir, 'p.forja'), 'a file of the user');
+      expect(await work.addScript(now, 'a.js', '')).toMatchObject({ refused: 'failed' });
+      expect(await readFile(join(dir, 'p.forja'), 'utf8')).toBe('a file of the user');
+    });
+
+    it('writes one that is there, unless another program did', async () => {
+      const { work } = setup();
+      const path = await saved();
+      await work.openPath(path);
+      const { script, stamp } = await add(work, 'a.js');
+      const { session: now } = await session(work);
+      expect(await work.writeScript(now, script.id, 'two', stamp)).toMatchObject({ script });
+      expect(await scriptAt(path, 'a.js')).toBe('two');
+      expect(await work.writeScript(now, script.id, 'three', stamp)).toEqual({ refused: 'changed' });
+      expect(await scriptAt(path, 'a.js')).toBe('two');
+    });
+
+    it('takes them along with "Save as", and leaves none in the profile', async () => {
+      const { work, dialogs } = setup();
+      await work.openPath(apk);
+      await add(work, 'a.js');
+      await add(work, 'b.js');
+      const first = join(dir, 're', 'one.forja.json');
+      await mkdir(dirname(first));
+      dialogs.saveAs.mockResolvedValue(first);
+      await work.saveAs();
+      expect(listed(await onDisk(first))).toEqual(['a.js', 'b.js']);
+      expect(await scriptAt(first, 'b.js')).toBe('b.js');
+      expect(await there(folder(auto()))).toBe(false);
+      // From one place to another, the first stays as it was.
+      const second = join(dir, 'two.forja.json');
+      dialogs.saveAs.mockResolvedValue(second);
+      await work.saveAs();
+      await add(work, 'c.js');
+      await work.settle('Quit anyway');
+      expect(await scriptAt(second, 'c.js')).toBe('c.js');
+      expect(await scriptAt(first, 'a.js')).toBe('a.js');
+      expect(listed(await onDisk(first))).toEqual(['a.js', 'b.js']);
+      expect(await there(join(folder(first), 'scripts', 'c.js'))).toBe(false);
+      expect(told(work)).toBe('');
+      // Onto itself nothing moves.
+      await work.saveAs();
+      expect(await scriptAt(second, 'c.js')).toBe('c.js');
+      expect(await there(`${second}.kept`)).toBe(false);
+    });
+
+    it('keeps in the profile what "Save as" does not take', async () => {
+      const { work, dialogs } = setup();
+      await work.openPath(apk);
+      await add(work, 'a.js');
+      await mkdir(join(folder(auto()), 'sessions'));
+      await writeFile(join(folder(auto()), 'sessions', 's.jsonl'), 'said');
+      dialogs.saveAs.mockResolvedValue(join(dir, 'one.forja.json'));
+      await work.saveAs();
+      expect(await readFile(join(`${folder(auto())}.kept`, 'sessions', 's.jsonl'), 'utf8')).toBe('said');
+    });
+
+    it('puts aside, with its folder, the project that "Save as" writes over', async () => {
+      const { work, dialogs } = setup();
+      const other = await saved({ notes: [{}] }, join(dir, 'other.forja.json'));
+      const before = await readFile(other, 'utf8');
+      await mkdir(join(folder(other), 'scripts'), { recursive: true });
+      await writeFile(join(folder(other), 'scripts', 'a.js'), 'theirs');
+      const path = await saved();
+      await work.openPath(path);
+      await add(work, 'a.js', 'mine');
+      dialogs.saveAs.mockResolvedValue(other);
+      await work.saveAs();
+      expect(await scriptAt(other, 'a.js')).toBe('mine');
+      expect(await readFile(`${other}.kept`, 'utf8')).toBe(before);
+      expect(await readFile(join(`${folder(other)}.kept`, 'scripts', 'a.js'), 'utf8')).toBe('theirs');
+    });
+
+    it('leaves everything as it was if "Save as" cannot write', async () => {
+      const { files: store } = setup();
+      const other = await saved({ notes: [{}] }, join(dir, 'other.forja.json'));
+      await mkdir(join(folder(other), 'scripts'), { recursive: true });
+      await writeFile(join(folder(other), 'scripts', 'a.js'), 'theirs');
+      const path = await saved();
+      await mkdir(join(folder(path), 'scripts'), { recursive: true });
+      await writeFile(join(folder(path), 'scripts', 'a.js'), 'mine');
+      const createdAt = '2026-12-29T10:00:00.000Z';
+      const before = (await readdir(dir)).sort();
+      const undo = await store.takeScripts(path, other, [
+        { id: 'a', file: 'a.js', enabled: true, createdAt },
+      ]);
+      expect(await scriptAt(other, 'a.js')).toBe('mine');
+      await undo();
+      expect(await scriptAt(other, 'a.js')).toBe('theirs');
+      expect((await readdir(dir)).sort()).toEqual(before);
+    });
+
+    it('says which are not there, and keeps them in the project', async () => {
+      const createdAt = '2026-12-29T10:00:00.000Z';
+      const scripts = ['a.js', 'b.js'].map((file) => ({ id: file, file, enabled: true, createdAt }));
+      const { work, dialogs } = setup();
+      const path = await saved({ frida: { scripts } });
+      await work.openPath(path);
+      await session(work);
+      expect(told(work)).toBe('2 scripts are not in the folder p.forja, beside the project: a.js, b.js.');
+      // A new one does not take the name of one that may come back.
+      expect((await add(work, 'a.js')).script.file).toBe('a-2.js');
+      await work.settle('Quit anyway');
+      expect(listed(await onDisk(path))).toEqual(['a.js', 'b.js', 'a-2.js']);
+      dialogs.saveAs.mockResolvedValue(join(dir, 'q.forja.json'));
+      await work.saveAs();
+      expect(told(work)).toContain('not in the folder q.forja,');
+    });
+
+    it('goes on with another version of the APK with them', async () => {
+      const t = setup();
+      await t.work.openPath(apk);
+      await add(t.work, 'a.js');
+      await writeFile(apk, 'changed');
+      t.dialogs.confirmChanged.mockResolvedValue(true);
+      await t.work.reopen();
+      const { session: now } = await session(t.work);
+      expect(await t.work.scripts(now)).toMatchObject([{ file: 'a.js', text: 'a.js' }]);
+      expect(told(t.work)).toBe('');
     });
   });
 });

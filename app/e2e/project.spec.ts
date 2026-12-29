@@ -7,6 +7,7 @@ import {
   readFileSync,
   renameSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -477,4 +478,50 @@ test('Esc from the code opens the tree down to a class it does not show', async 
   await editor.press('Escape');
   await expect(row).toBeFocused();
   await expect(row).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the scripts of a project go with it, and those that are not there are told', async ({
+  launch,
+}) => {
+  const forja = await launch();
+  await projectOpen(forja.page);
+  const first = join(forja.home, 'login-app.forja.json');
+  await saveTo(forja, first);
+  await forja.app.close();
+
+  // As if it came from someone else: one script less, and one that leads out of the project.
+  const entry = (file: string) => ({
+    id: file,
+    file,
+    enabled: true,
+    createdAt: '2026-12-29T10:00:00.000Z',
+  });
+  const scripts = ['login.js', 'pin.js', 'keys.js'].map(entry);
+  const project = { ...readProject(first), formatVersion: 2, frida: { scripts } };
+  expect(valid(project)).toBe(true);
+  const written = `${JSON.stringify(project)}\n`;
+  writeFileSync(first, written);
+  const folder = join(forja.home, 'login-app.forja', 'scripts');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'login.js'), 'send(1);\n');
+  symlinkSync('/etc/hostname', join(folder, 'keys.js'));
+
+  const { app, page } = await launch({ home: forja.home, file: first });
+  await projectOpen(page);
+  const notice = page.getByText(/^1 script is not in the folder login-app\.forja/);
+  await expect(notice).toContainText('pin.js');
+  await expect(notice).toContainText('keys.js (it is a link)');
+  await screen(page, 's5-04-missing');
+  expect(readFileSync(first, 'utf8')).toBe(written);
+
+  const second = join(forja.home, 'copy.forja.json');
+  await answerSaveDialog(app, second);
+  await page.getByRole('menuitem', { name: 'File' }).click();
+  await page.getByRole('menuitem', { name: 'Save project as…' }).click();
+  await expect.poll(() => existsSync(second)).toBe(true);
+  expect(valid(readProject(second))).toBe(true);
+  // Only what is a script of the project, and never what a link leads to.
+  expect(readdirSync(join(forja.home, 'copy.forja', 'scripts'))).toEqual(['login.js']);
+  expect(readFileSync(first, 'utf8')).toBe(written);
+  await screen(page, 's5-04-saved-as');
 });

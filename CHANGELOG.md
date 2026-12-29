@@ -8,6 +8,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ### Añadido
 - **Panel de Frida** (#149): el Frida de este equipo, los móviles y emuladores que ve `adb`, y qué falta para usarlo en cada
   uno. No se ejecuta nada de Frida ni de `adb` hasta abrirlo, ni después de cerrarlo.
+- **El proyecto puede guardar scripts de Frida** (#150), como ficheros normales en una carpeta a su lado. "Save as" se los
+  lleva, y al abrir se dice cuáles faltan. Un proyecto con scripts no lo abre un Forja anterior; los demás, como siempre.
 
 ## [0.4.1] - 2026-12-29
 

@@ -46,7 +46,7 @@ export interface SaverOptions {
 
 /** The part the user made: a file is written only when this changes. */
 function workOf(file: ProjectFile): string {
-  return JSON.stringify([orderedUi(file.ui), file.renames, file.notes, file.bookmarks]);
+  return JSON.stringify([orderedUi(file.ui), file.renames, file.notes, file.bookmarks, file.frida]);
 }
 
 /** `file` as it is written, or why it is not: Forja would not open it again. */

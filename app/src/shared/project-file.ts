@@ -7,7 +7,8 @@ import { MAX_RENAMES } from './protocol';
 import { MAX_FILTER_QUERY } from './tree';
 
 export const PROJECT_FORMAT = 'forja-project';
-export const FORMAT_VERSION = 1;
+/** The last one this version reads. It writes 2 only for a project with something of Frida's. */
+export const FORMAT_VERSION = 2;
 export const PROJECT_SUFFIX = '.forja.json';
 export const MAX_PROJECT_BYTES = 20 * 1024 * 1024;
 export const MAX_TABS = 200;
@@ -24,6 +25,10 @@ export const MAX_NOTES = 10_000;
 export const MAX_NOTE_TEXT = 4000;
 export const MAX_BOOKMARKS = 10_000;
 export const MAX_BOOKMARK_NAME = 200;
+/** Scripts of a project, and the bytes and name of one (ADR-0009). */
+export const MAX_SCRIPTS = 500;
+export const MAX_SCRIPT_BYTES = 1024 * 1024;
+const MAX_SCRIPT_NAME = 100;
 const MAX_POSITION = 1_000_000_000;
 /** The engine reads an offset as a Java `int`: one past it would fail the request of every mark. */
 const MAX_OFFSET = 2_147_483_647;
@@ -104,6 +109,21 @@ export interface BookmarkChange {
   readonly remove: readonly string[];
 }
 
+/** A Frida script: a file in the folder beside the project (ADR-0009). */
+export interface Script {
+  readonly id: string;
+  /** Its name, with no folder. */
+  readonly file: string;
+  readonly enabled: boolean;
+  readonly createdAt: string;
+}
+
+/** What the project has for Frida. It is there only if there is something in it. */
+export interface FridaWork {
+  readonly scripts: readonly unknown[];
+  readonly [unknownField: string]: unknown;
+}
+
 /** What the window changed of the notes and bookmarks. */
 export interface MarkChange {
   readonly notes?: NoteChange;
@@ -132,6 +152,7 @@ export interface ProjectFile {
   readonly renames: readonly unknown[];
   readonly notes: readonly unknown[];
   readonly bookmarks: readonly unknown[];
+  readonly frida?: FridaWork;
   readonly ui: UiWork;
   readonly [unknownField: string]: unknown;
 }
@@ -142,11 +163,14 @@ export type ParsedProject =
   | { readonly file: ProjectFile }
   | { readonly refused: Refusal; readonly detail: string };
 
-/** From version N to N + 1; none yet. */
+/** From version N to N + 1. */
 export type Migrations = Readonly<
   Record<number, (raw: Record<string, unknown>) => Record<string, unknown>>
 >;
-export const MIGRATIONS: Migrations = {};
+export const MIGRATIONS: Migrations = {
+  // Version 2 only adds `frida`: with it a Forja that would not know its scripts refuses the file.
+  1: (raw) => raw,
+};
 
 export const isProjectPath = (path: string): boolean => path.toLowerCase().endsWith(PROJECT_SUFFIX);
 
@@ -335,13 +359,35 @@ export function renameOf(v: unknown): Rename | null {
   return { node, name, ...(jadx !== undefined && { jadx }) };
 }
 
-/** What the file knows of one kind of mark: notes, bookmarks or renames. */
+const SCRIPT_FIELDS = ['id', 'file', 'enabled', 'createdAt'];
+const FRIDA_FIELDS = ['scripts', 'target', 'patched'];
+
+/** A plain name ending in `.js`, good for any system: no folder, nothing hidden nor invisible. */
+export const isScriptFile = (v: unknown): v is string =>
+  typeof v === 'string' &&
+  v.length <= MAX_SCRIPT_NAME &&
+  /^[^\p{C}\p{Z}./\\:*?"<>|][^\p{C}\p{Zl}\p{Zp}/\\:*?"<>|]*\.js$/u.test(v);
+
+/** Two names with the same key are one file in some systems. */
+export const scriptKey = (file: string): string => file.normalize('NFC').toLowerCase();
+
+/** The fields this version knows of a script, or `null` if `v` is not one. */
+export function scriptOf(v: unknown): Script | null {
+  if (!isObject(v)) return null;
+  const { id, file, enabled, createdAt } = v;
+  if (!isText(id) || !isScriptFile(file) || typeof enabled !== 'boolean') return null;
+  return isTime(createdAt) ? { id, file, enabled, createdAt } : null;
+}
+
+/** What the file knows of one kind of mark: notes, bookmarks, renames or scripts. */
 interface Kind<T> {
   readonly of: (v: unknown) => T | null;
   readonly fields: readonly string[];
   readonly max: number;
   /** There is one entry of each. */
   readonly key: (mark: T) => string;
+  /** Nor two of these. */
+  readonly also?: (mark: T) => string;
 }
 const byId = (mark: { readonly id: string }) => mark.id;
 const NOTES: Kind<Note> = { of: noteOf, fields: NOTE_FIELDS, max: MAX_NOTES, key: byId };
@@ -357,6 +403,13 @@ const RENAMES: Kind<Rename> = {
   max: MAX_RENAMES,
   key: (r) => r.node,
 };
+const SCRIPTS: Kind<Script> = {
+  of: scriptOf,
+  fields: SCRIPT_FIELDS,
+  max: MAX_SCRIPTS,
+  key: byId,
+  also: (s) => scriptKey(s.file),
+};
 
 interface Mark {
   readonly id: string;
@@ -369,10 +422,13 @@ function readMarks<T>(entries: readonly unknown[], kind: Kind<T>) {
   const marks: { mark: T; raw: object }[] = [];
   const unread: unknown[] = [];
   const ids = new Set<string>();
+  const others = new Set<string>();
   for (const raw of entries) {
     const mark = marks.length < kind.max ? kind.of(raw) : null;
-    if (!mark || ids.has(kind.key(mark))) unread.push(raw);
+    const other = mark && kind.also?.(mark);
+    if (!mark || ids.has(kind.key(mark)) || (other != null && others.has(other))) unread.push(raw);
     else {
+      if (other != null) others.add(other);
       ids.add(kind.key(mark));
       marks.push({ mark, raw: raw as object });
     }
@@ -420,6 +476,28 @@ export const withBookmarks = (
   file: ProjectFile,
   bookmarks: readonly Bookmark[],
 ): ProjectFile => ({ ...file, bookmarks: writeMarks(file.bookmarks, bookmarks, BOOKMARKS) });
+
+export function scriptsOf(file: ProjectFile): { scripts: Script[]; unread: number } {
+  const { marks, unread } = readMarks(file.frida?.scripts ?? [], SCRIPTS);
+  return { scripts: marks.map((m) => m.mark), unread: unread.length };
+}
+
+/** An empty list says no more than none. */
+const saysSomething = (frida: object) =>
+  Object.values(frida).some((v) => (Array.isArray(v) ? v.length > 0 : v !== undefined));
+
+/** With `frida` if it says something: the version of the format goes with it. */
+function withFrida(file: ProjectFile, frida: FridaWork | undefined): ProjectFile {
+  const next: { frida?: FridaWork | undefined } & Raw = { ...file, formatVersion: 1 };
+  delete next.frida;
+  if (frida && saysSomething(frida)) Object.assign(next, { formatVersion: 2, frida });
+  return next as ProjectFile;
+}
+
+export function withScripts(file: ProjectFile, scripts: readonly Script[]): ProjectFile {
+  const before = file.frida ?? { scripts: [] };
+  return withFrida(file, { ...before, scripts: writeMarks(before.scripts, scripts, SCRIPTS) });
+}
 
 export function renamesOf(file: ProjectFile): { renames: Rename[]; unread: number } {
   const { marks, unread } = readMarks(file.renames, RENAMES);
@@ -579,6 +657,9 @@ export function tooMuch(file: ProjectFile): string | null {
   for (const [kind, max] of Object.entries(most) as [keyof typeof most, number][]) {
     if (file[kind].length > entries(max)) return `It would have too many ${kind}.`;
   }
+  if ((file.frida?.scripts.length ?? 0) > entries(MAX_SCRIPTS)) {
+    return 'It would have too many scripts.';
+  }
   try {
     checkTree(file);
     return null;
@@ -592,10 +673,11 @@ function fileOf(raw: Raw): ProjectFile {
   const [first, ...others] = list(raw.inputs, 'inputs');
   if (first === undefined) throw new Damaged('it names no APK');
   const made = object(raw.createdWith ?? {}, 'createdWith');
-  return {
+  const frida = raw.frida === undefined ? undefined : object(raw.frida, 'frida');
+  const file = {
     ...raw,
     format: PROJECT_FORMAT,
-    formatVersion: FORMAT_VERSION,
+    formatVersion: 1,
     createdWith: {
       ...made,
       app: text(made.app ?? '', 'createdWith.app'),
@@ -607,7 +689,11 @@ function fileOf(raw: Raw): ProjectFile {
     notes: list(raw.notes ?? [], 'notes', entries(MAX_NOTES)),
     bookmarks: list(raw.bookmarks ?? [], 'bookmarks', entries(MAX_BOOKMARKS)),
     ui: uiOf(raw.ui ?? { tabs: [], active: null }),
-  };
+  } as const;
+  return withFrida(
+    file,
+    frida && { ...frida, scripts: list(frida.scripts ?? [], 'scripts', entries(MAX_SCRIPTS)) },
+  );
 }
 
 export function parseProjectFile(
@@ -675,6 +761,7 @@ export function serializeProject(file: ProjectFile): string {
       ...file,
       createdWith: ordered(file.createdWith, ['app', 'jadx', 'protocol']),
       inputs: [ordered(input, ['path', 'sha256', 'size']), ...others],
+      ...(file.frida && { frida: ordered(file.frida, FRIDA_FIELDS) }),
       ui: orderedUi(file.ui),
     },
     [
@@ -686,6 +773,7 @@ export function serializeProject(file: ProjectFile): string {
       'renames',
       'notes',
       'bookmarks',
+      'frida',
       'ui',
     ],
   );
@@ -695,7 +783,7 @@ export function serializeProject(file: ProjectFile): string {
 export function newProject(input: ProjectInput, createdWith: CreatedWith): ProjectFile {
   return {
     format: PROJECT_FORMAT,
-    formatVersion: FORMAT_VERSION,
+    formatVersion: 1,
     createdWith,
     inputs: [input],
     renames: [],
