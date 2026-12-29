@@ -140,7 +140,7 @@ const engine = new EngineProcess(
       resourcesPath: process.resourcesPath,
       env: process.env,
       heapMb: startedHeapMb,
-      tempDir: newTempDir(),
+      newTempDir,
     });
   },
   {
@@ -458,13 +458,18 @@ async function recoverWindow(win: BrowserWindow, reason: string): Promise<void> 
   const answer = await ask(0, {
     message: 'The window stopped working',
     detail:
-      'Reload it to go on: your project is still open. Only what you did in the last moment may be missing.' +
+      'Reload it to go on: your project is still open, with its names, notes and open classes. Graphs, traces and searches have to be made again.' +
       (reason === 'oom' ? '\n\nIt ran out of memory.' : ''),
     buttons: ['Reload', 'Quit'],
   });
   if (win.isDestroyed()) return;
-  if (answer === 1) app.quit();
-  else void win.loadURL(startUrl);
+  if (answer === 1) {
+    app.quit();
+    return;
+  }
+  // The new page reads the work once: a rename that nobody waits for any more is not to come after.
+  await work.windowLost();
+  if (!win.isDestroyed()) void win.loadURL(startUrl);
 }
 
 function createWindow(): void {
@@ -751,6 +756,8 @@ app.on('before-quit', (event) => {
     .then(async (go) => {
       if (!go) {
         quitting = false;
+        // There is no other way on from a window that is gone.
+        if (mainWindow?.webContents.isCrashed()) void recoverWindow(mainWindow, 'crashed');
         return;
       }
       await Promise.all([engine.stop(), settings.settled()]).finally(() => {
