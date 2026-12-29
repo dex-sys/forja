@@ -1527,6 +1527,51 @@ describe('ProjectWork', () => {
       expect(told(work)).toContain('not in the folder q.forja,');
     });
 
+    it('says which "Save as" could not take, though they were there before', async () => {
+      const { work, dialogs } = setup();
+      await work.openPath(await saved());
+      await add(work, 'a.js');
+      await add(work, 'b.js');
+      expect(told(work)).toBe('');
+      await writeFile(join(dir, 'p.forja', 'scripts', 'b.js'), Buffer.from([0xff, 0xfe]));
+      dialogs.saveAs.mockResolvedValue(join(dir, 'q.forja.json'));
+      await work.saveAs();
+      expect(told(work)).toBe('1 script is not in the folder q.forja, beside the project: b.js.');
+    });
+
+    it('leaves nothing of them in the profile if the other version does not open', async () => {
+      const t = setup();
+      await t.work.openPath(apk);
+      await add(t.work, 'a.js');
+      await writeFile(apk, 'changed');
+      t.dialogs.confirmChanged.mockResolvedValue(true);
+      const other = files.autoPath(await sha256Of(apk));
+      let copied = false;
+      t.reopens(() => {
+        copied = readFileSync(join(folder(other), 'scripts', 'a.js'), 'utf8') === 'a.js';
+        rmSync(apk); // what the controller finds: it opens nothing
+      });
+      await t.work.reopen();
+      expect(copied).toBe(true);
+      expect(await there(folder(other))).toBe(false);
+      expect(await scriptAt(auto(), 'a.js')).toBe('a.js');
+    });
+
+    it('asks, instead of waiting for ever, when their folder does not answer', async () => {
+      const t = setup();
+      await t.work.openPath(apk);
+      await add(t.work, 'a.js');
+      await writeFile(apk, 'changed');
+      t.dialogs.confirmChanged.mockResolvedValue(true);
+      const stuck = vi.spyOn(t.files, 'takeScripts').mockReturnValue(new Promise(() => undefined));
+      void t.work.reopen();
+      await vi.waitFor(() => {
+        expect(stuck).toHaveBeenCalled();
+      });
+      expect(await t.work.settle('Quit anyway')).toBe(false);
+      expect(t.dialogs.giveUp).toHaveBeenCalledWith('Writing it took too long.', 'Quit anyway');
+    });
+
     it('goes on with another version of the APK with them', async () => {
       const t = setup();
       await t.work.openPath(apk);

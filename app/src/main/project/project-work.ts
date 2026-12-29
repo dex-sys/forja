@@ -57,6 +57,7 @@ import {
   folderOf,
   readScript,
   removeScript,
+  scriptReason,
   scriptsNotice,
   writeScript,
   type ScriptRead,
@@ -156,6 +157,8 @@ interface Pending {
    */
   readonly from?: ProjectSaver;
   ended?: Promise<unknown>;
+  /** It is the open project now. */
+  used?: boolean;
 }
 
 /** The same names for the same symbols: the order of the entries says nothing by itself. */
@@ -282,6 +285,19 @@ export class ProjectWork {
     this.#renameNow?.abort();
   }
 
+  /** Whether `done` ends before too long. */
+  async #inTime(done: Promise<unknown>): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((end) => {
+      timer = setTimeout(() => {
+        end(false);
+      }, this.#deps.flushTimeoutMs ?? FLUSH_TIMEOUT_MS);
+    });
+    const ended = await Promise.race([done.then(() => true), late]);
+    clearTimeout(timer);
+    return ended;
+  }
+
   /** Whether the renames under way are done: one may wait for minutes (#195). */
   async #renamed(): Promise<boolean> {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -380,7 +396,7 @@ export class ProjectWork {
         if (files.isOwn(path)) await fs.mkdir(files.dir, { recursive: true, mode: 0o700 });
         made = await createScript(folderOf(path), file, text, scripts, files.modesFor(path));
       } catch (e) {
-        return { refused: 'failed', detail: writeReason(e) };
+        return { refused: 'failed', detail: scriptReason(e) };
       }
       // The names are taken again by "Reload it": the project of now, if it is still the same.
       const after = this.#current;
@@ -551,21 +567,41 @@ export class ProjectWork {
       const theirs = await this.#deps.files.load({ path, sha256, size }).catch(() => null);
       if (turn !== this.#turn) return;
       if (theirs?.stamp === null && !theirs.blocked) {
-        try {
-          const { scripts } = scriptsOf(now.saver.file);
-          await this.#deps.files.takeScripts(now.saver.path, theirs.path, scripts);
-        } catch (e) {
-          await dialogs.failed(writeReason(e));
-          return;
-        }
-        if (turn !== this.#turn) return;
-        this.#pending = {
-          apkPath: path,
-          loaded: { ...theirs, file: now.saver.file, unwritten: true },
-        };
+        await this.#openWithWork(now, path, theirs, turn);
+        return;
       }
     }
     await controller.open(path);
+  }
+
+  /** Opens another version of the APK with the work of `now`, its scripts too. */
+  async #openWithWork(now: Current, apkPath: string, theirs: Loaded, turn: number): Promise<void> {
+    const { files, controller, dialogs } = this.#deps;
+    let pending: Pending | undefined;
+    let undo = () => Promise.resolve();
+    try {
+      await this.#filed(async () => {
+        undo = await files.takeScripts(now.saver.path, theirs.path, scriptsOf(now.saver.file).scripts);
+        if (turn !== this.#turn) return;
+        // Here, where no script is added: the list is the one of what was copied.
+        pending = { apkPath, loaded: { ...theirs, file: now.saver.file, unwritten: true } };
+        this.#pending = pending;
+      });
+    } catch (e) {
+      await dialogs.failed(writeReason(e));
+      return;
+    }
+    if (pending) {
+      await controller.open(apkPath);
+      await this.#attaching;
+      if (pending.used) return;
+    }
+    // It did not open: nothing of it stays, unless it is there by another way.
+    await this.#filed(async () => {
+      if (this.#pending === pending) this.#pending = undefined;
+      const used = [this.#current?.saver.path, this.#pending?.loaded.path].includes(theirs.path);
+      if (!used) await undo().catch(() => undefined);
+    });
   }
 
   async #openProject(path: string, turn: number): Promise<void> {
@@ -647,7 +683,9 @@ export class ProjectWork {
     if (!now) return true;
     this.#settling = true;
     try {
-      await this.#filing;
+      if (!(await this.#inTime(this.#filing))) {
+        return await this.#deps.dialogs.giveUp('Writing it took too long.', choice);
+      }
       // A rename under way is part of what there is to save.
       const renamed = await this.#renamed();
       const saved = await this.#flushed(now, choice);
@@ -929,8 +967,11 @@ export class ProjectWork {
       notice = `Saved. Opening the APK alone will not open ${basename(path)}: Forja could not note it.`;
     }
     // The same as before, already closed or not, of the folder it has now.
-    const text = now.missing && (await scriptsNotice(path, scriptsOf(file)));
-    const missing = now.missing && text !== undefined ? { id: now.missing.id, text } : undefined;
+    // One that was there as it opened, and could not be copied, is news.
+    const text = await scriptsNotice(path, scriptsOf(file));
+    const before = now.missing && (await scriptsNotice(old.path, scriptsOf(file)));
+    const same = now.missing && before === now.missing.text;
+    const missing = text !== undefined && same ? { id: now.missing.id, text } : this.#tell(text);
     if (this.#current !== now) return;
     const saver = this.#saverFor(now.apk, now.jadx, { path, file, stamp });
     this.#current = { ...now, saver, notice: this.#tell(notice), missing };
@@ -1015,6 +1056,7 @@ export class ProjectWork {
     const missing = await scriptsNotice(loaded.path, scriptsOf(loaded.file));
     if (generation !== this.#generation) return;
     const saver = this.#saverFor(apk, jadx, loaded);
+    if (pending) pending.used = true;
     this.#current = {
       saver,
       apk,

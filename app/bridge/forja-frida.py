@@ -310,9 +310,17 @@ class Bridge:
 
     def _aside(self, run, *args):
         """In a thread that the end waits for, and that cancelling the request does not reach."""
-        thread = threading.Thread(target=run, args=args, daemon=True)
+
+        def whole():
+            try:
+                run(*args)
+            finally:
+                with self._lock:
+                    self._working.remove(threading.current_thread())
+                self._tidy()
+
+        thread = threading.Thread(target=whole, daemon=True)
         with self._lock:
-            self._working = [t for t in self._working if t.is_alive()]
             thread.start()
             self._working.append(thread)
 
@@ -332,7 +340,6 @@ class Bridge:
         finally:
             with self._lock:
                 self._requests.pop(request, None)
-            self._tidy()
 
     def _fail(self, request, code, message, line=None):
         error = {"code": code, "message": cut(message, 10_000)[0]}
@@ -388,9 +395,9 @@ class Bridge:
             self._manager = new_manager()
 
     def _tidy(self):
-        """Once nobody can be using them, the managers from before go."""
+        """Once nobody can be using them, nor closing what was given up, the managers from before go."""
         with self._lock:
-            if self._sessions or self._requests:
+            if self._sessions or self._working:
                 return
             unused, self._retired = self._retired, []
         for manager in unused:

@@ -175,7 +175,13 @@ export class ProjectFiles {
       end = `.${suffix}.${String(n)}`;
     }
     await moveIfThere(path, path + end);
-    await moveIfThere(folder, folder + end);
+    try {
+      await moveIfThere(folder, folder + end);
+    } catch (e) {
+      // Both or none: one without the other is not found again.
+      await moveIfThere(path + end, path);
+      throw e;
+    }
     return basename(path + end);
   }
 

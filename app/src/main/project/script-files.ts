@@ -3,8 +3,14 @@
 import { constants } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import { isScriptFile, MAX_SCRIPT_BYTES, scriptKey, type Script } from '@shared/project-file';
-import { stampOf, temporaryName, writeAtomic, type Stamp } from './atomic-write';
+import {
+  isScriptFile,
+  MAX_SCRIPT_BYTES,
+  MAX_SCRIPT_NAME,
+  scriptKey,
+  type Script,
+} from '@shared/project-file';
+import { stampOf, temporaryName, writeAtomic, writeReason, type Stamp } from './atomic-write';
 
 export type ScriptProblem = 'missing' | 'link' | 'tooLarge' | 'notText' | 'unreadable';
 
@@ -72,22 +78,36 @@ export async function readScript(folder: string, file: string): Promise<ScriptRe
   }
 }
 
-class NotAFolder extends Error {
-  readonly code = 'ENOTDIR';
-}
+class NotAFolder extends Error {}
+
+/** Why a script was not written, to show. */
+export const scriptReason = (e: unknown): string =>
+  e instanceof NotAFolder ? e.message : writeReason(e);
 
 async function makeFolder(folder: string, modes: Modes): Promise<void> {
   for (const path of [folder, scriptsIn(folder)]) {
     await fs.mkdir(path, { mode: modes.folder }).catch((e: unknown) => {
       if (codeOf(e) !== 'EEXIST') throw e;
     });
+    // Before going into it: a link would lead out of the project.
+    if (!(await fs.lstat(path)).isDirectory()) {
+      throw new NotAFolder(`${basename(path)} is a link, or is not a folder.`);
+    }
   }
-  if (await folderProblem(folder)) throw new NotAFolder(`${basename(folder)} is not a folder`);
   await fs
     .writeFile(join(folder, '.gitignore'), GITIGNORE, { flag: 'wx', mode: modes.file })
     .catch((e: unknown) => {
       if (codeOf(e) !== 'EEXIST') throw e; // the user's own stays
     });
+}
+
+/** Cut if it has to be: a name too long would not be one of a script. */
+function numbered(stem: string, n: number): string {
+  const end = `-${String(n)}.js`;
+  let start = stem.slice(0, MAX_SCRIPT_NAME - end.length);
+  // Not by the middle of a character.
+  while (!isScriptFile(start + end)) start = start.slice(0, -1);
+  return start + end;
 }
 
 /**
@@ -105,7 +125,7 @@ export async function createScript(
   const names = new Set(taken.map((s) => scriptKey(s.file)));
   const stem = file.slice(0, -'.js'.length);
   for (let n = 1; ; n++) {
-    const name = n === 1 ? file : `${stem}-${String(n)}.js`;
+    const name = n === 1 ? file : numbered(stem, n);
     if (names.has(scriptKey(name))) continue;
     const path = join(scriptsIn(folder), name);
     try {

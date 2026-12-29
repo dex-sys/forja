@@ -58,6 +58,15 @@ describe('the scripts of a project', () => {
     expect(await fs.readFile(at('a-2.js'), 'utf8')).toBe('of somebody else');
   });
 
+  it('have a name that can be read again, however long', async () => {
+    for (const file of [`${'a'.repeat(97)}.js`, `${'a'.repeat(93)}🗂ab.js`]) {
+      await createScript(folder, file, '1', [], OPEN);
+      const made = await createScript(folder, file, '2', [], OPEN);
+      expect(made.file).toMatch(/-2\.js$/);
+      expect(await readScript(folder, made.file)).toMatchObject({ text: '2' });
+    }
+  });
+
   it('are only written over if nobody else did', async () => {
     const { stamp } = await createScript(folder, 'a.js', 'one', [], OPEN);
     const next = await writeScript(folder, 'a.js', 'two', stamp);
@@ -105,7 +114,11 @@ describe('the scripts of a project', () => {
     await fs.mkdir(folder);
     await fs.symlink(elsewhere, at());
     expect(await readScript(folder, 'a.js')).toEqual({ problem: 'link' });
-    await expect(createScript(folder, 'b.js', 'x', [], OPEN)).rejects.toMatchObject({ code: 'ENOTDIR' });
+    await expect(createScript(folder, 'b.js', 'x', [], OPEN)).rejects.toThrow('scripts is a link');
+    // Nor is anything made on the other side of one.
+    const other = join(dir, 'q.forja');
+    await fs.symlink(elsewhere, other);
+    await expect(createScript(other, 'b.js', 'x', [], OPEN)).rejects.toThrow('q.forja is a link');
     expect(await list(elsewhere)).toEqual(['a.js']);
   });
 

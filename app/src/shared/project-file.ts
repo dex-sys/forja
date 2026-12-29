@@ -28,7 +28,7 @@ export const MAX_BOOKMARK_NAME = 200;
 /** Scripts of a project, and the bytes and name of one (ADR-0009). */
 export const MAX_SCRIPTS = 500;
 export const MAX_SCRIPT_BYTES = 1024 * 1024;
-const MAX_SCRIPT_NAME = 100;
+export const MAX_SCRIPT_NAME = 100;
 const MAX_POSITION = 1_000_000_000;
 /** The engine reads an offset as a Java `int`: one past it would fail the request of every mark. */
 const MAX_OFFSET = 2_147_483_647;
