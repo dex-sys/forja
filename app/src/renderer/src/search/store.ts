@@ -142,6 +142,11 @@ export class SearchStore {
     if (this.#asked?.query === query && this.#asked.options === options) this.run();
   }
 
+  /** The APK was opened again, with an engine that runs: a search it had failed without is to be made. */
+  reopened(): void {
+    if (this.#state.run?.error === ENGINE_STOPPED) this.#set({ run: null });
+  }
+
   /** The user opened or closed rows: `open` holds every open key. */
   setExpanded(open: ReadonlySet<unknown>): void {
     const expansion = new Map([...this.#state.expansion.keys()].map((k) => [k, open.has(k)]));

@@ -86,6 +86,12 @@ reabierto. Solo un cierre de verdad vuelve a `none`.
   mueren con el motor: el dibujo se queda y para seguir hay que rastrear otra vez.
 - **Sin memoria** el motor termina (`-XX:+ExitOnOutOfMemoryError`) y el aviso lo dice.
 
+**Cortes y restos (#200).** Si cae el proceso de la ventana (`render-process-gone`), el main pregunta si recargarla o
+salir: la página toma de él el proyecto y el trabajo, como al arrancar. Cada arranque del motor tiene su carpeta temporal
+(`forja-engine-…`, 0700, por `java.io.tmpdir`), que el main borra cuando el proceso termina, sea como sea; solo queda si
+cae Forja entera. Al volver a abrir el mismo APK, los grafos y las tablas son nuevos, y la búsqueda conserva lo escrito
+pero no el fallo.
+
 **Notas, S3-05.** Una nota se ata a `{node, offset}` (ADR-0004), nunca a un número de línea, y jadx no la
 conoce: la dibuja la app.
 - **El motor traduce** (`jadx-adapter/NotePlaces`): `note/anchor` da el ancla de una línea de Java o smali

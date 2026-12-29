@@ -28,7 +28,7 @@ import { WindowChannels, type ZoomCommand } from '@shared/window';
 import { Licences, parseLicenceArgs } from './about';
 import { APP_ENTRY } from './app-files';
 import { registerAppScheme, serveApp } from './app-protocol';
-import { EngineProcess } from './engine/engine-process';
+import { EngineProcess, newTempDir } from './engine/engine-process';
 import { automaticMb, engineCommand, heapMb, memoryChoices } from './engine/locate';
 import { noArgs } from './ipc-guards';
 import { parseSettingsArgs, SettingsFile } from './settings';
@@ -140,6 +140,7 @@ const engine = new EngineProcess(
       resourcesPath: process.resourcesPath,
       env: process.env,
       heapMb: startedHeapMb,
+      tempDir: newTempDir(),
     });
   },
   {
@@ -452,6 +453,20 @@ function zoom(win: BrowserWindow, command: ZoomCommand): void {
   win.webContents.setZoomFactor(nextZoomFactor(win.webContents.getZoomFactor(), command));
 }
 
+/** The page takes the project and its work from here when it loads, as the first time. */
+async function recoverWindow(win: BrowserWindow, reason: string): Promise<void> {
+  const answer = await ask(0, {
+    message: 'The window stopped working',
+    detail:
+      'Reload it to go on: your project is still open. Only what you did in the last moment may be missing.' +
+      (reason === 'oom' ? '\n\nIt ran out of memory.' : ''),
+    buttons: ['Reload', 'Quit'],
+  });
+  if (win.isDestroyed()) return;
+  if (answer === 1) app.quit();
+  else void win.loadURL(startUrl);
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
@@ -491,6 +506,11 @@ function createWindow(): void {
   });
   win.webContents.on('zoom-changed', (_event, direction) => {
     zoom(win, direction);
+  });
+
+  // Out of memory, say: without this the window stays blank, with everything else still running.
+  win.webContents.on('render-process-gone', (_event, { reason }) => {
+    if (reason !== 'clean-exit' && !quitting) void recoverWindow(win, reason);
   });
 
   mainWindow = win;

@@ -51,7 +51,8 @@ desarrollo está OpenJDK 25.
   `java.base`, `java.desktop`, `java.sql` y `jdk.unsupported`, más sus dependencias: **58 MB**.
   Una dependencia nueva cambia la lista sola, sin mantenerla a mano.
 - **Java de la app empaquetada:** siempre el JRE incluido (`resources/engine/jre`), nunca el del
-  sistema ni `JAVA_HOME`. Solo `FORJA_JAVA` lo sustituye, para diagnosticar. En desarrollo no
+  sistema ni `JAVA_HOME`. Solo `FORJA_JAVA` lo sustituye, para diagnosticar. Tampoco le llegan `JAVA_TOOL_OPTIONS`,
+  `_JAVA_OPTIONS` ni `JDK_JAVA_OPTIONS` (#200): un agente que ese JRE no trae le impediría arrancar. En desarrollo no
   cambia nada.
 - **Empaquetado:** electron-builder con el Electron que ya instala y comprueba
   `scripts/ensure-electron.mjs`. Los *bundles* son autocontenidos y no se distribuye

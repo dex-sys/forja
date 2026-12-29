@@ -88,6 +88,32 @@ describe('engineCommand', () => {
     expect(engineCommand({ ...packaged, env: { FORJA_JAVA: '/x/java' } }).command).toBe('/x/java');
   });
 
+  it('packaged, leaves out the options meant for other Java programs', () => {
+    const resources = mkdtempSync(join(tmpdir(), 'forja-resources-'));
+    mkdirSync(join(resources, 'engine/lib'), { recursive: true });
+    writeFileSync(join(resources, 'engine/lib/server.jar'), '');
+    const env = {
+      HOME: '/h',
+      JAVA_TOOL_OPTIONS: '-agentlib:jdwp=transport=dt_socket',
+      _JAVA_OPTIONS: '-Xmx512m',
+      JDK_JAVA_OPTIONS: '-XX:+UseConcMarkSweepGC',
+    };
+    const packaged = { ...base('/unused'), isPackaged: true, resourcesPath: resources };
+    expect(engineCommand({ ...packaged, env }).env).toEqual({ HOME: '/h', LC_ALL: 'C.UTF-8' });
+    // A Java of the person's choice comes with their options.
+    const theirs = { ...env, FORJA_JAVA: '/x/java' };
+    expect(engineCommand({ ...packaged, env: theirs }).env).toMatchObject(theirs);
+    expect(engineCommand({ ...base(devTree()), env }).env).toMatchObject(env);
+  });
+
+  it('gives the engine its folder for temporary files', () => {
+    const root = devTree();
+    const cmd = engineCommand({ ...base(root), tempDir: '/tmp/forja engine é' });
+    expect(cmd.tempDir).toBe('/tmp/forja engine é');
+    expect(cmd.args).toContain('-Djava.io.tmpdir=/tmp/forja engine é');
+    expect(engineCommand(base(root)).args.join(' ')).not.toContain('tmpdir');
+  });
+
   it('starts the engine in a UTF-8 locale, whatever the system has', () => {
     const root = devTree();
     for (const env of [{}, { LANG: 'es_ES.UTF-8' }, { LANG: 'es_ES.UTF-8', LC_ALL: 'POSIX' }]) {

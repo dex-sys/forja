@@ -1,6 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { readdirSync } from 'node:fs';
-import { setPriority } from 'node:os';
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { setPriority, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import {
   CancellationTokenSource,
@@ -29,6 +31,26 @@ export interface EngineCommand {
   readonly command: string;
   readonly args: readonly string[];
   readonly env?: NodeJS.ProcessEnv;
+  /** Deleted, with all it has, once the process ends. */
+  readonly tempDir?: string;
+}
+
+/**
+ * A folder only this user can read, for what one run of the engine writes: jadx leaves its own
+ * behind when it does not end by itself (#200). Undefined if there is no room for one: the engine
+ * then uses the system's, and says what it cannot write.
+ */
+export function newTempDir(): string | undefined {
+  try {
+    return mkdtempSync(join(tmpdir(), 'forja-engine-'));
+  } catch {
+    return undefined;
+  }
+}
+
+/** What cannot be deleted stays: the engine has ended all the same. */
+async function discard(tempDir: string | undefined): Promise<void> {
+  if (tempDir !== undefined) await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
 }
 
 export interface EngineProcessOptions {
@@ -198,13 +220,14 @@ export class EngineProcess {
       child.once('error', resolve);
     });
     if (spawnError) {
+      await discard(command.tempDir);
       return this.#publish({
         state: 'unavailable',
         message: `Could not launch the engine with '${command.command}': ${spawnError.message}`,
       });
     }
 
-    const run = this.#attach(child);
+    const run = this.#attach(child, command.tempDir);
     if (abort.aborted) return this.#abandon(run, { state: 'stopped' });
     const params: InitializeParams = {
       protocolVersion: formatProtocolVersion(PROTOCOL_VERSION),
@@ -250,7 +273,7 @@ export class EngineProcess {
     return this.#publish(status);
   }
 
-  #attach(child: ChildProcessWithoutNullStreams): Run {
+  #attach(child: ChildProcessWithoutNullStreams, tempDir: string | undefined): Run {
     const connection = createMessageConnection(
       new StreamMessageReader(child.stdout),
       new StreamMessageWriter(child.stdin),
@@ -298,7 +321,10 @@ export class EngineProcess {
       } else if (run.exitStatus !== null) {
         this.#publish(run.exitStatus);
       }
-      markExited(undefined);
+      // Whoever waits for the end, to quit, waits for this too.
+      void discard(tempDir).then(() => {
+        markExited(undefined);
+      });
     });
     return run;
   }
