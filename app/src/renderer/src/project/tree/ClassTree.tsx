@@ -566,7 +566,10 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
         const count = ++showCount.current;
         void store.pathTo(id).then(async (found) => {
           const shown = found !== null && (await store.reveal(found.expand));
-          if (count !== showCount.current || document.activeElement !== before) return;
+          // On <body> it was not moved: what had it, as the last tab, has gone (#198).
+          const now = document.activeElement;
+          const moved = now !== before && now !== null && now !== document.body;
+          if (count !== showCount.current || moved) return;
           if (!shown) {
             atOnce();
             return;
@@ -759,6 +762,7 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
             label={strings.failure.dismiss}
             onPress={() => {
               store.dismissFailure();
+              focusTree(selected);
             }}
           >
             <X {...iconProps} />

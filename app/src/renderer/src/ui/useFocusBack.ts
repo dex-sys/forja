@@ -8,9 +8,17 @@ function isPlace(el: Element | null): el is HTMLElement {
   return area !== undefined && area !== 'menu' && area !== 'status' && area !== 'banner';
 }
 
+const ELSEWHERE = [
+  '[role=tab][aria-selected=true]',
+  '[data-area=tree] [role=row][data-key][tabindex="0"]',
+  '[data-area=tree] [role=row][data-key]',
+  '[data-area=tree] input',
+];
+
 /**
  * For a banner or a notice: the focus goes back to where it was once the element, which may hold
- * it, goes. If that is not there any more, to the tab in front, or to the tree without one.
+ * it, goes. If that is not there any more, to the tab in front, or to the tree without one, or to
+ * its filter if it has no rows.
  */
 export function useFocusBack(): RefObject<HTMLDivElement | null> {
   const banner = useRef<HTMLDivElement>(null);
@@ -26,11 +34,15 @@ export function useFocusBack(): RefObject<HTMLDivElement | null> {
     return () => {
       document.removeEventListener('focusin', onFocus, true);
       if (!node?.contains(document.activeElement)) return;
-      const to = home?.isConnected
-        ? home
-        : (document.querySelector<HTMLElement>('[role=tab][aria-selected=true]') ??
-          document.querySelector<HTMLElement>('[data-area=tree] [role=row]'));
-      if (to) focusBack(to);
+      // Once React has finished: while it takes things off the page it hears no focus, and a row of
+      // the tree that did not know it has it would not move with the arrows.
+      queueMicrotask(() => {
+        if (deepActiveElement()) return;
+        const to = home?.isConnected
+          ? home
+          : ELSEWHERE.map((q) => document.querySelector<HTMLElement>(q)).find((el) => el !== null);
+        if (to) focusBack(to);
+      });
     };
   }, []);
   return banner;

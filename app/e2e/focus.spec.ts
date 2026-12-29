@@ -16,6 +16,7 @@ import {
   tabs,
   test,
   tree,
+  treeRow,
 } from './helpers';
 
 const focusedRow = (page: Page) => tree(page).locator('[role=row]:focus');
@@ -49,6 +50,19 @@ test('with no tab the focus goes to the tree: on opening, closing the last tab a
   await page.keyboard.press('Control+w');
   await expect(tabs(page)).toHaveCount(0);
   await expect(focusedRow(page)).toBeVisible();
+
+  // With its class in a package folded since: the tree opens down to it.
+  await filterField(page).fill('');
+  await page.keyboard.press('Control+n');
+  await page.keyboard.type('Greeter');
+  await expect(page.getByRole('option').first()).toContainText('Greeter');
+  await page.keyboard.press('Enter');
+  await expect(code(page, 'Greeter.java')).toBeFocused();
+  await treeRow(page, 'pkg:com.forja.demo').press('ArrowLeft');
+  await expect(treeRow(page, id('Greeter'))).toHaveCount(0);
+  await code(page, 'Greeter.java').focus();
+  await page.keyboard.press('Control+w');
+  await expect(treeRow(page, id('Greeter'))).toBeFocused();
 
   await page.keyboard.press('Control+Shift+B');
   const panel = page.getByRole('region', { name: 'Bookmarks' });
@@ -102,31 +116,46 @@ test('a search for usages is announced at its ends, not class by class', async (
 test('Try again in the strings table leaves the focus in it', async ({ launch }) => {
   const { app, page } = await launch({ from: STRINGS_APK });
   await projectOpen(page);
-  await app.evaluate(({ ipcMain }) => {
-    const handlers = (ipcMain as unknown as Handlers)._invokeHandlers;
-    const real = handlers.get('table:strings');
-    if (!real) throw new Error('No handler for table:strings');
-    handlers.set('table:strings', () => {
-      handlers.set('table:strings', real);
-      return Promise.reject(new Error('Injected failure'));
+  /** The next answer is a failure. */
+  const fail = () =>
+    app.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as unknown as Handlers)._invokeHandlers;
+      const real = handlers.get('table:strings');
+      if (!real) throw new Error('No handler for table:strings');
+      handlers.set('table:strings', () => {
+        handlers.set('table:strings', real);
+        return Promise.reject(new Error('Injected failure'));
+      });
     });
-  });
+  await fail();
   await page.keyboard.press('Control+Shift+L');
   const table = page.getByRole('region', { name: 'Strings table' });
-  await table.getByRole('button', { name: 'Try again' }).press('Enter');
-  await expect(table.locator('[role=row][data-key]:focus')).toContainText('app_name');
+  const again = table.getByRole('button', { name: 'Try again' });
+  const row = table.locator('[role=row][data-key]:focus');
+  await again.press('Enter');
+  await expect(row).toContainText('app_name');
+
+  // Also once there were rows: another language fails.
+  await fail();
+  await table.getByRole('combobox', { name: 'Language' }).selectOption({ index: 1 });
+  await again.press('Enter');
+  await expect(row).toBeVisible();
 });
 
 test('dismissing a notice gives the focus back to where it was', async ({ launch }) => {
   const { page } = await launch({ from: JS_APK });
   await projectOpen(page);
-  await filterField(page).focus();
+  await expect(focusedRow(page)).toHaveCount(1);
+  const from = await focusedRow(page).getAttribute('data-key');
   await page
     .getByRole('status')
     .filter({ hasText: 'React Native app' })
     .getByRole('button', { name: 'Dismiss' })
     .press('Enter');
-  await expect(filterField(page)).toBeFocused();
+  await expect(focusedRow(page)).toHaveAttribute('data-key', from ?? '');
+  // And it goes on from there.
+  await page.keyboard.press('ArrowDown');
+  await expect(focusedRow(page)).not.toHaveAttribute('data-key', from ?? '');
 });
 
 test('the last Undo and Redo of a call graph leave the focus in it', async ({ launch }) => {
@@ -177,6 +206,8 @@ test('Page Down and Page Up go by pages in the command palette (#168)', async ({
   expect(second).toBeLessThan(count - 5);
   await expect(palette.locator('[role=option][data-focused]')).toBeInViewport();
   await expect(palette.getByRole('textbox')).toBeFocused();
+  // ← takes the mark off in the field, and the page goes on from the same row.
+  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('PageDown');
   await expect.poll(chosen).toBeGreaterThan(second);
   await page.keyboard.press('PageUp');

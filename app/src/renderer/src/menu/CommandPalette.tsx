@@ -41,21 +41,20 @@ import { paletteRows, type PaletteRow } from './palette-rows';
 type ListState = ContextType<typeof ListStateContext>;
 
 /**
- * The row a page away from the chosen one: as far as what scrolls is high, and at the end the last
+ * The row a page away from the chosen one, `from`: as far as what scrolls is high, and at the end the last
  * (or first) that can be chosen. The list would measure itself, but it is the box around it that
  * scrolls, so it took the whole of it for a page (#168).
  */
-function pageAway(scroll: HTMLElement, by: -1 | 1): string | null {
+function pageAway(scroll: HTMLElement, by: -1 | 1, from: string | undefined): string | null {
   const rows = [...scroll.querySelectorAll<HTMLElement>('[role=option]:not([aria-disabled=true])')];
-  const at = rows.findIndex((el) => el.hasAttribute('data-focused'));
+  const at = rows.findIndex((el) => el.dataset.key === from);
   const chosen = rows[at];
   if (!chosen) return null;
-  const from = chosen.offsetTop;
   let to = chosen;
   for (let i = at + by; i >= 0 && i < rows.length; i += by) {
     const row = rows[i];
     if (!row) break;
-    if (to !== chosen && Math.abs(row.offsetTop - from) + row.offsetHeight > scroll.clientHeight) break;
+    if (to !== chosen && Math.abs(row.offsetTop - chosen.offsetTop) + row.offsetHeight > scroll.clientHeight) break;
     to = row;
   }
   return to.dataset.key ?? null;
@@ -131,11 +130,15 @@ function Palette({
         <div
           onKeyDownCapture={(e) => {
             const page = e.key === 'PageDown' ? 1 : e.key === 'PageUp' ? -1 : null;
-            const to = page && scroll.current && pageAway(scroll.current, page);
+            // Not the row marked: ← and → in the field take the mark off, and the list goes on from it.
+            const at = list.current?.selectionManager.focusedKey;
+            const to = page && scroll.current && pageAway(scroll.current, page, at?.toString());
             if (to) {
               e.preventDefault();
               e.stopPropagation();
-              list.current?.selectionManager.setFocusedKey(to);
+              const chosen = list.current?.selectionManager;
+              chosen?.setFocused(true);
+              chosen?.setFocusedKey(to);
               return;
             }
             if (e.key !== 'Enter' || e.nativeEvent.isComposing || typed === '') return;

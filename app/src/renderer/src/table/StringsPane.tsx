@@ -394,12 +394,12 @@ export function StringsPane({
             </option>
           ))}
         </select>
-        {/* While it reads or filters it changes by itself: shown, and announced at the end. */}
+        {/* While it reads or filters it changes by itself: shown, and announced at the ends. */}
         <p className={cx(styles.count)} aria-hidden="true">
           {count}
         </p>
         <p className="visually-hidden" role="status">
-          {loaded.status === 'loading' || state.filtering ? '' : count}
+          {loaded.status === 'loading' ? strings.table.loading : state.filtering ? '' : count}
         </p>
       </div>
       {loaded.left > 0 && (
@@ -421,6 +421,8 @@ export function StringsPane({
         <FailedNotice
           text={loaded.error === null ? strings.table.unfinished : strings.table.failed(loaded.error)}
           onRetry={() => {
+            // Its rows go and come again: the pane, which gets the focus, gives it to the first.
+            waiting.current = true;
             store.retry();
           }}
         />

@@ -426,6 +426,14 @@ function Grid<T>({
           : shown.count === 0 && !filtering
             ? strings.hermes.noMatch(filter)
             : null;
+  // The whole count is on screen in the summary: here it is what says that it has been read.
+  const counted = functions ? strings.hermes.functionCount : strings.table.count;
+  const announced =
+    state.status === 'loading'
+      ? strings.hermes.loading
+      : busy || state.status !== 'done'
+        ? ''
+        : count || counted(list.rows.length, formatCount(list.rows.length));
   const label = functions ? strings.hermes.functions : strings.hermes.strings;
 
   return (
@@ -477,7 +485,7 @@ function Grid<T>({
           {count}
         </p>
         <p className="visually-hidden" role="status">
-          {busy ? '' : count}
+          {announced}
         </p>
         {state.head && (
           <p className={cx(table.count)}>
