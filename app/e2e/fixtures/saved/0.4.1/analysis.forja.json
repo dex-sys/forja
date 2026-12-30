@@ -1,0 +1,79 @@
+{
+  "format": "forja-project",
+  "formatVersion": 1,
+  "createdWith": {
+    "app": "0.4.1",
+    "jadx": "1.5.6",
+    "protocol": "0.28"
+  },
+  "inputs": [
+    {
+      "path": "forja-fixtures.apk",
+      "sha256": "e5a049ee46ab641d8f0af7aeda5d641c55d627fa0d20b15bc0f732c045b7fa91",
+      "size": 5791
+    }
+  ],
+  "renames": [
+    {
+      "node": "Lcom/forja/demo/Greeter;->count:I",
+      "name": "tally"
+    }
+  ],
+  "notes": [
+    {
+      "id": "abf94c90-4b6e-4e78-b9de-904ee805accd",
+      "node": "Lcom/forja/demo/Greeter;->greet(Ljava/lang/String;)Ljava/lang/String;",
+      "offset": 12,
+      "text": "checks the name",
+      "createdAt": "2026-12-30T09:51:34.098Z",
+      "updatedAt": "2026-12-30T09:51:34.098Z"
+    }
+  ],
+  "bookmarks": [
+    {
+      "id": "514f6b89-3b7c-44d1-9e83-66854861aa3d",
+      "node": "Lcom/forja/demo/Greeter;->greet(Ljava/lang/String;)Ljava/lang/String;",
+      "offset": 12,
+      "createdAt": "2026-12-30T09:51:34.188Z"
+    }
+  ],
+  "ui": {
+    "tabs": [
+      {
+        "node": "Lcom/forja/demo/Greeter;",
+        "kind": "class",
+        "name": "Greeter",
+        "view": "java",
+        "fixed": true,
+        "line": 7,
+        "column": 17,
+        "top": 1
+      },
+      {
+        "node": "Lcom/forja/demo/LongList;",
+        "kind": "class",
+        "name": "LongList",
+        "view": "smali",
+        "fixed": true,
+        "line": 41,
+        "column": 1,
+        "top": 11
+      },
+      {
+        "node": "Lcom/forja/demo/Report;",
+        "kind": "class",
+        "name": "Report",
+        "view": "java",
+        "fixed": false,
+        "line": 5,
+        "column": 1,
+        "top": 1
+      }
+    ],
+    "active": 2,
+    "tree": {
+      "expanded": [],
+      "filter": "Report"
+    }
+  }
+}

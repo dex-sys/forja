@@ -5,6 +5,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Corregido
+- **Un proyecto con pestañas de un tipo que esta versión no conoce se abre sin ellas** (#239), en vez de darse por dañado.
+
 ## [0.5.0] - 2026-12-30
 
 Sexta versión (Sprint 6): Frida, sin salir de Forja. Hace falta tener Frida instalado en el equipo, y `adb`.

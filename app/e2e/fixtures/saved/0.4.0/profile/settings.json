@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "code": {
+    "size": 18,
+    "spacing": "normal",
+    "ligatures": true
+  },
+  "jadx": {
+    "deobfuscation": false,
+    "commentsLevel": "info",
+    "showInconsistentCode": true
+  },
+  "memoryGb": null,
+  "keepSearched": true
+}

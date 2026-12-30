@@ -27,6 +27,8 @@ test-results/
 
 # Nunca subir binarios analizados: el corpus vive solo en local
 *.apk
+# What each version saved goes with its APK: the project has its SHA-256.
+!/app/e2e/fixtures/saved/*.apk
 *.apks
 *.xapk
 *.apkm

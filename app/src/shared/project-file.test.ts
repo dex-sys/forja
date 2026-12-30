@@ -82,8 +82,8 @@ const bad: readonly [string, unknown][] = [
   ['an empty path', withInput({ path: '' })],
   ['a path with a NUL', withInput({ path: 'a\0b' })],
   ['notes that are not a list', { ...full, notes: 'x' }],
-  ['a tab of no known kind', withUi({ tabs: [{ ...tab, kind: 'package' }], active: 0 })],
-  ['a tab with no known view', withUi({ tabs: [{ ...tab, view: 'html' }], active: 0 })],
+  ['a tab of no known kind', withUi({ tabs: [{ ...tab, kind: 3 }], active: 0 })],
+  ['a tab with no known view', withUi({ tabs: [{ ...tab, view: null }], active: 0 })],
   ['a tab with line 0', withUi({ tabs: [{ ...tab, line: 0 }], active: 0 })],
   ['a name too long', withUi({ tabs: [{ ...tab, name: 'x'.repeat(MAX_TEXT + 1) }], active: 0 })],
   ['an id too long', withUi({ tabs: [{ ...tab, node: 'x'.repeat(MAX_TEXT + 1) }], active: 0 })],
@@ -113,6 +113,21 @@ describe('parseProjectFile', () => {
     const written = serializeProject(fileOf(JSON.stringify(extra)));
     expect(JSON.parse(written)).toEqual(extra);
     expect(serializeProject(fileOf(written))).toBe(written);
+  });
+
+  it('leaves out the tabs that only a later version has, and opens the rest', () => {
+    const graph = { ...tab, kind: 'callGraph' };
+    const hex = { ...tab, view: 'hex' };
+    const other = { ...tab, node: 'Lcom/a/Other;' };
+    const uiWith = (tabs: unknown[], active: number | null) => fileOf(JSON.stringify(withUi({ tabs, active }))).ui;
+    expect(uiWith([graph, tab, hex, other], 3)).toMatchObject({ tabs: [tab, other], active: 1 });
+    expect(uiWith([graph, tab, hex, other], 2)).toMatchObject({ tabs: [tab, other], active: 1 });
+    expect(uiWith([tab, graph], 1)).toMatchObject({ tabs: [tab], active: 0 });
+    expect(uiWith([graph, tab], null)).toMatchObject({ tabs: [tab], active: null });
+    expect(uiWith([graph], 0)).toMatchObject({ tabs: [], active: null });
+    expect(refusal(JSON.stringify(withUi({ tabs: [graph, tab], active: 2 })))).toBe('damaged');
+    // The window does not send them.
+    expect(parseUiWork({ tabs: [graph, tab], active: 1 })).toBeNull();
   });
 
   it('writes the same project the same way, in a stable order, with a final newline', () => {

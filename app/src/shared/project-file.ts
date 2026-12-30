@@ -275,6 +275,28 @@ function tabOf(v: unknown): TabWork {
   };
 }
 
+/** Of a kind or with a view that only a later version has: left out, it does not cost the project. */
+function isLaterTab(v: unknown): boolean {
+  if (!isObject(v)) return false;
+  const { kind, view } = v;
+  return (
+    (isText(kind) && !(TAB_KINDS as readonly string[]).includes(kind)) ||
+    (isText(view) && view !== 'java' && view !== 'smali')
+  );
+}
+
+function uiOfFile(v: unknown): UiWork {
+  const raw = object(v, 'ui');
+  const all = list(raw.tabs, 'tabs', MAX_TABS);
+  const tabs = all.filter((tab) => !isLaterTab(tab));
+  if (tabs.length === all.length) return uiOf(raw);
+  if (raw.active === null || raw.active === undefined) return uiOf({ ...raw, tabs });
+  // The same one, or the one that takes its place.
+  const at = count(raw.active, 'the active tab', 0, all.length - 1);
+  const before = all.slice(0, at).filter((tab) => !isLaterTab(tab)).length;
+  return uiOf({ ...raw, tabs, active: tabs.length === 0 ? null : Math.min(before, tabs.length - 1) });
+}
+
 function uiOf(v: unknown): UiWork {
   const { tree: kept, ...raw } = object(v, 'ui');
   const tabs = list(raw.tabs, 'tabs', MAX_TABS).map(tabOf);
@@ -688,7 +710,7 @@ function fileOf(raw: Raw): ProjectFile {
     renames: list(raw.renames ?? [], 'renames', entries(MAX_RENAMES)),
     notes: list(raw.notes ?? [], 'notes', entries(MAX_NOTES)),
     bookmarks: list(raw.bookmarks ?? [], 'bookmarks', entries(MAX_BOOKMARKS)),
-    ui: uiOf(raw.ui ?? { tabs: [], active: null }),
+    ui: uiOfFile(raw.ui ?? { tabs: [], active: null }),
   } as const;
   return withFrida(
     file,
