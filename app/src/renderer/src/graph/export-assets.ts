@@ -253,6 +253,3 @@ export const SCRIPT = `
   window.addEventListener('afterprint', apply);
 }());
 `;
-
-export const STYLE_HASH = 'sha256-mkIIT4jkeD9Ze2mTftdMcEthRb/qOywSdukqE1ew0Oo=';
-export const SCRIPT_HASH = 'sha256-TFNOZHvkTFP9k+fBaLlG+mMIcF5b/nH0sAaNxkxGMS8=';

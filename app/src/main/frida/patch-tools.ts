@@ -1,11 +1,37 @@
 // The programs `objection` needs, and the folder where it finds them its own way (S5-08): it thinks
 // that it is in a home of its own, and they are in the user's (ADR-0010).
+import { execFile } from 'node:child_process';
 import { chmodSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { find } from './locate';
 
 export const TOOLS = ['aapt', 'apktool', 'zipalign', 'apksigner'] as const;
 type Tool = (typeof TOOLS)[number];
+
+/**
+ * Whether that `apktool` keeps what it unpacks in its folder: before 2.9.2 (CVE-2024-21633), and in 3.0.0
+ * and 3.0.1 (CVE-2026-39973), an APK writes wherever it wants. Debian fixed the first one in its 2.7.0.
+ */
+export function isSafeApktool(version: string): boolean {
+  const debian = /^2\.7\.0\+dfsg-(\d+)(\+deb12u[1-9])?/.exec(version);
+  if (debian) return Number(debian[1]) >= 7 || (debian[1] === '6' && debian[2] !== undefined);
+  const [major = 0, minor = 0, patch = 0] = /^\d+\.\d+(?:\.\d+)?/.exec(version)?.[0].split('.').map(Number) ?? [];
+  if (major === 3 && minor === 0) return patch >= 2;
+  return major > 2 || (major === 2 && (minor > 9 || (minor === 9 && patch >= 2)));
+}
+
+/** What it says that it is; empty if it does not. Of Debian's, the package's: all of its 2.7.0 say the same. */
+export async function apktoolVersion(path: string, env: NodeJS.ProcessEnv, signal: AbortSignal): Promise<string> {
+  const ask = (program: string, args: readonly string[]) =>
+    new Promise<string>((resolve) => {
+      execFile(program, args, { env, signal, timeout: 30_000, encoding: 'utf8' }, (_error, out) => {
+        resolve(/^(\d+\.\d+(?:\.\d+)?[\w.+~-]{0,40})[ \t\r]*$/m.exec(out)?.[1] ?? '');
+      });
+    });
+  const said = await ask(path, ['--version']);
+  if (said !== '2.7.0-dirty' || !['/usr/bin/apktool', '/bin/apktool'].includes(path)) return said;
+  return (await ask('/usr/bin/dpkg-query', ['-W', '-f=${Version}\\n', 'apktool'])) || said;
+}
 
 export interface PatchTools {
   readonly objection: string | undefined;

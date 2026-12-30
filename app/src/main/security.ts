@@ -3,6 +3,16 @@ import { isTrustedSender } from './ipc-guards';
 import { isAppUrl } from './navigation';
 
 /**
+ * No name is looked up and no address reached by Chromium itself. The CSP and `webRequest` do not see
+ * WebRTC nor DNS prefetching: a page taken over could send out what it shows (#240). Before `ready`.
+ * What Forja downloads when asked goes through Node, not through here.
+ */
+export function cutNetwork(devUrl: string | undefined): void {
+  const dev = devUrl ? `, EXCLUDE ${new URL(devUrl).hostname}` : '';
+  app.commandLine.appendSwitch('host-resolver-rules', `MAP * ~NOTFOUND${dev}`);
+}
+
+/**
  * Session-wide hardening (S1-07): every permission denied, no spellchecker (it downloads
  * dictionaries) and no network at all, except the dev server while developing. The CSP already
  * forbids connections; this is the second line, below the renderer.
@@ -23,6 +33,10 @@ export function hardenSession(session: Session, devUrl: string | undefined): voi
     callback({});
   });
   session.setSpellCheckerEnabled(false);
+  // Forja saves its files itself, where the user says.
+  session.on('will-download', (event) => {
+    event.preventDefault();
+  });
 
   const devOrigin = devUrl ? new URL(devUrl).host : undefined;
   session.webRequest.onBeforeRequest(
@@ -42,6 +56,8 @@ export function lockDownWebContents(appUrl: string): void {
     contents.on('will-attach-webview', (event) => {
       event.preventDefault();
     });
+    // With no proxy there is: no UDP at all. The other half is `cutNetwork`.
+    contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     const stayInApp = (event: { preventDefault: () => void }, url: string) => {
       if (!isAppUrl(url, appUrl)) event.preventDefault();

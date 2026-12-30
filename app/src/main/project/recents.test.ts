@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -85,6 +86,15 @@ describe('RecentFiles', () => {
       'app3.apk',
       'app2.apk',
     ]);
+  });
+
+  it('does not wait for a pipe in its place, nor reads one that is too large', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'forja-recents-'));
+    execFileSync('mkfifo', [join(dir, RECENTS_FILE)]);
+    expect(await new RecentFiles(dir, dir).list()).toEqual([]);
+    await rm(join(dir, RECENTS_FILE));
+    await writeFile(join(dir, RECENTS_FILE), serializeRecents([entry(1)]) + ' '.repeat(1024 * 1024));
+    expect(await new RecentFiles(dir, dir).list()).toEqual([]);
   });
 
   it('keeps the list in the profile, private, and marks missing files', async () => {

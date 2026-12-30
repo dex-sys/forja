@@ -536,6 +536,49 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     expect(dropped()).toBeGreaterThan(0);
   }, 30_000);
 
+  it('leaves an app that says more than fits in memory', async () => {
+    const own = new FridaBridge(() => ({
+      command: real?.command ?? '',
+      args: [LOCAL, ...(real?.args ?? [])],
+      env: { ...process.env, FORJA_TEST_MAX_MEMORY: String(200 * 1024 * 1024) },
+    }));
+    const ends: FridaEvent[] = [];
+    own.onEvent((event) => {
+      if (event.kind === 'detached') ends.push(event);
+    });
+    try {
+      await own.start();
+      const flooded = own.newSession();
+      await own.attach(flooded, local, target.pid ?? 0);
+      // Small ones: Frida gives them faster than they can be taken.
+      await own.load(flooded, 1, 'x.js', `setInterval(() => { for (let i = 0; i < 20000; i++) send('x'); }, 0);`);
+      await expect.poll(() => ends, { timeout: 40_000 }).toMatchObject([{ session: flooded, reason: 'flooded' }]);
+      // Another process takes its place: this one still has all that was said.
+      await expect.poll(() => own.status.state, { timeout: 10_000 }).not.toBe('ready');
+      await expect.poll(() => own.status.state, { timeout: 10_000 }).toBe('ready');
+      expect(target.exitCode).toBeNull();
+      const again = own.newSession();
+      await own.attach(again, local, target.pid ?? 0);
+      await own.load(again, 1, 'x.js', `send('x');`);
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      expect(ends).toHaveLength(1);
+    } finally {
+      await own.stop();
+    }
+  }, 60_000);
+
+  it('does not take the place of an error from what the app says in it', async () => {
+    await load(`Java.available;\n\n  setTimeout(() => { throw new Error('(/mine.js:7:7)\\n    at x (/mine.js:9:9)'); }, 0);`);
+    await until(() => messages().some((m) => m.kind === 'error'));
+    expect(messages().find((m) => m.kind === 'error')).toMatchObject({ line: 3 });
+  });
+
+  it('is not held by an error with a very long stack', async () => {
+    await load(`setTimeout(() => { const e = new Error('x'); e.stack = '\\n'.repeat(400000); throw e; }, 0);`);
+    await until(() => messages().some((m) => m.kind === 'error'));
+    expect(await bridge.devices()).toHaveLength(1);
+  }, 10_000);
+
   /**
    * Opens an app with a script that does not stop talking, and closes the two ends of the pipes at
    * once: as the system leaves the bridge when Forja is killed. Gives the app's number.

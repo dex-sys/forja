@@ -133,6 +133,12 @@ export class ApkInstaller {
     return this.#run(device, false, (tool, copy, _apk, signal) => this.#put(tool, device, copy, signal));
   }
 
+  /** Android has just refused this APK in that device because of the one there. */
+  canReplace(device: string): boolean {
+    const { work } = this.#state;
+    return work.state === 'failed' && work.replace && work.device === device;
+  }
+
   /**
    * Uninstalls the one that is in the way, with its data, and then installs. Only where Android has
    * just refused this APK because of it.

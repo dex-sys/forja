@@ -2,8 +2,9 @@
 // and the same again as two tables; the file asks nothing of the network and its own policy
 // allows only its one style and its one script. Pure.
 import type { ProjectSummary, TraceEdge, TracePoint } from '@shared/protocol';
+import { DOCUMENT_HEAD } from '@shared/trace-document';
 import { strings } from '../strings';
-import { SCRIPT, SCRIPT_HASH, STYLE, STYLE_HASH } from './export-assets';
+import { SCRIPT, STYLE } from './export-assets';
 import { html, spelled, type Html } from './export-html';
 import {
   cutPaths,
@@ -32,14 +33,6 @@ export interface About {
   readonly status: TraceStatus;
   readonly date: Date;
 }
-
-const POLICY = [
-  "default-src 'none'",
-  `style-src '${STYLE_HASH}'`,
-  `script-src '${SCRIPT_HASH}'`,
-  "base-uri 'none'",
-  "form-action 'none'",
-].join('; ');
 
 /** Room around the drawing: a tag stands above its box. */
 const MARGIN = 24;
@@ -321,12 +314,7 @@ ${functionsTable(drawing)}
 ${pathsTable(drawing)}
 </main>`;
   // Only constants are joined to what `html` made.
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${POLICY}">
-${head.text}
+  return `${DOCUMENT_HEAD}${head.text}
 <style>${STYLE}</style>
 </head>
 <body>

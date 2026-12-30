@@ -7,6 +7,21 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ### Corregido
 - **Un proyecto con pestañas de un tipo que esta versión no conoce se abre sin ellas** (#239), en vez de darse por dañado.
+- **Una app que manda mensajes sin parar ya no llena la memoria del equipo** (#240): Forja la deja y dice por qué. Los mensajes
+  que salen de la consola liberan su memoria.
+- **Los errores de una app en la consola se distinguen de lo que dice Forja** (#240), y un mensaje de varias líneas no puede
+  hacerse pasar por otros.
+
+### Seguridad
+Resultado de la auditoría previa a la 1.0.0 (#240):
+- **La ventana no puede usar la red de ninguna forma,** tampoco para resolver nombres, descargar o WebRTC.
+- **No se parchea con un `apktool` con fallos conocidos:** hace falta la 2.9.2 o posterior, y no valen la 3.0.0 ni la 3.0.1.
+- **El parche se para si el disco se queda sin sitio,** y no acepta herramientas ni nombres raros dentro del APK.
+- **Desinstalar una app para poner la parcheada lo confirma un diálogo del sistema.**
+- **La salida guardada de una sesión queda siempre fuera de git,** diga lo que diga el proyecto.
+- **Abrir algo que no es un fichero normal** ya no deja Forja esperando.
+- **Electron 45.8.3.**
+- Cómo avisar de un fallo de seguridad, en [SECURITY.md](SECURITY.md).
 
 ## [0.5.0] - 2026-12-30
 

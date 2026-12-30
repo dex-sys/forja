@@ -217,6 +217,7 @@ export type PatchProblem =
   | 'split'
   | 'no-launcher'
   | 'processors'
+  | 'apktool'
   | 'objection'
   | 'not-patched'
   | 'signature'
@@ -360,7 +361,7 @@ export type AttachHow = 'attach' | 'open' | 'any';
 export const ATTACH_HOWS: readonly AttachHow[] = ['attach', 'open', 'any'];
 
 /** Why a session ended without being asked to. */
-export type EndReason = 'closed' | 'crashed' | 'unplugged' | 'server' | 'replaced' | 'frida' | 'unknown';
+export type EndReason = 'closed' | 'crashed' | 'unplugged' | 'server' | 'replaced' | 'frida' | 'flooded' | 'unknown';
 
 interface OfApp {
   /** Its id for adb and Frida. */

@@ -27,7 +27,7 @@ function load({ script, source }) {
   stopFlood(script);
   lines.forEach((text, i) => {
     for (const [, level, what] of text.matchAll(/console\.(log|warn|error)\('([^']*)'\)/g)) {
-      log(script, what, { log: 'info', warn: 'warning', error: 'error' }[level]);
+      log(script, what.replaceAll('\\n', '\n'), { log: 'info', warn: 'warning', error: 'error' }[level]);
     }
     if (text.includes('boom()')) {
       const said = "ReferenceError: 'boom' is not defined";

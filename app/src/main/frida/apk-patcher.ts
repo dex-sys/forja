@@ -1,14 +1,15 @@
 // Puts Frida's gadget in a copy of the open APK with the user's `objection` (S5-08, ADR-0010). What
 // `objection` says is not enough: the result is only good once the gadget is seen in it.
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { constants, readFileSync, statSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rename, rm, statfs, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type { PatchChoice, PatchPlan, PatchProblem, PatchState, PatchStep, PatchWork } from '@shared/frida';
 import { messageOf, printable } from '../child';
 import { lookAtApk, type ApkLook } from './apk-look';
 import { MACHINES, machineOf } from './gadget-file';
-import { findPatchTools, shims, type PatchTools } from './patch-tools';
+import { apktoolVersion, findPatchTools, isSafeApktool, shims, type PatchTools } from './patch-tools';
 import { archOf, isProgram, isRelease, megabytesOf, roomIn, ServerError, sha256Of, type ServerFiles } from './server-file';
 import { sha256InZip } from './zip-entry';
 
@@ -23,6 +24,8 @@ export interface ApkPatcherDeps {
   readonly home: string;
   /** The version of Frida of this computer; null while it is not known. */
   readonly version: () => string | null;
+  /** Bytes that have to be left in the disk. */
+  readonly minFree?: number;
 }
 
 export class PatchError extends Error {
@@ -55,11 +58,16 @@ const STEPS: readonly (readonly [string, PatchStep])[] = [
   ['Rebuilding the APK', 'build'],
   ['Performing zipalign', 'sign'],
 ];
-/** Only this phone reaches it, and only by its cable. */
+/**
+ * Only this phone reaches it, and only by its cable. With blanks that are never the same: finding this
+ * one in what comes out proves that it was put there now, and not by whoever made the APK.
+ */
 const configOf = (wait: boolean): string =>
   JSON.stringify({
     interaction: { type: 'listen', address: '127.0.0.1', port: 27042, on_load: wait ? 'wait' : 'resume' },
-  });
+  }) + [...randomBytes(16)].map((b) => b.toString(2).padStart(8, '0').replaceAll('0', ' ').replaceAll('1', '\t')).join('');
+/** What has to be left in the disk: an APK of nothing may unpack to fill it. */
+const MIN_FREE = 1024 ** 3;
 /** Of a folder that something killed may still be writing in. */
 const GONE = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 } as const;
 const major = (version: string): string | undefined => version.split('.')[0];
@@ -107,14 +115,20 @@ export class ApkPatcher {
     let problem: PatchPlan['problem'] = apk === null ? { why: 'no-apk', detail: '' } : null;
     if (apk !== null && tools.aapt) {
       try {
-        look = await lookAtApk(tools.aapt, apk, this.#deps.env, given.signal);
+        const [seen, version] = await Promise.all([
+          lookAtApk(tools.aapt, apk, this.#deps.env, given.signal),
+          tools.apktool ? apktoolVersion(tools.apktool, this.#deps.env, given.signal) : null,
+        ]);
+        look = seen;
+        if (version !== null && !isSafeApktool(version)) problem = { why: 'apktool', detail: version };
       } catch (e) {
         problem = { why: 'unreadable', detail: printable(messageOf(e)).slice(0, 300) };
       }
     }
     if (given.signal.aborted) return;
     this.#looking = null;
-    if (look?.split) problem = { why: 'split', detail: '' };
+    if (look && !look.named) problem = { why: 'unreadable', detail: 'The name of its first screen is not one of a class.' };
+    else if (look?.split) problem = { why: 'split', detail: '' };
     else if (look && !look.launcher) problem = { why: 'no-launcher', detail: '' };
     else if (look && abisOf(look).length === 0) problem = { why: 'processors', detail: look.abis.map(printable).join(', ') };
     this.#seen = { apk: apk ?? '', look, arch };
@@ -161,6 +175,8 @@ export class ApkPatcher {
       const apk = this.#deps.apk();
       const gadget = this.#gadget(options.abi);
       const found = this.#tools();
+      const problem = this.#plan?.problem;
+      if (problem) throw new PatchError(problem.why, problem.detail);
       if (apk === null || apk !== this.#seen?.apk) throw new PatchError('no-apk');
       if (!gadget || !found.objection || found.missing.length > 0) throw new PatchError('objection', found.missing.join(', '));
       if (isSame(apk, to)) throw new PatchError('original');
@@ -220,11 +236,24 @@ export class ApkPatcher {
     }
     signal.throwIfAborted();
     const args = ['patchapk', '-s', 'app.apk', '-a', abi, '-V', version, '-c', config, ...(certificates ? ['-N'] : [])];
-    const { code, log } = await run(tools.objection ?? '', args, { cwd: room, env, signal }, (line) => {
+    const full = new AbortController();
+    const watch = setInterval(() => {
+      void statfs(room).then(
+        ({ bavail, bsize }) => {
+          if (bavail * bsize < (this.#deps.minFree ?? MIN_FREE)) full.abort();
+        },
+        () => undefined,
+      );
+    }, 500);
+    const both = AbortSignal.any([signal, full.signal]);
+    const { code, log } = await run(tools.objection ?? '', args, { cwd: room, env, signal: both }, (line) => {
       const step = STEPS.find(([start]) => line.startsWith(start))?.[1];
       if (step) this.#step(step);
+    }).finally(() => {
+      clearInterval(watch);
     });
     signal.throwIfAborted();
+    if (full.signal.aborted) throw new PatchError('file', 'The disk is almost full.', log);
     // Not even started: it is there, and what runs it is not, for one.
     if (code === null) throw new PatchError('objection', '', log);
     this.#step('check');
@@ -232,7 +261,7 @@ export class ApkPatcher {
     if (!exists(made)) throw new PatchError('not-patched', '', log);
     // Whatever it says: when `apktool` fails it signs the one of before, and says that it went well.
     const folder = `lib/${abi}/`;
-    const inside = async (name: string) => sha256InZip(made, folder + name).catch(() => null);
+    const inside = async (name: string) => sha256InZip(made, folder + name, signal).catch(() => null);
     if ((await inside('libfrida-gadget.so')) !== sum || (await inside('libfrida-gadget.config.so')) !== (await sha256Of(config))) {
       throw new PatchError('not-patched', '', log);
     }

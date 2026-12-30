@@ -66,6 +66,26 @@ test('installs an APK, asks before uninstalling, and gets into the app (S5-09)',
   expect(did('uninstall')).toEqual([]);
 
   await button('Uninstall the one there…').press('Enter');
+  // Asked by Forja itself too: the page alone cannot delete anything.
+  const answer = (response: number) =>
+    app.evaluate(({ dialog: native }, chosen) => {
+      const asked: string[] = [];
+      Object.assign(globalThis, { asked });
+      native.showMessageBox = ((_window: unknown, { message, detail }: { message: string; detail: string }) => {
+        asked.push(message, detail);
+        return Promise.resolve({ response: chosen, checkboxChecked: false });
+      }) as typeof native.showMessageBox;
+    }, response);
+  const asked = () => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked);
+  await answer(1);
+  await button('Uninstall and delete its data').press('Enter');
+  await expect.poll(asked).toEqual([
+    `Uninstall ${ID} and delete its data?`,
+    expect.stringMatching(new RegExp(`^From .*\\(${PIXEL.id}\\)\\. This cannot be undone\\.$`)),
+  ]);
+  expect(did('uninstall')).toEqual([]);
+  await answer(0);
+  await button('Uninstall the one there…').press('Enter');
   await button('Uninstall and delete its data').press('Enter');
   await expect(said).toHaveText('Installed.');
   expect(did('uninstall')).toEqual([expect.stringContaining(`-s ${PIXEL.id} uninstall ${ID} `)]);

@@ -1228,6 +1228,7 @@ export const strings = {
         server: 'Frida stopped on the device',
         replaced: 'The app became another program',
         frida: 'Frida stopped on this computer',
+        flooded: 'Forja left the app: it said too much',
         unknown: 'The session ended',
       },
       /** In the status bar. */
@@ -1355,6 +1356,8 @@ export const strings = {
         split: 'This APK is only a part of an app, and the rest is in others. Forja cannot patch those yet.',
         'no-launcher': 'This app has no screen to open it by, and that is where the gadget goes.',
         processors: 'Frida has no gadget for the processors of this app:',
+        apktool:
+          'This apktool has a flaw that lets an APK write anywhere in this computer, or does not say its version. Install 2.9.2 or later (not 3.0.0 nor 3.0.1):',
         objection: 'objection could not be run.',
         'not-patched': 'It was not patched: what came out does not have the gadget. It has been deleted.',
         signature: 'What came out has no valid signature. It has been deleted.',

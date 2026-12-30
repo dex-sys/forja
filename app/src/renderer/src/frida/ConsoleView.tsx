@@ -34,6 +34,10 @@ const s = strings.frida.console;
 const look = EditorView.theme({
   '&': { backgroundColor: 'var(--color-bg-sunken)' },
   '.cm-line': { padding: '0 var(--space-5)' },
+  // Only the hours are at the edge: a line of the app that began there, after a break or by its length,
+  // could pass for another of the console, also for one of Forja's. In the look: what is copied is as it was.
+  '.cm-line.con-first, .cm-line.con-under': { paddingLeft: 'calc(var(--space-5) + 10ch)' },
+  '.cm-line.con-first': { textIndent: '-10ch' },
   '.con-time': { color: 'var(--color-fg-muted)' },
   '.con-script': { color: 'var(--color-fg-muted)' },
   '.con-link': { color: 'var(--color-accent-text)', textDecoration: 'underline', cursor: 'pointer' },
@@ -50,14 +54,25 @@ const look = EditorView.theme({
 const distance = ({ scrollHeight, scrollTop, clientHeight }: HTMLElement): number =>
   scrollHeight - scrollTop - clientHeight;
 
+const FIRST = Decoration.line({ class: 'con-first' });
+const UNDER = Decoration.line({ class: 'con-under' });
+
 /** Only what is on screen: a console may have a hundred thousand lines. */
 function colours(store: ConsoleStore) {
   const make = (view: EditorView): DecorationSet => {
     const marks: Range<Decoration>[] = [];
     let last = -1;
+    let lastLine = -1;
     for (const { from, to } of view.visibleRanges) {
       for (const { from: start, shown } of store.between(from, to)) {
-        // Two pieces of one long line on screen.
+        const end = Math.min(to, start + shown.text.length);
+        for (let at = Math.max(from, start); at <= end; ) {
+          const line = view.state.doc.lineAt(at);
+          // Two pieces of one long line on screen.
+          if (line.from > lastLine) marks.push((line.from === start ? FIRST : UNDER).range(line.from));
+          lastLine = Math.max(lastLine, line.from);
+          at = line.to + 1;
+        }
         if (start <= last) continue;
         last = start;
         for (const part of shown.parts) {
@@ -66,7 +81,7 @@ function colours(store: ConsoleStore) {
         }
       }
     }
-    return Decoration.set(marks);
+    return Decoration.set(marks, true);
   };
   return ViewPlugin.fromClass(
     class {

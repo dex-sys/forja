@@ -59,7 +59,8 @@ En el JSON se añade un solo campo:
 - **El número de serie del móvil no se guarda:** el proyecto se comparte.
 - **El fichero puede venir de fuera:** un nombre de script no lleva carpetas ni es un enlace, y hay topes de
   500 scripts y 1 MB por script.
-- `sessions/` se excluye de git porque la salida de una app puede llevar contraseñas y tokens.
+- `sessions/` se excluye de git porque la salida de una app puede llevar contraseñas y tokens. Lleva además su propio
+  `.gitignore` (#240): el de la carpeta puede venir con el proyecto y decir otra cosa.
 
 ## Consecuencias
 
