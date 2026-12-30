@@ -111,6 +111,14 @@ decompilada en un visor que ya se ve mejor que jadx-gui."*
 **Release:** `v0.1.0` (AppImage), con `SHA256SUMS` y atestación de procedencia. En cuanto se
 publique: review y retro del Sprint 1 (decisión del PO del 2026-12-14; S2-01 no se adelanta).
 
+> **Aviso sobre la capacidad:** la velocidad del S1 es desconocida y 55 puntos es una carga
+> alta. Si a mitad del sprint vamos por detrás, las primeras en salir (de vuelta al backlog
+> y con tu OK) son el filtro del árbol (parte de S1-09) y la medición AOT (parte de S1-12).
+> El walking skeleton no se recorta.
+>
+> *Actualización 2026-12-12 (spike S1-03):* la medición AOT sale del S1-12 y pasa al
+> S3-08, porque no mejora el arranque y solo acelera `load()` un 10–15 %.
+
 ### Sprint 2: Navegar y ver el flujo (69 Must + 5 Should + 8 Could)
 
 **Objetivo:** *"Sigo el rastro de cualquier símbolo (definición, usos, búsqueda, smali y
@@ -148,7 +156,7 @@ llamadas; y dejo notas que se guardan."*
 
 Añadido por el PO en la planning del Sprint 3 (2026-12-23), porque no cabía todo: S3-01, S3-03, S3-04, S3-06 a
 S3-14, S2-06, S2-11, S2-13 y S2-14. **Release:** `v0.4.0`. La `v1.0.0` (#38)
-salió del sprint el 2026-12-28 y queda sin fecha.
+salió del sprint el 2026-12-28 y es ahora la del Sprint 7.
 
 ### Sprint 5: Mantenimiento (61 pts)
 
@@ -167,14 +175,6 @@ Forja."* Pedido por el PO el 2026-12-24. **Release:** `v0.5.0`. Detalle en
 **Objetivo:** *"Hago un análisis entero con Forja, de principio a fin, y me fío de ella."* Sin funciones nuevas: compatibilidad,
 seguridad, rendimiento, pruebas en equipos de verdad y guía. **Release:** `v1.0.0-rc.1` y después `v1.0.0` (#38). Detalle en
 [`sprints/sprint-7.md`](sprints/sprint-7.md).
-
-> **Aviso sobre la capacidad:** la velocidad del S1 es desconocida y 55 puntos es una carga
-> alta. Si a mitad del sprint vamos por detrás, las primeras en salir (de vuelta al backlog
-> y con tu OK) son el filtro del árbol (parte de S1-09) y la medición AOT (parte de S1-12).
-> El walking skeleton no se recorta.
->
-> *Actualización 2026-12-12 (spike S1-03):* la medición AOT sale del S1-12 y pasa al
-> S3-08, porque no mejora el arranque y solo acelera `load()` un 10–15 %.
 
 ## 5. Riesgos
 
