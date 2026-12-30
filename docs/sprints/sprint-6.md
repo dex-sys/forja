@@ -1,6 +1,6 @@
 # Sprint 6: Frida en vivo
 
-> **En curso desde el 2026-12-29.** El PO lo pidió el 2026-12-24, *"sí o sí para el siguiente sprint"*, y encargó al equipo
+> **Hecho, del 2026-12-29 al 2026-12-30.** El PO lo pidió el 2026-12-24, *"sí o sí para el siguiente sprint"*, y encargó al equipo
 > tomar las decisiones y documentarlas antes de tocar nada. La planning lo confirma o lo cambia.
 >
 > **Era el Sprint 5.** El 2026-12-28 el PO puso delante uno de [mantenimiento](sprint-5.md). Las historias conservan su
@@ -87,3 +87,66 @@ Frida y `objection` ([ADR-0008, punto 6](../adr/0008-frida-en-forja.md#6-excepci
 | 2026-12-29 | #153 S5-07 | Hecho. El PO lo dio por bueno sin un móvil con root | Arranca y para `frida-server`, probado en el emulador ([la descarga que ofrece](screens/sprint-6/s5-07-offer.png), [descargando](screens/sprint-6/s5-07-downloading.png), [en marcha](screens/sprint-6/s5-07-on.png), [puerto ocupado](screens/sprint-6/s5-07-port.png), [sin root](screens/sprint-6/s5-07-no-root.png), [sin red](screens/sprint-6/s5-07-no-network.png)). No queda ningún proceso ni matando Forja. `su -c` y `adb` como root, probados después en el emulador, el primero con Magisk 31.1 ([en marcha](screens/sprint-6/s5-07-magisk.png), [permiso denegado](screens/sprint-6/s5-07-denied.png)): se para con "Stop", al cerrar Forja y al matarla, y no queda ningún proceso. |
 | 2026-12-29 | #154 S5-08 | Hecho | Parchea con `objection`, probado en un móvil sin root: parchear, instalar a mano, abrir y usar la terminal ([antes de empezar](screens/sprint-6/s5-08-ready.png), [conseguir el gadget](screens/sprint-6/s5-08-offer.png), [parcheando](screens/sprint-6/s5-08-patching.png), [cuando no sale bien](screens/sprint-6/s5-08-not-patched.png), [qué falta](screens/sprint-6/s5-08-cannot.png)). En el mismo móvil se han probado el panel, la sesión (S5-06) y la terminal (S5-10): funcionan. Instalar desde Forja es S5-09. |
 | 2026-12-29 | #155 S5-09 | Hecho | Instala con `adb` y abre la app, probado en un móvil sin root: rechazo por la firma, desinstalar con confirmación, instalar, abrir y usar la terminal; también un APK sin parchear y una versión anterior ([antes de instalar](screens/sprint-6/s5-09-ready.png), [otra firma](screens/sprint-6/s5-09-signature.png), [confirmar](screens/sprint-6/s5-09-uninstall.png), [instalada](screens/sprint-6/s5-09-installed.png), [conectado](screens/sprint-6/s5-09-attached.png), [sin espacio](screens/sprint-6/s5-09-no-room.png)). El bloqueo del móvil y la falta de espacio se han probado con un móvil simulado. Las apps repartidas en varios APK siguen fuera. |
+
+## Review
+
+*Pendiente de que el PO la acepte.* Cierra con la `v0.5.0`, que publica el PO.
+
+**Objetivo:** conectar el móvil, arrancar Frida o meter el gadget en la app, y manejar los scripts sin salir de Forja.
+**Cumplido.** Están hechas las diez historias comprometidas.
+
+| Qué se puede hacer | Historias |
+|---|---|
+| Ver qué móvil hay, qué tiene de Frida y qué le falta | #147, #148, #149 |
+| Guardar scripts en el proyecto, editarlos y añadirles hooks desde el código | #150, #151 |
+| Entrar en una app, cargar y recargar scripts, y leer su consola | #152 |
+| Escribir JavaScript y llamar a las funciones de un script | #156 |
+| Arrancar y parar `frida-server` | #153 |
+| Parchear el APK, instalarlo y abrirlo, sin root | #154, #155 |
+
+- **Velocidad:** 60 puntos más el de la versión. S5-11 (#157), opcional, sale del sprint por decisión del PO (2026-12-30).
+- **Calidad al cierre:** el motor no ha cambiado (571 métodos de prueba). El resto, en la tabla:
+
+| Pruebas | 0.4.1 | 0.5.0 |
+|---|---|---|
+| Unitarias de la app | 1.138 | 1.564 |
+| De punta a punta | 166 | 185 |
+
+- **Revisión antes de publicar:** de todo lo que cambia desde la 0.4.1. Diez hallazgos, y siete más al revisar sus arreglos,
+  todos arreglados (#238).
+- **Arreglado al cierre:** una app recién abierta podía caer al salir de ella (#234), y el motivo al perder el móvil era
+  falso (#232).
+- **Defecto leve, anotado:** si Forja muere de golpe, su `adb track-devices` sigue abierto (#237).
+- **Sin comprobar:** un móvil físico con root (#153, aceptado así por el PO), otros gestores de root que no sean Magisk, y
+  tirar del cable a mano. Las apps repartidas en varios APK no se pueden parchear ni instalar.
+
+## Retrospectiva
+
+Propuesta del equipo. El PO puede añadir puntos.
+
+**Las acciones del Sprint 5**
+
+| Acción | Resultado |
+|---|---|
+| 1. Todas las pruebas unitarias antes de pedir la revisión | Cumplida en #155 y en #236. En las demás no quedó anotado |
+| 2. Un arreglo pequeño se revisa igual que uno grande | Cumplida. En #236 y #238 la revisión de los arreglos encontró quince cosas más |
+| 3. Frida se prueba en un móvil antes de programar | A medias: se empezó en el emulador, por decisión del PO. El móvil llegó en #154 |
+| 4. Se revisa todo lo que cambia antes de cada versión | Cumplida: diez hallazgos que ninguna revisión de PR había visto |
+
+**Qué fue bien**
+- **La maqueta antes que el código.** El PO vio que faltaba la terminal cuando aún era barato añadirla.
+- **Probar con el Frida de verdad** cambió el diseño varias veces: sin servidor no da error, y con dos scripts cerraba la app.
+- **Forja comprueba el resultado** en lugar de fiarse de `objection` o de `adb`.
+
+**Qué fue mal**
+- **Procesos de prueba olvidados.** Tres se quedaron casi nueve horas gastando CPU en el equipo del PO, que fue quien lo notó.
+- **Una prueba que fallaba a veces escondía un fallo de verdad** (#234). La primera explicación era falsa, y el primer arreglo
+  lo empeoraba: solo se vio al repetirlo cientos de veces.
+- **Un arreglo de la revisión final traía otro fallo:** si Frida se colgaba al abrir una app, ya no se podía reintentar.
+- **El móvil llegó tarde,** y con él el fallo de #232.
+
+**Acciones**
+1. **Al acabar cada sesión se comprueba que no queda ningún proceso de pruebas,** y las pruebas usan programas que terminan solos.
+2. **Una prueba que falla a veces se repite con la CPU ocupada antes de explicarla.** El arreglo se da por bueno con las mismas
+   repeticiones.
+3. **Los arreglos de una revisión se vuelven a probar con el caso contrario:** qué pasa si lo que se espera no llega nunca.

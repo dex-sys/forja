@@ -3,10 +3,10 @@
 # Forja
 
 **Frontend de escritorio para el descompilador de Android [jadx](https://github.com/skylot/jadx),
-pensado para leer y navegar cómodamente y para usarse con el teclado.** 100 % local, sin red y
-sin telemetría.
+pensado para leer y navegar cómodamente y para usarse con el teclado.** 100 % local y sin
+telemetría.
 
-> **Estado:** quinta versión, [v0.4.1](https://github.com/dex-sys/forja/releases/tag/v0.4.1), de arreglos: además de leer y navegar
+> **Estado:** sexta versión, [v0.5.0](https://github.com/dex-sys/forja/releases/tag/v0.5.0), con Frida dentro: además de leer y navegar
 > el código, rastrear un dato y ver grafos de flujo y de llamadas, se renombra, se importan los nombres y comentarios de
 > jadx-gui y hay ajustes, resumen del APK y paleta de comandos. Es una versión intermedia antes de la 1.0.0. La imagen de
 > arriba es la **maqueta aprobada** del design system, no una captura.
@@ -52,10 +52,10 @@ actualizas la distribución desde una versión anterior, se crea al llegar el Ap
 # Integridad: el fichero es el publicado…
 sha256sum --ignore-missing -c SHA256SUMS
 # …y lo compiló el workflow de release de este repositorio, a partir de su código.
-gh attestation verify Forja-0.4.1-x86_64.AppImage --repo dex-sys/forja
+gh attestation verify Forja-0.5.0-x86_64.AppImage --repo dex-sys/forja
 
-chmod +x Forja-0.4.1-x86_64.AppImage
-./Forja-0.4.1-x86_64.AppImage              # o, con un fichero: ./Forja-…AppImage app.apk
+chmod +x Forja-0.5.0-x86_64.AppImage
+./Forja-0.5.0-x86_64.AppImage              # o, con un fichero: ./Forja-…AppImage app.apk
 ```
 
 `gh attestation` necesita GitHub CLI 2.49 o posterior, y Debian 13 trae la 2.46: instala la del
@@ -67,7 +67,8 @@ A partir de la 0.4.0, cada release adjunta también el código fuente del Java q
 (`OpenJDK…-jdk-sources_….tar.gz`). Es el archivo de Eclipse Adoptium, sin tocar: está en
 `SHA256SUMS`, y no lleva la atestación porque no lo compilamos nosotros.
 
-Forja no se conecta a nada. Antes de publicarse, cada release abre un APK en un Debian 13 sin
+Forja no se conecta a nada por su cuenta. Solo sale a internet para descargar `frida-server` o el gadget de Frida, desde la
+pestaña Frida y si pulsas el botón que lo dice. Antes de publicarse, cada release abre un APK en un Debian 13 sin
 Java y sin red, con el AppImage y con el `.deb` instalado, y la publicación se cancela si algo
 intenta conectarse ([`app/scripts/release`](app/scripts/release)).
 

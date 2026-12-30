@@ -5,6 +5,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [0.5.0] - 2026-12-30
+
+Sexta versión (Sprint 6): Frida, sin salir de Forja. Hace falta tener Frida instalado en el equipo, y `adb`.
+
 ### Añadido
 - **Panel de Frida** (#149): el Frida de este equipo, los móviles y emuladores que ve `adb`, y qué falta para usarlo en cada
   uno. No se ejecuta nada de Frida ni de `adb` hasta abrirlo, ni después de cerrarlo.

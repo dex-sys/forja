@@ -33,7 +33,7 @@ body:
     attributes:
       label: Versión de Forja y de jadx
       description: La barra de estado muestra la de jadx.
-      placeholder: Forja v0.4.1, jadx 1.5.6
+      placeholder: Forja v0.5.0, jadx 1.5.6
     validations:
       required: true
   - type: input

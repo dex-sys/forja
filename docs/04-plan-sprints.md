@@ -159,7 +159,14 @@ Pedido por el PO el 2026-12-28, delante de Frida. **Release:** `v0.4.1`. Detalle
 ### Sprint 6: Frida en vivo (60 pts)
 
 **Objetivo:** *"Conecto el móvil, arranco Frida o meto el gadget en la app, y manejo mis scripts sin salir de
-Forja."* Pedido por el PO el 2026-12-24. Detalle en [`sprints/sprint-6.md`](sprints/sprint-6.md).
+Forja."* Pedido por el PO el 2026-12-24. **Release:** `v0.5.0`. Detalle en
+[`sprints/sprint-6.md`](sprints/sprint-6.md).
+
+### Sprint 7: Forja 1.0.0 (38 pts)
+
+**Objetivo:** *"Hago un análisis entero con Forja, de principio a fin, y me fío de ella."* Sin funciones nuevas: compatibilidad,
+seguridad, rendimiento, pruebas en equipos de verdad y guía. **Release:** `v1.0.0-rc.1` y después `v1.0.0` (#38). Detalle en
+[`sprints/sprint-7.md`](sprints/sprint-7.md).
 
 > **Aviso sobre la capacidad:** la velocidad del S1 es desconocida y 55 puntos es una carga
 > alta. Si a mitad del sprint vamos por detrás, las primeras en salir (de vuelta al backlog
