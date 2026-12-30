@@ -218,6 +218,8 @@ test('with the keyboard: put, gone through, named, deleted, undone and there aga
   // Gone to from the panel: the keys go on from there.
   await page.keyboard.press('Alt+PageDown');
   await expect(said(page, 'Bookmark 2 of 2')).toBeVisible();
+  // Before the focus goes to the list: the code takes it a moment after it is said.
+  await expect(main).toBeFocused();
 
   await row(page, 'the greeting').focus();
   await page.keyboard.press('Delete');
