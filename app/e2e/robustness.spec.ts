@@ -87,6 +87,12 @@ test('the engine killed: all stays on screen, and Restart brings it all back', a
   await page.keyboard.press('Enter');
   await expect(codeRegion(page).locator('.cm-note')).toHaveText('checks the name');
   await expect(editor).toBeFocused();
+  // The panel needs the engine to say what a note is on: it has answered before it is killed.
+  const panel = page.getByRole('region', { name: 'Notes', exact: true });
+  await page.keyboard.press('Control+Shift+N');
+  await expect(panel.getByRole('row').filter({ hasText: 'checks the name' })).toBeVisible();
+  await page.keyboard.press('Control+Shift+N');
+  await expect(panel).toBeHidden();
   // A file that is refused, and its notice closed: it does not come back with the crash.
   await answerOpenDialog(app, __filename);
   await page.keyboard.press('Control+o');
@@ -124,7 +130,6 @@ test('the engine killed: all stays on screen, and Restart brings it all back', a
   await expect(refused).toBeHidden();
   // From the panel, the note's line is not known: it says so and does not go to the class.
   await page.keyboard.press('Control+Shift+N');
-  const panel = page.getByRole('region', { name: 'Notes', exact: true });
   await panel.getByRole('row').filter({ hasText: 'checks the name' }).press('Enter');
   await expect(page.getByRole('contentinfo')).toContainText(STOPPED);
   expect(await caretLine(page).innerText()).toBe(line);

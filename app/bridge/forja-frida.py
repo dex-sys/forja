@@ -42,8 +42,10 @@ MAX_LIST = 10_000
 MAX_UNPACKED = 500_000_000
 # How many to choose from when completing.
 MAX_NAMES = 200
-# How long leaving the apps in order may take when Forja ends.
-LEAVE_SECONDS = 2
+# How long an app that was stopped goes on before it is left.
+FIRST_STEPS = 0.3
+# How long leaving the apps in order may take when Forja ends: it waits a little more.
+LEAVE_SECONDS = 2 + FIRST_STEPS
 # How long to look for a device that is connected.
 FIND_SECONDS = 1.5
 # How long a script may take to answer before it is taken for one in an endless loop.
@@ -331,10 +333,15 @@ class Attached:
         # while it waits for the app to have its classes.
         self.first = None
         self.box = None
+        self.went_on = float("-inf")  # when, if it was opened here
         self.late = False  # it went on before its scripts were all there
         self.lock = threading.Lock()  # one load or unload at a time
         self.leaving = False  # nothing else goes in
         self.asked = {}  # what the terminal waits for, and in which script
+
+    def go_on(self):
+        self.device.resume(self.pid)
+        self.went_on = time.monotonic()
 
 
 def text_of(params, key):
@@ -673,7 +680,7 @@ class Bridge:
     def _resume(self, params):
         _, attached = self._session(params)
         if attached.paused:
-            attached.device.resume(attached.pid)
+            attached.go_on()
             attached.paused = False
         return {"late": attached.late}
 
@@ -820,7 +827,8 @@ class Bridge:
             return
         attached.paused = False
         attached.late = True
-        timer = threading.Timer(HEAD_START, quietly, (attached.device.resume, attached.pid))
+        attached.went_on = time.monotonic() + HEAD_START
+        timer = threading.Timer(HEAD_START, quietly, (attached.go_on,))
         timer.start()
         try:
             yield
@@ -1020,7 +1028,9 @@ class Bridge:
 def leave(attached):
     attached.leaving = True
     if attached.paused:
-        quietly(attached.device.resume, attached.pid)
+        quietly(attached.go_on)
+    # One left in its very first steps may crash, or never end, in Frida's own code (#234).
+    time.sleep(max(0, attached.went_on + FIRST_STEPS - time.monotonic()))
     # Not while some are out, to go in again: it waits for them, and the one that holds it is cut.
     for _ in range(LEAVE_TRIES):
         unstick([*attached.scripts.values(), *([attached.first] if attached.first else [])])

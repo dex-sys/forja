@@ -53,13 +53,15 @@ function setUp(scripts: ScriptState[] = [], apps: FridaApp[] = [{ id: APP, name:
     post: vi.fn((_s: number, n: number, message: unknown) => did(`post ${String(n)} ${JSON.stringify(message)}`)),
   };
   const state = { scripts: scripts as ScriptState[] | null };
+  const leaves = vi.fn<(device: string) => Promise<boolean>>(() => Promise.resolve(false));
   const live = new LiveSession({
     bridge,
     apps: () => Promise.resolve(apps),
     scripts: () => Promise.resolve(state.scripts),
+    leaves,
   });
   return {
-    live, bridge, order, state, apps,
+    live, bridge, order, state, apps, leaves,
     say: (event: FridaEvent) => { onEvent(event); },
     status: (status: FridaStatus) => { onStatus(status); },
     said: () => live.take().lines.map((l) => l.text),
@@ -182,10 +184,47 @@ describe('LiveSession', () => {
     const t = setUp([script('a')]);
     await t.attach();
     t.say({ kind: 'detached', session: 1, reason, crash });
-    expect(t.live.live).toEqual({ session: { state: 'ended', device: 'D', app: APP, why }, loaded: [] });
+    await vi.waitFor(() => {
+      expect(t.live.live).toEqual({ session: { state: 'ended', device: 'D', app: APP, why }, loaded: [] });
+    });
     if (crash) expect(t.said()).toContain(crash);
     // And again is one more session.
     await t.attach('any');
+    expect(t.live.live.session.state).toBe('attached');
+  });
+
+  it('says that the device went away when Frida says that the app was closed (#232)', async () => {
+    const t = setUp([script('a')]);
+    await t.attach();
+    t.live.take();
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    t.leaves.mockReturnValueOnce(promise);
+    t.say({ kind: 'detached', session: 1, reason: 'process-terminated', crash: null });
+    // Nothing is asked of an app where Frida is not any more, and nothing is said until it is known.
+    await t.live.load(1, 'a');
+    expect(await t.live.talk({ kind: 'run', script: null, source: '1' })).toEqual({
+      refused: 'The session has ended.',
+    });
+    expect(t.bridge.run).not.toHaveBeenCalled();
+    expect(t.said()).toEqual([]);
+    resolve(true);
+    await vi.waitFor(() => {
+      expect(t.live.live.session).toMatchObject({ state: 'ended', why: 'unplugged' });
+    });
+    expect(t.leaves).toHaveBeenCalledWith('D');
+    expect(t.said()).toEqual(['The device is not connected any more. The session has ended.']);
+  });
+
+  it('says nothing of a session that was left while it was seen why it ended', async () => {
+    const t = setUp();
+    await t.attach();
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    t.leaves.mockReturnValueOnce(promise);
+    t.say({ kind: 'detached', session: 1, reason: 'process-terminated', crash: null });
+    await t.live.detach();
+    await t.attach();
+    resolve(true);
+    await promise;
     expect(t.live.live.session.state).toBe('attached');
   });
 

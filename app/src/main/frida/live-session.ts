@@ -33,6 +33,8 @@ export interface LiveSessionDeps {
   readonly apps: (device: string) => Promise<readonly FridaApp[]>;
   /** The scripts of an open project, read now; null if it is not open any more. */
   readonly scripts: (project: number) => Promise<readonly ScriptState[] | null>;
+  /** Whether a device goes away now, or in a moment. */
+  readonly leaves: (device: string) => Promise<boolean>;
   readonly now?: () => number;
   readonly limits?: ConsoleLimits;
 }
@@ -55,6 +57,8 @@ interface Run {
   /** What each script declares, and what the terminal has in it: Frida does not list them all. */
   readonly declared: Map<number, Set<string>>;
   readonly texts: Map<number, string>;
+  /** Frida is not in the app any more, and it is being seen why. */
+  over: boolean;
 }
 
 /** How long to look for names, or functions: nobody waits longer with a key pressed. */
@@ -134,6 +138,7 @@ export class LiveSession {
       asking: undefined,
       declared: new Map(),
       texts: new Map(),
+      over: false,
     };
     this.#run = run;
     this.#become({ state: 'joining', device, app });
@@ -253,6 +258,7 @@ export class LiveSession {
 
   /** What the user writes in the terminal and confirms (S5-10): nothing else is ever run. */
   async talk(asked: Talk): Promise<TalkAnswer> {
+    if (this.#run?.over) return { refused: 'The session has ended.' };
     const run = this.#attached();
     if (!run || run.asking) return null;
     const number = this.#place(run, asked.script);
@@ -453,26 +459,41 @@ export class LiveSession {
       }
       case 'detached':
         if (event.session !== run.number) return;
-        this.#end(run, event.crash === null ? reasonOf(event.reason) : 'crashed');
-        if (event.crash !== null) this.#problem(event.crash);
+        if (event.crash !== null) {
+          this.#end(run, 'crashed');
+          this.#problem(event.crash);
+        } else if (event.reason === 'process-terminated') void this.#endOnceKnown(run);
+        else this.#end(run, reasonOf(event.reason));
     }
   }
 
-  #end(run: Run, why: EndReason): void {
-    this.#run = undefined;
-    this.#loaded = [];
+  /** Without a server, Frida says that the app was closed also when the device goes away (#232). */
+  async #endOnceKnown(run: Run): Promise<void> {
+    this.#stop(run);
+    const gone = await this.#deps.leaves(run.device);
+    if (this.#run === run) this.#end(run, gone ? 'unplugged' : 'closed');
+  }
+
+  #stop(run: Run): void {
+    run.over = true;
     run.given.abort();
     run.asking?.abort();
+  }
+
+  #end(run: Run, why: EndReason): void {
+    this.#stop(run);
+    this.#run = undefined;
+    this.#loaded = [];
     this.#problem(`${endText(run.app, why)} The session has ended.`, 'warning');
     this.#become({ state: 'ended', device: run.device, app: run.app, why });
   }
 
   #is(run: Run): boolean {
-    return this.#run === run;
+    return this.#run === run && !run.over;
   }
 
   #attached(): Run | undefined {
-    return this.#state.state === 'attached' ? this.#run : undefined;
+    return this.#state.state === 'attached' && !this.#run?.over ? this.#run : undefined;
   }
 
   #put(script: LoadedScript): void {
@@ -514,8 +535,6 @@ function andAgain(run: Run, again: readonly number[]): string {
 
 function reasonOf(reason: string): EndReason {
   switch (reason) {
-    case 'process-terminated':
-      return 'closed';
     case 'process-replaced':
       return 'replaced';
     case 'device-lost':

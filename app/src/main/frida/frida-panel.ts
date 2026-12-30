@@ -9,7 +9,7 @@ import {
   type FridaTarget,
   type PanelDevice,
 } from '@shared/frida';
-import { messageOf, printable } from '../child';
+import { messageOf, printable, settlesWithin } from '../child';
 import type { AdbTool, Phone, Watch } from './adb';
 import { type FridaBridge, FridaError } from './frida-bridge';
 import { isPackage } from './package-name';
@@ -34,6 +34,8 @@ export interface FridaPanelDeps {
  * wants: an app could pass for it, and have its own program run with more rights than it has.
  */
 const SERVER = /^(?:\/data\/local\/tmp\/)?([\w.+-]*frida-server[\w.+-]*)$/;
+/** Frida and adb hear at once that a device has gone, and in any order. */
+const LEAVE_MS = 1_000;
 const SERVER_FOLDER = '/data/local/tmp/';
 
 /**
@@ -51,6 +53,8 @@ export class FridaPanel {
   #devices: readonly PanelDevice[] = [];
   /** The last look at each device: an earlier one that ends later says nothing. */
   readonly #looks = new Map<string, symbol>();
+  /** When adb last stopped seeing each device. */
+  readonly #left = new Map<string, number>();
 
   constructor(deps: FridaPanelDeps) {
     this.#deps = deps;
@@ -91,6 +95,7 @@ export class FridaPanel {
     this.#adb = { state: 'starting' };
     this.#devices = [];
     this.#looks.clear();
+    this.#left.clear();
     await this.#deps.bridge.stop();
   }
 
@@ -126,6 +131,29 @@ export class FridaPanel {
     const seen = this.#look(id);
     this.#changed();
     await seen;
+  }
+
+  /**
+   * Whether adb has just stopped seeing a device, even if it is back, or does in the next `ms`. Not
+   * when it is adb that does not answer: of the device nothing is known.
+   */
+  async leaves(id: string, ms = LEAVE_MS): Promise<boolean> {
+    const since = performance.now() - ms;
+    const here = () => this.#devices.find((d) => d.id === id);
+    const gone = () =>
+      this.#adb.state === 'ready' && (here()?.link !== 'ready' || (this.#left.get(id) ?? -Infinity) >= since);
+    if (gone()) return true;
+    // With a server Frida tells one thing from the other: there is nothing to wait for.
+    if (here()?.frida.state === 'server') return false;
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    const stop = this.onState(() => {
+      if (gone()) resolve(undefined);
+    });
+    try {
+      return await settlesWithin(promise, ms);
+    } finally {
+      stop();
+    }
   }
 
   /** What the panel says has changed, and not because of it. */
@@ -170,6 +198,10 @@ export class FridaPanel {
       return { id, link, name: '', android: '', arch: '', frida: { state: 'unknown' } };
     });
     const now = new Set(phones.map((p) => p.id));
+    for (const { id, link } of before.values()) {
+      const left = link === 'ready' && phones.find((p) => p.id === id)?.link !== 'ready';
+      if (left) this.#left.set(id, performance.now());
+    }
     for (const id of [...this.#looks.keys()]) if (!now.has(id)) this.#looks.delete(id);
     for (const id of fresh) void this.#look(id);
     this.#changed();

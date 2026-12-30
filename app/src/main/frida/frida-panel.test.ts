@@ -107,6 +107,46 @@ describe('FridaPanel', () => {
     expect(t.panel.state.devices).toEqual([]);
   });
 
+  it('sees a device leave, also one that comes back at once (#232)', async () => {
+    const t = setUp();
+    t.panel.open();
+    t.phones();
+    expect(await t.panel.leaves('A1')).toBe(true);
+    t.phones(phone());
+    await t.settled();
+    expect(await t.panel.leaves('A1', 10)).toBe(false);
+    for (const list of [[], [phone('A1', 'offline')]]) {
+      const leaves = t.panel.leaves('A1');
+      t.phones(...list);
+      t.phones(phone());
+      expect(await leaves).toBe(true);
+      // Also when adb says it before Frida does, but not for ever.
+      expect(await t.panel.leaves('A1')).toBe(true);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(await t.panel.leaves('A1', 10)).toBe(false);
+    }
+  });
+
+  it('does not take for gone a device that adb cannot say anything about', async () => {
+    const t = setUp();
+    t.panel.open();
+    t.phones(phone());
+    await t.settled();
+    const leaves = t.panel.leaves('A1', 20);
+    t.end('adb stopped.');
+    expect(await leaves).toBe(false);
+    expect(await t.panel.leaves('A1', 10)).toBe(false);
+  });
+
+  it('does not wait where Frida says it right, with a server', async () => {
+    const t = setUp();
+    t.bridge.device.mockResolvedValue(info('full'));
+    t.panel.open();
+    t.phones(phone());
+    await t.settled();
+    expect(await Promise.race([t.panel.leaves('A1', 60_000), new Promise((done) => setTimeout(done, 1_000))])).toBe(false);
+  });
+
   it('asks a device once, when it can be asked', async () => {
     const t = setUp();
     t.panel.open();

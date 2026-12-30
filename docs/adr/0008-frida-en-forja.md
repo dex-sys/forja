@@ -233,7 +233,18 @@ Magisk 31.1:
 | Magisk no da el permiso | Se dice que hay que permitirlo para "Shell" en la app que gestiona el root |
 
 Falta un móvil de verdad: el aviso con el que Magisk pregunta en la pantalla no salió en el emulador, y el permiso se dio con su
-propia herramienta. Tampoco se han probado otros gestores de root. La historia sigue abierta.
+propia herramienta. Tampoco se han probado otros gestores de root. El PO dio la historia por buena así el 2026-12-29.
+
+## Al dejar una app (#232 y #234, 2026-12-30)
+
+- **Una app recién abierta y aún parada se reanuda y se espera 0,3 s antes de salir de ella.** Si se sale a la vez que da sus
+  primeros pasos, puede caer dentro del código de Frida: 3 de 200 veces con la CPU ocupada; con la espera, ninguna de 1.000.
+  Reanudarla después de salir también falla, y una app que termina al instante se quedaba bloqueada más a menudo.
+- **Sin servidor, Frida dice "la app terminó" también cuando se pierde el dispositivo.** Forja mira hasta 1 s si `adb` deja de
+  verlo antes de decir el motivo. Comprobado en el emulador con `adb reconnect` y cerrando la app.
+- **Límite conocido:** si alguien mata el puente con `SIGKILL` mientras un script está en un bucle sin fin, nadie lo
+  interrumpe y la app sigue gastando CPU hasta que se cierre. Al cerrar Forja, o si es Forja la que muere, el puente sí lo
+  interrumpe.
 
 ## Consecuencias
 
