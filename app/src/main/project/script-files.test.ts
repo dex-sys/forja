@@ -99,6 +99,14 @@ describe('the scripts of a project', () => {
       expect(await fs.readFile(inner, 'utf8')).toBe('*\n');
       expect(await fs.readFile(other, 'utf8')).toBe('!*');
     }
+    // A folder is put aside with what it has.
+    await fs.rm(inner);
+    await fs.mkdir(inner);
+    await fs.writeFile(join(inner, 'a'), 'mine');
+    await fs.rm(await writeSession(folder, 's', ['x'], OPEN));
+    expect(await fs.readFile(inner, 'utf8')).toBe('*\n');
+    const aside = (await list(join(folder, 'sessions'))).find((name) => name !== '.gitignore') ?? '';
+    expect(await fs.readFile(join(folder, 'sessions', aside, 'a'), 'utf8')).toBe('mine');
   });
 
   it('are only written over if nobody else did', async () => {

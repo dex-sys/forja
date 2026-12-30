@@ -702,6 +702,7 @@ class Bridge:
             for number, attached in sessions:
                 self._lost(number, attached, "flooded")
                 self._aside(leave, attached)
+            self._output.event("full", {})
 
     def _lost(self, number, attached, reason="unknown", crash=None, *_more):
         if not self._forget(number, attached):
@@ -741,6 +742,11 @@ class Bridge:
     def _detach(self, params):
         number, attached = self._session(params)
         if self._forget(number, attached):
+            with self._lock:
+                last = not self._sessions
+            # Now, and not when `_watch` looks: the next app would pay for what this one said.
+            if last and memory_used() >= MAX_MEMORY:
+                self._output.event("full", {})
             leave(attached)
         return {}
 

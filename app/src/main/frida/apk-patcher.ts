@@ -180,6 +180,9 @@ export class ApkPatcher {
       if (apk === null || apk !== this.#seen?.apk) throw new PatchError('no-apk');
       if (!gadget || !found.objection || found.missing.length > 0) throw new PatchError('objection', found.missing.join(', '));
       if (isSame(apk, to)) throw new PatchError('original');
+      // Again: it may be another one since it was looked at.
+      const version = await apktoolVersion(found.tools.apktool ?? '', this.#deps.env, signal);
+      if (!isSafeApktool(version)) throw new PatchError('apktool', version);
       this.#step('copy');
       const room = roomIn(this.#deps.folder);
       try {

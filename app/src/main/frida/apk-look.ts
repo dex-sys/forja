@@ -69,10 +69,11 @@ export function readLook(badging: string, manifest: string): ApkLook {
     named:
       starting('launchable-activity: ').every((l) => CLASS.test(/^launchable-activity: name='([^']*)'/.exec(l)?.[1] ?? '')) &&
       // Where `objection` looks if there is none. By its number: the name may be another in the APK, and
-      // `apktool` writes the one of Android.
+      // `apktool` writes the one of Android. A blank or a colon goes before its name, not in a link that
+      // another attribute has.
       manifest
         .split('\n')
-        .filter((l) => /\(0x01010202\)|targetActivity[(=]/.test(l))
+        .filter((l) => /\(0x01010202\)|[\s:]targetActivity[(=]/.test(l))
         .every((l) => CLASS.test(/^[^"]*"([^"]*)"(?: \(Raw: "[^"]*"\))?[ \t\r]*$/.exec(l)?.[1] ?? '')),
     internet: lines.some((l) => l.startsWith(`uses-permission: name='android.permission.INTERNET'`)),
     abis: natives.flatMap((l) => [...l.matchAll(/'([^']+)'/g)].map((m) => m[1] ?? '')),

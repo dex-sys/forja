@@ -99,7 +99,7 @@ test('code that cannot be read is said, and the rest of the APK opens (#240)', a
   await page.keyboard.press('Control+o');
   const notice = page
     .getByRole('status')
-    .filter({ hasText: 'classes.dex could not be read, and its code is not shown.' });
+    .filter({ hasText: 'classes.dex could not be read, and any code in it is not shown.' });
   await expect(notice).toBeVisible();
   await expect(page.getByRole('banner')).toContainText('0 classes');
   await screen(page, 's7-01-code-left-out');
