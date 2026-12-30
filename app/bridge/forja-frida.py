@@ -42,8 +42,8 @@ MAX_LIST = 10_000
 MAX_UNPACKED = 500_000_000
 # How many to choose from when completing.
 MAX_NAMES = 200
-# How long an app waits to be opened while the one that was given up before is closed. Frida may
-# never end opening one (ADR-0008): that is not waited for.
+# How long an app waits to be opened while the one before is opened, joined, or closed if it was
+# given up. Frida may never end opening one (ADR-0008): after this it is opened all the same.
 TURN_SECONDS = 3
 # How long an app that was stopped goes on before it is left.
 FIRST_STEPS = 0.3
@@ -386,7 +386,7 @@ class Bridge:
         self._java = None
         self._manager = None
         self._retired = []
-        self._opening = collections.defaultdict(threading.Lock)  # by device and app
+        self._opening = collections.defaultdict(threading.Lock)  # by device
         self._methods = {
             "hello": self._hello,
             "devices": self._devices,
@@ -617,9 +617,9 @@ class Bridge:
         done()
         return joined
 
-    def _turn(self, device, app):
+    def _turn(self, device):
         with self._lock:
-            return self._opening[device.id, app]
+            return self._opening[device.id]
 
     def _open(self, device, app):
         """
@@ -630,7 +630,7 @@ class Bridge:
         app crashes if another is closed while it is being joined.
         """
         opened, ended, given_up = [], threading.Event(), []
-        turn, mine = self._turn(device, app), []
+        turn, mine = self._turn(device), []
 
         def done():
             if mine:
