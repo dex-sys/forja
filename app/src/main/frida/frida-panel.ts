@@ -9,7 +9,7 @@ import {
   type FridaTarget,
   type PanelDevice,
 } from '@shared/frida';
-import { messageOf, printable } from '../child';
+import { messageOf, printable, settlesWithin } from '../child';
 import type { AdbTool, Phone, Watch } from './adb';
 import { type FridaBridge, FridaError } from './frida-bridge';
 import { isPackage } from './package-name';
@@ -34,6 +34,8 @@ export interface FridaPanelDeps {
  * wants: an app could pass for it, and have its own program run with more rights than it has.
  */
 const SERVER = /^(?:\/data\/local\/tmp\/)?([\w.+-]*frida-server[\w.+-]*)$/;
+/** Frida and adb hear at once that a device has gone, and in any order. */
+const LEAVE_MS = 1_000;
 const SERVER_FOLDER = '/data/local/tmp/';
 
 /**
@@ -126,6 +128,21 @@ export class FridaPanel {
     const seen = this.#look(id);
     this.#changed();
     await seen;
+  }
+
+  /** Whether adb does not see a device any more, or stops seeing it in the next `ms`. */
+  async leaves(id: string, ms = LEAVE_MS): Promise<boolean> {
+    const gone = () => this.#devices.find((d) => d.id === id)?.link !== 'ready';
+    if (gone()) return true;
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    const stop = this.onState(() => {
+      if (gone()) resolve(undefined);
+    });
+    try {
+      return await settlesWithin(promise, ms);
+    } finally {
+      stop();
+    }
   }
 
   /** What the panel says has changed, and not because of it. */

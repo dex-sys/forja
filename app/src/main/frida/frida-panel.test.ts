@@ -107,6 +107,21 @@ describe('FridaPanel', () => {
     expect(t.panel.state.devices).toEqual([]);
   });
 
+  it('sees a device leave, also one that comes back at once (#232)', async () => {
+    const t = setUp();
+    t.panel.open();
+    expect(await t.panel.leaves('A1')).toBe(true);
+    t.phones(phone());
+    await t.settled();
+    expect(await t.panel.leaves('A1', 10)).toBe(false);
+    for (const list of [[], [phone('A1', 'offline')]]) {
+      const leaves = t.panel.leaves('A1');
+      t.phones(...list);
+      t.phones(phone());
+      expect(await leaves).toBe(true);
+    }
+  });
+
   it('asks a device once, when it can be asked', async () => {
     const t = setUp();
     t.panel.open();

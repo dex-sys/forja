@@ -537,24 +537,49 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
   }, 30_000);
 
   it('leaves the apps when Forja dies, also with a script that does not stop talking', async () => {
+    // An app that goes on, as those of a phone, and tells it.
+    const dir = mkdtempSync(join(tmpdir(), 'forja-app-'));
+    const [code, beat] = [join(dir, 'app.cjs'), join(dir, 'beat')];
+    // It ends by itself in any case: nothing stays behind a test that is cut.
+    writeFileSync(
+      code,
+      `const { writeFileSync } = require('node:fs');
+      let n = 0;
+      setInterval(() => writeFileSync(${JSON.stringify(beat)}, String(++n)), 20);
+      setTimeout(() => process.exit(), 20_000);`,
+    );
+    const beats = () => (existsSync(beat) ? Number(readFileSync(beat, 'utf8')) : 0);
     // As the system leaves it when Forja is killed: its two ends of the pipes close at once.
-    const run = spawn(real?.command ?? '', [LOCAL, ...(real?.args ?? [])], { stdio: ['pipe', 'pipe', 'ignore'] });
-    const ask = (id: number, method: string, params: object) =>
-      run.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
-    let said = '';
-    run.stdout.on('data', (chunk: Buffer) => (said += chunk.toString()));
-    ask(1, 'spawn', { session: 1, device: local, app: '/bin/true' });
-    await until(() => said.includes('"id":1'));
-    const pid = Number(/"pid":(\d+)/.exec(said)?.[1]);
-    ask(2, 'load', { session: 1, script: 1, name: 'x', source: `setInterval(() => console.log('x'), 1)` });
-    await until(() => said.includes('"message"'));
-    expect(existsSync(`/proc/${pid}`)).toBe(true);
-    run.stdin.destroy();
-    run.stdout.destroy();
-    await once(run, 'exit');
-    // Paused no more: it has ended by itself.
-    await until(() => !existsSync(`/proc/${pid}`));
-  });
+    const run = spawn(real?.command ?? '', [LOCAL, ...(real?.args ?? [])], {
+      stdio: ['pipe', 'pipe', 'ignore'],
+      env: { ...process.env, NODE_OPTIONS: `--require ${code}` },
+    });
+    let pid = 0;
+    try {
+      const ask = (id: number, method: string, params: object) =>
+        run.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
+      let said = '';
+      run.stdout.on('data', (chunk: Buffer) => (said += chunk.toString()));
+      ask(1, 'spawn', { session: 1, device: local, app: process.execPath });
+      await until(() => said.includes('"pid"'));
+      pid = Number(/"pid":(\d+)/.exec(said)?.[1]);
+      ask(2, 'load', { session: 1, script: 1, name: 'x', source: `setInterval(() => console.log('x'), 1)` });
+      await until(() => said.includes('"event":"message"'));
+      expect(beats()).toBe(0);
+      const exited = once(run, 'exit');
+      run.stdin.destroy();
+      run.stdout.destroy();
+      await exited;
+      // Paused no more, and it goes on without Forja.
+      const then = beats();
+      await until(() => beats() > then + 5);
+      process.kill(pid, 0);
+    } finally {
+      run.kill('SIGKILL');
+      if (pid > 0 && existsSync(`/proc/${pid}`)) process.kill(pid, 'SIGKILL');
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it('leaves no program half open when it is given up', async () => {
     const before = new Set((await bridge.processes(local)).filter((p) => p.name === 'cat').map((p) => p.pid));

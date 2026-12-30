@@ -44,6 +44,8 @@ MAX_UNPACKED = 500_000_000
 MAX_NAMES = 200
 # How long leaving the apps in order may take when Forja ends.
 LEAVE_SECONDS = 2
+# How long an app that was stopped goes on before it is left.
+FIRST_STEPS = 0.3
 # How long to look for a device that is connected.
 FIND_SECONDS = 1.5
 # How long a script may take to answer before it is taken for one in an endless loop.
@@ -1021,6 +1023,8 @@ def leave(attached):
     attached.leaving = True
     if attached.paused:
         quietly(attached.device.resume, attached.pid)
+        # One left in its very first steps may crash, or never end, in Frida's own code (#234).
+        time.sleep(FIRST_STEPS)
     # Not while some are out, to go in again: it waits for them, and the one that holds it is cut.
     for _ in range(LEAVE_TRIES):
         unstick([*attached.scripts.values(), *([attached.first] if attached.first else [])])
