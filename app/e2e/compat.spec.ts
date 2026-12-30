@@ -34,19 +34,34 @@ function homeOf(version: string, info: TestInfo, change: (project: Json) => Json
 }
 
 test('there is one of each version published with projects', () => {
-  expect(VERSIONS).toEqual(expect.arrayContaining(['0.3.0', '0.4.0', '0.4.1', '0.5.0']));
+  const root = resolve(__dirname, '../..');
+  const { version: now } = read(join(root, 'app/package.json'));
+  const published = [...readFileSync(join(root, 'CHANGELOG.md'), 'utf8').matchAll(/^## \[(\d[^\]]*)\]/gm)]
+    .flatMap(([, version = '']) => (/^0\.[12]\./.test(version) || version === now ? [] : [version]));
+  expect(published).toContain('0.3.0');
+  // The one missing is made as e2e/fixtures/saved/README.md says.
+  expect(published.filter((version) => !VERSIONS.includes(version))).toEqual([]);
 });
 
 for (const version of VERSIONS) {
   test(`opens all that ${version} saved, and loses nothing when it saves`, async ({ launch }, info) => {
     // Fields that no version knows, such as those of a later one.
     const extra = { later: { kept: [1, 'two'] } };
-    const { home, path, project } = homeOf(version, info, (p) => ({
-      ...p,
-      ...extra,
-      notes: (p.notes as Json[]).map((note) => ({ ...note, ...extra })),
-      ui: { ...(p.ui as Json), ...extra },
-    }));
+    const each = (list: unknown) => (list as Json[]).map((one) => ({ ...one, ...extra }));
+    const { home, path, project } = homeOf(version, info, (p) => {
+      const ui = p.ui as Json;
+      const frida = p.frida as Json | undefined;
+      return {
+        ...p,
+        ...extra,
+        inputs: each(p.inputs),
+        renames: each(p.renames),
+        notes: each(p.notes),
+        bookmarks: each(p.bookmarks),
+        ui: { ...ui, ...extra, tabs: each(ui.tabs), tree: { ...(ui.tree as Json), ...extra } },
+        ...(frida && { frida: { ...frida, ...extra, scripts: each(frida.scripts) } }),
+      };
+    });
     const renamed = (project.renames as unknown[]).length > 0;
     const phone = fakes(info.outputPath());
     phone.put([{ ...PIXEL, ...SERVER }]);
@@ -70,10 +85,17 @@ for (const version of VERSIONS) {
     if (existsSync(join(SAVED, version, 'profile/settings.json'))) {
       // 18 px, at 1.57.
       expect((await greeting.boundingBox())?.height).toBe(28);
+      await page.keyboard.press('Control+,');
+      const settings = page.getByRole('dialog', { name: 'Settings' });
+      await expect(settings.getByRole('switch', { name: 'Ligatures' })).toBeChecked();
+      await page.keyboard.press('Escape');
+      await expect(settings).toBeHidden();
     }
     if (project.frida) {
       await openFrida(page);
       const script = region(page).getByRole('option').filter({ hasText: 'pin.js' });
+      // Read and approved there: it is not asked again.
+      await expect(script).toHaveText('pin.js');
       await script.click();
       await expect(region(page).getByRole('textbox', { name: 'Script pin.js' })).toHaveText('console.log("pin");');
     }
@@ -90,9 +112,9 @@ for (const version of VERSIONS) {
     const { ui: uiBefore, bookmarks: marks, createdWith: madeBefore, ...before } = project;
     expect(rest).toEqual(before);
     expect(bookmarks).toEqual(expect.arrayContaining(marks as unknown[]));
-    expect(ui).toMatchObject(extra);
+    expect(ui).toMatchObject({ ...extra, tree: extra });
     expect((ui as { tabs: unknown[] }).tabs.slice(0, 2)).toMatchObject(
-      (uiBefore as { tabs: { node: string; view: string }[] }).tabs.slice(0, 2).map(({ node, view }) => ({ node, view })),
+      (uiBefore as { tabs: { node: string; view: string }[] }).tabs.slice(0, 2).map(({ node, view }) => ({ node, view, ...extra })),
     );
     // The caret of the smali, which may be out of sight with the larger text.
     expect((ui as { tabs: unknown[] }).tabs[1]).toMatchObject({ line: 41 });

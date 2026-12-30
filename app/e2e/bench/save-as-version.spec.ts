@@ -41,7 +41,8 @@ test.use({ actionTimeout: 10_000 });
 
 test('saves a project, the settings and the recent files', async ({ launch }, info) => {
   test.skip(version === '', 'Only with FORJA_SAVED_VERSION, not in the benchmark');
-  expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(version).toMatch(/^\d+\.\d+\.\d+(-rc\.\d+)?$/);
+  expect(process.env.FORJA_E2E_APP, 'the published app, not the one of this folder').toBeTruthy();
   expect(existsSync(OUT), 'what a version saved is not made again').toBe(false);
   const phone = fakes(info.outputPath());
   phone.put([{ ...PIXEL, ...SERVER }]);
@@ -113,6 +114,8 @@ test('saves a project, the settings and the recent files', async ({ launch }, in
   }
   await app.close();
 
+  const { createdWith } = JSON.parse(readFileSync(path, 'utf8')) as { createdWith: unknown };
+  expect(createdWith).toMatchObject({ app: version });
   mkdirSync(OUT, { recursive: true });
   if (!existsSync(join(OUT, '../forja-fixtures.apk'))) copyFileSync(apk, join(OUT, '../forja-fixtures.apk'));
   copyFileSync(path, join(OUT, 'analysis.forja.json'));

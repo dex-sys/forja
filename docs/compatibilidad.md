@@ -5,7 +5,7 @@ Lo que guardes hoy se abrirá mañana. Vale para toda la serie 1.x (S7-01, #239)
 | Qué | Qué se promete |
 |---|---|
 | **El proyecto** (`.forja.json` y su carpeta) | Una versión abre los proyectos de todas las anteriores, desde la 0.3.0, que fue la primera con proyectos. Al guardarlos no pierde nada, tampoco los campos que no conoce |
-| **Un proyecto de una versión posterior** | Si su `formatVersion` es mayor que el que se conoce, se rechaza diciendo por qué, y el fichero no se toca. Si es el mismo, se abre |
+| **Un proyecto de una versión posterior** | Si su `formatVersion` es mayor que el que se conoce, se rechaza diciendo por qué, y el fichero no se toca. Si es el mismo, se abre. Las pestañas de un tipo que no conoce no salen, y se quitan al guardar |
 | **Cuándo sube `formatVersion`** | Solo si una versión anterior perdería o entendería mal algo. Un campo nuevo que se puede ignorar no lo sube |
 | **Los ajustes y los ficheros recientes** | Se leen los de versiones anteriores. Un ajuste que falta o no vale toma su valor de fábrica, sin tocar los demás |
 | **La línea de comandos** | `forja [fichero]` abre un APK, un DEX o un proyecto. `--` acaba las opciones, para los ficheros que empiezan por guion |
