@@ -262,8 +262,8 @@ class SearchContractTest {
         }
         try (var p =
                 JadxProject.open(List.of(apk), JadxProject.Options.defaults(), OpenListener.NONE)) {
-            // "Error" and "jadx" are in the trace jadx gives for a text.
-            var r = resources(p, regex("Error|jadx"));
+            // In the notice that there is for a text.
+            var r = resources(p, regex("Forja|damaged"));
             assertThat(r.total()).isEqualTo(2);
             assertThat(r.failed()).isEqualTo(2);
             assertThat(r.groups()).isEmpty();

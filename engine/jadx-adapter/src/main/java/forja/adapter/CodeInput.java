@@ -4,6 +4,8 @@ import forja.protocol.LeftOutCode;
 import jadx.api.plugins.JadxPlugin;
 import jadx.api.plugins.JadxPluginContext;
 import jadx.api.plugins.JadxPluginInfo;
+import jadx.api.plugins.data.IJadxPlugins;
+import jadx.api.plugins.data.JadxPluginRuntimeData;
 import jadx.api.plugins.input.ICodeLoader;
 import jadx.api.plugins.input.data.IClassData;
 import jadx.api.plugins.loader.JadxBasePluginLoader;
@@ -22,6 +24,9 @@ import jadx.zip.ZipReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.CodeSource;
@@ -86,7 +91,7 @@ final class CodeInput implements JadxPlugin {
                 var plugins = new ArrayList<JadxPlugin>();
                 for (JadxPlugin p : super.load()) {
                     if (!(p instanceof DexInputPlugin || p instanceof JavaInputPlugin)) {
-                        plugins.add(p);
+                        plugins.add(new Asking(p));
                     }
                 }
                 plugins.add(CodeInput.this);
@@ -253,6 +258,64 @@ final class CodeInput implements JadxPlugin {
             if (code <= limit) return true;
             tooMuch = true;
             return false;
+        }
+    }
+
+    /**
+     * Another plugin, as the one of smali that the tests have: what it asks of jadx's plugin of DEX
+     * is to read those that it makes, so it has one, that finds nothing by itself.
+     */
+    private record Asking(JadxPlugin plugin) implements JadxPlugin {
+        @Override
+        public JadxPluginInfo getPluginInfo() {
+            return plugin.getPluginInfo();
+        }
+
+        @Override
+        public void init(JadxPluginContext context) {
+            plugin.init(
+                    (JadxPluginContext)
+                            Proxy.newProxyInstance(
+                                    CodeInput.class.getClassLoader(),
+                                    new Class<?>[] {JadxPluginContext.class},
+                                    (proxy, method, args) -> {
+                                        Object got = call(context, method, args);
+                                        return got instanceof IJadxPlugins all
+                                                ? new WithDex(all)
+                                                : got;
+                                    }));
+        }
+
+        @Override
+        public void unload() {
+            plugin.unload();
+        }
+
+        private static Object call(Object on, Method method, Object[] args) throws Throwable {
+            try {
+                return method.invoke(on, args);
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        }
+    }
+
+    private record WithDex(IJadxPlugins all) implements IJadxPlugins {
+        @Override
+        public JadxPluginRuntimeData getById(String id) {
+            return all.getById(id);
+        }
+
+        @Override
+        public JadxPluginRuntimeData getProviding(String id) {
+            return all.getProviding(id);
+        }
+
+        @Override
+        public <P extends JadxPlugin> P getInstance(Class<P> type) {
+            return type == DexInputPlugin.class
+                    ? type.cast(new DexInputPlugin())
+                    : all.getInstance(type);
         }
     }
 

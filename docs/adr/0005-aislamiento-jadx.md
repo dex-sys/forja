@@ -30,9 +30,16 @@ Central** solo está hasta la **1.5.6**.
    por un job manual con checksum fijado, más los APKs que aporte el PO de forma local.
 5. Las actualizaciones de jadx van en **un PR dedicado**: suite de contrato, benchmark y
    nota en el CHANGELOG.
+6. **Lo que jadx se cree de un fichero, lo comprueba antes el adaptador** (#240, 2026-12-30). Donde jadx deja un punto de
+   extensión se usa: `CodeInput` ocupa el lugar de sus plugins de DEX y de Java, `ZipLimits` el de sus reglas para los ZIP y
+   `BoundedStream` el de su lector de recursos. Donde no lo deja, **se carga una clase de Forja en lugar de la suya**, con el
+   mismo nombre: hoy `SectionReader` y `SmaliUtils`, de `jadx-dex-input`, copiadas de la 1.5.6 con los cambios marcados.
+   Ganan porque `jadx-adapter-*.jar` va antes por orden alfabético en el classpath, y el motor no abre nada si no son las
+   suyas. **Al subir jadx hay que rehacer esas copias** sobre la versión nueva, o quitarlas si jadx ya lo resuelve.
 
 ## Consecuencias
 
 - (+) Un cambio de API de jadx toca un solo módulo y la suite indica exactamente qué se ha
   roto.
 - (−) Hay una capa de traducción de DTOs que mantener. Es un coste aceptable.
+- (−) Las clases copiadas atan a una versión exacta de jadx. Se prefiere a un fork: son dos ficheros y no hay que publicar nada.

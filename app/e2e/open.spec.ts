@@ -1,5 +1,6 @@
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { crc32 } from 'node:zlib';
 import { answerOpenDialog, expect, projectOpen, screen, test } from './helpers';
 
 test('welcome, open through the dialog, then from the recent files', async ({ launch }) => {
@@ -59,3 +60,49 @@ for (const [name, LANG] of Object.entries({
     await expect(page.getByRole('banner')).toContainText('aplicación.apk');
   });
 }
+
+/** A ZIP of files that are not compressed. */
+function zipOf(files: Readonly<Record<string, Buffer>>): Buffer {
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let at = 0;
+  for (const [name, data] of Object.entries(files)) {
+    const common = Buffer.alloc(26);
+    common.writeUInt16LE(20, 0);
+    common.writeUInt32LE(crc32(data), 10);
+    common.writeUInt32LE(data.length, 14);
+    common.writeUInt32LE(data.length, 18);
+    common.writeUInt16LE(name.length, 22);
+    const local = Buffer.concat([Buffer.from('PK\x03\x04'), common, Buffer.from(name), data]);
+    const rest = Buffer.alloc(14);
+    rest.writeUInt32LE(at, 10);
+    central.push(Buffer.concat([Buffer.from('PK\x01\x02\x14\x00'), common, rest, Buffer.from(name)]));
+    locals.push(local);
+    at += local.length;
+  }
+  const entries = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.write('PK\x05\x06');
+  end.writeUInt16LE(central.length, 8);
+  end.writeUInt16LE(central.length, 10);
+  end.writeUInt32LE(entries.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...locals, entries, end]);
+}
+
+test('code that cannot be read is said, and the rest of the APK opens (#240)', async ({ launch }) => {
+  const { app, page, home } = await launch({ open: false });
+  const apk = join(home, 'packed.apk');
+  const encrypted = Buffer.alloc(4_000, 0x5a);
+  writeFileSync(apk, zipOf({ 'classes.dex': encrypted, 'assets/a.txt': Buffer.from('hello') }));
+  await answerOpenDialog(app, apk);
+  await page.keyboard.press('Control+o');
+  const notice = page
+    .getByRole('status')
+    .filter({ hasText: 'classes.dex could not be read, and its code is not shown.' });
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole('banner')).toContainText('0 classes');
+  await screen(page, 's7-01-code-left-out');
+  await notice.getByRole('button').click();
+  await expect(notice).toBeHidden();
+});

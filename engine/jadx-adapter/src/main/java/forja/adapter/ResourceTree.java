@@ -256,7 +256,7 @@ final class ResourceTree {
 
     /**
      * A file's text for a search (S2-07). It failed if it is too large, or if jadx could not decode
-     * it, which gives a stack trace for a text, or no table at all.
+     * it: there is a notice for a text, or no table at all.
      */
     Searchable searchable(String nodeId) {
         Entry e = built().files.get(NodeIds.resourcePath(nodeId));
@@ -274,11 +274,11 @@ final class ResourceTree {
         return new Searchable(r.code(), failed, hermes);
     }
 
-    /** What jadx writes in place of a binary XML it could not decode. */
+    /** What is said in place of a binary XML that could not be decoded. */
     private static boolean isDecodeError(Entry e, String code) {
         return e.file != null
                 && (e.type.equals(ResourceType.MANIFEST) || e.type.equals(ResourceType.XML))
-                && code.startsWith("Error decode " + e.file.getType().toString().toLowerCase());
+                && code.equals(ResourceDecoder.DAMAGED);
     }
 
     /** The app's package in the Manifest; {@code ""} without one that can be read. */

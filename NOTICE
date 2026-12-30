@@ -17,6 +17,8 @@ jadx (https://github.com/skylot/jadx)
   Copyright (C) 2007 The Android Open Source Project, Apache License 2.0.
   Binary distributions of Forja include jadx-core and its plugins; the full
   jadx NOTICE file is shipped with them, in licenses/engine/jadx-NOTICE.txt.
+  Forja changes two classes of jadx-dex-input, SectionReader and SmaliUtils:
+  their source, with the changes marked, is in engine/jadx-adapter.
 
 JetBrains Mono (https://github.com/JetBrains/JetBrainsMono)
   Copyright 2020 The JetBrains Mono Project Authors

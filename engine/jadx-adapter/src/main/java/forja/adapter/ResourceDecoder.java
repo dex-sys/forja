@@ -42,6 +42,9 @@ import org.slf4j.LoggerFactory;
 final class ResourceDecoder {
     private static final Logger log = LoggerFactory.getLogger(ResourceDecoder.class);
 
+    /** In place of the text of an XML that could not be read. */
+    static final String DAMAGED = "Forja cannot read this file: it is damaged.";
+
     /** The text goes past the limit. */
     static final class TooLargeException extends RuntimeException {
         private static final long serialVersionUID = 1L;
@@ -171,7 +174,7 @@ final class ResourceDecoder {
                                                 new Xml(jadx.getRoot(), budget, limit, size)
                                                         .parse(in)));
         // Not jadx's own way: it would believe what stopped this one.
-        if (text == null) text = new SimpleCodeInfo("Forja cannot read this file: it is damaged.");
+        if (text == null) text = new SimpleCodeInfo(DAMAGED);
         return ResContainer.textResource(file.getDeobfName(), text);
     }
 
