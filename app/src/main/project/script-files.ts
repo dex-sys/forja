@@ -13,6 +13,7 @@ import {
 import type { ScriptProblem, ScriptRead } from '@shared/scripts';
 import { stampOf, temporaryName, writeAtomic, writeReason, type Stamp } from './atomic-write';
 
+const IGNORE_ALL = '*\n';
 export const GITIGNORE = `# What a session says may have passwords in it, and a patched APK can be made again.
 sessions/
 patched/
@@ -149,6 +150,13 @@ async function takeName(path: string, modes: Modes): Promise<boolean> {
   }
 }
 
+/** The one above may have come with the project, and leave them in: what an app says may have secrets. */
+async function ignoreAll(sessions: string, modes: Modes): Promise<void> {
+  await fs.writeFile(join(sessions, '.gitignore'), IGNORE_ALL, { flag: 'wx', mode: modes.file }).catch((e: unknown) => {
+    if (codeOf(e) !== 'EEXIST') throw e;
+  });
+}
+
 /**
  * What a session said (S5-06), in a new file of `sessions/`, which git leaves out. Gives its path.
  * `parts` is written as it comes: it may be long.
@@ -161,6 +169,7 @@ export async function writeSession(
 ): Promise<string> {
   const sessions = join(folder, 'sessions');
   await makeFolder(folder, modes, sessions);
+  await ignoreAll(sessions, modes);
   for (let n = 1; ; n++) {
     const path = join(sessions, n === 1 ? `${name}.jsonl` : `${name}-${String(n)}.jsonl`);
     if (!(await takeName(path, modes))) continue;
@@ -185,6 +194,7 @@ export async function takeSessions(from: string, to: string, modes: Modes): Prom
   if (files.length === 0 || !(await fs.lstat(old)).isDirectory()) return;
   const sessions = join(to, 'sessions');
   await makeFolder(to, modes, sessions);
+  await ignoreAll(sessions, modes);
   for (const name of files) {
     const path = join(old, name);
     if (!(await fs.lstat(path)).isFile()) continue;
@@ -198,6 +208,9 @@ export async function takeSessions(from: string, to: string, modes: Modes): Prom
     }
     await fs.rm(path);
   }
+  const ours = join(old, '.gitignore');
+  const left = await fs.readdir(old).catch(() => []);
+  if (left.length === 1 && (await fs.readFile(ours, 'utf8').catch(() => '')) === IGNORE_ALL) await fs.rm(ours);
   await fs.rmdir(old).catch(() => undefined);
 }
 

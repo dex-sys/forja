@@ -47,6 +47,8 @@ describe('the question before importing', () => {
 
   it('writes out what would hide or reorder a text of the file', () => {
     expect(shownPath('a\u202Eb\nc')).toBe('a\\u{202e}b\\u{a}c');
+    // Each one takes eight: together they would push the buttons out of the screen.
+    expect(shownPath('\u202e'.repeat(1000)).length).toBeLessThanOrEqual(1000);
     expect(lines({ left: [{ what: 'a\nb', why: 'no' }] })).toContain('a\\u{a}b: no');
   });
 });

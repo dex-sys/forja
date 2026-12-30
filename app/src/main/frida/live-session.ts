@@ -33,6 +33,8 @@ export interface LiveSessionDeps {
   readonly apps: (device: string) => Promise<readonly FridaApp[]>;
   /** The scripts of an open project, read now; null if it is not open any more. */
   readonly scripts: (project: number) => Promise<readonly ScriptState[] | null>;
+  /** One of them: all may be 500 MB. */
+  readonly script: (project: number, id: string) => Promise<ScriptState | null>;
   /** Whether a device goes away now, or in a moment. */
   readonly leaves: (device: string) => Promise<boolean>;
   /** Whether there is a server in a device: then Frida tells an app that ends from a device that goes. */
@@ -235,7 +237,7 @@ export class LiveSession {
       run.wanted.set(id, project);
       return;
     }
-    const script = (await this.#deps.scripts(project))?.find((s) => s.id === id);
+    const script = await this.#deps.script(project, id);
     if (script && this.#is(run)) await this.#load(run, project, script);
   }
 
@@ -386,7 +388,7 @@ export class LiveSession {
     const wanted = (await this.#deps.scripts(project).catch(() => null))?.filter((s) => s.enabled);
     for (const { id } of wanted ?? []) {
       // As it is now: the user may have changed it, or put it in, while those before went in.
-      const script = (await this.#deps.scripts(project).catch(() => null))?.find((s) => s.id === id);
+      const script = await this.#deps.script(project, id).catch(() => null);
       if (!this.#is(run)) return;
       if (script?.enabled && !run.touched.has(id) && !run.removed.has(id)) await this.#load(run, project, script);
     }
@@ -476,7 +478,8 @@ export class LiveSession {
         if (event.session !== run.number) return;
         if (event.crash !== null) {
           this.#end(run, 'crashed');
-          this.#problem(event.crash);
+          // It is of the app: without this it would read as if Forja said it.
+          this.#problem(`The device says:\n${event.crash}`);
         } else if (event.reason === 'process-terminated' && !run.server) void this.#endOnceKnown(run);
         else this.#end(run, reasonOf(event.reason));
     }
@@ -559,6 +562,8 @@ function reasonOf(reason: string): EndReason {
     case 'connection-terminated':
     case 'server-terminated':
       return 'server';
+    case 'flooded':
+      return 'flooded';
     default:
       return 'unknown';
   }
@@ -578,6 +583,8 @@ export function endText(app: string, why: EndReason): string {
       return 'Frida on the device stopped.';
     case 'frida':
       return 'Frida on this computer stopped.';
+    case 'flooded':
+      return `${app} said more than this computer can take in, so Forja left it.`;
     case 'unknown':
       return `Frida left ${app} and did not say why.`;
   }

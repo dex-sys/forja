@@ -58,6 +58,7 @@ function setUp(scripts: ScriptState[] = [], apps: FridaApp[] = [{ id: APP, name:
     bridge,
     apps: () => Promise.resolve(apps),
     scripts: () => Promise.resolve(state.scripts),
+    script: (_project, id) => Promise.resolve(state.scripts?.find((s) => s.id === id) ?? null),
     leaves,
     hasServer: () => state.server,
   });
@@ -180,6 +181,7 @@ describe('LiveSession', () => {
     ['device-lost', null, 'unplugged'],
     ['connection-terminated', null, 'server'],
     ['process-replaced', null, 'replaced'],
+    ['flooded', null, 'flooded'],
     ['who knows', null, 'unknown'],
   ])('says why it ended: %s', async (reason, crash, why) => {
     const t = setUp([script('a')]);
@@ -188,7 +190,7 @@ describe('LiveSession', () => {
     await vi.waitFor(() => {
       expect(t.live.live).toEqual({ session: { state: 'ended', device: 'D', app: APP, why }, loaded: [] });
     });
-    if (crash) expect(t.said()).toContain(crash);
+    if (crash) expect(t.said()).toContain(`The device says:\n${crash}`);
     // And again is one more session.
     await t.attach('any');
     expect(t.live.live.session.state).toBe('attached');

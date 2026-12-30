@@ -29,6 +29,9 @@ mantener otro `objection`.
 - Las demás herramientas conservan la carpeta personal de verdad, para que sigan funcionando los scripts que
   el usuario tenga para lanzarlas.
 - Trabaja sobre una **copia** del APK. El original no se toca.
+- **No se usa un `apktool` con fallos conocidos** que dejen a un APK escribir fuera de su carpeta (#240): hace falta la 2.9.2 o
+  posterior, y no valen la 3.0.0 ni la 3.0.1. Se mira al comprobar las herramientas, y se dice antes de empezar.
+- **Se vigila el disco mientras trabaja:** si queda menos de 1 GB libre, el parche se para y se limpia lo que dejó.
 
 ### 3. Forja comprueba el resultado, no se fía del mensaje
 
@@ -50,7 +53,7 @@ configuración y una firma válida. Si no, se dice que ha fallado y se enseña e
 - Se elige siempre el móvil, aunque solo haya uno, y se ve cuál es antes de instalar.
 - **Forja nunca desinstala por su cuenta.** Si la app ya está con otra firma, Android rechaza la nueva. Forja
   explica que hay que desinstalarla y que **se borran sus datos en el móvil**, y pide confirmarlo con el
-  nombre de la app y del móvil a la vista.
+  nombre de la app y del móvil a la vista. La pregunta la hace un diálogo del sistema, no la ventana (#240).
 - Después ofrece abrir la app y conectarse.
 - Instala una copia hecha al elegir el APK: lo que se enseñó es lo que se instala, aunque el fichero cambie.
 - El nombre del paquete sale del APK, así que se comprueba antes de ponerlo en ninguna orden. Lo mismo con la pantalla que

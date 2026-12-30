@@ -155,7 +155,9 @@ test('filters, copies, saves and clears the console', async ({ launch }, info) =
   await button(page, 'Save').click();
   await expect(region(page).getByText(/^Saved with the project, in sessions\//)).toBeVisible();
   const folder = join(home, 'login.forja', 'sessions');
-  const [file = ''] = readdirSync(folder);
+  const [file = ''] = readdirSync(folder).filter((name) => name.endsWith('.jsonl'));
+  // Git leaves the output out even if the project's own .gitignore says otherwise.
+  expect(readFileSync(join(folder, '.gitignore'), 'utf8')).toContain('*');
   const lines = readFileSync(join(folder, file), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as object);
   expect(lines).toHaveLength(6);
   expect(lines).toContainEqual(expect.objectContaining({ level: 'info', script: 'a.js', text: 'token=abc' }));

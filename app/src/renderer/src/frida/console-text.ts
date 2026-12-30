@@ -29,6 +29,9 @@ export function timeOf(at: number): string {
   return last.text;
 }
 
+/** As far in as what comes after the hour. */
+const UNDER = `\n${' '.repeat('00:00:00  '.length)}`;
+
 export interface ShownLine {
   readonly text: string;
   readonly parts: readonly Part[];
@@ -59,8 +62,9 @@ export function shownLine({ at, level, script, text, more, line }: ConsoleLine):
   }
   // One kind of line break, that of the editor: the places of the parts count on it.
   const plain = text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text;
-  // The lines that follow the first one of what was asked, as they were written.
-  const said = level === 'input' ? plain.replaceAll('\n', '\n… ') : plain;
+  // The lines that follow the first one, marked or under it: one that began where the hours do could
+  // pass for another of the console, also for one of Forja's.
+  const said = plain.replaceAll('\n', level === 'input' ? '\n… ' : UNDER);
   add(more > 0 ? `${said}… ${s.more(formatCount(more))}` : said, level === 'value' ? valueKind(said) : level);
   return { text: out, parts };
 }

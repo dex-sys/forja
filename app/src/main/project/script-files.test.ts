@@ -84,7 +84,9 @@ describe('the scripts of a project', () => {
       throw new Error('no more');
     }
     await expect(writeSession(folder, 'x', parts(), OPEN)).rejects.toThrow('no more');
-    expect(await list(join(folder, 'sessions'))).toEqual([]);
+    expect(await list(join(folder, 'sessions'))).toEqual(['.gitignore']);
+    // Also where the project came with a .gitignore of its own.
+    expect(await fs.readFile(join(folder, 'sessions', '.gitignore'), 'utf8')).toBe('*\n');
   });
 
   it('are only written over if nobody else did', async () => {

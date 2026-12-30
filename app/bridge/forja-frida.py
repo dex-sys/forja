@@ -42,6 +42,9 @@ MAX_LIST = 10_000
 MAX_UNPACKED = 500_000_000
 # How many to choose from when completing.
 MAX_NAMES = 200
+# Of this process. What an app says waits inside Frida until it is taken here, with no end to it: over
+# this, the apps are left (#240).
+MAX_MEMORY = 1024 * 1024 * 1024
 # How long an app waits to be opened while the one before is opened, joined, or closed if it was
 # given up. Frida may never end opening one (ADR-0008): after this it is opened all the same.
 TURN_SECONDS = 3
@@ -300,7 +303,8 @@ class Loaded:
         self.script = None
         self._first_line = re.compile(re.escape(self.file) + r":1:(\d{1,9})")
         # The first versions of Frida 17 do not say the column there.
-        self._place = re.compile(r"\(" + re.escape(self.file) + r":(\d{1,9})(?::(\d{1,9}))?\)")
+        # Only what it says of where it was: before that goes the message, that is of the app.
+        self._place = re.compile(r"^\s+at [^\n]*\(" + re.escape(self.file) + r":([1-9]\d{0,8})(?::([1-9]\d{0,8}))?\)$", re.MULTILINE)
 
     def column(self, line, column):
         return max(1, column - len(self.prefix)) if line == 1 else column
@@ -312,7 +316,8 @@ class Loaded:
         """
         line, column = message.get("lineNumber"), message.get("columnNumber")
         if message.get("fileName") != self.file or not (isinstance(line, int) and isinstance(column, int)):
-            found = self._place.search(str(message.get("stack", "")))
+            stack, said = str(message.get("stack", "")), str(message.get("description", ""))
+            found = self._place.search(stack[len(said) :] if stack.startswith(said) else stack)
             if found is None:
                 return None, None
             line, column = int(found[1]), int(found[2] or 1)
@@ -383,6 +388,7 @@ class Bridge:
         self._lock = threading.Lock()
         self._current = threading.local()
         self._closing = False
+        self._watched = False
         self._java = None
         self._manager = None
         self._retired = []
@@ -673,6 +679,9 @@ class Bridge:
         attached = Attached(session, device, pid, paused)
         with self._lock:
             self._sessions[number] = attached
+            if not self._watched:
+                self._watched = True
+                threading.Thread(target=self._watch, daemon=True).start()
         session.on("detached", lambda *why: self._lost(number, attached, *why))
         if session.is_detached:
             self._lost(number, attached, "process-terminated")
@@ -681,6 +690,18 @@ class Bridge:
             self._aside(quietly, session.detach)
             raise Refused("cancelled", "Cancelled")
         return {"pid": pid}
+
+    def _watch(self):
+        """Leaves the apps when what they say fills the memory."""
+        while not self._closing:
+            time.sleep(1)
+            if memory_used() < MAX_MEMORY:
+                continue
+            with self._lock:
+                sessions = list(self._sessions.items())
+            for number, attached in sessions:
+                self._lost(number, attached, "flooded")
+                self._aside(leave, attached)
 
     def _lost(self, number, attached, reason="unknown", crash=None, *_more):
         if not self._forget(number, attached):
@@ -1056,6 +1077,15 @@ class Bridge:
             if not working:
                 break
             working[0].join(end - time.monotonic())
+
+
+def memory_used():
+    """Bytes of memory that this process has now; 0 if the system does not say."""
+    try:
+        with open("/proc/self/statm", encoding="ascii") as f:
+            return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError):
+        return 0
 
 
 def leave(attached):
