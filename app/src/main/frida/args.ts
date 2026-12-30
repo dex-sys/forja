@@ -9,6 +9,7 @@ import {
   type ServerAction,
   type Talk,
 } from '@shared/frida';
+import { isId } from '../project/project-work';
 import { MACHINES } from './gadget-file';
 
 const isName = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 300;
@@ -17,7 +18,13 @@ function refuse(): never {
   throw new Error('Not something to ask of Frida');
 }
 
-/** One identifier: a device, or a script. */
+/** One script, by the identifier its project gives it. */
+export function parseScriptIdArgs(args: readonly unknown[]): [string] {
+  const [id] = args;
+  return args.length === 1 && isId(id) ? [id] : refuse();
+}
+
+/** One device. */
 export function parseDeviceArgs(args: readonly unknown[]): [string] {
   const [id] = args;
   return args.length === 1 && isName(id) ? [id] : refuse();
@@ -33,7 +40,7 @@ export function parseAttachArgs(args: readonly unknown[]): [number, string, stri
 }
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_TALK;
-const isScript = (v: unknown): v is string | null => v === null || isName(v);
+const isScript = (v: unknown): v is string | null => v === null || isId(v);
 
 export function parseTalkArgs(args: readonly unknown[]): [Talk] {
   const [asked] = args;

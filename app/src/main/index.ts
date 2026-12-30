@@ -52,6 +52,7 @@ import { LiveSession } from './frida/live-session';
 import {
   parseAttachArgs,
   parseDeviceArgs,
+  parseScriptIdArgs,
   parseNamesArgs,
   parseInstallArgs,
   parsePatchArgs,
@@ -641,6 +642,7 @@ const live = new LiveSession({
   apps: (device) => frida.apps(device),
   scripts: (session) => work.scripts(session),
   leaves: (device) => frida.leaves(device),
+  hasServer: (device) => frida.hasServer(device),
 });
 /** Nobody sees the panel any more: nothing of Frida is left running. */
 async function closeFrida(): Promise<void> {
@@ -940,7 +942,7 @@ handleFromApp(FridaChannels.attach, appUrl, parseAttachArgs, (session, device, i
 );
 handleFromApp(FridaChannels.detach, appUrl, noArgs, () => live.detach());
 handleFromApp(FridaChannels.load, appUrl, parseScriptArgs, (session, id) => live.load(session, id));
-handleFromApp(FridaChannels.unload, appUrl, parseDeviceArgs, (id) => live.unload(id));
+handleFromApp(FridaChannels.unload, appUrl, parseScriptIdArgs, (id) => live.unload(id));
 handleFromApp(FridaChannels.output, appUrl, noArgs, () => live.take());
 handleFromApp(FridaChannels.clear, appUrl, noArgs, () => {
   live.clear();

@@ -35,6 +35,8 @@ export interface LiveSessionDeps {
   readonly scripts: (project: number) => Promise<readonly ScriptState[] | null>;
   /** Whether a device goes away now, or in a moment. */
   readonly leaves: (device: string) => Promise<boolean>;
+  /** Whether there is a server in a device: then Frida tells an app that ends from a device that goes. */
+  readonly hasServer: (device: string) => boolean;
   readonly now?: () => number;
   readonly limits?: ConsoleLimits;
 }
@@ -50,6 +52,10 @@ interface Run {
   readonly files: Map<number, { readonly id: string; readonly file: string }>;
   /** Not in the project any more: they are not to be in the app. */
   readonly removed: Set<string>;
+  /** Put in or taken out by the user: what they want is known, and nobody else does it. */
+  readonly touched: Set<string>;
+  /** It went in through a server, whatever there is in the device later. */
+  readonly server: boolean;
   /** Asked for again while they were busy, and the project they are of. */
   readonly wanted: Map<string, number>;
   /** What was asked from the terminal and is not answered yet. */
@@ -134,6 +140,8 @@ export class LiveSession {
       numbers: new Map(),
       files: new Map(),
       removed: new Set(),
+      touched: new Set(),
+      server: this.#deps.hasServer(device),
       wanted: new Map(),
       asking: undefined,
       declared: new Map(),
@@ -222,12 +230,13 @@ export class LiveSession {
     const run = this.#attached();
     if (!run) return;
     run.removed.delete(id);
+    run.touched.add(id);
     if (this.#loaded.find((s) => s.id === id)?.busy) {
       run.wanted.set(id, project);
       return;
     }
     const script = (await this.#deps.scripts(project))?.find((s) => s.id === id);
-    if (script && this.#is(run)) await this.#load(run, script);
+    if (script && this.#is(run)) await this.#load(run, project, script);
   }
 
   /** It is not in the project any more, and nothing on screen could take it out of the app. */
@@ -239,6 +248,7 @@ export class LiveSession {
 
   async unload(id: string): Promise<void> {
     const run = this.#attached();
+    run?.touched.add(id);
     const script = this.#loaded.find((s) => s.id === id);
     const number = run?.numbers.get(id);
     if (!run || !script || script.busy || number === undefined) return;
@@ -374,16 +384,21 @@ export class LiveSession {
 
   async #loadAll(run: Run, project: number): Promise<void> {
     const wanted = (await this.#deps.scripts(project).catch(() => null))?.filter((s) => s.enabled);
-    for (const script of wanted ?? []) {
+    for (const { id } of wanted ?? []) {
+      // As it is now: the user may have changed it, or put it in, while those before went in.
+      const script = (await this.#deps.scripts(project).catch(() => null))?.find((s) => s.id === id);
       if (!this.#is(run)) return;
-      if (!run.removed.has(script.id)) await this.#load(run, script);
+      if (script?.enabled && !run.touched.has(id) && !run.removed.has(id)) await this.#load(run, project, script);
     }
   }
 
-  async #load(run: Run, script: ScriptState): Promise<void> {
+  async #load(run: Run, project: number, script: ScriptState): Promise<void> {
     const { id, file } = script;
     const before = this.#loaded.find((s) => s.id === id);
-    if (before?.busy) return;
+    if (before?.busy) {
+      run.wanted.set(id, project);
+      return;
+    }
     if (!('text' in script)) {
       this.#problem(`${file} was not loaded: its file cannot be read.`);
       return;
@@ -462,7 +477,7 @@ export class LiveSession {
         if (event.crash !== null) {
           this.#end(run, 'crashed');
           this.#problem(event.crash);
-        } else if (event.reason === 'process-terminated') void this.#endOnceKnown(run);
+        } else if (event.reason === 'process-terminated' && !run.server) void this.#endOnceKnown(run);
         else this.#end(run, reasonOf(event.reason));
     }
   }
@@ -535,6 +550,8 @@ function andAgain(run: Run, again: readonly number[]): string {
 
 function reasonOf(reason: string): EndReason {
   switch (reason) {
+    case 'process-terminated':
+      return 'closed';
     case 'process-replaced':
       return 'replaced';
     case 'device-lost':

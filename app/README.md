@@ -378,8 +378,8 @@ menú nativo de Electron sigue quitado.
   abrir, guardar y salir, y la ventana le manda sus pestañas (`renderer/src/project/work.ts`).
 - **Los scripts del proyecto** (S5-04, [ADR-0009](../docs/adr/0009-proyecto-con-scripts.md)): `script-files.ts` lee y
   escribe la carpeta `p.forja/` que va al lado de `p.forja.json`. No sigue enlaces, y nunca escribe sobre un fichero que
-  no esté en la lista. `ProjectWork` hace una cosa cada vez con ella: también "Save as", que la copia. Aún no la usa
-  ninguna pantalla: la lista y el editor son S5-05.
+  no esté en la lista. `ProjectWork` hace una cosa cada vez con ella: también "Save as", que la copia. La lista
+  y el editor (S5-05) están en `renderer/src/frida/`, dentro de la pestaña Frida.
 
 ## Seguridad del proceso de renderizado (S1-07)
 

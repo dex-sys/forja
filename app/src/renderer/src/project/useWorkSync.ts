@@ -50,9 +50,11 @@ export function useWorkSync(work: Work): () => void {
   useEffect(
     () =>
       window.forja.project.onCollect(() => {
+        // At once: the scripts may take longer than it waits.
+        send();
         void saveDrafts().then(() => window.forja.project.collected(now()));
       }),
-    [now],
+    [now, send],
   );
 
   const caret = useRef<ReturnType<typeof setTimeout>>(undefined);

@@ -42,6 +42,9 @@ MAX_LIST = 10_000
 MAX_UNPACKED = 500_000_000
 # How many to choose from when completing.
 MAX_NAMES = 200
+# How long an app waits to be opened while the one that was given up before is closed. Frida may
+# never end opening one (ADR-0008): that is not waited for.
+TURN_SECONDS = 3
 # How long an app that was stopped goes on before it is left.
 FIRST_STEPS = 0.3
 # How long leaving the apps in order may take when Forja ends: it waits a little more.
@@ -383,6 +386,7 @@ class Bridge:
         self._java = None
         self._manager = None
         self._retired = []
+        self._opening = collections.defaultdict(threading.Lock)  # by device and app
         self._methods = {
             "hello": self._hello,
             "devices": self._devices,
@@ -603,8 +607,21 @@ class Bridge:
         try:
             return self._join(number, device, pid, True)
         except BaseException:
-            self._aside(quietly, device.kill, pid)  # nobody would ever let it go on
+            # Nobody would ever let it go on. Its turn is taken before anybody is told.
+            turn = self._turn(device, app)
+            mine = turn.acquire(timeout=TURN_SECONDS)
+
+            def close():
+                quietly(device.kill, pid)
+                if mine:
+                    turn.release()
+
+            self._aside(close)
             raise
+
+    def _turn(self, device, app):
+        with self._lock:
+            return self._opening[device.id, app]
 
     def _open(self, device, app):
         """
@@ -612,17 +629,26 @@ class Bridge:
         there without saying which it is. Given up, it is closed as soon as it is open.
         """
         opened, ended, given_up = [], threading.Event(), []
+        turn = self._turn(device, app)
 
         def run():
+            # After one that was given up has been closed: they would get in each other's way.
+            mine = turn.acquire(timeout=TURN_SECONDS)
             try:
-                opened.append(device.spawn(app))
-            except Exception as e:
-                opened.append(e)
-            with self._lock:
-                ended.set()
-                unwanted = bool(given_up)
-            if unwanted and not isinstance(opened[0], Exception):
-                quietly(device.kill, opened[0])
+                if given_up:
+                    return
+                try:
+                    opened.append(device.spawn(app))
+                except Exception as e:
+                    opened.append(e)
+                with self._lock:
+                    ended.set()
+                    unwanted = bool(given_up)
+                if unwanted and not isinstance(opened[0], Exception):
+                    quietly(device.kill, opened[0])
+            finally:
+                if mine:
+                    turn.release()
 
         self._aside(run)
         while not ended.wait(0.02):

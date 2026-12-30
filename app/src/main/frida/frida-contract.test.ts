@@ -616,6 +616,27 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     await expect.poll(left, { timeout: 4_000 }).toBe(asked);
   });
 
+  it('opens an app again at once after giving it up', async () => {
+    const before = new Set((await bridge.processes(local)).filter((p) => p.name === 'cat').map((p) => p.pid));
+    for (const wait of [0, 2, 8]) {
+      const abort = new AbortController();
+      const first = bridge.spawn(bridge.newSession(), local, '/bin/cat', abort.signal).catch(() => null);
+      await new Promise((done) => setTimeout(done, wait));
+      abort.abort();
+      const again = bridge.newSession();
+      const pid = await bridge.spawn(again, local, '/bin/cat');
+      const asked = await first;
+      if (asked !== null) {
+        for (const open of [asked, pid]) process.kill(open, 'SIGKILL');
+        continue;
+      }
+      const left = async () =>
+        (await bridge.processes(local)).flatMap((p) => (p.name === 'cat' && !before.has(p.pid) ? [p.pid] : []));
+      await expect.poll(left, { timeout: 4_000 }).toEqual([pid]);
+      process.kill(pid, 'SIGKILL');
+    }
+  }, 20_000);
+
   it('ends with Forja, and leaves the process as it was', async () => {
     const own = new FridaBridge(() => ({
       command: real?.command ?? '',

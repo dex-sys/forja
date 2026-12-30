@@ -168,6 +168,9 @@ describe('starting it', () => {
     const odd = start(phone({ says: 'not executable: 64-bit ELF file\n' }));
     await odd.go();
     expect(odd.own()).toMatchObject({ why: 'not-server', detail: 'not executable: 64-bit ELF file' });
+    const other = start(phone({ says: 'error: unexpected argument\n' }));
+    await other.go();
+    expect(other.own()).toMatchObject({ why: 'not-server' });
   });
 
   it.each(['id -u', `su -c 'id -u'`, `sha256sum ${PROGRAM}`, `${PROGRAM} --version`])(
@@ -183,6 +186,20 @@ describe('starting it', () => {
       expect(files.forget).not.toHaveBeenCalled();
     },
   );
+
+  it('finds the version beside a warning, and keeps the file if it is adb that fails', async () => {
+    const warned = start(phone({ says: 'WARNING: linker: unused DT entry\n17.31.1\n' }));
+    await warned.go();
+    expect(warned.own()).toEqual({ state: 'on', version: '17.31.1' });
+    const on = phone();
+    const shell = on.adb.shell.bind(on.adb);
+    on.adb.shell = (id, command, options) =>
+      command.endsWith('--version') ? Promise.resolve(no('error: protocol fault\n')) : shell(id, command, options);
+    const cut = start(on);
+    await cut.go();
+    expect(cut.own()).toMatchObject({ why: 'start', detail: 'error: protocol fault' });
+    expect(cut.files.forget).not.toHaveBeenCalled();
+  });
 
   it('keeps the file if the phone took too long to run it', async () => {
     const { go, own, files } = start(phone({ says: '' }));

@@ -861,7 +861,8 @@ export class ProjectWork {
     this.#settling = true;
     try {
       if (!(await this.#inTime(this.#filing))) {
-        return await this.#deps.dialogs.giveUp('Writing it took too long.', choice);
+        // What is let go is only that: the project itself is still to be saved.
+        if (!(await this.#deps.dialogs.giveUp('Writing its scripts took too long.', choice))) return false;
       }
       const unwritten = [...this.#unwritten.values()].join('\n');
       const asked = `${choice} ${String(this.#turn)} ${unwritten}`;
@@ -1406,7 +1407,7 @@ export function parseMarksArgs(args: readonly unknown[]): [number, MarkChange] {
 }
 
 const isSession = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
-const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 10_000;
+export const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 10_000;
 /** Longer than any script or name: `ProjectWork` says what is wrong with those. */
 const isShort = (v: unknown): v is string =>
   typeof v === 'string' && v.length <= 4 * MAX_SCRIPT_BYTES;

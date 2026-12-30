@@ -206,6 +206,16 @@ describe('the scripts in the window', () => {
     expect(store.item('a')).toMatchObject({ state: { text: 'theirs!', approved: false } });
   });
 
+  it('does not go on saying that it failed once there is nothing to save', async () => {
+    disk.full = true;
+    store.type('a', 'mine');
+    await store.write('a');
+    expect(store.item('a')).toMatchObject({ draft: 'mine', failed: { detail: 'The disk is full.' } });
+    const { state } = store.item('a') ?? {};
+    store.type('a', state && 'text' in state ? state.text : '');
+    expect(store.item('a')).toMatchObject({ draft: null, failed: null });
+  });
+
   it('goes on asking when it could not be made again, and tells main', async () => {
     store.type('a', 'mine');
     disk.put('a', null);

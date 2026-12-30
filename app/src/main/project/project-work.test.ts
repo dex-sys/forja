@@ -1737,7 +1737,26 @@ describe('ProjectWork', () => {
         expect(stuck).toHaveBeenCalled();
       });
       expect(await t.work.settle('Quit anyway')).toBe(false);
-      expect(t.dialogs.giveUp).toHaveBeenCalledWith('Writing it took too long.', 'Quit anyway');
+      expect(t.dialogs.giveUp).toHaveBeenCalledWith('Writing its scripts took too long.', 'Quit anyway');
+    });
+
+    it('still saves the project when only its scripts are given up', async () => {
+      const t = setup();
+      await t.work.openPath(apk);
+      const { session: now } = await session(t.work);
+      const stuck = vi.spyOn(ApprovedScripts.prototype, 'add').mockReturnValue(new Promise(() => undefined));
+      try {
+        void t.work.addScript(now, 'a.js', 'a');
+        await vi.waitFor(() => {
+          expect(stuck).toHaveBeenCalled();
+        });
+        t.work.marksChanged(now, { notes: { set: [note('not lost')], remove: [] } });
+        t.dialogs.giveUp.mockResolvedValue(true);
+        expect(await t.work.settle('Quit anyway')).toBe(true);
+        expect(await readFile(auto(), 'utf8')).toContain('not lost');
+      } finally {
+        stuck.mockRestore();
+      }
     });
 
     it('goes on with another version of the APK with them', async () => {

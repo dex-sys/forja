@@ -191,7 +191,8 @@ export class ScriptsStore {
     const same = !item.conflict && 'text' in item.state && item.state.text === text;
     // Also while a write is under way: what it wrote is not what the file is to say.
     const draft = same && !this.#writing.has(id) ? null : text;
-    this.#change(id, { draft });
+    // What could not be written is not to be written any more.
+    this.#change(id, draft === null ? { draft, failed: null } : { draft });
     clearTimeout(this.#timers.get(id));
     if (draft === null) return;
     this.#timers.set(
