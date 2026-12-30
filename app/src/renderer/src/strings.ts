@@ -170,7 +170,7 @@ export const strings = {
     jadx: (version: string | null) =>
       `Decompiled with jadx${version === null ? '' : ` ${version}`}, by Skylot. Apache License 2.0. ` +
       'Forja is independent: it is not affiliated with, nor endorsed by, the jadx project.',
-    local: 'Works on this computer only: it never connects to the network.',
+    local: 'Works on this computer: nothing of yours is sent, and nothing is downloaded unless you ask.',
     versions: 'Versions',
     labels: {
       forja: 'Forja',

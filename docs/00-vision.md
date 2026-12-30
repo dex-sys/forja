@@ -42,7 +42,7 @@ nosotros ponemos la experiencia.
    siempre está a la vista.
 3. **La interfaz nunca se congela.** El trabajo pesado se hace fuera de la UI, de forma
    perezosa, cancelable y con progreso visible.
-4. **Local siempre.** Sin red, sin telemetría, sin cuentas. El APK es una entrada no
+4. **Local siempre.** Sin red, sin telemetría, sin cuentas. La única excepción es Frida, y con un botón (RNF-16). El APK es una entrada no
    confiable y así se trata.
 5. **Sobriedad.** Movimiento con intención y una sola transición donde aporte. Contraste
    suficiente y nada decorativo que no ayude a leer.
