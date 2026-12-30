@@ -78,7 +78,7 @@ Ubuntu e importar un `.jadx` guardado por la propia jadx-gui.
 
 ## Review
 
-*Pendiente de que el PO la acepte.* Cierra con la `v0.4.1`, que encargó publicar tras una última revisión.
+**Aceptada por el PO el 2026-12-30,** con la retrospectiva. Cierra con la `v0.4.1`, que encargó publicar tras una última revisión.
 
 **Objetivo:** que lo que ya hace Forja lo haga bien, también con ficheros raros, clases enormes y solo con el teclado.
 Están hechas las 14 filas de la tabla y las dos comprobaciones sin puntos. No hay funciones nuevas.
@@ -113,7 +113,7 @@ Están hechas las 14 filas de la tabla y las dos comprobaciones sin puntos. No h
 
 ## Retrospectiva
 
-Propuesta del equipo. El PO puede añadir puntos.
+Aceptada por el PO el 2026-12-30.
 
 **Las acciones del Sprint 4**
 
