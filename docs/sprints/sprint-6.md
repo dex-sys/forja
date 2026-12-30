@@ -90,7 +90,7 @@ Frida y `objection` ([ADR-0008, punto 6](../adr/0008-frida-en-forja.md#6-excepci
 
 ## Review
 
-*Pendiente de que el PO la acepte.* Cierra con la `v0.5.0`, que publica el PO.
+**Aceptada por el PO el 2026-12-30,** con la retrospectiva. Cierra con la `v0.5.0`, que encargó publicar.
 
 **Objetivo:** conectar el móvil, arrancar Frida o meter el gadget en la app, y manejar los scripts sin salir de Forja.
 **Cumplido.** Están hechas las diez historias comprometidas.
@@ -122,7 +122,7 @@ Frida y `objection` ([ADR-0008, punto 6](../adr/0008-frida-en-forja.md#6-excepci
 
 ## Retrospectiva
 
-Propuesta del equipo. El PO puede añadir puntos.
+Aceptada por el PO el 2026-12-30.
 
 **Las acciones del Sprint 5**
 
@@ -143,6 +143,9 @@ Propuesta del equipo. El PO puede añadir puntos.
 - **Una prueba que fallaba a veces escondía un fallo de verdad** (#234). La primera explicación era falsa, y el primer arreglo
   lo empeoraba: solo se vio al repetirlo cientos de veces.
 - **Un arreglo de la revisión final traía otro fallo:** si Frida se colgaba al abrir una app, ya no se podía reintentar.
+- **Volvió a pasar con la 0.5.0 a punto de salir** (#246): otra prueba que fallaba a veces, y otro error de verdad. Con
+  Frida 17.0.0, cancelar la apertura de una app y volver a abrirla podía cerrarla. Repetir el caso miles de veces dio con la
+  causa, y confirma la acción 2.
 - **El móvil llegó tarde,** y con él el fallo de #232.
 
 **Acciones**

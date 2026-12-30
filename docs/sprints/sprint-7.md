@@ -1,6 +1,6 @@
 # Sprint 7: Forja 1.0.0
 
-> **Planificado el 2026-12-30,** a petición del PO. El alcance es la propuesta del equipo: el PO la confirma o la cambia.
+> **Planificado y aprobado por el PO el 2026-12-30.**
 
 **Objetivo:** *"Hago un análisis entero con Forja, de principio a fin, y me fío de ella."*
 
@@ -47,7 +47,7 @@ recortan, porque son lo que hace que sea una 1.0.0.
 
 ## El camino
 
-1. **`v0.5.0`:** cierra el Sprint 6. La publica el PO.
+1. **`v0.5.0`:** cierra el Sprint 6. Publicada por encargo del PO.
 2. **Sin funciones nuevas** desde ahí hasta la 1.0.0: solo arreglos, pruebas y documentación.
 3. **`v1.0.0-rc.1`,** cuando estén hechas las filas 1 a 9 y se haya revisado todo lo que cambia desde la 0.5.0.
 4. **El PO la usa** en un análisis de verdad. Si sale algo que no sea un detalle, se arregla y hay `rc.2`.
