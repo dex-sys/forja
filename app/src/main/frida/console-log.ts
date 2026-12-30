@@ -28,7 +28,8 @@ export class ConsoleLog {
   readonly #limits: ConsoleLimits;
   readonly #now: () => number;
   readonly #onReady: () => void;
-  #lines: ConsoleLine[] = [];
+  /** Those let go of are taken out at once: each may be of megabytes. */
+  #lines: (ConsoleLine | undefined)[] = [];
   /** Where the oldest kept is in `#lines`: they are not moved one by one. */
   #first = 0;
   /** The next one for the window. */
@@ -56,6 +57,7 @@ export class ConsoleLog {
       (this.#chars > this.#limits.chars && this.#lines.length - this.#first > 1)
     ) {
       this.#chars -= this.#lines[this.#first]?.text.length ?? 0;
+      this.#lines[this.#first] = undefined;
       if (this.#next === this.#first) {
         this.#next++;
         this.#lost++;
@@ -106,7 +108,7 @@ export class ConsoleLog {
 
   /** All that is kept now, a line of JSON for each. */
   *saved(): Generator<string> {
-    const lines = this.#lines.slice(this.#first);
+    const lines = this.#lines.slice(this.#first).filter((line) => line !== undefined);
     for (const { at, level, script, text, line, column } of lines) {
       yield `${JSON.stringify({
         time: new Date(at).toISOString(),

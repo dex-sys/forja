@@ -143,6 +143,14 @@ export class FridaBridge {
     return this.start();
   }
 
+  /** After a flood: Frida goes on taking in what was said, and the next app would pay for it. */
+  #renew(run: Run): void {
+    if (run !== this.#run || run.exitStatus) return;
+    const stopped = this.stop();
+    const stops = this.#stops;
+    void stopped.then(() => (stops === this.#stops ? this.start() : undefined));
+  }
+
   async devices(): Promise<FridaDevice[]> {
     return parseDevices(await this.#request('devices', {}));
   }
@@ -428,6 +436,7 @@ export class FridaBridge {
       if ('event' in said) {
         const event = parseEvent(said.event, said.params);
         this.#emit(event);
+        if (event.kind === 'detached' && event.reason === 'flooded') this.#renew(run);
         return;
       }
       const pending = typeof said.id === 'number' ? run.pending.get(said.id) : undefined;

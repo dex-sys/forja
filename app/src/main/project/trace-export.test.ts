@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DOCUMENT_HEAD } from '@shared/trace-document';
 import {
   exportFileName,
   exportTrace,
@@ -11,7 +12,7 @@ import {
   type SaveDialog,
 } from './trace-export';
 
-const DOC = '<!doctype html>\n<p>new</p>';
+const DOC = `${DOCUMENT_HEAD}<p>new</p>`;
 
 /** A dialog that answers these paths, one each time, and keeps what it was asked. */
 function dialog(...paths: (string | null)[]) {
@@ -35,7 +36,9 @@ describe('trace:export arguments', () => {
       [DOC, 'x', 'y'],
       ['<html>', 'x'],
       [` ${DOC}`, 'x'],
-      [`<!doctype html>${'a'.repeat(MAX_EXPORT_BYTES)}`, 'x'],
+      ['<!doctype html>\n<script>alert(1)</script>', 'x'],
+      [DOC.replace("default-src 'none'", 'default-src *'), 'x'],
+      [`${DOCUMENT_HEAD}${'a'.repeat(MAX_EXPORT_BYTES)}`, 'x'],
     ];
     for (const args of bad) expect(() => parseTraceExportArgs(args)).toThrow();
   });

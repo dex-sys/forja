@@ -59,7 +59,6 @@ export function shownLine({ at, level, script, text, more, line }: ConsoleLine):
   }
   // One kind of line break, that of the editor: the places of the parts count on it.
   const plain = text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text;
-  // The lines that follow the first one of what was asked, as they were written.
   const said = level === 'input' ? plain.replaceAll('\n', '\n… ') : plain;
   add(more > 0 ? `${said}… ${s.more(formatCount(more))}` : said, level === 'value' ? valueKind(said) : level);
   return { text: out, parts };

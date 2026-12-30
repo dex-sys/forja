@@ -1,11 +1,14 @@
 // Recently opened files (RF-06), kept in the app's profile on this machine only.
-import { access, mkdir, readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, mkdir, open } from 'node:fs/promises';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import type { RecentFile } from '@shared/project';
 import { writeAtomic } from './atomic-write';
 
 export const MAX_RECENTS = 10;
 export const RECENTS_FILE = 'recent-files.json';
+/** Ten of the longest paths are far less. */
+const MAX_RECENTS_BYTES = 1024 * 1024;
 
 /** What is stored for each file; `folder` and `missing` are worked out when listed. */
 export type RecentEntry = Omit<RecentFile, 'folder' | 'missing'>;
@@ -58,6 +61,19 @@ export function displayFolder(path: string, home: string): string {
   return folder;
 }
 
+/** Without waiting: a pipe in its place would hold every open. */
+async function readRecents(path: string): Promise<string> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const info = await file.stat();
+    if (!info.isFile() || info.size > MAX_RECENTS_BYTES) return '';
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(info.size), 0, info.size, 0);
+    return buffer.toString('utf8', 0, bytesRead);
+  } finally {
+    await file.close();
+  }
+}
+
 /**
  * Reads and writes the list in `dir` (the app's profile); writes are atomic. Every operation
  * waits for the previous one, so a read never overwrites a change made meanwhile.
@@ -78,7 +94,7 @@ export class RecentFiles {
     const result = this.#queue.then(async () => {
       if (!this.#list) {
         try {
-          this.#list = parseRecents(await readFile(this.#file, 'utf8'));
+          this.#list = parseRecents(await readRecents(this.#file));
         } catch {
           this.#list = [];
         }

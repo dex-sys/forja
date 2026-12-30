@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -75,4 +75,15 @@ describe('file on the command line', () => {
     expect(fileFromArgv(['forja', '--no-sandbox'], true, '/re')).toBeNull();
     expect(fileFromArgv(['forja', '--', '-odd.apk'], true, '/re')).toBe('/re/-odd.apk');
   });
+});
+
+it('refuses an empty file, and what the system makes as it is read', async () => {
+  // A project may come with a link to it: it never ends.
+  const dir = await mkdtemp(join(tmpdir(), 'forja-open-'));
+  try {
+    await symlink('/proc/self/pagemap', join(dir, 'app.apk'));
+    expect(await checkOpenable(join(dir, 'app.apk'))).toEqual({ ok: false, name: 'app.apk', message: 'app.apk is empty.' });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

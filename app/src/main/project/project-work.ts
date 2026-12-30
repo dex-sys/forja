@@ -191,9 +191,13 @@ const isCancelled = (e: unknown) =>
 const notApplied = (n: number) =>
   `${n === 1 ? '1 name was' : `${String(n)} names were`} not applied; ${n === 1 ? 'it is' : 'they are'} kept in the project.`;
 
-export async function sha256Of(path: string): Promise<string> {
+/** Rejects once `over`: a project may name a file so large that nobody waits for it. */
+export async function sha256Of(path: string, over: () => boolean = () => false): Promise<string> {
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
+  for await (const chunk of createReadStream(path, { highWaterMark: 1024 * 1024 })) {
+    if (over()) throw new Error('Another file was opened.');
+    hash.update(chunk as Buffer);
+  }
   return hash.digest('hex');
 }
 
@@ -398,6 +402,15 @@ export class ProjectWork {
       const states: ScriptState[] = [];
       for (const script of scriptsOf(now.saver.file).scripts) states.push(await this.#stateOf(now, script));
       return states;
+    });
+  }
+
+  /** One of them, without reading the others. */
+  script(session: number, id: string): Promise<ScriptState | null> {
+    return this.#filed(async () => {
+      const now = this.#current;
+      const script = now?.session === session && scriptsOf(now.saver.file).scripts.find((s) => s.id === id);
+      return now && script ? this.#stateOf(now, script) : null;
     });
   }
 
@@ -731,7 +744,8 @@ export class ProjectWork {
       controller.refuse(check.name, check.message);
       return;
     }
-    const sha256 = await sha256Of(path).catch(() => null);
+    const sha256 = await sha256Of(path, () => turn !== this.#turn).catch(() => null);
+    if (turn !== this.#turn) return;
     if (sha256 !== apk.sha256 && !(await dialogs.confirmChanged())) return;
     if (!(await this.settle('Open anyway')) || turn !== this.#turn) return;
     // Said yes to going on with another APK: the work goes too, unless that one has its own.
@@ -803,8 +817,9 @@ export class ProjectWork {
     }
     let sha256;
     try {
-      sha256 = await sha256Of(apkPath);
+      sha256 = await sha256Of(apkPath, () => turn !== this.#turn);
     } catch {
+      if (turn !== this.#turn) return;
       controller.refuse(name, `Cannot read ${check.name}.`);
       return;
     }

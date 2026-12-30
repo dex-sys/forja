@@ -327,10 +327,10 @@ export class ScriptsStore {
     this.choose(id);
     // It may have changed since it was loaded.
     const lines = plain(text).split('\n');
-    const before = lines.slice(0, Math.min(line, lines.length) - 1);
+    const before = lines.slice(0, Math.max(1, Math.min(line, lines.length)) - 1);
     const at = before.reduce((sum, l) => sum + l.length + 1, 0);
     const wanted = lines[before.length] ?? '';
-    this.#set({ reveal: { id, at: at + Math.min((column ?? 1) - 1, wanted.length) } });
+    this.#set({ reveal: { id, at: at + Math.max(0, Math.min((column ?? 1) - 1, wanted.length)) } });
   }
 
   /** The caret is there. */

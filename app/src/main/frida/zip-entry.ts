@@ -11,9 +11,11 @@ const ENTRY = 0x02014b50;
 const LOCAL = 0x04034b50;
 const MAX_COMMENT = 0xffff;
 const MAX_DIRECTORY = 200_000_000;
+/** Unpacked: ten times the largest gadget. */
+const MAX_ENTRY = 500_000_000;
 
 /** The SHA-256 of what is in `name`; null if it is not there. Throws with a ZIP it cannot read. */
-export async function sha256InZip(path: string, name: string): Promise<string | null> {
+export async function sha256InZip(path: string, name: string, signal?: AbortSignal): Promise<string | null> {
   const file = await open(path);
   let at: number;
   let size: number;
@@ -48,13 +50,16 @@ export async function sha256InZip(path: string, name: string): Promise<string | 
   const hash = createHash('sha256');
   if (size > 0) {
     const from = createReadStream(path, { start: at, end: at + size - 1 });
+    let unpacked = 0;
     const into = new Writable({
       write(chunk: Buffer, _encoding, next) {
         hash.update(chunk);
-        next();
+        unpacked += chunk.length;
+        next(unpacked > MAX_ENTRY ? new Error('What is in the ZIP is too big.') : null);
       },
     });
-    await (stored ? pipeline(from, into) : pipeline(from, createInflateRaw(), into));
+    const how = signal ? { signal } : {};
+    await (stored ? pipeline(from, into, how) : pipeline(from, createInflateRaw(), into, how));
   }
   return hash.digest('hex');
 }

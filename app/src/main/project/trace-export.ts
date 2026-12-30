@@ -3,6 +3,7 @@
 import * as fs from 'node:fs/promises';
 import { extname } from 'node:path';
 import type { TraceExportAnswer } from '@shared/trace';
+import { DOCUMENT_HEAD } from '@shared/trace-document';
 import { writeAtomic, writeReason, type AtomicFiles } from './atomic-write';
 
 export const MAX_EXPORT_BYTES = 32 * 1024 * 1024;
@@ -14,7 +15,8 @@ export function parseTraceExportArgs(args: readonly unknown[]): [string, string]
   if (args.length !== 2 || typeof html !== 'string' || typeof name !== 'string') {
     throw new Error('Expected a document and a name');
   }
-  if (!html.startsWith('<!doctype html>')) throw new Error('Invalid document');
+  // Only with its policy: a file saved here is opened in a browser.
+  if (!html.startsWith(DOCUMENT_HEAD)) throw new Error('Invalid document');
   if (Buffer.byteLength(html) > MAX_EXPORT_BYTES) throw new Error('It is larger than 32 MB.');
   return [html, name];
 }

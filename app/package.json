@@ -53,7 +53,7 @@
     "@vitejs/plugin-react": "6.3.1",
     "ajv": "6.15.0",
     "axe-core": "4.14.1",
-    "electron": "45.7.0",
+    "electron": "45.8.3",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "eslint": "10.17.0",

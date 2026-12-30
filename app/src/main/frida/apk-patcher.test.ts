@@ -9,8 +9,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readLook } from './apk-look';
 import { ApkPatcher } from './apk-patcher';
 import { parsePatchArgs, parsePatchLookArgs } from './args';
-import { findPatchTools, shims } from './patch-tools';
+import { findPatchTools, isSafeApktool, shims } from './patch-tools';
 import { ServerFiles } from './server-file';
+import { versionIn } from './version';
 import { sha256InZip } from './zip-entry';
 
 const FAKES = fileURLToPath(new URL('../../../e2e/fixtures/patch', import.meta.url));
@@ -34,7 +35,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function setUp({ version = '17.31.1', first = '/nowhere', ...says }: Record<string, unknown> & { first?: string; version?: string | null } = {}) {
+function setUp({ version = '17.31.1', first = '/nowhere', apktool = '3.0.3', minFree = 0, ...says }: Record<string, unknown> & { first?: string; version?: string | null; apktool?: string; minFree?: number } = {}) {
   const apk = join(dir, 'mine.apk');
   const told = join(dir, 'told.json');
   const tell = (what: object) => {
@@ -51,9 +52,10 @@ function setUp({ version = '17.31.1', first = '/nowhere', ...says }: Record<stri
     apk: () => apk,
     files,
     folder: join(dir, 'work'),
-    env: { ...process.env, PATH: [first, FAKES, process.env.PATH ?? ''].join(':'), FORJA_FAKE_PATCH: told },
+    env: { ...process.env, PATH: [first, FAKES, process.env.PATH ?? ''].join(':'), FORJA_FAKE_PATCH: told, FORJA_FAKE_APKTOOL: apktool },
     home: join(dir, 'home'),
     version: () => version,
+    minFree,
   });
   const gadget = join(dir, 'frida-gadget-17.31.1-android-arm64.so');
   writeFileSync(gadget, library());
@@ -78,10 +80,11 @@ describe('what is known of an APK', () => {
       version: '',
       split: false,
       launcher: true,
+      named: true,
       internet: true,
       abis: ['x86', 'arm64-v8a', 'armeabi-v7a'],
     });
-    expect(readLook(`package: name='a.b' versionCode='3' versionName='1.2'\napplication-label:'It\\'s mine'`, '')).toEqual({ id: 'a.b', label: "It's mine", version: '1.2', split: false, launcher: false, internet: false, abis: [] });
+    expect(readLook(`package: name='a.b' versionCode='3' versionName='1.2'\napplication-label:'It\\'s mine'`, '')).toEqual({ id: 'a.b', label: "It's mine", version: '1.2', split: false, launcher: false, named: true, internet: false, abis: [] });
     expect(readLook(`package: name='a.b'`, `E: category\n A: android:name(0x01010003)="android.intent.category.LAUNCHER"`).launcher).toBe(true);
   });
 
@@ -93,6 +96,48 @@ describe('what is known of an APK', () => {
   ])('knows a part of an app (%s, %s)', async (badging, manifest) => {
     expect(readLook(badging, manifest).split).toBe(true);
     expect(await setUp({ badging, manifest }).look()).toMatchObject({ problem: { why: 'split' }, choices: [] });
+  });
+
+  it.each([
+    [`package: name='a.b'\nlaunchable-activity: name='/opt/project.Main'  label=''`, ''],
+    [`package: name='a.b'\nlaunchable-activity: name='a.Main'  label=''\nlaunchable-activity: name='/x'  label=''`, ''],
+    [`package: name='a.b'`, '  A: android:targetActivity(0x01010202)="/opt/p.Main" (Raw: "/opt/p.Main")\n "android.intent.category.LAUNCHER"'],
+    [`package: name='a.b'`, '  A: http://schemas.android.com/apk/res/android:targetActivity(0x01010202)="/x" (Raw: "/x")\n "android.intent.category.LAUNCHER"'],
+    [`package: name='a.b'`, '  A: android:targetActivity(0x01010202)="a\n/x" (Raw: "a\n/x")\n "android.intent.category.LAUNCHER"'],
+    // `apktool` calls it by its number, whatever its name is in the APK.
+    [`package: name='a.b'`, '  A: android:foo(0x01010202)="/x" (Raw: "/x")\n "android.intent.category.LAUNCHER"'],
+    [`package: name='a.b'`, '  A: android:f(o=o\n(0x01010202)="/x" (Raw: "/x")\n "android.intent.category.LAUNCHER"'],
+  ])('refuses a first screen whose name is not of a class: %s %s', async (badging, manifest) => {
+    expect(readLook(badging, manifest).named).toBe(false);
+    const t = setUp({ badging, manifest });
+    expect((await t.look())?.problem?.why).toBe('unreadable');
+    await t.patcher.start(START, t.to);
+    expect(t.patcher.state.work).toMatchObject({ state: 'failed', why: 'unreadable' });
+  });
+
+  it('takes the usual names of a first screen', () => {
+    const manifest = '  A: android:targetActivity(0x01010202)="com.example.Año$In_1" (Raw: "com.example.Año$In_1")';
+    expect(readLook(BADGING, manifest).named).toBe(true);
+  });
+
+  it('is not held by a name of a million line breaks', () => {
+    const breaks = '\n'.repeat(1_000_000);
+    const before = performance.now();
+    readLook(`${BADGING}${breaks}`, `E: ${breaks}x`);
+    expect(versionIn(`${breaks}x`)).toBeNull();
+    expect(performance.now() - before).toBeLessThan(2_000);
+    expect(versionIn('WARNING: linker\r\n17.31.1\r\n')).toBe('17.31.1');
+  });
+
+  it.each([
+    ['3.0.3', true], ['3.0.2', true], ['3.0.1', false], ['3.0.0', false], ['3.1.0', true], ['2.12.1', true], ['2.9.2', true],
+    ['2.9.1', false], ['2.9', false], ['2.7.0', false], ['2.7.0-dirty', false], ['2.7.0+dfsg-6', false], ['2.7.0+dfsg-6ubuntu1', false], ['2.7.0+dfsg-6+deb12u1', true],
+    ['2.7.0+dfsg-7', true], ['2.7.0+dfsg-7.2', true], ['2.7.0+dfsg-10', true], ['2.6.0-dirty', false], ['4.0.0', true], ['', false], ['1.99.9', false],
+  ])('knows an apktool that writes out of its folder: %s', async (version, safe) => {
+    expect(isSafeApktool(version)).toBe(safe);
+    if (version === '' || version === '2.9.1') {
+      expect((await setUp({ apktool: version || 'who knows' }).look())?.problem).toEqual({ why: 'apktool', detail: version });
+    }
   });
 
   it('says why it cannot be patched, before starting', async () => {
@@ -160,6 +205,15 @@ describe('patching', () => {
     return t;
   };
 
+  it('stops before the disk is full', async () => {
+    const t = setUp({ does: 'slow', minFree: Number.MAX_SAFE_INTEGER });
+    await t.look();
+    await t.patcher.take('arm64-v8a', t.gadget);
+    await t.patcher.start(START, t.to);
+    expect(t.patcher.state.work).toMatchObject({ state: 'failed', why: 'file', detail: 'The disk is almost full.' });
+    expect(t.work()).toEqual([]);
+  });
+
   it('leaves the patched copy where it is told, and the original as it was', async () => {
     const t = await ready();
     const steps: string[] = [];
@@ -171,8 +225,13 @@ describe('patching', () => {
     expect(t.patcher.state.work).toEqual({ state: 'done', file: t.to });
     expect(steps).toEqual(['copy', 'unpack', 'build', 'sign', 'check']);
     expect(await sha256InZip(t.to, 'lib/arm64-v8a/libfrida-gadget.so')).toBe(sha256(library()));
-    const config = { interaction: { type: 'listen', address: '127.0.0.1', port: 27042, on_load: 'wait' } };
-    expect(await sha256InZip(t.to, 'lib/arm64-v8a/libfrida-gadget.config.so')).toBe(sha256(Buffer.from(JSON.stringify(config))));
+    const made = readFileSync(t.to, 'latin1');
+    const config = /\{"interaction".*?\}\}[ \t]*/.exec(made)?.[0] ?? '';
+    expect(JSON.parse(config)).toEqual({ interaction: { type: 'listen', address: '127.0.0.1', port: 27042, on_load: 'wait' } });
+    // Never the same: one that was in the APK already proves nothing.
+    await t.patcher.start({ ...START, wait: true, certificates: true }, t.to);
+    expect(t.patcher.state.work.state).toBe('done');
+    expect(readFileSync(t.to, 'latin1')).not.toContain(config);
     expect(t.args()).toContain('-N');
     expect(readFileSync(t.apk, 'utf8')).toBe('the original');
     expect(t.work()).toEqual([]);

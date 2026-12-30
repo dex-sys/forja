@@ -11,6 +11,11 @@ export interface ApkLook {
   readonly split: boolean;
   /** It has a screen to open it by: `objection` puts the gadget there. */
   readonly launcher: boolean;
+  /**
+   * Its first screens have names of classes. `objection` makes a path of one: `/opt/x.Main` would be a
+   * file outside of its folder.
+   */
+  readonly named: boolean;
   readonly internet: boolean;
   /** The processors it has libraries for. */
   readonly abis: readonly string[];
@@ -40,6 +45,9 @@ export async function lookAtApk(
   return readLook(badging, manifest);
 }
 
+/** Of Java, whole. */
+const CLASS = /^[\p{L}\p{N}_$.-]+$/u;
+
 export function readLook(badging: string, manifest: string): ApkLook {
   const lines = badging.split('\n');
   const starting = (start: string) => lines.filter((l) => l.startsWith(start));
@@ -54,10 +62,18 @@ export function readLook(badging: string, manifest: string): ApkLook {
     version: told('versionName'),
     split:
       / split='[^']/.test(lines[0] ?? '') ||
-      /^\s*A: (?:android:)?isSplitRequired\(.*0xffffffff/m.test(manifest) ||
-      /^\s*A: (?:android:)?requiredSplitTypes\(/m.test(manifest) ||
+      /^[ \t]*A: (?:android:)?isSplitRequired\(.*0xffffffff/m.test(manifest) ||
+      /^[ \t]*A: (?:android:)?requiredSplitTypes\(/m.test(manifest) ||
       manifest.includes('"com.android.vending.splits.required"'),
     launcher: starting('launchable-activity: ').length > 0 || manifest.includes('"android.intent.category.LAUNCHER"'),
+    named:
+      starting('launchable-activity: ').every((l) => CLASS.test(/^launchable-activity: name='([^']*)'/.exec(l)?.[1] ?? '')) &&
+      // Where `objection` looks if there is none. By its number: the name may be another in the APK, and
+      // `apktool` writes the one of Android.
+      manifest
+        .split('\n')
+        .filter((l) => /\(0x01010202\)|targetActivity[(=]/.test(l))
+        .every((l) => CLASS.test(/^[^"]*"([^"]*)"(?: \(Raw: "[^"]*"\))?[ \t\r]*$/.exec(l)?.[1] ?? '')),
     internet: lines.some((l) => l.startsWith(`uses-permission: name='android.permission.INTERNET'`)),
     abis: natives.flatMap((l) => [...l.matchAll(/'([^']+)'/g)].map((m) => m[1] ?? '')),
   };

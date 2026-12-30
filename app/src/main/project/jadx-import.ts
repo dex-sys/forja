@@ -8,9 +8,11 @@ const MAX_ITEM = 200;
 
 /** Text from a file, to show: nothing in it that hides or reorders what is read. */
 export function shownPath(path: string, max = 1000): string {
-  return path
+  const shown = path
     .slice(0, max)
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`);
+  // Each of those takes the place of eight: too many would push the buttons out of the screen.
+  return short(shown, max);
 }
 
 /** Cut in the middle: a long id is at the start, and the name it was to have at the end. */

@@ -128,7 +128,7 @@ import { exportTrace, parseTraceExportArgs } from './project/trace-export';
 import { parseUsagesArgs, parseUsagesInArgs, UsagesService } from './project/usages-service';
 import { parseFilterArgs, parseNodeIdArgs, TreeService } from './project/tree-service';
 import { NO_SANDBOX_MESSAGE, NO_SANDBOX_TITLE, refusesToRun } from './sandbox';
-import { handleFromApp, hardenSession, lockDownWebContents } from './security';
+import { cutNetwork, handleFromApp, hardenSession, lockDownWebContents } from './security';
 import { nextZoomFactor, parseZoomArgs, windowState, zoomCommand } from './zoom';
 
 // --color-bg-app: avoids a white flash before the renderer paints.
@@ -162,6 +162,7 @@ const primary =
 if (!primary && !refused) app.exit(0);
 
 registerAppScheme();
+cutNetwork(devUrl);
 lockDownWebContents(appUrl);
 
 // Read before the engine starts, which takes its memory from here (S3-07).
@@ -348,12 +349,31 @@ installer.onChange(() => {
   broadcast(FridaChannels.installChanged, installer.state);
 });
 
+/** What is deleted cannot be got back: it is asked here too, where the page cannot answer for the user. */
+async function replaceApp(device: string): Promise<void> {
+  const { apk } = installer.state;
+  if (!apk || !installer.canReplace(device) || dialogOpen) return;
+  dialogOpen = true;
+  try {
+    const name = frida.state.devices.find((d) => d.id === device)?.name ?? '';
+    const answer = await ask(1, {
+      message: `Uninstall ${apk.id} and delete its data?`,
+      detail: `From ${name === '' ? device : `${shownPath(name, 100)} (${device})`}. This cannot be undone.`,
+      buttons: ['Uninstall and delete its data', 'Do not uninstall'],
+    });
+    // Another APK may have been chosen meanwhile.
+    if (answer === 0 && installer.state.apk === apk) void installer.replace(device);
+  } finally {
+    dialogOpen = false;
+  }
+}
+
 async function installAct(action: InstallAction): Promise<void> {
   if (action.do === 'look') return installer.look(patcher.made);
   if (action.do === 'cancel') return installer.cancel();
   if (action.do === 'close') return installer.close();
   if (action.do === 'install') return void installer.install(action.device);
-  if (action.do === 'replace') return void installer.replace(action.device);
+  if (action.do === 'replace') return replaceApp(action.device);
   if (action.do === 'open') return void installer.open(action.device);
   if (!mainWindow || dialogOpen) return;
   dialogOpen = true;
@@ -641,6 +661,7 @@ const live = new LiveSession({
   bridge: fridaBridge,
   apps: (device) => frida.apps(device),
   scripts: (session) => work.scripts(session),
+  script: (session, id) => work.script(session, id),
   leaves: (device) => frida.leaves(device),
   hasServer: (device) => frida.hasServer(device),
 });

@@ -54,6 +54,8 @@ export async function checkOpenable(path: string): Promise<FileCheck> {
   }
   if (info.isDirectory()) return { ok: false, name, message: `${name} is a folder, not a file.` };
   if (!info.isFile()) return { ok: false, name, message: `${name} is not a regular file.` };
+  // Also what the system makes as it is read, such as those in /proc, which may never end.
+  if (info.size === 0) return { ok: false, name, message: `${name} is empty.` };
   if (isJadxPath(name)) {
     return {
       ok: false,

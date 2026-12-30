@@ -1,9 +1,14 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { ConsoleLog, saidBy, SHOWN_CHARS, type Said } from './console-log';
 
 const said = (text: string): Said => ({ level: 'info', script: null, text, line: null, column: null });
 const texts = (log: ConsoleLog) => log.take().lines.map((l) => l.text);
 const from = { session: 1, script: 1, cut: false };
+
+setFlagsFromString('--expose-gc');
+const collect = runInNewContext('gc') as () => void;
 
 describe('ConsoleLog', () => {
   it('tells the window once, until it has taken it all', () => {
@@ -43,6 +48,21 @@ describe('ConsoleLog', () => {
     log.add(said('1'));
     expect(log.take()).toMatchObject({ lost: 1, lines: [{ text: '67890' }, { text: '1' }] });
     log.add(said('x'.repeat(50)));
+    expect([...log.saved()]).toHaveLength(1);
+  });
+
+  it('lets go of the memory of what it does not keep', async () => {
+    const log = new ConsoleLog(() => undefined, () => 0, { lines: 1000, chars: 10 });
+    const gone: WeakRef<object>[] = [];
+    for (let i = 0; i < 50; i++) {
+      const script = { id: String(i), file: 'a.js' };
+      gone.push(new WeakRef(script));
+      log.add({ script, level: 'info', text: 'x'.repeat(10), line: null, column: null });
+    }
+    await vi.waitFor(() => {
+      collect();
+      expect(gone.filter((ref) => ref.deref() !== undefined).length).toBeLessThan(3);
+    });
     expect([...log.saved()]).toHaveLength(1);
   });
 

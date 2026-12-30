@@ -90,6 +90,12 @@ consultas continuas en segundo plano. (Hasta S5-03 el aviso iba a ser el de Frid
 - **Lo que llega del móvil es hostil,** como el APK (RNF-18): se valida en el proceso principal, se pinta
   como texto y se limita (1 MB por mensaje y 100.000 líneas de consola).
 - `adb` y el puente se lanzan con listas de argumentos, nunca a través de un intérprete de órdenes.
+- **Una app no puede llenar la memoria del PC** (#240). El puente vigila la suya y, si pasa de 1 GB, deja la app y lo dice.
+  Después Forja arranca otro puente: el de antes sigue recibiendo lo atrasado, y la siguiente app lo pagaría.
+- **Límite aceptado: el proceso principal se fía de la ventana para saber qué ha pulsado el usuario** al conectarse a una app
+  o escribir en la terminal. Si alguien llegara a controlar la ventana, que está aislada y no ejecuta nada del APK, podría
+  hacer las dos cosas en el móvil. Lo que toca el PC o borra datos no depende de ella: los scripts del proyecto piden su
+  aprobación en el proceso principal, y desinstalar una app lo pregunta un diálogo del sistema.
 
 ### 6. Excepción a «cero red» (RNF-16)
 
