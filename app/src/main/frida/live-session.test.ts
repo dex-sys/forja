@@ -202,7 +202,9 @@ describe('LiveSession', () => {
     t.say({ kind: 'detached', session: 1, reason: 'process-terminated', crash: null });
     // Nothing is asked of an app where Frida is not any more, and nothing is said until it is known.
     await t.live.load(1, 'a');
-    expect(await t.live.talk({ kind: 'run', script: null, source: '1' })).toBeNull();
+    expect(await t.live.talk({ kind: 'run', script: null, source: '1' })).toEqual({
+      refused: 'The session has ended.',
+    });
     expect(t.bridge.run).not.toHaveBeenCalled();
     expect(t.said()).toEqual([]);
     resolve(true);

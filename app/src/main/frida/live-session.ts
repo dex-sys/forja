@@ -258,6 +258,7 @@ export class LiveSession {
 
   /** What the user writes in the terminal and confirms (S5-10): nothing else is ever run. */
   async talk(asked: Talk): Promise<TalkAnswer> {
+    if (this.#run?.over) return { refused: 'The session has ended.' };
     const run = this.#attached();
     if (!run || run.asking) return null;
     const number = this.#place(run, asked.script);

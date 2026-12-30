@@ -53,6 +53,8 @@ export class FridaPanel {
   #devices: readonly PanelDevice[] = [];
   /** The last look at each device: an earlier one that ends later says nothing. */
   readonly #looks = new Map<string, symbol>();
+  /** When adb last stopped seeing each device. */
+  readonly #left = new Map<string, number>();
 
   constructor(deps: FridaPanelDeps) {
     this.#deps = deps;
@@ -93,6 +95,7 @@ export class FridaPanel {
     this.#adb = { state: 'starting' };
     this.#devices = [];
     this.#looks.clear();
+    this.#left.clear();
     await this.#deps.bridge.stop();
   }
 
@@ -130,10 +133,18 @@ export class FridaPanel {
     await seen;
   }
 
-  /** Whether adb does not see a device any more, or stops seeing it in the next `ms`. */
+  /**
+   * Whether adb has just stopped seeing a device, even if it is back, or does in the next `ms`. Not
+   * when it is adb that does not answer: of the device nothing is known.
+   */
   async leaves(id: string, ms = LEAVE_MS): Promise<boolean> {
-    const gone = () => this.#devices.find((d) => d.id === id)?.link !== 'ready';
+    const since = performance.now() - ms;
+    const here = () => this.#devices.find((d) => d.id === id);
+    const gone = () =>
+      this.#adb.state === 'ready' && (here()?.link !== 'ready' || (this.#left.get(id) ?? -Infinity) >= since);
     if (gone()) return true;
+    // With a server Frida tells one thing from the other: there is nothing to wait for.
+    if (here()?.frida.state === 'server') return false;
     const { promise, resolve } = Promise.withResolvers<undefined>();
     const stop = this.onState(() => {
       if (gone()) resolve(undefined);
@@ -187,6 +198,10 @@ export class FridaPanel {
       return { id, link, name: '', android: '', arch: '', frida: { state: 'unknown' } };
     });
     const now = new Set(phones.map((p) => p.id));
+    for (const { id, link } of before.values()) {
+      const left = link === 'ready' && phones.find((p) => p.id === id)?.link !== 'ready';
+      if (left) this.#left.set(id, performance.now());
+    }
     for (const id of [...this.#looks.keys()]) if (!now.has(id)) this.#looks.delete(id);
     for (const id of fresh) void this.#look(id);
     this.#changed();
