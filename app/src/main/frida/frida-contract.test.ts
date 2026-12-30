@@ -637,6 +637,21 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     }
   }, 20_000);
 
+  // The first Frida 17 crashes an app that is being joined while another is closed: about one in
+  // eighty, so it is asked many times there, for as long as a slow machine can give.
+  it('closes the one given up before it joins the next', async () => {
+    const end = Date.now() + 15_000;
+    for (let round = 0; round < (OLDEST ? 240 : 10) && Date.now() < end; round++) {
+      const abort = new AbortController();
+      const first = bridge.spawn(bridge.newSession(), local, '/bin/cat', abort.signal).catch(() => null);
+      await new Promise((done) => setTimeout(done, (round % 2) * 2));
+      abort.abort();
+      const pid = await bridge.spawn(bridge.newSession(), local, '/bin/cat');
+      const asked = await first;
+      for (const open of asked === null ? [pid] : [asked, pid]) process.kill(open, 'SIGKILL');
+    }
+  }, 60_000);
+
   it('ends with Forja, and leaves the process as it was', async () => {
     const own = new FridaBridge(() => ({
       command: real?.command ?? '',
