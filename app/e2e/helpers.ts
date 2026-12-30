@@ -107,7 +107,7 @@ async function start(
       : [];
   const app = await _electron.launch({
     // The app's folder first: what follows it is not taken for a file to open.
-    args: [APP_DIR, '--ozone-platform=headless', ...ports, ...(open ? [file ?? apk] : [])],
+    args: [process.env.FORJA_E2E_APP ?? APP_DIR, '--ozone-platform=headless', ...ports, ...(open ? [file ?? apk] : [])],
     // Without it Playwright adds --no-sandbox, which the app refuses (RNF-17).
     chromiumSandbox: true,
     env: {

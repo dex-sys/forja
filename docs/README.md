@@ -11,6 +11,7 @@
 | [01-requisitos.md](01-requisitos.md) | RF y RNF numerados, priorizados y asignados a sprint |
 | [02-arquitectura.md](02-arquitectura.md) | Vista general, flujos, monorepo, CI e índice de ADRs |
 | [adr/](adr/) | ADR-0001 a ADR-0010 |
+| [compatibilidad.md](compatibilidad.md) | Qué se promete desde la 1.0.0: proyectos, ajustes y línea de comandos |
 | [03-backlog.md](03-backlog.md) | Épicas, historias con puntos y criterios, y épicas futuras con viabilidad |
 | [04-plan-sprints.md](04-plan-sprints.md) | Ceremonias, DoR, DoD, plan de 5 sprints, riesgos y preguntas abiertas |
 | [spikes/](spikes/) | Informes de spikes: [S1-03, puente stdio](spikes/s1-03-puente-stdio.md) |
