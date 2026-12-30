@@ -642,6 +642,7 @@ const live = new LiveSession({
   apps: (device) => frida.apps(device),
   scripts: (session) => work.scripts(session),
   leaves: (device) => frida.leaves(device),
+  hasServer: (device) => frida.hasServer(device),
 });
 /** Nobody sees the panel any more: nothing of Frida is left running. */
 async function closeFrida(): Promise<void> {

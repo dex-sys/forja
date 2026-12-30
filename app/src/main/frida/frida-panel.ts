@@ -13,6 +13,7 @@ import { messageOf, printable, settlesWithin } from '../child';
 import type { AdbTool, Phone, Watch } from './adb';
 import { type FridaBridge, FridaError } from './frida-bridge';
 import { isPackage } from './package-name';
+import { versionIn } from './version';
 
 type Bridge = Pick<FridaBridge, 'start' | 'stop' | 'status' | 'onStatus' | 'device' | 'apps'>;
 
@@ -133,6 +134,11 @@ export class FridaPanel {
     await seen;
   }
 
+  /** Whether what goes into its apps goes through a server. */
+  hasServer(id: string): boolean {
+    return this.#devices.find((d) => d.id === id)?.frida.state === 'server';
+  }
+
   /**
    * Whether adb has just stopped seeing a device, even if it is back, or does in the next `ms`. Not
    * when it is adb that does not answer: of the device nothing is known.
@@ -143,8 +149,6 @@ export class FridaPanel {
     const gone = () =>
       this.#adb.state === 'ready' && (here()?.link !== 'ready' || (this.#left.get(id) ?? -Infinity) >= since);
     if (gone()) return true;
-    // With a server Frida tells one thing from the other: there is nothing to wait for.
-    if (here()?.frida.state === 'server') return false;
     const { promise, resolve } = Promise.withResolvers<undefined>();
     const stop = this.onState(() => {
       if (gone()) resolve(undefined);
@@ -308,6 +312,6 @@ async function serverVersion(tool: AdbTool, id: string): Promise<string | null> 
   const [program] = names;
   if (program === undefined) return null;
   const { ok, out: version } = await tool.shell(id, `${SERVER_FOLDER}${program} --version`);
-  return ok && /^\d+\.\d+\.\d+$/.test(version.trim()) ? version.trim() : null;
+  return ok ? versionIn(version) : null;
 }
 

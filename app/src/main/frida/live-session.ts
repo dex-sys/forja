@@ -35,6 +35,8 @@ export interface LiveSessionDeps {
   readonly scripts: (project: number) => Promise<readonly ScriptState[] | null>;
   /** Whether a device goes away now, or in a moment. */
   readonly leaves: (device: string) => Promise<boolean>;
+  /** Whether there is a server in a device: then Frida tells an app that ends from a device that goes. */
+  readonly hasServer: (device: string) => boolean;
   readonly now?: () => number;
   readonly limits?: ConsoleLimits;
 }
@@ -50,6 +52,10 @@ interface Run {
   readonly files: Map<number, { readonly id: string; readonly file: string }>;
   /** Not in the project any more: they are not to be in the app. */
   readonly removed: Set<string>;
+  /** Put in or taken out by the user: what they want is known, and nobody else does it. */
+  readonly touched: Set<string>;
+  /** It went in through a server, whatever there is in the device later. */
+  readonly server: boolean;
   /** Asked for again while they were busy, and the project they are of. */
   readonly wanted: Map<string, number>;
   /** What was asked from the terminal and is not answered yet. */
@@ -134,6 +140,8 @@ export class LiveSession {
       numbers: new Map(),
       files: new Map(),
       removed: new Set(),
+      touched: new Set(),
+      server: this.#deps.hasServer(device),
       wanted: new Map(),
       asking: undefined,
       declared: new Map(),
@@ -222,6 +230,7 @@ export class LiveSession {
     const run = this.#attached();
     if (!run) return;
     run.removed.delete(id);
+    run.touched.add(id);
     if (this.#loaded.find((s) => s.id === id)?.busy) {
       run.wanted.set(id, project);
       return;
@@ -239,6 +248,7 @@ export class LiveSession {
 
   async unload(id: string): Promise<void> {
     const run = this.#attached();
+    run?.touched.add(id);
     const script = this.#loaded.find((s) => s.id === id);
     const number = run?.numbers.get(id);
     if (!run || !script || script.busy || number === undefined) return;
@@ -378,8 +388,7 @@ export class LiveSession {
       // As it is now: the user may have changed it, or put it in, while those before went in.
       const script = (await this.#deps.scripts(project).catch(() => null))?.find((s) => s.id === id);
       if (!this.#is(run)) return;
-      const there = this.#loaded.some((s) => s.id === id);
-      if (script?.enabled && !there && !run.removed.has(id)) await this.#load(run, project, script);
+      if (script?.enabled && !run.touched.has(id) && !run.removed.has(id)) await this.#load(run, project, script);
     }
   }
 
@@ -468,7 +477,7 @@ export class LiveSession {
         if (event.crash !== null) {
           this.#end(run, 'crashed');
           this.#problem(event.crash);
-        } else if (event.reason === 'process-terminated') void this.#endOnceKnown(run);
+        } else if (event.reason === 'process-terminated' && !run.server) void this.#endOnceKnown(run);
         else this.#end(run, reasonOf(event.reason));
     }
   }
@@ -541,6 +550,8 @@ function andAgain(run: Run, again: readonly number[]): string {
 
 function reasonOf(reason: string): EndReason {
   switch (reason) {
+    case 'process-terminated':
+      return 'closed';
     case 'process-replaced':
       return 'replaced';
     case 'device-lost':

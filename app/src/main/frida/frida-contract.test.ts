@@ -625,7 +625,11 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
       abort.abort();
       const again = bridge.newSession();
       const pid = await bridge.spawn(again, local, '/bin/cat');
-      if ((await first) !== null) continue;
+      const asked = await first;
+      if (asked !== null) {
+        for (const open of [asked, pid]) process.kill(open, 'SIGKILL');
+        continue;
+      }
       const left = async () =>
         (await bridge.processes(local)).flatMap((p) => (p.name === 'cat' && !before.has(p.pid) ? [p.pid] : []));
       await expect.poll(left, { timeout: 4_000 }).toEqual([pid]);

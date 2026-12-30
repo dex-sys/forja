@@ -168,6 +168,9 @@ describe('starting it', () => {
     const odd = start(phone({ says: 'not executable: 64-bit ELF file\n' }));
     await odd.go();
     expect(odd.own()).toMatchObject({ why: 'not-server', detail: 'not executable: 64-bit ELF file' });
+    const other = start(phone({ says: 'error: unexpected argument\n' }));
+    await other.go();
+    expect(other.own()).toMatchObject({ why: 'not-server' });
   });
 
   it.each(['id -u', `su -c 'id -u'`, `sha256sum ${PROGRAM}`, `${PROGRAM} --version`])(

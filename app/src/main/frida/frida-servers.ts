@@ -4,6 +4,7 @@ import type { DeviceServer, OwnServer, PanelDevice, ServerStep } from '@shared/f
 import { messageOf, printable, settlesWithin } from '../child';
 import type { AdbTool, Held, ShellAnswer, ShellOptions } from './adb';
 import { archOf, isRelease, megabytesOf, ServerError, sha256Of, type ServerFile, type ServerFiles } from './server-file';
+import { versionIn } from './version';
 
 export interface FridaServersDeps {
   readonly adb: () => AdbTool;
@@ -208,13 +209,12 @@ export class FridaServers {
   async #check(adb: AdbTool, id: string, file: ServerFile, program: string, signal: AbortSignal): Promise<string> {
     const { ok, out } = await ask(adb, id, `${program} --version`, { signal, timeoutMs: 20_000 });
     signal.throwIfAborted();
-    // Among what the phone may add, such as a warning of its linker.
-    const version = /^\s*(\d+\.\d+\.\d+)\s*$/m.exec(out)?.[1];
-    if (version === undefined) {
+    const version = versionIn(out);
+    if (version === null) {
       // Silent: it took too long, and nothing is known of it.
       if (!ok && out.trim() === '') throw new ServerError('start');
       // It is adb that failed: nor here.
-      if (!ok && /^(?:adb: |error: )/m.test(out)) throw new ServerError('start', lastLine(out));
+      if (!ok && ADB_FAILED.test(out)) throw new ServerError('start', lastLine(out));
       this.#deps.files.forget(file);
       throw new ServerError('not-server', lastLine(out));
     }
@@ -285,6 +285,8 @@ export class FridaServers {
 
 /** What adb says, not the phone, when there is no phone any more. */
 const GONE = /^(?:adb: |error: )+(?:device (?:'[^'\n]*' not found|offline)|no devices|closed)/m;
+/** The rest of what adb says of itself. A program of the phone may begin with `error: ` too. */
+const ADB_FAILED = /^(?:adb: |error: (?:protocol fault|closed|device |no devices|more than one|(?:cannot|could not|failed to) connect))/m;
 
 async function ask(adb: AdbTool, id: string, command: string, options: ShellOptions): Promise<ShellAnswer> {
   const answer = await adb.shell(id, command, options);

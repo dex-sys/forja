@@ -138,13 +138,17 @@ describe('FridaPanel', () => {
     expect(await t.panel.leaves('A1', 10)).toBe(false);
   });
 
-  it('does not wait where Frida says it right, with a server', async () => {
+  it('knows whether there is a server, and its version beside a warning', async () => {
     const t = setUp();
+    t.answers.set('ps -A', 'frida-server\n');
+    t.answers.set('/data/local/tmp/frida-server --version', 'WARNING: linker: unused DT entry\n17.31.1\n');
     t.bridge.device.mockResolvedValue(info('full'));
     t.panel.open();
     t.phones(phone());
     await t.settled();
-    expect(await Promise.race([t.panel.leaves('A1', 60_000), new Promise((done) => setTimeout(done, 1_000))])).toBe(false);
+    expect(t.panel.hasServer('A1')).toBe(true);
+    expect(t.panel.hasServer('B2')).toBe(false);
+    expect(t.frida()).toEqual({ state: 'server', version: '17.31.1' });
   });
 
   it('asks a device once, when it can be asked', async () => {
