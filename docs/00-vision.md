@@ -42,7 +42,7 @@ nosotros ponemos la experiencia.
    siempre está a la vista.
 3. **La interfaz nunca se congela.** El trabajo pesado se hace fuera de la UI, de forma
    perezosa, cancelable y con progreso visible.
-4. **Local siempre.** Sin red, sin telemetría, sin cuentas. El APK es una entrada no
+4. **Local siempre.** Sin red, sin telemetría, sin cuentas. La única excepción es Frida, y con un botón (RNF-16). El APK es una entrada no
    confiable y así se trata.
 5. **Sobriedad.** Movimiento con intención y una sola transición donde aporte. Contraste
    suficiente y nada decorativo que no ayude a leer.
@@ -67,7 +67,7 @@ llamadas, resúmenes con IA), que se documentan como futuro en el backlog.
 | CE-1 | **Más bonito y cómodo que jadx-gui**, según el PO | En cada review, comparativa de capturas de la misma clase y APK en jadx-gui y en Forja, revisadas contra el design system |
 | CE-2 | La UI no se congela al abrir un APK grande | Ninguna *long task* de más de 50 ms en el renderer durante la carga (traza de rendimiento) |
 | CE-3 | Abrir una clase ya en caché es instantáneo | p95 ≤ 150 ms del clic al código pintado |
-| CE-4 | Cero tráfico de red | Smoke test en CI dentro de un *network namespace* sin red, más auditoría de dependencias |
+| CE-4 | Cero tráfico de red, salvo la excepción de Frida (RNF-16) | Smoke test en CI dentro de un *network namespace* sin red, más auditoría de dependencias |
 | CE-5 | Todo el alcance se usa sin ratón | Guion de demo de la review hecho solo con teclado |
 
 ## 7. Restricciones (del encargo, no negociables)

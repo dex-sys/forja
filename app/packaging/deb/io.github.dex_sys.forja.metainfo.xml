@@ -13,7 +13,7 @@
       Forja reads Android apps decompiled by jadx: the class tree, Java and smali, definitions,
       usages, search and resources, all usable from the keyboard.
     </p>
-    <p>Everything stays on your computer: no network and no telemetry.</p>
+    <p>Everything stays on your computer: no telemetry, and nothing is downloaded unless you ask.</p>
   </description>
   <launchable type="desktop-id">forja.desktop</launchable>
   <url type="homepage">https://github.com/dex-sys/forja</url>

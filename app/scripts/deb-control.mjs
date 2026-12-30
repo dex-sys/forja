@@ -81,7 +81,8 @@ export function controlFile({ version, size, homepage }) {
     'Description: Desktop frontend for the jadx decompiler',
     ' Forja reads Android apps decompiled by jadx: class tree, Java and smali,',
     ' definitions, usages, search and resources, all usable from the keyboard.',
-    ' It brings its own Java runtime and never connects to the network.',
+    ' It brings its own Java runtime, has no telemetry, and downloads nothing',
+    ' unless you ask.',
     '',
   ].join('\n');
 }

@@ -518,7 +518,13 @@ Los fallos moderados y leves anotados hasta la 0.4.0: issues, orden y decisiones
 ## Sprint 6: Frida en vivo
 
 Historias, orden y decisiones en [`sprints/sprint-6.md`](sprints/sprint-6.md). Los criterios de aceptación
-están en las issues #147 a #157.
+están en las issues #147 a #156.
+
+---
+
+## Sprint 7: Forja 1.0.0
+
+Historias S7-01 a S7-06, defectos pendientes, orden y condiciones en [`sprints/sprint-7.md`](sprints/sprint-7.md).
 
 ---
 
@@ -527,6 +533,7 @@ están en las issues #147 a #157.
 | Issue | Historia | Épica | Pts | Prio |
 |---|---|---|---|---|
 | #204 | Superficie de ataque del APK en el resumen, al estilo de drozer (RF-65), pedida el 2026-12-28 | E6 | 8 | S (propuesta) |
+| #157 | S5-11 · Hooks de una clase o de un rastreo entero (RF-64), fuera del Sprint 6 desde el 2026-12-30 | E12 | 3 | C |
 
 ---
 
