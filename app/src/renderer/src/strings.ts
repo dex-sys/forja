@@ -1112,7 +1112,6 @@ export const strings = {
     filterFailed: (message: string) => `Could not filter: ${message}`,
     loadFailed: (message: string) => `Could not open this branch of the tree. ${message}`,
   },
-  /** Frida and the devices (S5-03). */
   /** The scripts of the project, in the Frida tab (S5-05). */
   scripts: {
     title: 'Scripts',
@@ -1177,6 +1176,7 @@ export const strings = {
       hint: 'Enter adds it, Esc cancels',
     },
   },
+  /** Frida and the devices (S5-03). */
   frida: {
     /** On its tab. */
     tab: 'Frida',

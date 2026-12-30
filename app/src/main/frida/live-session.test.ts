@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FridaAnswer, FridaApp, FridaEvent, FridaStatus } from '@shared/frida';
 import type { ScriptState } from '@shared/scripts';
-import { parseAttachArgs, parseDeviceArgs, parseNamesArgs, parseTalkArgs } from './args';
+import { parseAttachArgs, parseDeviceArgs, parseNamesArgs, parseScriptIdArgs, parseTalkArgs } from './args';
 import { FridaError } from './frida-bridge';
 import { LiveSession } from './live-session';
 
@@ -191,6 +191,34 @@ describe('LiveSession', () => {
     // And again is one more session.
     await t.attach('any');
     expect(t.live.live.session.state).toBe('attached');
+  });
+
+  it('does not put an old version over what the user loaded while the first ones went in', async () => {
+    const t = setUp([script('a'), script('b'), script('c')]);
+    const { promise, resolve } = Promise.withResolvers<number[]>();
+    t.bridge.load.mockReturnValueOnce(promise);
+    const attached = t.attach();
+    await vi.waitFor(() => {
+      expect(t.bridge.load).toHaveBeenCalledTimes(1);
+    });
+    t.state.scripts = [script('a'), script('b', { text: '// new b' }), script('c', { enabled: false })];
+    await t.live.load(1, 'b');
+    resolve([]);
+    await attached;
+    expect(t.bridge.load.mock.calls.map((c) => c[3])).toEqual(['// a', '// new b']);
+  });
+
+  it('puts in the last of two asked for at once', async () => {
+    const t = setUp([script('a')]);
+    await t.attach();
+    const first = t.live.load(1, 'a');
+    const second = t.live.load(1, 'a');
+    t.state.scripts = [script('a', { text: '// last' })];
+    await Promise.all([first, second]);
+    await vi.waitFor(() => {
+      expect(t.bridge.load.mock.lastCall?.[3]).toBe('// last');
+    });
+    expect(t.bridge.load).toHaveBeenCalledTimes(3);
   });
 
   it('says that the device went away when Frida says that the app was closed (#232)', async () => {
@@ -498,6 +526,11 @@ describe('the terminal', () => {
   it('takes from the window only what it may ask', () => {
     const run = { kind: 'run', script: null, source: '1' };
     expect(parseTalkArgs([{ ...run, more: 1 }])).toEqual([run]);
+    // As long as those a project may have.
+    const longId = 'x'.repeat(4_096);
+    expect(parseTalkArgs([{ ...run, script: longId }])).toEqual([{ ...run, script: longId }]);
+    expect(parseScriptIdArgs([longId])).toEqual([longId]);
+    for (const args of [[], [1], [''], ['a', 'b']]) expect(() => parseScriptIdArgs(args)).toThrow();
     expect(parseTalkArgs([{ kind: 'call', script: 'a', name: 'f', args: '' }])).toHaveLength(1);
     expect(parseTalkArgs([{ kind: 'post', script: null, message: '1' }])).toHaveLength(1);
     expect(parseNamesArgs([null, 'P'])).toEqual([null, 'P']);

@@ -22,6 +22,14 @@ describe('what is written in the terminal', () => {
     expect(wantedName(before)).toEqual(wanted);
   });
 
+  it('completes after a long text at once', () => {
+    const before = `const k = "${'a'.repeat(190_000)}"; Proc`;
+    const from = performance.now();
+    expect(wantedName(before)).toEqual({ path: [], start: 'Proc' });
+    expect(wantedName('a'.repeat(190_000))).toBeNull();
+    expect(performance.now() - from).toBeLessThan(500);
+  });
+
   it('knows what is declared outside of everything', () => {
     const source = `const a = 1;\nlet $b;\n  var inside;\nasync function c() {\n  let d;\n}\nfunction* e() {}\nclass F {}\nx = 1`;
     expect(declaredIn(source)).toEqual(['a', '$b', 'c', 'e', 'F']);

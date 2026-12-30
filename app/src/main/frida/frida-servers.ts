@@ -208,10 +208,13 @@ export class FridaServers {
   async #check(adb: AdbTool, id: string, file: ServerFile, program: string, signal: AbortSignal): Promise<string> {
     const { ok, out } = await ask(adb, id, `${program} --version`, { signal, timeoutMs: 20_000 });
     signal.throwIfAborted();
-    const version = /^\d+\.\d+\.\d+$/.exec(out.trim())?.[0];
+    // Among what the phone may add, such as a warning of its linker.
+    const version = /^\s*(\d+\.\d+\.\d+)\s*$/m.exec(out)?.[1];
     if (version === undefined) {
       // Silent: it took too long, and nothing is known of it.
       if (!ok && out.trim() === '') throw new ServerError('start');
+      // It is adb that failed: nor here.
+      if (!ok && /^(?:adb: |error: )/m.test(out)) throw new ServerError('start', lastLine(out));
       this.#deps.files.forget(file);
       throw new ServerError('not-server', lastLine(out));
     }

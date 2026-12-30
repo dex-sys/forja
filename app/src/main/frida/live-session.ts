@@ -227,7 +227,7 @@ export class LiveSession {
       return;
     }
     const script = (await this.#deps.scripts(project))?.find((s) => s.id === id);
-    if (script && this.#is(run)) await this.#load(run, script);
+    if (script && this.#is(run)) await this.#load(run, project, script);
   }
 
   /** It is not in the project any more, and nothing on screen could take it out of the app. */
@@ -374,16 +374,22 @@ export class LiveSession {
 
   async #loadAll(run: Run, project: number): Promise<void> {
     const wanted = (await this.#deps.scripts(project).catch(() => null))?.filter((s) => s.enabled);
-    for (const script of wanted ?? []) {
+    for (const { id } of wanted ?? []) {
+      // As it is now: the user may have changed it, or put it in, while those before went in.
+      const script = (await this.#deps.scripts(project).catch(() => null))?.find((s) => s.id === id);
       if (!this.#is(run)) return;
-      if (!run.removed.has(script.id)) await this.#load(run, script);
+      const there = this.#loaded.some((s) => s.id === id);
+      if (script?.enabled && !there && !run.removed.has(id)) await this.#load(run, project, script);
     }
   }
 
-  async #load(run: Run, script: ScriptState): Promise<void> {
+  async #load(run: Run, project: number, script: ScriptState): Promise<void> {
     const { id, file } = script;
     const before = this.#loaded.find((s) => s.id === id);
-    if (before?.busy) return;
+    if (before?.busy) {
+      run.wanted.set(id, project);
+      return;
+    }
     if (!('text' in script)) {
       this.#problem(`${file} was not loaded: its file cannot be read.`);
       return;

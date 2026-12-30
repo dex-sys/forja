@@ -383,6 +383,7 @@ class Bridge:
         self._java = None
         self._manager = None
         self._retired = []
+        self._opening = collections.defaultdict(threading.Lock)  # by device and app
         self._methods = {
             "hello": self._hello,
             "devices": self._devices,
@@ -612,17 +613,23 @@ class Bridge:
         there without saying which it is. Given up, it is closed as soon as it is open.
         """
         opened, ended, given_up = [], threading.Event(), []
+        with self._lock:
+            turn = self._opening[device.id, app]
 
         def run():
-            try:
-                opened.append(device.spawn(app))
-            except Exception as e:
-                opened.append(e)
-            with self._lock:
-                ended.set()
-                unwanted = bool(given_up)
-            if unwanted and not isinstance(opened[0], Exception):
-                quietly(device.kill, opened[0])
+            # After one that was given up has been closed: they would get in each other's way.
+            with turn:
+                if given_up:
+                    return
+                try:
+                    opened.append(device.spawn(app))
+                except Exception as e:
+                    opened.append(e)
+                with self._lock:
+                    ended.set()
+                    unwanted = bool(given_up)
+                if unwanted and not isinstance(opened[0], Exception):
+                    quietly(device.kill, opened[0])
 
         self._aside(run)
         while not ended.wait(0.02):

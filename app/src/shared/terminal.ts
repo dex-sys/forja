@@ -8,12 +8,16 @@ const NAMES = /(?:[\p{ID_Start}$_][\p{ID_Continue}$]*\??\.)*(?:[\p{ID_Start}$_][
 export const declaredIn = (source: string): string[] =>
   [...source.matchAll(DECLARES)].flatMap(([, name]) => name ?? []);
 
+/** Longer than any names somebody writes: it is looked for from each letter. */
+const MAX_NAMES = 1_000;
+
 /** What is being written up to the caret: where to look, and how it begins. Null: nothing to complete. */
 export function wantedName(before: string): { readonly path: string[]; readonly start: string } | null {
-  const [found = ''] = NAMES.exec(before) ?? [];
+  const end = before.slice(-MAX_NAMES);
+  const [found = ''] = NAMES.exec(end) ?? [];
   // After what is worked out, `f().` or `1.`, only running it would tell what there is.
   const rest = before.slice(0, before.length - found.length);
-  if (found === '' || (/[.\p{ID_Continue}$]$/u.test(rest) && !rest.endsWith('...'))) return null;
+  if (found === '' || found.length === MAX_NAMES || (/[.\p{ID_Continue}$]$/u.test(rest) && !rest.endsWith('...'))) return null;
   const path = found.replaceAll('?.', '.').split('.');
   const start = path.pop() ?? '';
   return { path, start };
