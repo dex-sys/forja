@@ -63,6 +63,23 @@ decompilarlo todo. Medido en el motor el 2026-12-28, con seis hilos, una vez por
 - **Con nombres puestos por el usuario se gana menos:** las clases que los enseñan se decompilan otra vez. Con unos 1.900
   nombres repartidos por Element, 4.589 de 31.420 clases y 52 s (medido antes del último ajuste, que ahorra unos segundos).
 
+Cambiar de pestaña con una clase muy larga (#124, #241). El editor analizaba otra vez todo el código en cada cambio, y el árbol
+se dibujaba entero dos o tres veces por acción. Ahora el análisis se guarda y el árbol solo se dibuja si cambia lo suyo. Medido el
+2026-12-30 en NewPipe, con `RecyclerView`: veces que se pasó de 50 ms, de 40 cambios.
+
+| | Antes | Después |
+|---|---|---|
+| A la clase larga | 40 (de 61 a 127 ms) | 7 (de 50 a 59 ms; el primero tras abrir, unos 150) |
+| Desde ella | 40 (de 69 a 106 ms) | 9 (de 51 a 69 ms) |
+
+- **Las filas del árbol llegan ahora de 75 en 75.** Al quitar el filtro en NewPipe, ninguna pausa de más de 50 ms en 40 veces; con
+  150 eran 10 de 40. El árbol tarda unos 50 ms más en estar entero. Con el equipo ocupado aún hay pausas de hasta 78 ms al abrir
+  un paquete, filtrar o quitar el filtro: falta medirlo en reposo.
+- **Abrir (RNF-02), el mismo día:** Binary Eye +9 a +14 %, NewPipe +11 a +12 % y Element +1,5 %. Una parte de lo que Forja
+  prepara al abrir va ahora a la vez que otra.
+- **El benchmark contaba su propio trabajo.** Playwright recorría la página en el hilo de la ventana mientras esperaba, y eso
+  eran hasta 35 ms. Las pausas de las tablas de arriba lo llevan dentro.
+
 ## Qué ha costado algo
 
 Guardar al abrir lo que jadx marca en cada clase (#165), para que decompilarla otra vez dé el mismo código. Medido el

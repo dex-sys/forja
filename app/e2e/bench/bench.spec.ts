@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import {
   answerOpenDialog,
+  code,
   engineOf,
   expect,
   filterField,
@@ -23,6 +24,8 @@ interface Apk {
   readonly pkg: string;
   /** Code search decompiles the whole APK: only on the small one. */
   readonly codeSearch?: boolean;
+  /** One very long, and another. */
+  readonly long?: readonly [string, string];
   /** Available memory it needs, in MB. */
   readonly needsMb?: number;
 }
@@ -33,13 +36,18 @@ const APKS: Record<string, Apk> = {
     pkg: 'de.markusfisch.android.binaryeye',
     codeSearch: true,
   },
-  newpipe: { file: 'org.schabi.newpipe_1017.apk', pkg: 'org.schabi.newpipe' },
+  newpipe: {
+    file: 'org.schabi.newpipe_1017.apk',
+    pkg: 'org.schabi.newpipe',
+    long: ['Landroidx/recyclerview/widget/RecyclerView;', 'Landroidx/fragment/app/Fragment;'],
+  },
   element: { file: 'im.vector.app_40106624.apk', pkg: 'im.vector.app', needsMb: 5000 },
 };
 
-const CLASSES = 100;
+/** `FORJA_BENCH_CLASSES=0` measures only the rest: the classes take most of the time. */
+const CLASSES = Number(process.env.FORJA_BENCH_CLASSES ?? 100);
 const SEED = 34;
-const TIMES = 5;
+const TIMES = 15;
 /** A task made on purpose: a run whose observer misses it says nothing. */
 const CONTROL_MS = 80;
 /** This long without a new long task, and what was asked for is done with. */
@@ -134,12 +142,17 @@ async function tasksSince(page: Page, since: number): Promise<LongTask[]> {
 
 const longest = (tasks: readonly LongTask[]) => Math.round(Math.max(0, ...tasks.map((t) => t.dur)));
 
-/** The longest task of `action`, each of `times`; `before` is not measured. */
+/**
+ * The longest task of `action`, each of `times`; `before` and `after` are not measured. What the
+ * test looks for goes in `after` where it can: Playwright walks the whole page to find it, in the
+ * window's own thread, and that was counted as the app's (up to 35 ms).
+ */
 async function scenario(
   page: Page,
   times: number,
   action: () => Promise<void>,
   before?: () => Promise<void>,
+  after?: () => Promise<void>,
 ): Promise<{ longestMs: number; each: number[]; ms: number[] }> {
   const each: number[] = [];
   const ms: number[] = [];
@@ -152,6 +165,7 @@ async function scenario(
     await action();
     ms.push(Math.round((await now(page)) - from));
     each.push(longest(await tasksSince(page, from)));
+    await after?.();
   }
   return { longestMs: Math.max(...each), each, ms };
 }
@@ -471,11 +485,9 @@ for (const [key, apk] of Object.entries(APKS)) {
       await scenario(
         page,
         TIMES,
-        async () => {
-          await packageRow().press('ArrowRight');
-          await expect(packageRow()).toHaveAttribute('aria-expanded', 'true');
-        },
+        () => page.keyboard.press('ArrowRight'),
         collapse,
+        () => expect(packageRow()).toHaveAttribute('aria-expanded', 'true'),
       ),
     );
 
@@ -489,8 +501,14 @@ for (const [key, apk] of Object.entries(APKS)) {
       await expect(tree(page)).toHaveAccessibleName('Classes');
       await expect(tree(page).getByRole('row').first()).toBeVisible();
     };
-    save('filterA', await scenario(page, TIMES, filtered, cleared));
-    save('leaveFilter', await scenario(page, TIMES, cleared, filtered));
+    const inField = (start: () => Promise<void>) => async () => {
+      await start();
+      await filterField(page).focus();
+    };
+    const type = () => page.keyboard.press('a');
+    save('filterA', await scenario(page, TIMES, type, inField(cleared), filtered));
+    const leave = () => page.keyboard.press('Escape');
+    save('leaveFilter', await scenario(page, TIMES, leave, inField(filtered), cleared));
     await cleared();
 
     save('symbolSearch', await scenario(page, TIMES, () => symbolSearch(page, 'Act')));
@@ -508,6 +526,28 @@ for (const [key, apk] of Object.entries(APKS)) {
       ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getOSProcessId() ?? 0,
     );
     save('memory', { renderer: memoryOf(renderer), engine: memoryOf(await engineOf(app)) });
+
+    // A tab with a very long class, from another one (#124). Last: it takes memory that no other time counted.
+    if (apk.long) {
+      const labels: string[] = [];
+      for (const id of apk.long) {
+        const name = id.slice(id.lastIndexOf('/') + 1, -1);
+        labels.push(`${name}.java`);
+        await openClass(page, { id, name });
+        await treeRow(page, id).dblclick();
+      }
+      await cleared();
+      const [long = '', other = ''] = labels;
+      const next = () => page.keyboard.press('Control+Tab');
+      const on = (label: string) => async () => {
+        if ((await code(page, label).count()) === 0) await next();
+        await expect(code(page, label)).toBeVisible();
+      };
+      await on(long)();
+      save('toLongClass', await scenario(page, TIMES, next, on(other), on(long)));
+      save('fromLongClass', await scenario(page, TIMES, next, on(long), on(other)));
+    }
+
     const after = machine();
     save('after', after);
     save('noisy', Math.max(before.load, after.load) > NOISY_LOAD);

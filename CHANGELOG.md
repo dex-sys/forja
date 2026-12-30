@@ -5,6 +5,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Corregido
+- **Cambiar a la pestaña de una clase muy larga ya no para la ventana cada vez** (#124), y el árbol responde antes al quitar el
+  filtro (#241).
+
 ## [0.5.1] - 2026-12-30
 
 Séptima versión: los arreglos de la auditoría de seguridad previa a la 1.0.0. Conviene actualizar, sobre todo si abres APK que

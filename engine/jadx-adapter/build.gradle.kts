@@ -27,7 +27,8 @@ dependencies {
 // only when asked for: ./gradlew :jadx-adapter:loadBench -Papk=<file>
 val bench: SourceSet by sourceSets.creating {
     compileClasspath += sourceSets.main.get().output
-    runtimeClasspath += sourceSets.main.get().output
+    // First, as in the engine: it has its own of some of jadx's classes (#240).
+    runtimeClasspath = output + sourceSets.main.get().output + runtimeClasspath
 }
 configurations[bench.implementationConfigurationName].extendsFrom(configurations.implementation.get())
 configurations[bench.compileOnlyConfigurationName].extendsFrom(configurations.compileOnly.get())
