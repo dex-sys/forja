@@ -86,7 +86,19 @@ describe('the scripts of a project', () => {
     await expect(writeSession(folder, 'x', parts(), OPEN)).rejects.toThrow('no more');
     expect(await list(join(folder, 'sessions'))).toEqual(['.gitignore']);
     // Also where the project came with a .gitignore of its own.
-    expect(await fs.readFile(join(folder, 'sessions', '.gitignore'), 'utf8')).toBe('*\n');
+    const inner = join(folder, 'sessions', '.gitignore');
+    expect(await fs.readFile(inner, 'utf8')).toBe('*\n');
+    // Or with this one, or a link in its place.
+    const other = join(folder, 'other');
+    await fs.writeFile(other, '!*');
+    for (const put of [() => fs.writeFile(inner, '!*'), () => fs.symlink(other, inner)]) {
+      await fs.rm(inner);
+      await put();
+      await fs.rm(await writeSession(folder, 's', ['x'], OPEN));
+      expect((await fs.lstat(inner)).isFile()).toBe(true);
+      expect(await fs.readFile(inner, 'utf8')).toBe('*\n');
+      expect(await fs.readFile(other, 'utf8')).toBe('!*');
+    }
   });
 
   it('are only written over if nobody else did', async () => {

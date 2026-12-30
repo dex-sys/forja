@@ -553,8 +553,15 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
       // Small ones: Frida gives them faster than they can be taken.
       await own.load(flooded, 1, 'x.js', `setInterval(() => { for (let i = 0; i < 20000; i++) send('x'); }, 0);`);
       await expect.poll(() => ends, { timeout: 40_000 }).toMatchObject([{ session: flooded, reason: 'flooded' }]);
-      expect(own.status.state).toBe('ready');
+      // Another process takes its place: this one still has all that was said.
+      await expect.poll(() => own.status.state, { timeout: 10_000 }).not.toBe('ready');
+      await expect.poll(() => own.status.state, { timeout: 10_000 }).toBe('ready');
       expect(target.exitCode).toBeNull();
+      const again = own.newSession();
+      await own.attach(again, local, target.pid ?? 0);
+      await own.load(again, 1, 'x.js', `send('x');`);
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      expect(ends).toHaveLength(1);
     } finally {
       await own.stop();
     }
@@ -565,6 +572,12 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     await until(() => messages().some((m) => m.kind === 'error'));
     expect(messages().find((m) => m.kind === 'error')).toMatchObject({ line: 3 });
   });
+
+  it('is not held by an error with a very long stack', async () => {
+    await load(`setTimeout(() => { const e = new Error('x'); e.stack = '\\n'.repeat(400000); throw e; }, 0);`);
+    await until(() => messages().some((m) => m.kind === 'error'));
+    expect(await bridge.devices()).toHaveLength(1);
+  }, 10_000);
 
   /**
    * Opens an app with a script that does not stop talking, and closes the two ends of the pipes at

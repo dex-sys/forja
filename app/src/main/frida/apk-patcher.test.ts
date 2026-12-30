@@ -104,6 +104,9 @@ describe('what is known of an APK', () => {
     [`package: name='a.b'`, '  A: android:targetActivity(0x01010202)="/opt/p.Main" (Raw: "/opt/p.Main")\n "android.intent.category.LAUNCHER"'],
     [`package: name='a.b'`, '  A: http://schemas.android.com/apk/res/android:targetActivity(0x01010202)="/x" (Raw: "/x")\n "android.intent.category.LAUNCHER"'],
     [`package: name='a.b'`, '  A: android:targetActivity(0x01010202)="a\n/x" (Raw: "a\n/x")\n "android.intent.category.LAUNCHER"'],
+    // `apktool` calls it by its number, whatever its name is in the APK.
+    [`package: name='a.b'`, '  A: android:foo(0x01010202)="/x" (Raw: "/x")\n "android.intent.category.LAUNCHER"'],
+    [`package: name='a.b'`, '  A: android:f(o=o\n(0x01010202)="/x" (Raw: "/x")\n "android.intent.category.LAUNCHER"'],
   ])('refuses a first screen whose name is not of a class: %s %s', async (badging, manifest) => {
     expect(readLook(badging, manifest).named).toBe(false);
     const t = setUp({ badging, manifest });
@@ -128,7 +131,8 @@ describe('what is known of an APK', () => {
 
   it.each([
     ['3.0.3', true], ['3.0.2', true], ['3.0.1', false], ['3.0.0', false], ['3.1.0', true], ['2.12.1', true], ['2.9.2', true],
-    ['2.9.1', false], ['2.9', false], ['2.7.0', false], ['2.7.0-dirty', true], ['2.6.0-dirty', false], ['4.0.0', true], ['', false], ['1.99.9', false],
+    ['2.9.1', false], ['2.9', false], ['2.7.0', false], ['2.7.0-dirty', false], ['2.7.0+dfsg-6', false], ['2.7.0+dfsg-6ubuntu1', false], ['2.7.0+dfsg-6+deb12u1', true],
+    ['2.7.0+dfsg-7', true], ['2.7.0+dfsg-7.2', true], ['2.7.0+dfsg-10', true], ['2.6.0-dirty', false], ['4.0.0', true], ['', false], ['1.99.9', false],
   ])('knows an apktool that writes out of its folder: %s', async (version, safe) => {
     expect(isSafeApktool(version)).toBe(safe);
     if (version === '' || version === '2.9.1') {

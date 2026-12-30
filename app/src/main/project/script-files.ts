@@ -150,11 +150,17 @@ async function takeName(path: string, modes: Modes): Promise<boolean> {
   }
 }
 
-/** The one above may have come with the project, and leave them in: what an app says may have secrets. */
+/**
+ * The one above may have come with the project, and leave them in: what an app says may have secrets.
+ * So may this one: one that says anything else is put right.
+ */
 async function ignoreAll(sessions: string, modes: Modes): Promise<void> {
-  await fs.writeFile(join(sessions, '.gitignore'), IGNORE_ALL, { flag: 'wx', mode: modes.file }).catch((e: unknown) => {
-    if (codeOf(e) !== 'EEXIST') throw e;
-  });
+  const path = join(sessions, '.gitignore');
+  const there = await fs.lstat(path).catch(() => null);
+  if (there?.isFile() && there.size === IGNORE_ALL.length && (await fs.readFile(path, 'utf8')) === IGNORE_ALL) return;
+  // The link, not what it leads to.
+  if (there) await fs.rm(path);
+  await fs.writeFile(path, IGNORE_ALL, { flag: 'wx', mode: modes.file });
 }
 
 /**

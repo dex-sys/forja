@@ -304,7 +304,7 @@ class Loaded:
         self._first_line = re.compile(re.escape(self.file) + r":1:(\d{1,9})")
         # The first versions of Frida 17 do not say the column there.
         # Only what it says of where it was: before that goes the message, that is of the app.
-        self._place = re.compile(r"^\s+at [^\n]*\(" + re.escape(self.file) + r":([1-9]\d{0,8})(?::([1-9]\d{0,8}))?\)$", re.MULTILINE)
+        self._place = re.compile(r"^[ \t]+at [^\n]*\(" + re.escape(self.file) + r":([1-9]\d{0,8})(?::([1-9]\d{0,8}))?\)$", re.MULTILINE)
 
     def column(self, line, column):
         return max(1, column - len(self.prefix)) if line == 1 else column

@@ -68,10 +68,11 @@ export function readLook(badging: string, manifest: string): ApkLook {
     launcher: starting('launchable-activity: ').length > 0 || manifest.includes('"android.intent.category.LAUNCHER"'),
     named:
       starting('launchable-activity: ').every((l) => CLASS.test(/^launchable-activity: name='([^']*)'/.exec(l)?.[1] ?? '')) &&
-      // Where `objection` looks if there is none.
+      // Where `objection` looks if there is none. By its number: the name may be another in the APK, and
+      // `apktool` writes the one of Android.
       manifest
         .split('\n')
-        .filter((l) => /^[ \t]*A: [^(=]*targetActivity[(=]/.test(l))
+        .filter((l) => /\(0x01010202\)|targetActivity[(=]/.test(l))
         .every((l) => CLASS.test(/^[^"]*"([^"]*)"(?: \(Raw: "[^"]*"\))?[ \t\r]*$/.exec(l)?.[1] ?? '')),
     internet: lines.some((l) => l.startsWith(`uses-permission: name='android.permission.INTERNET'`)),
     abis: natives.flatMap((l) => [...l.matchAll(/'([^']+)'/g)].map((m) => m[1] ?? '')),

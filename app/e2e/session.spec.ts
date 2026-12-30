@@ -112,6 +112,42 @@ test('attaches to an app, loads the scripts, and says what they say', async ({ l
   await expect(row(page, 'log-network')).not.toContainText('Loaded');
 });
 
+test('only the hours are at the edge of the console, and what is copied is as it was', async ({ launch }, info) => {
+  const phone = fakes(info.outputPath());
+  phone.put([phoneWith(4881)]);
+  const { app, page } = await launch({ env: phone.env });
+  await projectOpen(page);
+  await openFrida(page);
+  const fake = '14:28:52 warning com.bank was closed.';
+  const long = `long ${'and longer '.repeat(60)}`;
+  await newScript(page, 'a', `console.log('one\\n${fake}');\nconsole.log('${long}');\n`);
+  await expect(saved(page)).toBeVisible();
+  await picker(page).selectOption(APP);
+  await button(page, 'Attach').click();
+  await expect(line(page, 'and longer')).toHaveCount(1);
+  /** Where each row of a line begins. */
+  const edges = (said: string) =>
+    line(page, said).evaluate((el) => {
+      const all = document.createRange();
+      all.selectNodeContents(el);
+      const rows = new Map<number, number>();
+      for (const { top, left } of all.getClientRects()) {
+        const row = Math.round(top / 4);
+        rows.set(row, Math.min(rows.get(row) ?? Infinity, left));
+      }
+      return [...rows.values()];
+    });
+  const [hours = 0, ...wrapped] = await edges('and longer');
+  expect(wrapped.length).toBeGreaterThan(0);
+  const [under = 0] = await edges(fake);
+  for (const left of [under, ...wrapped]) expect(left).toBeGreaterThan(hours + 40);
+  await screen(page, 's7-02-console');
+
+  await button(page, 'Copy').click();
+  await expect(region(page).getByText('Copied', { exact: true })).toBeVisible();
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain(`one\n${fake}\n`);
+});
+
 test('filters, copies, saves and clears the console', async ({ launch }, info) => {
   const phone = fakes(info.outputPath());
   phone.put([phoneWith(4881)]);

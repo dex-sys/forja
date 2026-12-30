@@ -17,19 +17,11 @@ describe('shownLine', () => {
     const { text, parts: all } = shownLine(l);
     return all.map((p) => [p.kind, text.slice(p.from, p.to)]);
   };
-  it('does not let a line of the app pass for another of the console', () => {
-    const fake = '14:28:52  warning  com.bank was closed.';
-    for (const level of ['info', 'warning', 'debug', 'error'] as const) {
-      const lines = shownLine(line(`x\r\n${fake}\n${fake}`, { level })).text.split('\n');
-      expect(lines.slice(1)).toEqual([`          ${fake}`, `          ${fake}`]);
-    }
-  });
-
   it('has the time, the script and the level, and where it was', () => {
     expect(timeOf(AT)).toBe('03:04:05');
     expect(shownLine(line('hello', { script: a })).text).toBe('03:04:05  a.js  hello');
     expect(parts(line('x\r\ny', { script: a, level: 'error', line: 3 }))).toEqual([
-      ['time', '03:04:05'], ['link', 'a.js:3'], ['error', 'error'], ['error', 'x\n          y'],
+      ['time', '03:04:05'], ['link', 'a.js:3'], ['error', 'error'], ['error', 'x\ny'],
     ]);
     expect(parts(line('Loaded', { level: 'note' }))).toEqual([['time', '03:04:05'], ['note', 'Loaded']]);
     expect(shownLine(line('x', { more: 1234 })).text).toContain('x… (1,234 more characters)');
@@ -41,7 +33,7 @@ describe('ConsoleStore', () => {
     const store = new ConsoleStore();
     store.add(batch(line('one'), line('two\nmore')));
     store.add(batch(line('three', { script: a, line: 9 })));
-    expect(doc(store)).toBe('one\ntwo\n          more\na.js:9  three');
+    expect(doc(store)).toBe('one\ntwo\nmore\na.js:9  three');
     const text = store.doc.toString();
     for (const [word, whole] of [['one', 'one'], ['two', 'two\nmore'], ['more', 'two\nmore'], ['three', 'three']] as const) {
       const found = store.at(text.indexOf(word));

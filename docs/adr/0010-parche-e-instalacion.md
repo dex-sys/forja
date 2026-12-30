@@ -30,7 +30,7 @@ mantener otro `objection`.
   el usuario tenga para lanzarlas.
 - Trabaja sobre una **copia** del APK. El original no se toca.
 - **No se usa un `apktool` con fallos conocidos** que dejen a un APK escribir fuera de su carpeta (#240): hace falta la 2.9.2 o
-  posterior, y no valen la 3.0.0 ni la 3.0.1. Se mira al comprobar las herramientas, y se dice antes de empezar.
+  posterior, y no valen la 3.0.0 ni la 3.0.1. La 2.7.0 de Debian vale desde la revisión que lo arregla (`-6+deb12u1` o `-7`). Se mira al comprobar las herramientas, y se dice antes de empezar.
 - **Se vigila el disco mientras trabaja:** si queda menos de 1 GB libre, el parche se para y se limpia lo que dejó.
 
 ### 3. Forja comprueba el resultado, no se fía del mensaje
