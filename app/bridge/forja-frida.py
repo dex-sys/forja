@@ -603,21 +603,19 @@ class Bridge:
     def _spawn(self, params):
         number, app = self._free(params), text_of(params, "app")
         device = self._device(params)
-        pid = self._open(device, app)
+        pid, done = self._open(device, app)
         try:
-            return self._join(number, device, pid, True)
+            joined = self._join(number, device, pid, True)
         except BaseException:
-            # Nobody would ever let it go on. Its turn is taken before anybody is told.
-            turn = self._turn(device, app)
-            mine = turn.acquire(timeout=TURN_SECONDS)
-
+            # Nobody would ever let it go on. The next one waits until it is closed.
             def close():
                 quietly(device.kill, pid)
-                if mine:
-                    turn.release()
+                done()
 
             self._aside(close)
             raise
+        done()
+        return joined
 
     def _turn(self, device, app):
         with self._lock:
@@ -627,28 +625,36 @@ class Bridge:
         """
         Opens an app, stopped. Not cancelled half way: the first versions of Frida 17 may leave it
         there without saying which it is. Given up, it is closed as soon as it is open.
+
+        Gives its pid and what ends its turn, for once it is joined or closed: in those versions, an
+        app crashes if another is closed while it is being joined.
         """
         opened, ended, given_up = [], threading.Event(), []
-        turn = self._turn(device, app)
+        turn, mine = self._turn(device, app), []
+
+        def done():
+            if mine:
+                mine.clear()
+                turn.release()
 
         def run():
             # After one that was given up has been closed: they would get in each other's way.
-            mine = turn.acquire(timeout=TURN_SECONDS)
+            if turn.acquire(timeout=TURN_SECONDS):
+                mine.append(True)
+            if given_up:
+                done()
+                return
             try:
-                if given_up:
-                    return
-                try:
-                    opened.append(device.spawn(app))
-                except Exception as e:
-                    opened.append(e)
-                with self._lock:
-                    ended.set()
-                    unwanted = bool(given_up)
-                if unwanted and not isinstance(opened[0], Exception):
+                opened.append(device.spawn(app))
+            except Exception as e:
+                opened.append(e)
+            with self._lock:
+                ended.set()
+                unwanted = bool(given_up)
+            if unwanted:
+                if not isinstance(opened[0], Exception):
                     quietly(device.kill, opened[0])
-            finally:
-                if mine:
-                    turn.release()
+                done()
 
         self._aside(run)
         while not ended.wait(0.02):
@@ -658,8 +664,9 @@ class Bridge:
                         given_up.append(True)
                         raise Refused("cancelled", "Cancelled")
         if isinstance(opened[0], Exception):
+            done()
             raise opened[0]
-        return opened[0]
+        return opened[0], done
 
     def _join(self, number, device, pid, paused):
         session = device.attach(pid)
