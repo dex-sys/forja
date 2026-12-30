@@ -18,17 +18,17 @@ final class ZipLimits extends JadxZipSecurity {
 
     private static final long SMALL = 1_024;
 
-    private final Consumer<String> refused;
+    private final Consumer<IZipEntry> refused;
 
-    /** Tells {@code refused} the name of each entry that is not to be read. */
-    ZipLimits(Consumer<String> refused) {
+    /** Tells {@code refused} each entry that is not to be read. */
+    ZipLimits(Consumer<IZipEntry> refused) {
         this.refused = refused;
     }
 
     @Override
     public boolean isValidEntry(IZipEntry entry) {
         if (super.isValidEntry(entry) && possible(entry)) return true;
-        refused.accept(entry.getName());
+        refused.accept(entry);
         return false;
     }
 

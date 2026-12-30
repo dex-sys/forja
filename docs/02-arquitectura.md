@@ -348,11 +348,13 @@ se escribe nada, y al reiniciar todo dice el nombre de antes.
   en `leftOut: {count, names}` y la app lo avisa sobre el código. Unas instrucciones raras no dejan fuera un DEX, porque una app
   empaquetada las tiene; solo se anula la que pediría una memoria imposible.
 - **ZIP** (`ZipLimits`): una entrada no puede ocupar más de lo que cabe en el fichero. Se mira dentro de un ZIP que esté en el
-  APK, no más abajo. Si el código no cabe en un tercio de la memoria del motor, el APK no se abre y se dice.
+  APK, no más abajo. Si el código de la app (`classes*.dex`) no cabe en un tercio de la memoria del motor, el APK no se abre y se
+  dice; otro DEX que no quepa se queda fuera, con el mismo aviso.
 - **Recursos** (`BoundedStream`, `ResourceDecoder`): nada se reserva sin comprobar que está en el fichero, y un XML tiene 15 s. El
   que no se puede leer lo dice en su pestaña y cuenta como fallido en la búsqueda.
-- **Cadenas y smali:** una cadena se corta en 1.000.000 de caracteres y un smali en 16 millones, con una nota.
-- **Comprobado** con 27 APK y DEX reales, hasta 31.000 clases: mismas clases, smali y recursos que antes, y ni un rechazo. Los casos
+- **Cadenas y smali:** una cadena se corta en 1.000.000 de caracteres y un smali en 16 millones, contando las
+  clases de dentro, con una nota. Un Java más largo que eso no se enseña, y se dice.
+- **Comprobado** con 29 APK y DEX reales, hasta 31.000 clases, y con el APK del propio Android: mismas clases, smali y recursos que antes, y ni un rechazo. Los casos
   hostiles están en `HostileFilesTest`.
 
 **Recursos, S2-10.** El árbol termina en un nodo `res:` con los ficheros del APK. `tree/children`

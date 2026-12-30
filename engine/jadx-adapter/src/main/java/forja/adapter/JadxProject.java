@@ -43,6 +43,7 @@ import jadx.api.usage.impl.EmptyUsageInfoCache;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.ProcessState;
+import jadx.plugins.input.dex.utils.SmaliUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -216,7 +217,7 @@ public final class JadxProject implements AutoCloseable {
         // deep reload, which Forja never asks for (seen in the 1.5.6 bytecode).
         args.setUsageInfoCache(new EmptyUsageInfoCache());
         // See each: what a file says of itself is not to be trusted (#240).
-        var code = new CodeInput(Runtime.getRuntime().maxMemory());
+        var code = new CodeInput(Runtime.getRuntime().maxMemory(), args.getInputFiles());
         args.setSecurity(new JadxSecurity(JadxSecurityFlag.all(), new ZipLimits(code::refused)));
         args.setPluginLoader(code.inPlaceOfTheirs());
         ResourceDecoder.install(args);
@@ -498,7 +499,7 @@ public final class JadxProject implements AutoCloseable {
 
     /** Behind the gate too: unloading a class drops the smali jadx keeps of it. */
     private String smali(ClassNode top) {
-        return gate.reading(top::getDisassembledCode);
+        return gate.reading(() -> SmaliUtils.together(top::getDisassembledCode));
     }
 
     /**

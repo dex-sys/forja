@@ -11,7 +11,7 @@ import jadx.plugins.input.dex.DexException;
 import jadx.plugins.input.dex.DexReader;
 import jadx.plugins.input.dex.sections.annotations.EncodedValueParser;
 import jadx.plugins.input.dex.utils.Leb128;
-import java.lang.ref.WeakReference;
+import java.lang.ref.SoftReference;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -36,7 +36,7 @@ public class SectionReader {
     /** Changed: from this length, all that name a string share it. */
     private static final int SHARED = 10_000;
 
-    private static final Map<DexReader, Map<Integer, WeakReference<String>>> LONG =
+    private static final Map<DexReader, Map<Integer, SoftReference<String>>> LONG =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private final ByteBuffer buf;
@@ -208,27 +208,33 @@ public class SectionReader {
     private String text(int off) {
         readUleb128();
         int start = this.buf.position();
-        int chars = 0;
-        int cut = -1;
-        while (true) {
-            int b = readUByte();
-            if (b == 0) break;
-            if ((b & 0xc0) == 0x80) continue;
-            if (chars == MAX_STRING) cut = this.buf.position() - 1;
-            chars++;
-        }
-        if (chars < SHARED) return decode(start, chars, -1, chars);
-        Map<Integer, WeakReference<String>> known =
+        int chars = count(SHARED);
+        if (chars < SHARED) return decode(start, chars);
+        Map<Integer, SoftReference<String>> known =
                 LONG.computeIfAbsent(this.dexReader, r -> new ConcurrentHashMap<>());
-        WeakReference<String> before = known.get(off);
+        SoftReference<String> before = known.get(off);
         String same = before == null ? null : before.get();
         if (same != null) return same;
-        String read = decode(start, Math.min(chars, MAX_STRING), cut, chars);
-        known.put(off, new WeakReference<>(read));
+        this.buf.position(start);
+        chars = count(MAX_STRING + 1);
+        String read = decode(start, Math.min(chars, MAX_STRING));
+        if (chars > MAX_STRING) read += "… (Forja cut this text: it is longer)";
+        known.put(off, new SoftReference<>(read));
         return read;
     }
 
-    private String decode(int start, int count, int end, int all) {
+    /** Changed: new. The characters from here to the end of the string, up to {@code most}. */
+    private int count(int most) {
+        int chars = 0;
+        while (chars < most) {
+            int b = readUByte();
+            if (b == 0) break;
+            if ((b & 0xc0) != 0x80) chars++;
+        }
+        return chars;
+    }
+
+    private String decode(int start, int count) {
         this.buf.position(start);
         char[] out = new char[count];
         for (int i = 0; i < count; i++) {
@@ -244,8 +250,7 @@ public class SectionReader {
                 throw new DexException("Bad byte");
             }
         }
-        String read = new String(out);
-        return end < 0 ? read : read + "… (Forja cut this text: it has " + all + " characters)";
+        return new String(out);
     }
 
     private int next() {

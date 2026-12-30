@@ -31,12 +31,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.CodeSource;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,15 +55,27 @@ final class CodeInput implements JadxPlugin {
     /** An AAR has JARs inside; nothing that Forja opens has more. */
     private static final int MAX_DEPTH = 1;
 
-    /** Of the code and, apart, of the ZIPs inside: a part of the memory of the engine. */
+    /** Of the code: a part of the memory of the engine. */
     private static final int PART = 3;
+
+    private static final Exception NO_ROOM = new IOException("it does not fit in the memory");
 
     /** Of what is left out: enough to say which they are, however many and long. */
     private static final int MAX_NAMES = 5;
 
     private static final int MAX_NAME = 100;
 
+    /** Of the ZIPs inside, which are copied to the disk one at a time. */
+    private static final long MAX_INNER = 1_000_000_000;
+
+    /** Up to this size an entry is read whole to look at it. */
+    private static final int SMALL = 32_768;
+
+    /** The code that Android runs; any other DEX is only a file to it. */
+    private static final Pattern MAIN = Pattern.compile("classes\\d*\\.dex");
+
     private final long limit;
+    private final List<File> inputs;
     private long code;
     private long inner;
     private boolean tooMuch;
@@ -69,7 +83,8 @@ final class CodeInput implements JadxPlugin {
     /** jadx asks about each entry of a ZIP more than once. */
     private final Set<String> leftOut = Collections.synchronizedSet(new LinkedHashSet<>());
 
-    CodeInput(long memory) {
+    CodeInput(long memory, List<File> inputs) {
+        this.inputs = inputs;
         // Forja's own come first in the classpath, by the names of the JARs (ADR-0005).
         for (Class<?> ours : List.of(SectionReader.class, SmaliUtils.class)) {
             if (!Objects.equals(from(ours), from(CodeInput.class))) {
@@ -100,7 +115,7 @@ final class CodeInput implements JadxPlugin {
         };
     }
 
-    /** The code did not fit, and some was left out. */
+    /** The code of the app itself did not fit. */
     boolean tooMuch() {
         return tooMuch;
     }
@@ -125,8 +140,11 @@ final class CodeInput implements JadxPlugin {
     }
 
     /** The rules of the ZIP did not let this entry be read. */
-    void refused(String name) {
-        if (name.endsWith(".dex")) leftOut.add(name);
+    void refused(IZipEntry entry) {
+        // Not those of a ZIP inside, whose DEX files are not the app's.
+        if (entry.getName().endsWith(".dex") && inputs.contains(entry.getZipFile())) {
+            leftOut.add(entry.getName());
+        }
     }
 
     @Override
@@ -148,6 +166,7 @@ final class CodeInput implements JadxPlugin {
         private final JavaInputLoader javaInput;
         private final List<ICodeLoader> dexes = new ArrayList<>();
         private final List<JavaClassReader> classes = new ArrayList<>();
+        private boolean classLeft;
 
         Reading(ZipReader zips, Path temp) {
             this.zips = zips;
@@ -163,6 +182,8 @@ final class CodeInput implements JadxPlugin {
                     log.error("Cannot read {}", file.getFileName(), e);
                 }
             }
+            // Without a DEX the classes are the code; in an APK they are only files.
+            if (classLeft && dexes.isEmpty()) tooMuch = true;
             var found = new ArrayList<>(dexes);
             if (!classes.isEmpty()) found.add(new JavaLoadResult(classes));
             return new Found(found);
@@ -176,11 +197,14 @@ final class CodeInput implements JadxPlugin {
             }
             switch (kind) {
                 case DEX, CLASS -> {
-                    if (!room(Files.size(path))) return;
+                    if (Files.size(path) > limit) {
+                        tooMuch = true;
+                        return;
+                    }
                     byte[] content = Files.readAllBytes(path);
                     // jadx says in the code where a DEX that was opened alone is.
                     if (kind == Kind.DEX) dex(path.toFile().getAbsolutePath(), name, content);
-                    else classes.add(javaInput.loadClass(content, name));
+                    else clazz(name, content);
                 }
                 case ZIP -> zip(path.toFile(), name, 0);
                 case OTHER -> {}
@@ -206,28 +230,34 @@ final class CodeInput implements JadxPlugin {
 
         private void entry(IZipEntry entry, String parent, int depth) throws IOException {
             String name = entry.getName();
-            Kind kind;
-            try (InputStream in = entry.getInputStream()) {
-                kind = Kind.of(in.readNBytes(4), name);
-            }
+            Kind kind = Kind.of(start(entry), name);
             switch (kind) {
                 case DEX -> {
                     // Only those of the APK itself, as jadx: another APK inside is not its code.
-                    if (depth == 0 && room(entry.getUncompressedSize()))
-                        dex(name, name, entry.getBytes());
+                    if (depth > 0) return;
+                    if (entry.getUncompressedSize() > limit) noRoom(name);
+                    else dex(name, name, entry.getBytes());
                 }
                 case CLASS -> {
                     if (name.startsWith("META-INF/versions/")) return;
-                    if (!room(entry.getUncompressedSize())) return;
-                    classes.add(javaInput.loadClass(entry.getBytes(), parent + ":" + name));
+                    if (code + entry.getUncompressedSize() > limit) {
+                        classLeft = true;
+                        leaveOut(name, NO_ROOM);
+                        return;
+                    }
+                    clazz(parent + ":" + name, entry.getBytes());
                 }
                 case ZIP -> {
                     if (name.startsWith("META-INF/versions/")) return;
-                    inner += entry.getUncompressedSize();
-                    if (depth >= MAX_DEPTH || inner > limit) {
+                    if (depth >= MAX_DEPTH) {
                         log.warn("Not looked into: {}", entry);
                         return;
                     }
+                    if (inner + entry.getUncompressedSize() > MAX_INNER) {
+                        leaveOut(name, NO_ROOM);
+                        return;
+                    }
+                    inner += entry.getUncompressedSize();
                     Path copy = Files.createTempFile(temp, "temp", ".zip");
                     try {
                         try (InputStream in = entry.getInputStream();
@@ -247,17 +277,39 @@ final class CodeInput implements JadxPlugin {
             try {
                 for (int start : DexCheck.starts(content)) DexCheckSum.verify(name, content, start);
                 DexCheck.check(content);
+                if (code + content.length > limit) {
+                    noRoom(called);
+                    return;
+                }
+                // Only what is good counts: files that only look like code do not stop the opening.
                 dexes.add(dexInput.loadDex(content, name));
+                code += content.length;
             } catch (DexCheck.BadDexException | RuntimeException e) {
                 leaveOut(called, e);
             }
         }
 
-        private boolean room(long size) {
-            code += size;
-            if (code <= limit) return true;
-            tooMuch = true;
-            return false;
+        private void clazz(String name, byte[] content) {
+            classes.add(javaInput.loadClass(content, name));
+            code += content.length;
+        }
+
+        private void noRoom(String name) {
+            if (MAIN.matcher(name).matches()) tooMuch = true;
+            else leaveOut(name, NO_ROOM);
+        }
+
+        /**
+         * A stream of jadx's keeps memory out of Java's until it is collected: not one for each.
+         */
+        private static byte[] start(IZipEntry entry) throws IOException {
+            if (entry.getUncompressedSize() <= SMALL) {
+                byte[] all = entry.getBytes();
+                return Arrays.copyOf(all, Math.min(all.length, 4));
+            }
+            try (InputStream in = entry.getInputStream()) {
+                return in.readNBytes(4);
+            }
         }
     }
 

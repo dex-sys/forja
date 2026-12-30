@@ -7,6 +7,7 @@ import com.android.tools.smali.dexlib2.dexbacked.DexBackedClassDef;
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,12 +20,31 @@ public class SmaliUtils {
     private static final Logger LOG = LoggerFactory.getLogger(SmaliUtils.class);
 
     /**
-     * The most characters of the smali of a class: a part of the memory, and never more than this.
+     * The most characters of the smali of a class, with those inside it: a part of the memory, and
+     * never more than this.
      */
     static final long MAX_SMALI = Math.min(16_000_000, Runtime.getRuntime().maxMemory() / 64);
 
+    private static final String CUT = "# Forja: the rest is left out, this smali is too large\n";
+
+    /** What may still be written, while jadx joins the smali of many classes. */
+    private static final ThreadLocal<long[]> LEFT = new ThreadLocal<>();
+
+    /** Has all the smali that {@code writing} asks for share one limit. */
+    public static <T> T together(Supplier<T> writing) {
+        LEFT.set(new long[] {MAX_SMALI});
+        try {
+            return writing.get();
+        } finally {
+            LEFT.remove();
+        }
+    }
+
     public static String getSmaliCode(byte[] dexBuf, int clsDefOffset) {
-        var out = new Limited();
+        long[] shared = LEFT.get();
+        long[] left = shared == null ? new long[] {MAX_SMALI} : shared;
+        if (left[0] <= 0) return CUT;
+        var out = new Limited(left);
         try {
             var dex = new DexBackedDexFile(null, dexBuf);
             var cls =
@@ -32,7 +52,8 @@ public class SmaliUtils {
                             new BaksmaliOptions(), new DexBackedClassDef(dex, clsDefOffset, 0));
             cls.writeTo(new BaksmaliWriter(out));
         } catch (TooLongException e) {
-            return out + "\n\n# Forja: the rest is left out, this smali is too large\n";
+            left[0] = 0;
+            return out + "\n\n" + CUT;
         } catch (Exception e) {
             LOG.error("Error generating smali", e);
             var said = new StringWriter();
@@ -55,8 +76,15 @@ public class SmaliUtils {
     }
 
     private static final class Limited extends StringWriter {
+        private final long[] left;
+
+        Limited(long[] left) {
+            this.left = left;
+        }
+
         private void room(int more) {
-            if (getBuffer().length() + (long) more > MAX_SMALI) throw new TooLongException();
+            left[0] -= more;
+            if (left[0] < 0) throw new TooLongException();
         }
 
         @Override

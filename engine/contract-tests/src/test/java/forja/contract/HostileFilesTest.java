@@ -7,6 +7,7 @@ import com.android.tools.smali.smali.SmaliOptions;
 import forja.adapter.JadxProject;
 import forja.adapter.OpenListener;
 import forja.adapter.TextMatcher;
+import forja.fixture.ArscBuilder;
 import forja.protocol.LeftOutCode;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
@@ -14,6 +15,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,15 +83,81 @@ class HostileFilesTest {
         }
     }
 
+    /** Who writes the smali would make room for it, and Android does not load it. */
     @Test
-    void aStringThatSaysItIsHugeIsReadAsItIs() throws Exception {
+    void aStringThatSaysItIsHugeLeavesItsDexOut() throws Exception {
         for (String text : List.of("say hello", "text")) {
             byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
-            byte[] said = joined(new byte[] {-1, -1, -1, -1, 7}, utf8, new byte[1]);
-            try (var p = open(Map.of("classes.dex", withString(text, said)))) {
-                assertThat(p.leftOut()).isNull();
-                assertThat(code(p)).contains(text);
+            leavesOut(withString(text, joined(new byte[] {-1, -1, -1, -1, 7}, utf8, new byte[1])));
+        }
+    }
+
+    /** Each within the limit, and jadx joins them all. */
+    @Test
+    void theSmaliOfTheClassesInsideSharesOneLimit() throws Exception {
+        var classes = new ArrayList<>(List.of(saying("La/Main;", 1)));
+        for (int i = 0; i < 40; i++) classes.add(saying("La/Main$C" + i + ";", 10));
+        byte[] made = withString(assembled(classes), "say hello", longText());
+        try (var p = open(Map.of("classes.dex", made))) {
+            assertThat(p.classSmali("La/Main;").code())
+                    .hasSizeLessThan(17_000_000)
+                    .contains("Forja: the rest is left out");
+        }
+    }
+
+    @Test
+    void aClassWhoseCodeIsTooLargeSaysSo() throws Exception {
+        byte[] all = assembled(List.of(saying("La/Main;", 3_000)));
+        try (var p = open(Map.of("classes.dex", withString(all, "say hello", longText())))) {
+            // The second one is from the cache.
+            for (int i = 0; i < 2; i++) {
+                assertThat(code(p)).startsWith("// Forja cannot show this class").hasLineCount(1);
             }
+            TextMatcher large = TextMatcher.compile("large", true, false, false);
+            var found = p.searchText(large, false, 0, 10, () -> {});
+            assertThat(found.groups()).isEmpty();
+            assertThat(found.failed()).isEqualTo(1);
+        }
+    }
+
+    /** What only looks like code is no reason to not open the rest. */
+    @Test
+    void manyFalseDexFilesDoNotStopTheOpening() throws Exception {
+        byte[] zeros = Arrays.copyOf("dex\n".getBytes(StandardCharsets.UTF_8), 24_000_000);
+        var files = new LinkedHashMap<String, byte[]>();
+        for (int i = 0; i < 20; i++) files.put("assets/" + i, zeros);
+        files.put("classes.dex", dex);
+        try (var p = open(files)) {
+            assertThat(p.leftOut().count()).isEqualTo(20);
+            assertThat(p.leftOut().names()).hasSize(5);
+            assertThat(code(p)).contains("say hello");
+        }
+    }
+
+    /** All of them with the same million of parameters, none with annotations. */
+    @Test
+    void annotationsThatManyClassesShareAreNotFollowedForEver() throws Exception {
+        var classes = new ArrayList<String>();
+        for (int i = 0; i < 3_000; i++) classes.add(saying("Lb/C" + i + ";", 1));
+        byte[] good = padded(assembled(classes));
+        byte[] made = joined(good, ints(0, 0, 0, 1_000_000), new byte[8_000_000]);
+        var in = little(made);
+        for (int i = 0; i < in.getInt(96); i++)
+            in.putInt(in.getInt(100) + 32 * i + 20, good.length);
+        leavesOut(signed(made));
+    }
+
+    /** Not hostile: Android's own APK has them (Android 13). */
+    @Test
+    void aTableWithStagedNamesIsReadWhole() throws Exception {
+        byte[] plain =
+                new ArscBuilder().string("", "greeting", "hello").build("com.forja.fixtures");
+        byte[] table = joined(plain, ints(0x000c0206, 20, 1, 0x7f010001, 0x7f010002));
+        var in = little(table);
+        int pack = 12 + in.getInt(16);
+        in.putInt(4, table.length).putInt(pack + 4, in.getInt(pack + 4) + 20);
+        try (var p = open(Map.of("classes.dex", dex, "resources.arsc", table))) {
+            assertThat(p.resourceContent("res:res/values/strings.xml").code()).contains("hello");
         }
     }
 
@@ -162,16 +230,21 @@ class HostileFilesTest {
     /** Its two sizes are in two places of the ZIP, and only one of them lies. */
     @Test
     void anEntryLargerThanTheFileIsNotRead() throws Exception {
-        Path apk = apk(Map.of("classes.dex", dex, "assets/z", new byte[5]));
-        byte[] zip = Files.readAllBytes(apk);
-        int central = lastIndexOf(zip, "assets/z".getBytes(StandardCharsets.UTF_8)) - 46;
-        var in = little(zip);
-        int local = in.getInt(central + 42);
-        in.putShort(central + 10, (short) 0).putInt(central + 20, HUGE).putInt(central + 24, HUGE);
-        in.putShort(local + 8, (short) 0).putInt(local + 18, 0).putInt(local + 22, 0);
-        Files.write(apk, zip);
-        try (var p =
-                JadxProject.open(List.of(apk), JadxProject.Options.defaults(), OpenListener.NONE)) {
+        Path apk = lying(Map.of("classes.dex", dex, "assets/z", new byte[5]), "assets/z");
+        try (var p = open(apk)) {
+            assertThat(p.leftOut()).isNull();
+            assertThat(code(p)).contains("say hello");
+        }
+    }
+
+    /** One of a ZIP inside is not said: its code was not going to be here. */
+    @Test
+    void aDexLargerThanTheFileIsSaidIfItIsOfTheApk() throws Exception {
+        Path inside = lying(Map.of("x.dex", new byte[5]), "x.dex");
+        opensTheRest(Map.of("assets/p.zip", Files.readAllBytes(inside)));
+        Path apk = lying(Map.of("classes.dex", dex, "classes2.dex", new byte[5]), "classes2.dex");
+        try (var p = open(apk)) {
+            assertThat(p.leftOut()).isEqualTo(new LeftOutCode(1, List.of("classes2.dex")));
             assertThat(code(p)).contains("say hello");
         }
     }
@@ -305,8 +378,51 @@ class HostileFilesTest {
     }
 
     private JadxProject open(Map<String, byte[]> files) throws Exception {
-        return JadxProject.open(
-                List.of(apk(files)), JadxProject.Options.defaults(), OpenListener.NONE);
+        return open(apk(files));
+    }
+
+    private static JadxProject open(Path apk) throws Exception {
+        return JadxProject.open(List.of(apk), JadxProject.Options.defaults(), OpenListener.NONE);
+    }
+
+    /** An APK where {@code name} says that it is of 2 GB. */
+    private Path lying(Map<String, byte[]> files, String name) throws Exception {
+        Path apk = apk(files);
+        byte[] zip = Files.readAllBytes(apk);
+        int central = lastIndexOf(zip, name.getBytes(StandardCharsets.UTF_8)) - 46;
+        var in = little(zip);
+        int local = in.getInt(central + 42);
+        in.putShort(central + 10, (short) 0).putInt(central + 20, HUGE).putInt(central + 24, HUGE);
+        in.putShort(local + 8, (short) 0).putInt(local + 18, 0).putInt(local + 22, 0);
+        return Files.write(apk, zip);
+    }
+
+    /** One DEX of several classes. */
+    private byte[] assembled(List<String> classes) throws Exception {
+        Path dir = Files.createTempDirectory(tmp, "smali");
+        var files = new ArrayList<String>();
+        for (String smali : classes) {
+            files.add(Files.writeString(dir.resolve(files.size() + ".smali"), smali).toString());
+        }
+        var options = new SmaliOptions();
+        options.outputDexFile = dir.resolve("a.dex").toString();
+        assertThat(Smali.assemble(options, files)).isTrue();
+        return Files.readAllBytes(dir.resolve("a.dex"));
+    }
+
+    private static String saying(String name, int times) {
+        return ".class public "
+                + name
+                + "\n.super Ljava/lang/Object;\n.method public static f()V\n.registers 1\n"
+                + ("const-string v0, \"say hello\"\n"
+                                + "invoke-static {v0}, La/B;->g(Ljava/lang/String;)V\n")
+                        .repeat(times)
+                + "return-void\n.end method\n";
+    }
+
+    private static byte[] longText() {
+        byte[] text = "y".repeat(1_000_000).getBytes(StandardCharsets.UTF_8);
+        return joined(uleb(text.length), text, new byte[1]);
     }
 
     private Path apk(Map<String, byte[]> files) throws Exception {
@@ -322,6 +438,10 @@ class HostileFilesTest {
 
     /** The DEX with another string in the place of {@code text}, as {@code said} writes it. */
     private static byte[] withString(String text, byte[] said) {
+        return withString(dex, text, said);
+    }
+
+    private static byte[] withString(byte[] dex, String text, byte[] said) {
         var in = little(dex);
         byte[] made = joined(dex, said);
         for (int i = 0; i < in.getInt(56); i++) {

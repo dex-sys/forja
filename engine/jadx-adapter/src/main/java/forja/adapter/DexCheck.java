@@ -134,6 +134,7 @@ final class DexCheck {
         for (int i = 0; i < strings; i++) string(in.getInt(stringsOff + 4 * i));
         for (int i = 0; i < types; i++) type(in.getInt(typesOff + 4 * i));
         for (int i = 0; i < protos; i++) {
+            spend(1);
             within(in.getInt(protosOff + 12 * i + 4), types);
             typeList(in.getInt(protosOff + 12 * i + 8), MAX_PARAMETERS);
         }
@@ -141,6 +142,7 @@ final class DexCheck {
         for (int i = 0; i < methods; i++) member(methodsOff + 8 * i, protos);
         var seen = new BitSet();
         for (int i = 0; i < classes; i++) {
+            spend(1);
             int at = classesOff + 32 * i;
             int type = in.getInt(at);
             within(type, types);
@@ -195,6 +197,7 @@ final class DexCheck {
         int tries = in.getShort(off + 6) & 0xffff;
         int units = in.getInt(off + 12);
         fits(at + 16, 2, units);
+        spend(16L + units + tries);
         instructions(off + 16, units);
         if (tries == 0) return;
         long triesOff = at + 16 + 2L * units + (units % 2 == 1 ? 2 : 0);
@@ -202,6 +205,7 @@ final class DexCheck {
         in.position((int) (triesOff + 8L * tries));
         long handlers = count(1);
         for (long i = 0; i < handlers; i++) {
+            spend(1);
             long size = sleb();
             long caught = Math.abs(size);
             room(caught, 2);
@@ -258,6 +262,7 @@ final class DexCheck {
         long at = off + 16L;
         for (int kind = 0; kind < 3; kind++) {
             for (long i = 0; i < counts[kind]; i++, at += 8) {
+                spend(1);
                 fits(at, 8, 1);
                 within(in.getInt((int) at), kind == 0 ? fields : methods);
                 int to = in.getInt((int) at + 4);
@@ -269,6 +274,7 @@ final class DexCheck {
                 fits(to, 4, 1);
                 int sets = in.getInt(to);
                 fits(to + 4L, 4, sets);
+                spend(1);
                 for (int s = 0; s < sets; s++) annotationSet(in.getInt(to + 4 + 4 * s));
             }
         }
@@ -327,14 +333,17 @@ final class DexCheck {
 
     private void string(int off) throws BadDexException {
         in.position(off);
-        uleb();
+        long said = uleb();
         int start = in.position();
         int end = start;
         while (content[end] != 0) end++;
         spend(end - start + 1L);
+        // Who writes the smali makes room for the length that it says.
+        if (said > end - start) throw new BadDexException("one of its texts is not as long");
     }
 
     private void type(int string) throws BadDexException {
+        spend(1);
         within(string, strings);
         in.position(in.getInt(stringsOff + 4 * string));
         uleb();
@@ -345,6 +354,7 @@ final class DexCheck {
     }
 
     private void member(int at, int kinds) throws BadDexException {
+        spend(1);
         within(in.getShort(at) & 0xffff, types);
         within(in.getShort(at + 2) & 0xffff, kinds);
         within(in.getInt(at + 4), strings);

@@ -403,7 +403,7 @@ export const strings = {
         ? `${names.join(', ')} could not be read, and its code is not shown.`
         : `${String(count)} DEX files could not be read, and their code is not shown: ` +
           `${names.join(', ')}${count > names.length ? '…' : '.'}`) +
-      ' Damaged or encrypted, or made to hide code.',
+      ' It may be damaged, encrypted, too large or made to hide code.',
   },
   /** The strings of each language of the APK (S2-11). */
   table: {

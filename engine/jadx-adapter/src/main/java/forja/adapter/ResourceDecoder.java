@@ -98,14 +98,18 @@ final class ResourceDecoder {
         }
     }
 
-    /**
-     * The code of a class, as {@code writing} has jadx write it.
-     *
-     * @throws TooLargeException if it goes past a limit, unless jadx says it its own way
-     */
-    static <T> T code(Supplier<T> writing) {
+    /** The code of a class, as {@code writing} has jadx write it; null if it goes past a limit. */
+    static @Nullable ICodeInfo code(Supplier<ICodeInfo> writing) {
         // Within another: what jadx writes for a resource is counted there.
-        return BUDGET.get() != null ? writing.get() : within(new Budget(MAX_CODE), writing);
+        if (BUDGET.get() != null) return writing.get();
+        var budget = new Budget(MAX_CODE);
+        try {
+            ICodeInfo code = within(budget, writing);
+            // jadx takes it for an error of its own, and gives its trace for the code.
+            return budget.left < 0 ? null : code;
+        } catch (TooLargeException e) {
+            return null;
+        }
     }
 
     private final JadxDecompiler jadx;

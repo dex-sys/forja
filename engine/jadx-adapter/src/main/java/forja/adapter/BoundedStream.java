@@ -29,6 +29,12 @@ final class BoundedStream extends ParserStream {
     /** Since the start of the chunk of a type: how many things were read; -1 out of one. */
     private int inType = -1;
 
+    /** Where that chunk ends: what comes after it has no entries. */
+    private long typeEnd;
+
+    /** Since the start of an entry of a type: how many things were read; -1 out of one. */
+    private int inEntry = -1;
+
     BoundedStream(ParserStream in, long size, ResourceDecoder.@Nullable Budget values) {
         super(in);
         this.in = in;
@@ -46,6 +52,7 @@ final class BoundedStream extends ParserStream {
         beforeLast = last;
         last = value;
         if (inType >= 0) inType++;
+        if (inEntry >= 0) inEntry++;
     }
 
     @Override
@@ -86,7 +93,7 @@ final class BoundedStream extends ParserStream {
             inType = -1;
         }
         // A value with parts: its size, flags, name, parent and how many.
-        else if (read == 0x1616323232L) {
+        else if (inEntry == 5 && read == 0x1616323232L) {
             fits(12L * Math.max(0, v));
             values.take(Math.max(0, v));
         }
@@ -149,14 +156,16 @@ final class BoundedStream extends ParserStream {
         if (pos > expected) throw new IOException(error);
         if (pos < expected) skip(expected - pos);
         read = 0;
+        inEntry = expected < typeEnd ? 0 : -1;
         if (values != null) values.take(1);
     }
 
-    /** Only where the chunk of a type begins, in a table. */
+    /** Only where the chunk of a type begins, in a table: after its 8 bytes of header. */
     @Override
     public void mark(int len) {
         in.mark(len);
         inType = 0;
+        typeEnd = in.getPos() - 8 + (len & 0xffffffffL);
     }
 
     @Override

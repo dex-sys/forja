@@ -2,6 +2,7 @@ package forja.adapter;
 
 import jadx.api.CommentsLevel;
 import jadx.api.ICodeInfo;
+import jadx.api.impl.SimpleCodeInfo;
 import jadx.api.plugins.input.data.attributes.IJadxAttribute;
 import jadx.core.dex.attributes.AFlag;
 import jadx.core.dex.attributes.AType;
@@ -162,6 +163,10 @@ final class LoadMarks {
         ICodeInfo cached = top.getCodeFromCache();
         if (cached != null) return cached;
         ICodeInfo info = ResourceDecoder.code(top::getCode);
+        if (info == null) {
+            info = new SimpleCodeInfo("// Forja cannot show this class: its code is too large.\n");
+            top.root().getCodeCache().add(top.getRawName(), info);
+        }
         synchronized (top.getClassInfo()) {
             // Else another thread is using it, with its marks.
             if (top.getState() == ProcessState.GENERATED_AND_UNLOADED) restore(top);
