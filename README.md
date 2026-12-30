@@ -96,6 +96,8 @@ Toda la documentación del proyecto está en español, en [`docs/`](docs/README.
 | [Backlog](docs/03-backlog.md) y [plan de sprints](docs/04-plan-sprints.md) | Historias, DoR, DoD y riesgos |
 | [Design system](docs/design-system/README.md) | Tokens, maquetas y estados |
 
+**¿Has encontrado un fallo de seguridad?** Avisa en privado: [SECURITY.md](SECURITY.md).
+
 ## Estructura
 
 ```
