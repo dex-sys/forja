@@ -20,6 +20,9 @@ Resultado de la auditoría previa a la 1.0.0 (#240):
 - **Desinstalar una app para poner la parcheada lo confirma un diálogo del sistema.**
 - **La salida guardada de una sesión queda siempre fuera de git,** diga lo que diga el proyecto.
 - **Abrir algo que no es un fichero normal** ya no deja Forja esperando.
+- **Un APK preparado para ello ya no agota la memoria del motor ni lo deja sin responder.** Lo que un fichero dice de sí mismo se
+  comprueba antes de creerlo: el código, los ZIP, los recursos y el Manifest. Lo que no se puede leer no impide ver el resto.
+- **Si una parte del código no se puede leer, Forja lo avisa** y dice cuál: dañada, cifrada o hecha para esconder algo.
 - **Electron 45.8.3.**
 - Cómo avisar de un fallo de seguridad, en [SECURITY.md](SECURITY.md).
 

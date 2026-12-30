@@ -5,6 +5,7 @@ import forja.protocol.ClassCallsResult;
 import forja.protocol.ClassCodeResult;
 import forja.protocol.HermesContentResult;
 import forja.protocol.JadxOptions;
+import forja.protocol.LeftOutCode;
 import forja.protocol.MethodCallsResult;
 import forja.protocol.MethodCfgResult;
 import forja.protocol.MethodSignatureResult;
@@ -36,10 +37,13 @@ import jadx.api.JadxArgs;
 import jadx.api.JadxDecompiler;
 import jadx.api.JavaClass;
 import jadx.api.args.GeneratedRenamesMappingFileMode;
+import jadx.api.security.JadxSecurityFlag;
+import jadx.api.security.impl.JadxSecurity;
 import jadx.api.usage.impl.EmptyUsageInfoCache;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.ProcessState;
+import jadx.plugins.input.dex.utils.SmaliUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -135,6 +139,7 @@ public final class JadxProject implements AutoCloseable {
 
     private static final Duration COUNTING = Duration.ofMillis(250);
 
+    private final @Nullable LeftOutCode leftOut;
     private final Traces traces;
     private final Renames renames;
     private final UseLists uses;
@@ -151,8 +156,10 @@ public final class JadxProject implements AutoCloseable {
             LruCodeCache cache,
             UserNames names,
             List<Path> inputs,
-            Options options) {
+            Options options,
+            @Nullable LeftOutCode leftOut) {
         this.jadx = jadx;
+        this.leftOut = leftOut;
         this.cache = cache;
         this.tree =
                 new PackageTree(jadx.getClasses().stream().map(JavaClass::getClassNode).toList());
@@ -209,6 +216,10 @@ public final class JadxProject implements AutoCloseable {
         // jadx would keep its usage graph once copied into the nodes, and reads it again only on a
         // deep reload, which Forja never asks for (seen in the 1.5.6 bytecode).
         args.setUsageInfoCache(new EmptyUsageInfoCache());
+        // See each: what a file says of itself is not to be trusted (#240).
+        var code = new CodeInput(Runtime.getRuntime().maxMemory(), args.getInputFiles());
+        args.setSecurity(new JadxSecurity(JadxSecurityFlag.all(), new ZipLimits(code::refused)));
+        args.setPluginLoader(code.inPlaceOfTheirs());
         ResourceDecoder.install(args);
         var jadx = new JadxDecompiler(args);
         ResourceDecoder.limitLoading(jadx);
@@ -219,9 +230,15 @@ public final class JadxProject implements AutoCloseable {
             listener.checkCancelled();
             listener.phase(OpenPhase.LOADING);
             jadx.load();
+            if (code.tooMuch()) {
+                throw new InputException(
+                        nameOf(inputs)
+                                + " has more code than fits in the engine's memory. You can give it"
+                                + " more in Settings.");
+            }
             listener.checkCancelled();
             listener.phase(OpenPhase.INDEXING);
-            var project = new JadxProject(jadx, cache, names, inputs, options);
+            var project = new JadxProject(jadx, cache, names, inputs, options, code.leftOut());
             if (project.classCount() == 0 && !hasResources(jadx, inputs)) {
                 project.close();
                 throw new InputException(
@@ -275,6 +292,11 @@ public final class JadxProject implements AutoCloseable {
     /** Top-level classes. */
     public int classCount() {
         return tree.classCount();
+    }
+
+    /** The code that could not be read; null if all of it is here. */
+    public @Nullable LeftOutCode leftOut() {
+        return leftOut;
     }
 
     /** First level of the tree: the packages, then the resources (S2-10), if there are any. */
@@ -477,7 +499,7 @@ public final class JadxProject implements AutoCloseable {
 
     /** Behind the gate too: unloading a class drops the smali jadx keeps of it. */
     private String smali(ClassNode top) {
-        return gate.reading(top::getDisassembledCode);
+        return gate.reading(() -> SmaliUtils.together(top::getDisassembledCode));
     }
 
     /**

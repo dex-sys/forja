@@ -397,6 +397,13 @@ export const strings = {
     classes: (n: number, formatted: string) => `${formatted} ${n === 1 ? 'class' : 'classes'}`,
     placeholder: 'Open a class from the tree: click it, or select it and press Enter.',
     defaultPackage: '(default package)',
+    /** Some of the APK's code is not here (#240): the analyst has to know. */
+    leftOut: (count: number, names: readonly string[]) =>
+      (count === 1
+        ? `${names.join(', ')} could not be read, and its code is not shown.`
+        : `${String(count)} DEX files could not be read, and their code is not shown: ` +
+          `${names.join(', ')}${count > names.length ? '…' : '.'}`) +
+      ' It may be damaged, encrypted, too large or made to hide code.',
   },
   /** The strings of each language of the APK (S2-11). */
   table: {

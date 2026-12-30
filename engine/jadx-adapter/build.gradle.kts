@@ -8,9 +8,12 @@ plugins {
 dependencies {
     api(project(":protocol"))
     implementation(libs.jadx.core)
-    runtimeOnly(libs.jadx.dex.input)
+    // Read through CodeInput, which looks at what is in the file first (#240).
+    implementation(libs.jadx.dex.input)
     // JAR and AAR (RF-01 accepts them because jadx reads them with no extra work).
-    runtimeOnly(libs.jadx.java.input)
+    implementation(libs.jadx.java.input)
+    // At run time it comes with jadx-dex-input: only to write the smali with a limit.
+    compileOnly(libs.baksmali)
     implementation(libs.slf4j.api)
     // jadx-core is annotated with @Nullable but does not publish the dependency; without it
     // javac warns about the missing annotation class (and -Werror fails the build).

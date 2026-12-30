@@ -7,6 +7,7 @@ import jadx.api.JadxDecompiler;
 import jadx.api.ResourceFile;
 import jadx.api.ResourcesLoader;
 import jadx.api.impl.AnnotatedCodeWriter;
+import jadx.api.impl.SimpleCodeInfo;
 import jadx.api.plugins.resources.IResTableParserProvider;
 import jadx.core.dex.nodes.RootNode;
 import jadx.core.utils.exceptions.JadxException;
@@ -22,6 +23,7 @@ import jadx.core.xmlgen.entry.ResourceEntry;
 import jadx.core.xmlgen.entry.ValuesParser;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +31,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Has jadx write the text of the binary resources, and stops it past a limit (RNF-18). A binary
@@ -36,6 +40,10 @@ import org.jetbrains.annotations.Nullable;
  * each time: the size in the APK says nothing of the text's, which has to be watched as it grows.
  */
 final class ResourceDecoder {
+    private static final Logger log = LoggerFactory.getLogger(ResourceDecoder.class);
+
+    /** In place of the text of an XML that could not be read. */
+    static final String DAMAGED = "Forja cannot read this file: it is damaged.";
 
     /** The text goes past the limit. */
     static final class TooLargeException extends RuntimeException {
@@ -55,12 +63,27 @@ final class ResourceDecoder {
      */
     private static final int MAX_NAME = 4_096;
 
+    /** The most values of a table, whatever they are; each takes some 100 bytes. */
+    private static final long MAX_VALUES = Runtime.getRuntime().maxMemory() / 512;
+
     /** What the thread may still write; null when it is not decoding a resource. */
     private static final ThreadLocal<@Nullable Budget> BUDGET = new ThreadLocal<>();
 
-    /** The characters that may still be written. */
+    /** The most characters of the code of a class: a string is written each time it is used. */
+    private static final long MAX_CODE =
+            Math.min(16_000_000, Runtime.getRuntime().maxMemory() / 64);
+
+    /** How long an XML may take: some small ones are slower the more there is (#240). */
+    private static final Duration MAX_TIME = Duration.ofSeconds(15);
+
+    /** The characters that may still be written, and until when. */
     static final class Budget {
         private long left;
+        private long end = Long.MAX_VALUE;
+        private int turns;
+
+        /** Called once jadx has its stream, and before it reads from it. */
+        private @Nullable Runnable begin;
 
         Budget(long left) {
             this.left = left;
@@ -69,6 +92,23 @@ final class ResourceDecoder {
         void take(long chars) {
             left -= chars;
             if (left < 0) throw new TooLargeException();
+            if (end != Long.MAX_VALUE && (++turns & 0xff) == 0 && System.nanoTime() - end > 0) {
+                throw new TooLargeException();
+            }
+        }
+    }
+
+    /** The code of a class, as {@code writing} has jadx write it; null if it goes past a limit. */
+    static @Nullable ICodeInfo code(Supplier<ICodeInfo> writing) {
+        // Within another: what jadx writes for a resource is counted there.
+        if (BUDGET.get() != null) return writing.get();
+        var budget = new Budget(MAX_CODE);
+        try {
+            ICodeInfo code = within(budget, writing);
+            // jadx takes it for an error of its own, and gives its trace for the code.
+            return budget.left < 0 ? null : code;
+        } catch (TooLargeException e) {
+            return null;
         }
     }
 
@@ -82,7 +122,11 @@ final class ResourceDecoder {
     static void install(JadxArgs args) {
         args.setCodeWriterProvider(a -> {
             Budget budget = BUDGET.get();
-            return budget == null ? new AnnotatedCodeWriter(a) : new Writer(a, budget);
+            if (budget == null) return new AnnotatedCodeWriter(a);
+            Runnable begin = budget.begin;
+            budget.begin = null;
+            if (begin != null) begin.run();
+            return new Writer(a, budget);
         });
     }
 
@@ -122,13 +166,19 @@ final class ResourceDecoder {
      */
     ResContainer xml(ResourceFile file, long limit) {
         var budget = new Budget(limit);
+        budget.end = System.nanoTime() + MAX_TIME.toNanos();
         // A new one each time: jadx's own goes on wrong after a file cut short.
         ICodeInfo text =
                 within(
                         budget,
-                        () -> decode(file, (size, in) -> new Xml(jadx.getRoot(), limit).parse(in)));
-        // jadx's own way says in the text what failed.
-        if (text == null) return within(budget, file::loadContent);
+                        () ->
+                                decode(
+                                        file,
+                                        (size, in) ->
+                                                new Xml(jadx.getRoot(), budget, limit, size)
+                                                        .parse(in)));
+        // Not jadx's own way: it would believe what stopped this one.
+        if (text == null) text = new SimpleCodeInfo(DAMAGED);
         return ResContainer.textResource(file.getDeobfName(), text);
     }
 
@@ -144,7 +194,7 @@ final class ResourceDecoder {
                 decode(
                         file,
                         (size, in) -> {
-                            var parser = new Table(jadx.getRoot(), budget.left);
+                            var parser = new Table(jadx.getRoot(), budget.left, size);
                             parser.setBaseFileName(file.getDeobfName());
                             parser.decode(in);
                             return parser;
@@ -179,6 +229,15 @@ final class ResourceDecoder {
         }
     }
 
+    /** As jadx gives it to a decoder. */
+    private static long sizeOf(ResourceFile file) {
+        try {
+            return ResourcesLoader.decodeStream(file, (size, in) -> size);
+        } catch (JadxException e) {
+            return 0;
+        }
+    }
+
     /** Null if jadx could not. */
     private static <T> @Nullable T decode(
             ResourceFile file, ResourcesLoader.ResourceDecoder<T> decoder) {
@@ -186,6 +245,7 @@ final class ResourceDecoder {
             return ResourcesLoader.decodeStream(file, decoder);
         } catch (JadxException e) {
             if (e.getCause() instanceof TooLargeException tooLarge) throw tooLarge;
+            log.warn("Cannot read {}: {}", file.getOriginalName(), String.valueOf(e.getCause()));
             return null;
         }
     }
@@ -193,16 +253,21 @@ final class ResourceDecoder {
     /** jadx's parser of XML, its strings counted as they are read. */
     private static final class Xml extends BinaryXMLParser {
         private final long limit;
+        private final Budget written;
 
-        Xml(RootNode root, long limit) {
+        Xml(RootNode root, Budget written, long limit, long size) {
             super(root);
             this.limit = limit;
+            this.written = written;
+            written.begin = () -> is = new BoundedStream(is, size, null);
         }
 
         @Override
         protected BinaryXMLStrings parseStringPoolNoSize(long start, long end) throws IOException {
             var strings = super.parseStringPoolNoSize(start, end);
-            return new Strings(strings, new Budget(limit), Integer.MAX_VALUE);
+            var read = new Budget(limit);
+            read.end = written.end;
+            return new Strings(strings, read, Integer.MAX_VALUE);
         }
     }
 
@@ -217,7 +282,9 @@ final class ResourceDecoder {
 
         @Override
         public @Nullable IResTableParser getParser(ResourceFile file) {
-            return file.getOriginalName().endsWith(".arsc") ? new Named(root, tableLimit()) : null;
+            return file.getOriginalName().endsWith(".arsc")
+                    ? new Named(root, tableLimit(), sizeOf(file))
+                    : null;
         }
     }
 
@@ -225,8 +292,8 @@ final class ResourceDecoder {
     private static final class Named extends Table {
         private final long limit;
 
-        Named(RootNode root, long limit) {
-            super(root, limit);
+        Named(RootNode root, long limit, long size) {
+            super(root, limit, size);
             this.limit = limit;
         }
 
@@ -249,19 +316,33 @@ final class ResourceDecoder {
     /** jadx's parser of tables, the strings of its pools counted as they are read. */
     private static class Table extends ResTableBinaryParser {
         private final Budget budget;
+        private final long size;
 
         /** Reading a package's pools, of the names of types and resources; not the values'. */
         private boolean names;
 
-        Table(RootNode root, long limit) {
+        Table(RootNode root, long limit, long size) {
             super(root);
             this.budget = new Budget(limit);
+            this.size = size;
+        }
+
+        @Override
+        public void decode(InputStream in) throws IOException {
+            super.decode(new Ending(in));
+        }
+
+        private void bound() {
+            if (!(is instanceof BoundedStream)) {
+                is = new BoundedStream(is, size, new Budget(MAX_VALUES));
+            }
         }
 
         /** jadx calls this one for the pools of a package only. */
         @Override
         protected BinaryXMLStrings parseStringPool() throws IOException {
             names = true;
+            bound();
             try {
                 return super.parseStringPool();
             } finally {
@@ -271,6 +352,7 @@ final class ResourceDecoder {
 
         @Override
         protected BinaryXMLStrings parseStringPoolNoSize(long start, long end) throws IOException {
+            bound();
             int longest = names ? MAX_NAME : Integer.MAX_VALUE;
             return new Strings(super.parseStringPoolNoSize(start, end), budget, longest);
         }
