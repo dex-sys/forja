@@ -550,7 +550,7 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
       await own.start();
       const flooded = own.newSession();
       await own.attach(flooded, local, target.pid ?? 0);
-      // Small ones: Frida gives them faster than they can be taken.
+      // They come faster than this bridge takes them: see local-bridge.py.
       await own.load(flooded, 1, 'x.js', `setInterval(() => { for (let i = 0; i < 20000; i++) send('x'); }, 0);`);
       await expect.poll(() => ends, { timeout: 40_000 }).toMatchObject([{ session: flooded, reason: 'flooded' }]);
       // Another process takes its place: this one still has all that was said.
