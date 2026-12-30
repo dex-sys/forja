@@ -10,6 +10,7 @@ package forja.protocol;
  * @param loadMillis time spent opening it, for the progress screen and benchmarks
  * @param jadxVersion version of jadx-core that decompiles it
  * @param reactNative what its JavaScript is, if it is a React Native app (S3-14); else null
+ * @param leftOut the code of the APK that is not here, if any (#240); else null
  */
 public record ProjectSummary(
         String name,
@@ -18,4 +19,5 @@ public record ProjectSummary(
         int classCount,
         long loadMillis,
         String jadxVersion,
-        ReactNative reactNative) {}
+        ReactNative reactNative,
+        LeftOutCode leftOut) {}

@@ -212,6 +212,14 @@ export interface ProjectSummary {
   readonly jadxVersion: string;
   /** Set for a React Native app (S3-14). */
   readonly reactNative?: ReactNative | null;
+  /** Set if some DEX files could not be read: their code is not in the project (#240). */
+  readonly leftOut?: LeftOutCode | null;
+}
+
+export interface LeftOutCode {
+  readonly count: number;
+  /** The first of them, as the APK names them. */
+  readonly names: readonly string[];
 }
 
 /** What the JavaScript of a React Native APK is. Without a bundle, its fields are absent. */

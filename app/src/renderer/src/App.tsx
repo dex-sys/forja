@@ -348,6 +348,7 @@ export function App() {
   const [noticed, setNoticed] = useState<ReadonlySet<number>>(new Set());
   // The React Native notice closed (S3-14), by the session it was closed in: once per opening.
   const [rnNoticed, setRnNoticed] = useState<number | null>(null);
+  const [leftOutNoticed, setLeftOutNoticed] = useState<number | null>(null);
   // Counts the openings that take the focus to the code: the class already on screen still moves it.
   const [openings, setOpenings] = useState(0);
   const tree = useRef<ClassTreeHandle>(null);
@@ -1387,7 +1388,7 @@ export function App() {
         }
         return { run, view, labels };
       };
-      const reactNative = project.project.reactNative;
+      const { reactNative, leftOut } = project.project;
       const hermesOf = (nodeId: string) => {
         let store = traced.hermes.get(nodeId);
         if (!store) {
@@ -1440,6 +1441,16 @@ export function App() {
                     />
                   </NoticeRow>
                 ))}
+              {leftOut && projectFile.session !== leftOutNoticed && (
+                <NoticeRow>
+                  <ProjectNotice
+                    message={strings.workbench.leftOut(leftOut.count, leftOut.names)}
+                    onDismiss={() => {
+                      setLeftOutNoticed(projectFile.session);
+                    }}
+                  />
+                </NoticeRow>
+              )}
               {reactNative && projectFile.session !== rnNoticed && (
                 <NoticeRow>
                   <ReactNativeNotice

@@ -961,7 +961,8 @@ public final class ProjectService {
                             project.classCount(),
                             millis,
                             JadxProject.jadxVersion(),
-                            project.reactNative());
+                            project.reactNative(),
+                            project.leftOut());
             var result = new OpenProjectResult(summary, project.roots());
             ctx.checkCancelled(); // last chance before answering
             log.info("Opened {}: {} classes in {} ms", facts.name(), project.classCount(), millis);

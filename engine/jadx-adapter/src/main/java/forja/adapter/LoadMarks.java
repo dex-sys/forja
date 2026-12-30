@@ -161,7 +161,7 @@ final class LoadMarks {
     ICodeInfo code(ClassNode top) {
         ICodeInfo cached = top.getCodeFromCache();
         if (cached != null) return cached;
-        ICodeInfo info = top.getCode();
+        ICodeInfo info = ResourceDecoder.code(top::getCode);
         synchronized (top.getClassInfo()) {
             // Else another thread is using it, with its marks.
             if (top.getState() == ProcessState.GENERATED_AND_UNLOADED) restore(top);
