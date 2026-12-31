@@ -134,6 +134,39 @@ class HostileFilesTest {
         }
     }
 
+    /** Good ones too: what the app has besides its code does not take the room of its code. */
+    @Test
+    void codeThatFillsTheMemoryDoesNotStopTheOpening() throws Exception {
+        byte[] text = "y".repeat(20_000_000).getBytes(StandardCharsets.UTF_8);
+        byte[] big = withString("say hello", joined(uleb(text.length), text, new byte[1]));
+        long fit = Runtime.getRuntime().maxMemory() / 3 / big.length;
+        var files = new LinkedHashMap<String, byte[]>();
+        for (int i = 0; i <= fit; i++) files.put("assets/" + i + ".dex", big);
+        // Android stops at the first number that is missing.
+        files.put("classes9.dex", big);
+        files.put("classes.dex", dex);
+        try (var p = open(files)) {
+            assertThat(p.leftOut().count()).isEqualTo(2);
+            assertThat(code(p)).contains("say hello");
+        }
+    }
+
+    /** jadx takes it by its name; whoever tampered with it puts it right when the app runs. */
+    @Test
+    void aClassWithAnotherStartIsRead() throws Exception {
+        String own = HostileFilesTest.class.getName().replace('.', '/') + ".class";
+        byte[] clazz;
+        try (var in = HostileFilesTest.class.getClassLoader().getResourceAsStream(own)) {
+            clazz = in.readAllBytes();
+        }
+        clazz[0] = 0;
+        try (var p = open(Map.of("classes.dex", dex, "a/X.class", clazz))) {
+            assertThat(p.classCode("Lforja/contract/HostileFilesTest;").code())
+                    .contains("say hello");
+        }
+        opensTheRest(Map.of("a/X.class", new byte[100], "a/Y.class", new byte[0]));
+    }
+
     /** All of them with the same million of parameters, none with annotations. */
     @Test
     void annotationsThatManyClassesShareAreNotFollowedForEver() throws Exception {

@@ -159,7 +159,8 @@ async function ignoreAll(sessions: string, modes: Modes): Promise<void> {
   const there = await fs.lstat(path).catch(() => null);
   if (there?.isFile() && there.size === IGNORE_ALL.length && (await fs.readFile(path, 'utf8')) === IGNORE_ALL) return;
   // The link, not what it leads to.
-  if (there) await fs.rm(path);
+  if (there?.isDirectory()) await fs.rename(path, `${path}-${String(Date.now())}`);
+  else if (there) await fs.rm(path);
   await fs.writeFile(path, IGNORE_ALL, { flag: 'wx', mode: modes.file });
 }
 

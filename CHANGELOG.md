@@ -5,10 +5,15 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [0.5.1] - 2026-12-30
+
+Séptima versión: los arreglos de la auditoría de seguridad previa a la 1.0.0. Conviene actualizar, sobre todo si abres APK que
+no son de fiar.
+
 ### Corregido
 - **Un proyecto con pestañas de un tipo que esta versión no conoce se abre sin ellas** (#239), en vez de darse por dañado.
 - **Una app que manda mensajes sin parar ya no llena la memoria del equipo** (#240): Forja la deja y dice por qué. Los mensajes
-  que salen de la consola liberan su memoria.
+  que salen de la consola liberan su memoria, y la siguiente app no paga lo que dijo la anterior.
 - **Los errores de una app en la consola se distinguen de lo que dice Forja** (#240), y un mensaje de varias líneas no puede
   hacerse pasar por otros.
 
@@ -22,7 +27,8 @@ Resultado de la auditoría previa a la 1.0.0 (#240):
 - **Abrir algo que no es un fichero normal** ya no deja Forja esperando.
 - **Un APK preparado para ello ya no agota la memoria del motor ni lo deja sin responder.** Lo que un fichero dice de sí mismo se
   comprueba antes de creerlo: el código, los ZIP, los recursos y el Manifest. Lo que no se puede leer no impide ver el resto.
-- **Si una parte del código no se puede leer, Forja lo avisa** y dice cuál: dañada, cifrada o hecha para esconder algo.
+- **Si una parte del código no se puede leer, Forja lo avisa** y dice cuál: dañada, cifrada o hecha para esconder algo. El código
+  de la propia app se lee antes que lo demás que lleve el APK.
 - **Electron 45.8.3.**
 - Cómo avisar de un fallo de seguridad, en [SECURITY.md](SECURITY.md).
 

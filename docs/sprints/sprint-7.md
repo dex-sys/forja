@@ -48,10 +48,11 @@ recortan, porque son lo que hace que sea una 1.0.0.
 ## El camino
 
 1. **`v0.5.0`:** cierra el Sprint 6. Publicada por encargo del PO.
-2. **Sin funciones nuevas** desde ahí hasta la 1.0.0: solo arreglos, pruebas y documentación.
-3. **`v1.0.0-rc.1`,** cuando estén hechas las filas 1 a 9 y se haya revisado todo lo que cambia desde la 0.5.0.
-4. **El PO la usa** en un análisis de verdad. Si sale algo que no sea un detalle, se arregla y hay `rc.2`.
-5. **`v1.0.0`:** lo mismo que la última candidata, con otro número y sus notas. La publica el PO.
+2. **`v0.5.1`:** los arreglos de seguridad de #240, sin esperar a la candidata. Pedida por el PO el 2026-12-30.
+3. **Sin funciones nuevas** desde ahí hasta la 1.0.0: solo arreglos, pruebas y documentación.
+4. **`v1.0.0-rc.1`,** cuando estén hechas las filas 1 a 9 y se haya revisado todo lo que cambia desde la 0.5.0.
+5. **El PO la usa una semana,** con un análisis de verdad. Si sale algo que no sea un detalle, se arregla y hay `rc.2`.
+6. **`v1.0.0`:** lo mismo que la última candidata, con otro número y sus notas. La publica el PO.
 
 ## Qué hace falta del PO
 
@@ -86,3 +87,5 @@ Son funciones nuevas, para la 1.1.0 en adelante. El PO puede adelantar cualquier
 
 | Fecha | Issue | Estado | Nota |
 |---|---|---|---|
+| 2026-12-30 | #239 | Hecha | Lo que guardó cada versión se abre en la CI |
+| 2026-12-30 | #240 | Hecha | Auditoría de la app y del motor. Sus arreglos salen en la `v0.5.1` |

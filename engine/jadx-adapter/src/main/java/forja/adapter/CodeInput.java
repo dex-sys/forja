@@ -33,12 +33,13 @@ import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -70,9 +71,6 @@ final class CodeInput implements JadxPlugin {
 
     /** Up to this size an entry is read whole to look at it. */
     private static final int SMALL = 32_768;
-
-    /** The code that Android runs; any other DEX is only a file to it. */
-    private static final Pattern MAIN = Pattern.compile("classes\\d*\\.dex");
 
     private final long limit;
     private final List<File> inputs;
@@ -168,6 +166,9 @@ final class CodeInput implements JadxPlugin {
         private final List<JavaClassReader> classes = new ArrayList<>();
         private boolean classLeft;
 
+        /** The DEX files that Android runs; any other is only a file to it. */
+        private Set<String> own = Set.of();
+
         Reading(ZipReader zips, Path temp) {
             this.zips = zips;
             this.temp = temp;
@@ -213,7 +214,13 @@ final class CodeInput implements JadxPlugin {
 
         private void zip(File file, String name, int depth) throws IOException {
             try (var zip = zips.open(file)) {
-                for (IZipEntry entry : zip.getEntries()) {
+                var entries = new ArrayList<>(zip.getEntries());
+                if (depth == 0) {
+                    own = ownOf(entries);
+                    // First, wherever they are: the rest is what has to do without room.
+                    entries.sort(Comparator.comparing(e -> !own.contains(e.getName())));
+                }
+                for (IZipEntry entry : entries) {
                     if (entry.isDirectory()) continue;
                     try {
                         entry(entry, name, depth);
@@ -226,6 +233,19 @@ final class CodeInput implements JadxPlugin {
                     }
                 }
             }
+        }
+
+        /** As Android: `classes.dex`, `classes2.dex` and so on, until one is missing. */
+        private static Set<String> ownOf(List<IZipEntry> entries) {
+            var names = new HashSet<String>();
+            for (IZipEntry entry : entries) names.add(entry.getName());
+            var found = new HashSet<String>();
+            String next = "classes.dex";
+            while (names.contains(next)) {
+                found.add(next);
+                next = "classes" + (found.size() + 1) + ".dex";
+            }
+            return found;
         }
 
         private void entry(IZipEntry entry, String parent, int depth) throws IOException {
@@ -295,7 +315,7 @@ final class CodeInput implements JadxPlugin {
         }
 
         private void noRoom(String name) {
-            if (MAIN.matcher(name).matches()) tooMuch = true;
+            if (own.contains(name)) tooMuch = true;
             else leaveOut(name, NO_ROOM);
         }
 
@@ -383,6 +403,7 @@ final class CodeInput implements JadxPlugin {
             if (starts(start, 0xca, 0xfe, 0xba, 0xbe)) return CLASS;
             if (starts(start, 'P', 'K', 3, 4)) return ZIP;
             if (name.endsWith(".dex")) return DEX;
+            if (name.endsWith(".class")) return CLASS;
             return CommonFileUtils.isZipFileExt(name) ? ZIP : OTHER;
         }
 

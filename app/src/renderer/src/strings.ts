@@ -400,8 +400,8 @@ export const strings = {
     /** Some of the APK's code is not here (#240): the analyst has to know. */
     leftOut: (count: number, names: readonly string[]) =>
       (count === 1
-        ? `${names.join(', ')} could not be read, and its code is not shown.`
-        : `${String(count)} DEX files could not be read, and their code is not shown: ` +
+        ? `${names.join(', ')} could not be read, and any code in it is not shown.`
+        : `${String(count)} files could not be read, and any code in them is not shown: ` +
           `${names.join(', ')}${count > names.length ? '…' : '.'}`) +
       ' It may be damaged, encrypted, too large or made to hide code.',
   },

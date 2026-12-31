@@ -118,6 +118,8 @@ describe('what is known of an APK', () => {
   it('takes the usual names of a first screen', () => {
     const manifest = '  A: android:targetActivity(0x01010202)="com.example.Año$In_1" (Raw: "com.example.Año$In_1")';
     expect(readLook(BADGING, manifest).named).toBe(true);
+    const link = '  A: android:value(0x01010024)="myapp://open?targetActivity=Home" (Raw: "myapp://open?targetActivity=Home")';
+    expect(readLook(BADGING, `${manifest}\n${link}`).named).toBe(true);
   });
 
   it('is not held by a name of a million line breaks', () => {
@@ -138,6 +140,18 @@ describe('what is known of an APK', () => {
     if (version === '' || version === '2.9.1') {
       expect((await setUp({ apktool: version || 'who knows' }).look())?.problem).toEqual({ why: 'apktool', detail: version });
     }
+  });
+
+  it('looks at the apktool again when it starts: it may be another', async () => {
+    const first = join(dir, 'first');
+    const t = setUp({ first });
+    await t.files.take('arm64-v8a', t.gadget, '17.31.1', new AbortController().signal);
+    expect((await t.look())?.problem).toBeNull();
+    mkdirSync(first);
+    writeFileSync(join(first, 'apktool'), '#!/bin/sh\necho 2.9.1\n', { mode: 0o755 });
+    await t.patcher.start(START, t.to);
+    expect(t.patcher.state.work).toMatchObject({ state: 'failed', why: 'apktool', detail: '2.9.1' });
+    expect(existsSync(t.to)).toBe(false);
   });
 
   it('says why it cannot be patched, before starting', async () => {

@@ -567,6 +567,34 @@ describe.skipIf(!real)('the bridge, with Frida', () => {
     }
   }, 60_000);
 
+  it('makes room when the app that filled its memory is left before it is noticed', async () => {
+    // Any memory is too much for this one.
+    const own = new FridaBridge(() => ({
+      command: real?.command ?? '',
+      args: [LOCAL, ...(real?.args ?? [])],
+      env: { ...process.env, FORJA_TEST_MAX_MEMORY: '1' },
+    }));
+    const ends: FridaEvent[] = [];
+    const states: string[] = [];
+    own.onEvent((event) => {
+      if (event.kind === 'detached') ends.push(event);
+    });
+    own.onStatus((status) => states.push(status.state));
+    try {
+      await own.start();
+      states.length = 0;
+      const left = own.newSession();
+      await own.attach(left, local, target.pid ?? 0);
+      await own.detach(left).catch(() => undefined);
+      await expect.poll(() => states, { timeout: 10_000 }).toContain('ready');
+      expect(states[0]).toBe('stopped');
+      expect(ends).toEqual([]);
+      expect(target.exitCode).toBeNull();
+    } finally {
+      await own.stop();
+    }
+  }, 30_000);
+
   it('does not take the place of an error from what the app says in it', async () => {
     await load(`Java.available;\n\n  setTimeout(() => { throw new Error('(/mine.js:7:7)\\n    at x (/mine.js:9:9)'); }, 0);`);
     await until(() => messages().some((m) => m.kind === 'error'));

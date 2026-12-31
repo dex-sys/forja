@@ -143,7 +143,7 @@ export class FridaBridge {
     return this.start();
   }
 
-  /** After a flood: Frida goes on taking in what was said, and the next app would pay for it. */
+  /** Its memory is full: Frida goes on taking in what was said, and the next app would pay for it. */
   #renew(run: Run): void {
     if (run !== this.#run || run.exitStatus) return;
     const stopped = this.stop();
@@ -434,9 +434,8 @@ export class FridaBridge {
       const said = JSON.parse(line) as Readonly<Record<string, unknown>> | null;
       if (typeof said !== 'object' || said === null) throw new Error('not an object');
       if ('event' in said) {
-        const event = parseEvent(said.event, said.params);
-        this.#emit(event);
-        if (event.kind === 'detached' && event.reason === 'flooded') this.#renew(run);
+        if (said.event === 'full') this.#renew(run);
+        else this.#emit(parseEvent(said.event, said.params));
         return;
       }
       const pending = typeof said.id === 'number' ? run.pending.get(said.id) : undefined;

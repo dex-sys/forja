@@ -6,9 +6,9 @@
 pensado para leer y navegar cómodamente y para usarse con el teclado.** 100 % local y sin
 telemetría.
 
-> **Estado:** sexta versión, [v0.5.0](https://github.com/dex-sys/forja/releases/tag/v0.5.0), con Frida dentro: además de leer y navegar
+> **Estado:** séptima versión, [v0.5.1](https://github.com/dex-sys/forja/releases/tag/v0.5.1), de seguridad: además de leer y navegar
 > el código, rastrear un dato y ver grafos de flujo y de llamadas, se renombra, se importan los nombres y comentarios de
-> jadx-gui y hay ajustes, resumen del APK y paleta de comandos. Es una versión intermedia antes de la 1.0.0. La imagen de
+> jadx-gui, hay ajustes, resumen del APK y paleta de comandos, y se usa Frida sin salir de ella. Es una versión intermedia antes de la 1.0.0. La imagen de
 > arriba es la **maqueta aprobada** del design system, no una captura.
 
 ## Qué es
@@ -52,10 +52,10 @@ actualizas la distribución desde una versión anterior, se crea al llegar el Ap
 # Integridad: el fichero es el publicado…
 sha256sum --ignore-missing -c SHA256SUMS
 # …y lo compiló el workflow de release de este repositorio, a partir de su código.
-gh attestation verify Forja-0.5.0-x86_64.AppImage --repo dex-sys/forja
+gh attestation verify Forja-0.5.1-x86_64.AppImage --repo dex-sys/forja
 
-chmod +x Forja-0.5.0-x86_64.AppImage
-./Forja-0.5.0-x86_64.AppImage              # o, con un fichero: ./Forja-…AppImage app.apk
+chmod +x Forja-0.5.1-x86_64.AppImage
+./Forja-0.5.1-x86_64.AppImage              # o, con un fichero: ./Forja-…AppImage app.apk
 ```
 
 `gh attestation` necesita GitHub CLI 2.49 o posterior, y Debian 13 trae la 2.46: instala la del
