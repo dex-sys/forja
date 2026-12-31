@@ -5,6 +5,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Añadido
+- **[Guía](docs/guia.md)** (#243): instalar Forja, un primer análisis con un APK libre, Frida y los límites conocidos.
+
 ### Corregido
 - **Cambiar a la pestaña de una clase muy larga ya no para la ventana cada vez** (#124), y el árbol responde antes al quitar el
   filtro (#241).

@@ -52,6 +52,15 @@ FORJA_BENCH_DIR=<carpeta de los APK> npm run bench              # o: npm run ben
 - El APK se copia al directorio temporal: si `/tmp` está en memoria, pon `TMPDIR` en disco (ruta
   corta). Element necesita 5 GB libres; si no los hay, se salta.
 
+## Las capturas de la guía (S7-05)
+
+`e2e/guide/` hace los pasos de [`docs/guia.md`](../docs/guia.md) y saca sus capturas en `docs/img/`. Si un paso deja de funcionar,
+falla. Conviene pasarla antes de cada versión, con el APK que la guía enlaza:
+
+```sh
+FORJA_GUIDE_APK=<binaryeye_184.apk> npm run guide
+```
+
 ## El puente con Frida (S5-02)
 
 `bridge/forja-frida.py` corre con el Python en el que el usuario tiene Frida

@@ -1,0 +1,180 @@
+# Guía de Forja
+
+Para instalar Forja, hacer un primer análisis y usarla con Frida. La interfaz está en inglés, así que los nombres de botones
+y menús van como salen en pantalla.
+
+- [Instalar](#instalar)
+- [Tu primer análisis](#tu-primer-análisis)
+- [Usar Frida](#usar-frida)
+- [Cuándo sale Forja a la red](#cuándo-sale-forja-a-la-red)
+- [Límites conocidos](#límites-conocidos)
+
+## Instalar
+
+Hace falta un Linux x86_64. No hace falta Java: Forja lleva el suyo. Descarga el paquete y `SHA256SUMS` de la
+[última versión](https://github.com/dex-sys/forja/releases/latest).
+
+**En Debian 13 o Ubuntu 24.04 y posteriores, usa el `.deb`:**
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+sudo apt install ./forja_*_amd64.deb
+forja
+```
+
+Para actualizar, instala el `.deb` nuevo del mismo modo. Para quitarla, `sudo apt remove forja`; tus proyectos no se tocan.
+
+**En otras distribuciones, el AppImage:**
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+chmod +x Forja-*-x86_64.AppImage
+./Forja-*-x86_64.AppImage
+```
+
+**Si no arranca:**
+
+| Qué dice | Qué hacer |
+|---|---|
+| `AppImages require FUSE to run` | `sudo apt install libfuse2t64`, o ejecútalo con `--appimage-extract-and-run` |
+| `Forja needs the Chromium sandbox` | En Ubuntu, usa el `.deb`, que trae el permiso que falta. [Más detalles](../README.md#appimage) |
+
+El [README](../README.md#descargar-y-ejecutar) explica también cómo comprobar que el paquete salió de este repositorio.
+
+## Tu primer análisis
+
+El ejemplo es [Binary Eye](https://f-droid.org/packages/de.markusfisch.android.binaryeye/), un lector de códigos QR libre. La
+pregunta: **¿manda a algún sitio lo que escaneas?** Su código está ofuscado, como el de casi cualquier app.
+
+Los nombres de clases de esta guía son los de la
+[versión 184](https://f-droid.org/repo/de.markusfisch.android.binaryeye_184.apk); en otra serán distintos.
+
+Si te pierdes: `F1` enseña todos los atajos y `Ctrl+Shift+P`, todas las acciones. Todo está también en los menús.
+
+### 1. Abrir
+
+`Ctrl+O` y elige el APK, o arrástralo a la ventana. A la izquierda queda el árbol de paquetes y ficheros. El menú **View** lleva
+al resumen del APK: permisos, firma y componentes.
+
+### 2. Buscar
+
+Una app que usa la red suele llamar a `openConnection`. Pulsa `Ctrl+Shift+F`, escríbelo y pulsa `Enter`. La primera búsqueda
+tarda unos segundos, porque hay que decompilarlo todo.
+
+![Búsqueda de openConnection: cuatro resultados, todos en la clase u81](img/buscar.png)
+
+Todo está en una clase, `u81`. Baja con `↓` hasta `new URL(str).openConnection()` y pulsa `Enter`.
+
+### 3. Rastrear un dato
+
+¿De dónde viene esa dirección? Pon el cursor en el `str` de la línea y pulsa `Ctrl+Shift+T`. Forja dibuja por qué funciones
+pasa el valor. Elige **Comes from** y quita **Possible paths** para quedarte con lo seguro.
+
+![Rastreo de str hacia atrás: la función f de u81 recibe el valor desde t81](img/rastreo.png)
+
+Con las flechas se va de una función a otra, y `Enter` abre su código. La dirección llega desde `t81`, que se crea en el método
+`h` de `u81`. Ahí se lee que, si nadie da una dirección, se usa `sf.b.H`: un campo de los ajustes.
+
+### 4. Renombrar y anotar
+
+Vuelve a `u81` con `Alt+←`. Ya sabes qué hace `f`, así que ponle nombre: cursor encima, `N`, `openUrl` y `Enter`. Cambia en todo
+el proyecto. Con `;` dejas una nota en la línea.
+
+![El método ya se llama openUrl, y la caja de la nota está abierta](img/nota.png)
+
+`Ctrl+Z` deshace nombres, notas y marcadores.
+
+### 5. Ver quién lo usa
+
+Cursor en `h` y `Shift+F12`: sus usos. Uno está en `dk`, justo después de escanear.
+
+![Usos de h: la llamada en dk va dentro de una condición sobre los ajustes G y H](img/principal.png)
+
+Solo se llama si `k01Var.G` está activo y `k01Var.H` no está vacío. `F12` sobre `H` lleva a su clase, donde se ve cómo se llaman esos
+ajustes: `send_scan_active` y `send_scan_url`.
+
+**Respuesta:** por este camino, Binary Eye solo manda lo escaneado si activas esa opción y escribes una dirección. Añade también un
+`deviceId`, que sale de otro ajuste.
+
+### 6. Guardar
+
+`Ctrl+S` guarda un fichero `.forja.json` con tus nombres, notas, marcadores y pestañas. No lleva el APK dentro: guárdalos juntos.
+Se abre como un APK.
+
+### Para seguir
+
+| Atajo | Qué hace |
+|---|---|
+| `Ctrl+N` | Ir a una clase o un símbolo por su nombre |
+| `F12` | Ir a la definición |
+| `Alt+←` y `Alt+→` | Atrás y adelante |
+| `Ctrl+Shift+S` | Cambiar entre Java y smali |
+| `Espacio` | Grafo de flujo del método |
+| `Ctrl+Shift+G` | Grafo de quién llama a quién |
+| `Ctrl+Shift+L` | Tabla de textos de la app |
+| `Ctrl+Shift+H` | Copiar el método como hook de Frida |
+
+## Usar Frida
+
+Forja no trae Frida: usa la de tu equipo. **Hazlo solo con apps que puedas analizar, y en un móvil de pruebas.** Un script puede
+cambiar o borrar datos de la app.
+
+En el equipo:
+
+```sh
+sudo apt install adb pipx
+pipx install frida-tools      # la versión 17 o posterior
+```
+
+En el móvil, activa la depuración por USB. Luego abre **View → Frida**: el panel dice qué falta y cómo arreglarlo.
+
+| Tienes | Qué hace Forja | Qué necesitas además |
+|---|---|---|
+| Un emulador con root | **Start frida-server** lo copia, lo arranca y lo para al terminar | Una imagen sin Google Play: las que lo llevan no dan root |
+| Un móvil con root | Lo mismo; el móvil te pedirá permiso | Permitir root a «Shell» en la app que lo gestiona |
+| Un móvil sin root | **Patch the APK…** mete Frida en una copia de la app, la instala y la abre | Las herramientas de abajo |
+
+### Sin root
+
+```sh
+pipx install objection
+sudo apt install aapt apktool apksigner zipalign
+```
+
+El `apktool` de Debian 13 y de Ubuntu 24.04 vale. En otras hace falta el [2.9.2 o posterior](https://apktool.org/docs/install),
+salvo el 3.0.0 y el 3.0.1. Los demás tienen un fallo de seguridad, y Forja se niega a usarlos.
+
+- La copia va firmada con otra clave, así que Android no la instala sobre la original. Hay que desinstalar esa antes, **y se
+  pierden sus datos.** Forja pregunta siempre.
+- Una app que comprueba su propia firma puede no arrancar.
+- No sirve todavía con apps repartidas en varios APK, como muchas de Google Play. Leerlas sí se puede.
+
+### Un script
+
+1. En el panel, elige la app y pulsa **Open** o **Attach**.
+2. En el código, con el cursor en un método, abre el menú con `Shift+F10` y añade su hook a un script.
+3. En la pestaña Frida, `Ctrl+Enter` carga el script, y lo recarga cada vez que lo cambias.
+
+Debajo están la consola, con lo que dice la app, y una terminal para probar JavaScript dentro de ella. Los scripts se guardan con el
+proyecto. **Si te pasan un proyecto con scripts, léelos antes:** Forja no los carga sin tu permiso.
+
+## Cuándo sale Forja a la red
+
+Nunca por su cuenta: no hay telemetría, ni avisos de versión nueva, ni se envía nada de lo que analizas. Solo sale en un caso, y
+porque pulsas un botón que lo dice: descargar `frida-server` o el gadget de Frida desde github.com. También puedes elegir un fichero
+que ya tengas.
+
+`adb`, Frida y `objection` son programas aparte. Forja los usa solo con el panel de Frida abierto.
+
+## Límites conocidos
+
+- **El Java es una reconstrucción.** Lo hace jadx, y a veces se equivoca o no puede. Si algo no cuadra, mira el smali.
+- **El rastreo no lo ve todo.** Se para en la reflexión y en las llamadas con demasiadas respuestas posibles, y lo dice. Que no salga
+  un camino no demuestra que no exista.
+- **Muy grandes, algo más lentas.** En una app de 30.000 clases, la primera búsqueda en el código tarda unos minutos; las
+  siguientes, segundos. Las medidas, en [rendimiento](rendimiento.md).
+- **Solo Linux x86_64.** Se prueba en Debian 13.
+- **Las apps repartidas en varios APK** se leen (`.apks`, `.apkm`, `.xapk`), pero no se parchean ni se instalan desde Forja.
+- **Las pestañas de grafos** no se guardan con el proyecto.
+
+¿Algo falla? [Cuéntalo](https://github.com/dex-sys/forja/issues/new/choose). Si es de seguridad, [en privado](../SECURITY.md).

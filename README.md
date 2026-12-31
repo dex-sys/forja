@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/design-system/screens/workbench.png" alt="Maqueta de la vista principal de Forja: árbol de clases, código Java decompilado y panel de usos" width="860"></p>
+<p align="center"><img src="docs/img/principal.png" alt="Forja con un APK abierto: árbol de clases, código Java decompilado y panel de usos" width="860"></p>
 
 # Forja
 
@@ -8,8 +8,9 @@ telemetría.
 
 > **Estado:** séptima versión, [v0.5.1](https://github.com/dex-sys/forja/releases/tag/v0.5.1), de seguridad: además de leer y navegar
 > el código, rastrear un dato y ver grafos de flujo y de llamadas, se renombra, se importan los nombres y comentarios de
-> jadx-gui, hay ajustes, resumen del APK y paleta de comandos, y se usa Frida sin salir de ella. Es una versión intermedia antes de la 1.0.0. La imagen de
-> arriba es la **maqueta aprobada** del design system, no una captura.
+> jadx-gui, hay ajustes, resumen del APK y paleta de comandos, y se usa Frida sin salir de ella. Es una versión intermedia antes de la 1.0.0.
+>
+> **¿Empiezas ahora?** La [guía](docs/guia.md) va de la instalación a un primer análisis, y explica cómo usar Frida.
 
 ## Qué es
 
@@ -90,6 +91,7 @@ Toda la documentación del proyecto está en español, en [`docs/`](docs/README.
 
 | | |
 |---|---|
+| [**Guía**](docs/guia.md) | Instalar, primer análisis, Frida y límites conocidos |
 | [Visión](docs/00-vision.md) | Problema, principios y criterios de éxito |
 | [Requisitos](docs/01-requisitos.md) | RF y RNF numerados |
 | [Arquitectura](docs/02-arquitectura.md) y [ADRs](docs/adr/) | Puente JSON-RPC por stdio, React + CodeMirror 6, JRE con jlink |
