@@ -179,6 +179,8 @@ que ya tengas.
   un camino no demuestra que no exista.
 - **Muy grandes, algo más lentas.** En una app de 30.000 clases, la primera búsqueda en el código tarda unos minutos; las
   siguientes, segundos. Las medidas, en [rendimiento](rendimiento.md).
+- **Pausas muy cortas.** Al abrir un paquete grande, filtrar el árbol o quitar el filtro, la ventana puede pararse menos de una décima
+  de segundo. Y un APK pequeño o mediano tarda en abrirse algo más que con jadx solo: unos 0,4 o 0,65 s.
 - **Solo Linux x86_64.** Se prueba en Debian 13.
 - **Las apps repartidas en varios APK** se leen (`.apks`, `.apkm`, `.xapk`), pero no se parchean ni se instalan desde Forja.
 - **Las pestañas de grafos** no se guardan con el proyecto.

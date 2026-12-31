@@ -19,6 +19,9 @@ justo después de pintar una clase, así que **las pausas al abrir clases pueden
 | RNF-01 · Pausa al ir a la pestaña de una clase muy larga (2026-12-31) | 50 ms | sin medir | **54 ms, no cumple** | sin medir |
 | RNF-07 · Memoria de la ventana (2026-12-28) | 500 MB | 411 MB | 399 MB | 409 MB |
 
+**Lo que no cumple es un límite conocido de la 1.0.0.** El PO lo aceptó el 2026-12-31 (#241): son pausas de menos de una décima de
+segundo, y 0,4 y 0,65 s de más al abrir. Los requisitos no cambian: siguen siendo la meta.
+
 - **Element, 100 clases seguidas:** la peor pausa fue de 351 ms. Incluye escribir en el filtro para encontrar cada clase,
   y no se ha separado qué parte es de cada cosa.
 - **Binary Eye abre en 3,5 s** frente a 3,1 s de jadx solo: son 0,4 s fijos que en un APK pequeño pesan más.
@@ -105,7 +108,7 @@ sigue dentro (+8 %; daba −1 % el 2026-12-24, sin medirlo el mismo día no se s
 
 - **El árbol aún pasa de 50 ms,** sobre todo al quitar el filtro. Bajar más pediría un árbol propio en vez del de
   React Aria, que en cada cambio copia todas las filas abiertas.
-- **RNF-01 y RNF-02** en las filas de arriba que dicen «no cumple».
+- **RNF-01 y RNF-02** en las filas de arriba que dicen «no cumple», aceptadas como límite conocido (#241).
 
 ## Cómo repetirlo
 
