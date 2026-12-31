@@ -222,7 +222,8 @@ export class LiveSession {
     const { bridge, uidAt } = this.#deps;
     let said = false;
     for (let first = true; ; first = false) {
-      const looked = (run.looked = { ended: false });
+      const looked: { ended: boolean } = { ended: false };
+      run.looked = looked;
       const pid = await bridge.catch(run.number, run.device, run.app, first ? close : null, run.given.signal);
       const theirs = await uidAt(run.device, pid).catch(() => null);
       if (!this.#is(run) || (theirs === uid && !looked.ended)) {

@@ -5,14 +5,19 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [1.0.0-rc.2] - 2026-12-31
+
+Segunda candidata a la 1.0.0, con lo que salió al usar la primera en un análisis de verdad. Lo que se guardó con las versiones
+anteriores se abre en esta.
+
 ### Añadido
 - **Un proyecto es ahora un solo fichero comprimido, `nombre.forja`** (#264), con los scripts dentro. Ya no hay ni `.forja.json` ni
   carpeta al lado. Los de antes se abren igual, y Forja pregunta si los convierte y qué hace con lo viejo. Los scripts se siguen
   editando en otro programa: el botón de la carpeta, sobre cada script, enseña dónde están
   ([ADR-0011](docs/adr/0011-proyecto-en-un-fichero.md)).
 - **Frida entra también en los otros procesos de una app** (#260), donde un hook se quedaba callado sin decir por qué:
-  - Con `frida-server` salen en la lista de apps. **Wait for it** espera a que el proceso nazca y entra antes de que haga nada;
-    **Close and wait** cierra antes el que ya está en marcha.
+  - Con `frida-server` salen en la lista de apps. **Wait for it** espera a que el proceso nazca y entra antes de que haga
+    nada, solo si es de la app; **Close and wait** cierra antes el que ya está en marcha.
   - Al parchear un APK, **Keep the app in one process** lo junta todo donde está el gadget. Sale solo si hace falta, y encendido.
   - El hook que genera Forja dice si su clase corre en otro proceso, y que no dirá nada hasta que la app llame al método.
 - **Al parchear un APK se ve cuánto lleva** (#262): una barra que avanza con lo que ya está hecho, y el tiempo que ha pasado.
@@ -21,7 +26,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ### Cambiado
 - **El README empieza por lo que hace Forja,** con capturas. Los detalles de instalación pasan a la [guía](docs/guia.md#instalar).
-- **La salida de una sesión de Frida se guarda donde digas** (#264), y no con el proyecto: puede llevar contraseñas.
+- **La salida de una sesión de Frida se guarda donde digas** (#264), y no con el proyecto: puede llevar contraseñas. El
+  fichero solo lo puede leer tu usuario.
 
 ### Corregido
 - **Forja ya no toma otro proceso de una app por la app** (#260). Frida da a veces ese, y los hooks iban al que no era.

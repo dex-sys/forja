@@ -93,3 +93,5 @@ Son funciones nuevas, para la 1.1.0 en adelante. El PO puede adelantar cualquier
 | 2026-12-31 | #241 | Hecha | RNF-01 y RNF-02 no se alcanzan del todo. El PO lo acepta como límite conocido: [rendimiento](../rendimiento.md) |
 | 2026-12-31 | #243 | Hecha | [Guía](../guia.md). Un guion repite sus pasos y saca las capturas |
 | 2026-12-31 | #242 | Hecha | Escalado, arrastrar un APK, Orca, instalar y tirar del cable de un móvil. Sale un fallo crítico, arreglado: sin tarjeta gráfica, en Wayland no había ventana |
+| 2026-12-31 | #244 | En curso | `v1.0.0-rc.1` publicada como preliminar. El PO la usa en un análisis de verdad |
+| 2026-12-31 | #260, #262, #263, #264 | Hechas | Lo que pidió el PO al usarla: los otros procesos de una app, barras de progreso y el proyecto en un solo fichero. Van en la `v1.0.0-rc.2` |
