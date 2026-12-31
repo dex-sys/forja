@@ -6,6 +6,7 @@ import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { OddName } from '../ui/OddName';
+import { Progress } from '../ui/Progress';
 import { Switch } from '../ui/Switch';
 import { installsOf, problemText, stepText } from './patch-view';
 import styles from './PatchDialog.module.css';
@@ -179,6 +180,11 @@ export function PatchDialog({ arch, onClose, onInstall }: PatchDialogProps) {
             )}
             <Said work={work} looking={plan === null} />
           </div>
+          {busy && work.whole !== null && (
+            <div className={cx(styles.progress)}>
+              <Progress label={work.step === 'download' ? s.downloaded : s.progress} value={work.whole} since={work.since} />
+            </div>
+          )}
           <div className={cx(styles.foot)}>
             {work.state === 'done' && (
               <Button onPress={() => void window.forja.patch.act({ do: 'show' })}>{s.show}</Button>

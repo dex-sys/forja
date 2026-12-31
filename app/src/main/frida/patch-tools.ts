@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { chmodSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { find } from './locate';
+import { APKTOOL_SAYS } from './patch-progress';
 
 export const TOOLS = ['aapt', 'apktool', 'zipalign', 'apksigner'] as const;
 type Tool = (typeof TOOLS)[number];
@@ -102,11 +103,13 @@ export function shims(
   const as = `export HOME=${quoted(home)}`;
   // Java says on the way of the errors that it has been told so, and `objection` takes all that comes
   // by there for a failure.
-  const quiet = (run: string) =>
+  const quiet = (run: string, out = '&1') =>
     `export JAVA_TOOL_OPTIONS=${quoted(java)}\n` +
-    `{ said=$( { ${run} 1>&3; } 2>&1 ); code=$?; } 3>&1\n` +
+    `{ said=$( { ${run} 1>&3; } 2>&1 ); code=$?; } 3>${out}\n` +
     `[ -z "$said" ] || printf '%s\\n' "$said" | while IFS= read -r line; do\n` +
     `  case "$line" in 'Picked up JAVA_TOOL_OPTIONS'*) ;; *) printf '%s\\n' "$line" >&2 ;; esac\ndone\nexit $code`;
+  // What `apktool` says as it works goes where it can be read at once: `objection` keeps it for itself.
+  const says = quoted(join(folder, APKTOOL_SAYS));
   for (const name of TOOLS) {
     const path = quoted(tools[name] ?? name);
     if (name === 'apksigner') put(name, `${as}\n${quiet(`${path} "$@"`)}`);
@@ -121,7 +124,7 @@ export function shims(
       put(
         name,
         `${as}\n${merged}case "$1" in\n  empty-framework-dir) exit 0 ;;\n  decode|build) command=$1; shift; ` +
-          `set -- "$command" --frame-path ${quoted(frames)} "$@" ;;\nesac\n${quiet(`${path} "$@"`)}`,
+          `set -- "$command" --frame-path ${quoted(frames)} "$@"\n    ${quiet(`${path} "$@"`, `>${says}`)} ;;\nesac\n${quiet(`${path} "$@"`)}`,
       );
     }
   }

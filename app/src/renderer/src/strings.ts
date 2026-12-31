@@ -1365,6 +1365,8 @@ export const strings = {
         sign: 'Signing it…',
         check: 'Checking that the gadget is in it…',
       },
+      progress: 'How far the patch is',
+      downloaded: 'How much of the gadget is here',
       done: 'Patched, and checked: it has the gadget, and its signature is valid.',
       next: 'Next, install it in the device and open it.',
       install: 'Install…',

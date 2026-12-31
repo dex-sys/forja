@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { ProjectState } from '@shared/project';
 import { OpenPhase, type OpenPhaseCode } from '@shared/protocol';
 import { formatElapsed } from '../format';
@@ -10,25 +10,12 @@ import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { Shortcut } from '../ui/Kbd';
 import { Mark } from '../ui/Mark';
+import { useElapsed } from '../ui/useElapsed';
 import styles from './Opening.module.css';
 
 const PHASES: readonly OpenPhaseCode[] = [OpenPhase.reading, OpenPhase.loading, OpenPhase.indexing];
 
 type Opening = Extract<ProjectState, { kind: 'opening' }>;
-
-/** Seconds since `since`, ticking once a second (text only: nothing here animates, §2.5). */
-export function useElapsed(since: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, []);
-  return now - since;
-}
 
 /**
  * While a file opens: which phase the engine is in, how long it has taken, and a way out (the

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // In place of objection: it does with app.apk what $FORJA_FAKE_PATCH, a JSON file, says in `does`.
 //   good: a ZIP with the gadget and its configuration    lies: says so, and it has none
-//   slow: starts another program, and neither ends        fails: ends with an error
+//   slow: takes it apart, and then does not end            fails: ends with an error
 const { spawnSync } = require('node:child_process');
 const { existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
@@ -52,7 +52,10 @@ if (does === 'fails') {
   console.log('\u001b[31mException: Unable to determine launchable activity\u001b[0m');
   process.exit(1);
 }
-if (does === 'slow') spawnSync('sleep', ['300']);
+if (does === 'slow') {
+  spawnSync('apktool', ['decode', after('-s')]);
+  spawnSync('sleep', ['300']);
+}
 console.log('Rebuilding the APK with the frida-gadget loaded...');
 const gadget = readFileSync(join(kept, 'android', abi, 'libfrida-gadget.so'));
 const all = [
