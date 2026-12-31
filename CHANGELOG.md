@@ -16,6 +16,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 - **Deshacer o rehacer un renombrado que espera a una clase lenta se ve y se puede cancelar** (#210).
 - **Volver a un marcador o una nota que no llegó a verse va a su línea,** aunque un renombrado la haya movido (#212).
 - **Si Forja muere de golpe, su `adb` se cierra también** (#237).
+- **La ventana sale también en Wayland sin tarjeta gráfica** (#242), como en muchas máquinas virtuales: antes Forja arrancaba y
+  no se veía nada.
 
 ## [0.5.1] - 2026-12-30
 
