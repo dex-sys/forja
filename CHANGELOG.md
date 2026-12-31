@@ -5,6 +5,9 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Cambiado
+- **El README empieza por lo que hace Forja,** con capturas. Los detalles de instalación pasan a la [guía](docs/guia.md#instalar).
+
 ## [1.0.0-rc.1] - 2026-12-31
 
 Versión candidata a la 1.0.0, para probarla en un análisis de verdad. No trae funciones nuevas: la guía y arreglos. Lo que se

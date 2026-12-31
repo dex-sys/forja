@@ -1,115 +1,107 @@
+<h1 align="center">Forja</h1>
+
+<p align="center"><b>Analiza apps de Android sin soltar el teclado:</b><br>
+lee su código con <a href="https://github.com/skylot/jadx">jadx</a>, sigue un dato por él y compruébalo en la app abierta con Frida.</p>
+
+<p align="center">
+<a href="https://github.com/dex-sys/forja/releases/latest"><b>Descargar</b></a> ·
+<a href="docs/guia.md"><b>Guía</b></a> ·
+<a href="CHANGELOG.md">Novedades</a> ·
+<a href="SECURITY.md">Seguridad</a>
+</p>
+
 <p align="center"><img src="docs/img/principal.png" alt="Forja con un APK abierto: árbol de clases, código Java decompilado y panel de usos" width="860"></p>
 
-# Forja
+*Forja is a keyboard-first desktop app for Linux to read, trace and hook Android apps, built on jadx. The interface is in
+English; the documentation, in Spanish.*
 
-**Frontend de escritorio para el descompilador de Android [jadx](https://github.com/skylot/jadx),
-pensado para leer y navegar cómodamente y para usarse con el teclado.** 100 % local y sin
-telemetría.
+- **Local.** Sin telemetría ni cuentas. Solo sale a internet para bajar Frida, y si pulsas el botón que lo dice.
+- **Con teclado.** Todo tiene atajo o está en la paleta de comandos (`Ctrl+Shift+P`).
+- **Lista para usar.** Lleva su propio Java. Para Linux x86_64.
 
-> **Estado:** séptima versión, [v0.5.1](https://github.com/dex-sys/forja/releases/tag/v0.5.1), de seguridad: además de leer y navegar
-> el código, rastrear un dato y ver grafos de flujo y de llamadas, se renombra, se importan los nombres y comentarios de
-> jadx-gui, hay ajustes, resumen del APK y paleta de comandos, y se usa Frida sin salir de ella. La 1.0.0 está en pruebas: su candidata es la `v1.0.0-rc.1`.
->
-> **¿Empiezas ahora?** La [guía](docs/guia.md) va de la instalación a un primer análisis, y explica cómo usar Frida.
+> La 1.0.0 está en pruebas. La candidata está en [releases](https://github.com/dex-sys/forja/releases), como versión preliminar.
 
-## Qué es
+## Qué puedes hacer
 
-Forja usa `jadx-core` como motor (en un proceso JVM hijo) y le pone encima una interfaz
-Electron cuidada:
+### Leer una app
 
-- **Lector:** árbol de clases, Java decompilado con resaltado semántico, ir a definición,
-  usos (xrefs), búsqueda global, smali y recursos (AndroidManifest, strings).
-- **Workbench de ingeniería inversa:** renombrar con persistencia, proyectos, marcadores,
-  notas, "copiar como hook de Frida" y los scripts de Frida del proyecto, que se cargan y recargan en la app abierta, con una terminal para hablar con ella. En un emulador o con root, Forja arranca `frida-server` por ti; sin root, mete el gadget de Frida en una copia del APK con `objection`, la instala en el móvil con `adb` y la abre.
+Código Java con colores según lo que es cada nombre, y smali al lado. Ir a la definición, ver quién usa cada cosa y buscar en
+nombres, código y recursos. Un resumen enseña permisos, firma y componentes exportados. Abre
+APK, AAB, DEX, JAR y apps repartidas en varios APK, y lee los bundles Hermes de React Native.
 
-No reimplementa ningún descompilador: todo el análisis lo hace jadx.
+### Seguir un dato
+
+¿De dónde viene esta URL? ¿Adónde va esta contraseña? Forja dibuja por qué funciones pasa el valor, y separa lo seguro de lo
+posible. Hay además grafos de flujo de un método y de quién llama a quién.
+
+<p align="center"><img src="docs/img/rastreo.png" alt="Rastreo de una dirección web: las funciones por las que pasa hasta la conexión" width="760"></p>
+
+### Dejar tu trabajo escrito
+
+Renombra lo ofuscado, y cambia en todo el proyecto. Añade notas y marcadores. Todo se guarda en un proyecto, y se
+pueden traer los nombres y comentarios que ya tenías en jadx-gui.
+
+### Probarlo con Frida
+
+Convierte un método en un hook desde el código, cárgalo en la app y cámbialo sobre la marcha, con consola y terminal. En un
+emulador o un móvil con root, Forja arranca `frida-server`. Sin root, mete Frida en una copia del APK y la instala.
+
+<p align="center"><img src="docs/sprints/screens/sprint-6/s5-06-session.png" alt="Sesión de Frida: un script que acepta cualquier PIN, cargado en una app de prueba, y su consola" width="760"></p>
 
 ## Descargar y ejecutar
 
-Para Linux x86_64 (se prueba en Debian 13; el `.deb`, también en Ubuntu 24.04 y 26.04). Cada [release](https://github.com/dex-sys/forja/releases)
-publica un paquete `.deb`, el AppImage, `SHA256SUMS` y una atestación de procedencia de GitHub.
-No hace falta tener Java: los dos llevan el suyo. El `.deb` existe desde la 0.3.0.
+Baja el paquete y `SHA256SUMS` de la [última versión](https://github.com/dex-sys/forja/releases/latest).
 
-### Paquete .deb (Debian, Ubuntu)
+**Debian 13 o Ubuntu 24.04 y posteriores:**
 
 ```sh
-# Integridad y procedencia (con --ignore-missing basta con haber bajado este fichero)
 sha256sum --ignore-missing -c SHA256SUMS
-gh attestation verify forja_<versión>_amd64.deb --repo dex-sys/forja
-
-sudo apt install ./forja_<versión>_amd64.deb   # con ./ delante: apt instala también sus dependencias
-sudo apt remove forja                          # desinstalar
+sudo apt install ./forja_<versión>_amd64.deb
+forja                      # o: forja app.apk
 ```
 
-Forja aparece en el menú de aplicaciones y como orden `forja` (`forja app.apk`). Con clic derecho
-sobre un `.apk`, "Abrir con" ofrece Forja. La instalación no la hace predeterminada: eso se elige
-en el escritorio. En Ubuntu 23.10 y posteriores el paquete instala un perfil de AppArmor
-(`/etc/apparmor.d/io.github.dex-sys.forja`) que le permite usar el *sandbox* de Chromium. Si
-actualizas la distribución desde una versión anterior, se crea al llegar el AppArmor nuevo.
-
-### AppImage
+**Otras distribuciones:**
 
 ```sh
-# Integridad: el fichero es el publicado…
 sha256sum --ignore-missing -c SHA256SUMS
-# …y lo compiló el workflow de release de este repositorio, a partir de su código.
-gh attestation verify Forja-0.5.1-x86_64.AppImage --repo dex-sys/forja
-
-chmod +x Forja-0.5.1-x86_64.AppImage
-./Forja-0.5.1-x86_64.AppImage              # o, con un fichero: ./Forja-…AppImage app.apk
+chmod +x Forja-<versión>-x86_64.AppImage
+./Forja-<versión>-x86_64.AppImage
 ```
 
-`gh attestation` necesita GitHub CLI 2.49 o posterior, y Debian 13 trae la 2.46: instala la del
-[repositorio oficial de GitHub CLI](https://github.com/cli/cli/blob/trunk/docs/install_linux.md).
-Pide además haber iniciado sesión con cualquier cuenta de GitHub (`gh auth login`).
-`sha256sum` funciona con lo que trae el sistema.
+- **¿No arranca?** Casi siempre es FUSE o el *sandbox* de Chromium: [qué hacer](docs/guia.md#si-no-arranca).
+- **¿Quieres comprobar de dónde sale el paquete?** Cada uno lleva una
+  [atestación de procedencia](docs/guia.md#comprobar-de-dónde-sale-el-paquete).
 
-A partir de la 0.4.0, cada release adjunta también el código fuente del Java que incluye
-(`OpenJDK…-jdk-sources_….tar.gz`). Es el archivo de Eclipse Adoptium, sin tocar: está en
-`SHA256SUMS`, y no lleva la atestación porque no lo compilamos nosotros.
+Después, sigue el [primer análisis](docs/guia.md#tu-primer-análisis) de la guía con una app libre.
 
-Forja no se conecta a nada por su cuenta. Solo sale a internet para descargar `frida-server` o el gadget de Frida, desde la
-pestaña Frida y si pulsas el botón que lo dice. Antes de publicarse, cada release abre un APK en un Debian 13 sin
-Java y sin red, con el AppImage y con el `.deb` instalado, y la publicación se cancela si algo
-intenta conectarse ([`app/scripts/release`](app/scripts/release)).
+## Antes de fiarte
 
-**Si no arranca** (lo de FUSE es solo del AppImage, y el `.deb` ya trae su perfil de AppArmor):
-- *"AppImages require FUSE to run"*: instala `libfuse2t64`, o ejecútalo con
-  `--appimage-extract-and-run`.
-- *"Forja needs the Chromium sandbox"*: Forja enseña código de APKs que no son de fiar, así
-  que solo funciona dentro del *sandbox* de Chromium, y este necesita *user namespaces* sin
-  privilegios. Debian 13 los permite por defecto. Ubuntu 24.04 y posteriores los restringen
-  con AppArmor: el AppImage añade entonces `--no-sandbox` por su cuenta, y Forja se niega a
-  arrancar así. La solución es un perfil de AppArmor para Forja que permita `userns`, como el
-  que Ubuntu trae para otras apps Electron en `/etc/apparmor.d/`. Desactivar la restricción
-  para todo el sistema (`kernel.apparmor_restrict_unprivileged_userns=0`) también funciona,
-  pero debilita todo el sistema.
+- **El Java es una reconstrucción** de jadx, y a veces se equivoca. Si algo no cuadra, mira el smali.
+- **El rastreo no lo ve todo.** Que no salga un camino no demuestra que no exista.
+- **Usa Frida solo con apps que puedas analizar,** y en un móvil de pruebas.
+
+El resto, en los [límites conocidos](docs/guia.md#límites-conocidos). ¿Has encontrado un fallo de seguridad? Avisa
+[en privado](SECURITY.md).
 
 ## Documentación
 
-Toda la documentación del proyecto está en español, en [`docs/`](docs/README.md):
-
 | | |
 |---|---|
-| [**Guía**](docs/guia.md) | Instalar, primer análisis, Frida y límites conocidos |
-| [Visión](docs/00-vision.md) | Problema, principios y criterios de éxito |
-| [Requisitos](docs/01-requisitos.md) | RF y RNF numerados |
-| [Arquitectura](docs/02-arquitectura.md) y [ADRs](docs/adr/) | Puente JSON-RPC por stdio, React + CodeMirror 6, JRE con jlink |
-| [Backlog](docs/03-backlog.md) y [plan de sprints](docs/04-plan-sprints.md) | Historias, DoR, DoD y riesgos |
-| [Design system](docs/design-system/README.md) | Tokens, maquetas y estados |
+| [Guía](docs/guia.md) | Instalar, primer análisis y Frida |
+| [Compatibilidad](docs/compatibilidad.md) y [rendimiento](docs/rendimiento.md) | Qué se promete entre versiones, y tiempos medidos |
+| [Arquitectura](docs/02-arquitectura.md) y [decisiones](docs/adr/) | Cómo está hecha y por qué |
+| [Todo lo demás](docs/README.md) | Visión, requisitos, sprints y sistema de diseño |
 
-**¿Has encontrado un fallo de seguridad?** Avisa en privado: [SECURITY.md](SECURITY.md).
+## Desarrollo
 
-## Estructura
+Forja no decompila: eso lo hace `jadx-core`, en un proceso Java aparte con el que habla la ventana.
 
 ```
-/engine   Motor JVM sobre jadx-core (Gradle)          · Sprint 1
-/app      Aplicación Electron (React + CodeMirror 6)  · Sprint 1
+/engine   Motor JVM sobre jadx-core (Gradle)
+/app      Aplicación Electron (React + CodeMirror 6)
 /docs     Visión, requisitos, ADRs, design system, sprints
 /.github  Plantillas de issue y PR, workflows de CI
 ```
-
-## Desarrollo
 
 Requisitos: **JDK 25**, **Node 24 LTS** (versión en [`.nvmrc`](.nvmrc)) y `unzip`. Gradle no hace
 falta: el motor trae su wrapper.
@@ -133,7 +125,7 @@ verifica su checksum y lo descomprime con `unzip` (riesgo R-11).
 La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) ejecuta lo mismo en cada PR y en
 cada push a `main`.
 
-## Cómo se trabaja
+### Cómo se trabaja
 
 - `main` siempre se puede ejecutar. Hay una rama por historia (`feat/s1-09-class-tree`) y
   los cambios entran **solo por Pull Request**, con la checklist de la Definition of Done.

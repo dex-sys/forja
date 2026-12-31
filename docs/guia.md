@@ -32,14 +32,39 @@ chmod +x Forja-<versión>-x86_64.AppImage
 ./Forja-<versión>-x86_64.AppImage
 ```
 
-**Si no arranca:**
+El `.deb` pone Forja en el menú de aplicaciones y en el "Abrir con" de los `.apk`, sin hacerla predeterminada. En Ubuntu instala
+también un perfil de AppArmor (`/etc/apparmor.d/io.github.dex-sys.forja`), que le permite usar el *sandbox* de Chromium.
+
+### Si no arranca
 
 | Qué dice | Qué hacer |
 |---|---|
 | `AppImages require FUSE to run` | `sudo apt install libfuse2t64`, o ejecútalo con `--appimage-extract-and-run` |
-| `Forja needs the Chromium sandbox` | En Ubuntu, usa el `.deb`, que trae el permiso que falta. [Más detalles](../README.md#appimage) |
+| `Forja needs the Chromium sandbox` | En Ubuntu, usa el `.deb`, que trae el permiso que falta |
 
-El [README](../README.md#descargar-y-ejecutar) explica también cómo comprobar que el paquete salió de este repositorio.
+**Por qué hace falta el *sandbox*:** Forja enseña código de APK que no son de fiar, así que no arranca sin él. El *sandbox*
+necesita *user namespaces* sin privilegios. Debian 13 los permite; Ubuntu 24.04 y posteriores los restringen con AppArmor.
+
+Si en Ubuntu prefieres el AppImage, crea un perfil de AppArmor que le permita `userns`, como los que trae el sistema para otras
+apps en `/etc/apparmor.d/`. Quitar la restricción a todo el equipo (`kernel.apparmor_restrict_unprivileged_userns=0`) también
+funciona, pero lo deja menos protegido.
+
+### Comprobar de dónde sale el paquete
+
+`SHA256SUMS` dice que el fichero llegó entero. La atestación dice además que lo compiló GitHub con el código de este repositorio:
+
+```sh
+gh attestation verify forja_<versión>_amd64.deb --repo dex-sys/forja
+```
+
+Sirve igual para el AppImage. Hace falta GitHub CLI 2.49 o posterior, con la sesión iniciada (`gh auth login`). Debian 13 trae la
+2.46: instala la del [repositorio oficial](https://github.com/cli/cli/blob/trunk/docs/install_linux.md).
+
+Antes de publicarse, cada versión abre un APK en un Debian 13 sin Java y sin red, y la publicación se cancela si algo intenta
+conectarse ([`app/scripts/release`](../app/scripts/release)).
+
+Cada una adjunta también el código fuente del Java que incluye (`OpenJDK…-jdk-sources_….tar.gz`), de Eclipse Adoptium. No lleva
+atestación, porque no lo compilamos nosotros.
 
 ## Tu primer análisis
 
