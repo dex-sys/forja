@@ -29,6 +29,9 @@ describe('writeAtomic', () => {
     await chmod(at('a'), 0o640);
     await writeAtomic(at('a'), 'new', { newMode: 0o600 });
     expect(await mode('a')).toBe(0o640);
+    // Unless it is for nobody else.
+    await writeAtomic(at('a'), 'newer', { mode: 0o600 });
+    expect(await mode('a')).toBe(0o600);
   });
 
   it('writes what a link points to, even before it exists, and keeps the link', async () => {

@@ -81,7 +81,8 @@ class NotAFolder extends Error {}
 export const scriptReason = (e: unknown): string =>
   e instanceof NotAFolder ? e.message : writeReason(e);
 
-async function makeFolder(folder: string, modes: Modes): Promise<void> {
+/** Makes the folder of the scripts, if it is not there. */
+export async function makeFolder(folder: string, modes: Modes): Promise<void> {
   for (const path of [folder, scriptsIn(folder)]) {
     await fs.mkdir(path, { mode: modes.folder }).catch((e: unknown) => {
       if (codeOf(e) !== 'EEXIST') throw e;
@@ -206,6 +207,17 @@ export async function writeScript(
   return writeAtomic(path, text);
 }
 
+/** The scripts in `folder` that can be read and are none of `known`. */
+export async function otherScripts(folder: string, known: Iterable<string>): Promise<string[]> {
+  const names = new Set([...known].map(scriptKey));
+  const found: string[] = [];
+  for (const file of (await fs.readdir(scriptsIn(folder))).sort()) {
+    if (!isScriptFile(file) || names.has(scriptKey(file)) || 'problem' in (await readScript(folder, file))) continue;
+    found.push(file);
+  }
+  return found;
+}
+
 export async function removeScript(folder: string, file: string): Promise<void> {
   if (isScriptFile(file) && !(await folderProblem(folder))) {
     await fs.rm(join(scriptsIn(folder), file), { force: true });
@@ -304,7 +316,7 @@ const PROBLEMS: Record<Exclude<ScriptProblem, 'missing'>, string> = {
 };
 const NAMED = 5;
 
-const named = (names: readonly string[]) =>
+export const named = (names: readonly string[]) =>
   names.length <= NAMED
     ? names.join(', ')
     : `${names.slice(0, NAMED).join(', ')} and ${String(names.length - NAMED)} more`;

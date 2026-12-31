@@ -116,6 +116,8 @@ export function parseEvent(name: unknown, params: unknown): FridaEvent {
         reason: text(f, 'reason'),
         crash: orNull(text, f, 'crash'),
       };
+    case 'began':
+      return { kind: 'began', session: integer(f, 'session'), pid: integer(f, 'pid') };
     case 'interrupted':
       return { kind: 'interrupted', session: integer(f, 'session'), script: integer(f, 'script') };
     case 'lost':

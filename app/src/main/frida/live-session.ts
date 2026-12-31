@@ -39,9 +39,16 @@ export interface LiveSessionDeps {
   readonly leaves: (device: string) => Promise<boolean>;
   /** Whether there is a server in a device: then Frida tells an app that ends from a device that goes. */
   readonly hasServer: (device: string) => boolean;
+  /** The user of Linux of an app, with the pid of its main process or 0; and of a process, null if it ended. */
+  readonly uidOf: (device: string, app: string, pid: number) => Promise<number | null>;
+  readonly uidAt: (device: string, pid: number) => Promise<number | null>;
   readonly now?: () => number;
   readonly limits?: ConsoleLimits;
 }
+
+/** Android numbers the users of Linux by these for each user of the device; its isolated ones come last. */
+const USERS = 100_000;
+const ISOLATED = 90_000;
 
 /** One time in an app. */
 interface Run {
@@ -157,7 +164,8 @@ export class LiveSession {
     await this.#leaving;
     if (!this.#is(run)) return;
     try {
-      const found = (await this.#deps.apps(device)).find((a) => a.id === app);
+      const apps = await this.#deps.apps(device);
+      const found = apps.find((a) => a.id === app);
       if (this.#run !== run) return;
       if (!found) throw new Error(`${app} is not there, or Frida cannot go into it now.`);
       opened = how === 'open' || (how === 'any' && found.pid === 0);
@@ -168,8 +176,13 @@ export class LiveSession {
       if (opened && found.of !== undefined) {
         // Nobody can open a process by itself: it begins when the app needs it.
         this.#become({ state: 'joining', device, app, waiting: true });
+        const main = apps.find((a) => a.id === found.of)?.pid ?? 0;
+        const uid = await this.#deps.uidOf(device, found.of, main);
+        if (!this.#is(run)) return;
+        if (uid === null) throw new Error(`Android does not say which processes are of ${found.of}.`);
         this.#note(`Waiting for ${app} to begin: open on the device what runs in it.`);
-        pid = await bridge.catch(run.number, device, app, pid > 0 ? pid : null, run.given.signal);
+        const isIt = this.#isOf(run, found.of, uid);
+        pid = await bridge.catch(run.number, device, app, pid > 0 ? pid : null, run.given.signal, isIt);
       } else if (opened) pid = await bridge.spawn(run.number, device, app, run.given.signal);
       else await bridge.attach(run.number, device, pid, run.given.signal);
       if (!this.#is(run)) return;
@@ -203,17 +216,44 @@ export class LiveSession {
     }
   }
 
+  /**
+   * Whether a process called as the one waited for is of the app. Any app may call one of its own the
+   * same, and so does the app itself for another user of the device.
+   */
+  #isOf(run: Run, of: string, uid: number): (pid: number) => Promise<boolean> {
+    const { uidAt } = this.#deps;
+    let said = false;
+    return async (pid) => {
+      // Once more, as adb may be starting again: let go, it would not come back.
+      const theirs = await uidAt(run.device, pid).catch(() => uidAt(run.device, pid));
+      if (theirs === null) return false; // it ended
+      // An isolated service has a user of its own; and only the app can put its name before the `:`.
+      const isolated = theirs % USERS >= ISOLATED && Math.floor(theirs / USERS) === Math.floor(uid / USERS);
+      if (theirs === uid || (isolated && run.app.startsWith(`${of}:`))) return true;
+      if (!said && this.#is(run)) {
+        said = true;
+        this.#note(`One called ${run.app} began that is not of ${of}: nothing was put in it. Still waiting.`);
+      }
+      return false;
+    };
+  }
+
   /** Also gives up one that is not there yet. */
   async detach(): Promise<void> {
     const run = this.#run;
     if (!run) return;
     const joining = this.#state.state === 'joining';
+    const waiting = this.#state.state === 'joining' && this.#state.waiting === true;
     this.#run = undefined;
     this.#loaded = [];
     run.asking?.abort();
     this.#become({ state: 'none' });
     if (joining) {
       run.given.abort();
+      // Until nothing in the device is stopped for it.
+      if (!waiting) return;
+      this.#leaving = this.#deps.bridge.detach(run.number).catch(() => undefined);
+      await this.#leaving;
       return;
     }
     this.#note(`Detached from ${run.app}`);
@@ -479,6 +519,8 @@ export class LiveSession {
         this.#problem(`${known.file} did not go in again: ${event.why}`);
         return;
       }
+      case 'began': // it is whoever asked to wait that answers
+        return;
       case 'detached':
         if (event.session !== run.number) return;
         if (event.crash !== null) {

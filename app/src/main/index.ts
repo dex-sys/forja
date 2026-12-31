@@ -689,6 +689,8 @@ const live = new LiveSession({
   script: (session, id) => work.script(session, id),
   leaves: (device) => frida.leaves(device),
   hasServer: (device) => frida.hasServer(device),
+  uidOf: (device, app, pid) => frida.uidOf(device, app, pid),
+  uidAt: (device, pid) => frida.uidAt(device, pid),
 });
 /** Nobody sees the panel any more: nothing of Frida is left running. */
 async function closeFrida(): Promise<void> {
@@ -699,12 +701,14 @@ async function closeFrida(): Promise<void> {
   await Promise.all([servers.stopAll(), patched]);
 }
 /**
- * The session goes first: with the server gone under it, its scripts could not be taken out. Not to
+ * The session goes first: with the server gone under it, its scripts could not be taken out, nor what
+ * it stops to wait for a process let go. Not to
  * give up a download or a start: a session there goes by another way.
  */
 async function stopServer(device: string): Promise<void> {
   const { session } = live.live;
-  if (servers.runs(device) && session.state === 'attached' && session.device === device) await live.detach();
+  const there = session.state === 'attached' || (session.state === 'joining' && session.waiting === true);
+  if (servers.runs(device) && there && session.device === device) await live.detach();
   await servers.stop(device);
 }
 /** The last output saved. */
@@ -1032,7 +1036,7 @@ handleFromApp(FridaChannels.save, appUrl, noArgs, async (): Promise<SavedOutput>
     // It may have been cleared meanwhile.
     const said = live.saved();
     if (!said) return { failed: 'There is nothing to save.' };
-    await writeAtomic(filePath, said);
+    await writeAtomic(filePath, said, { mode: 0o600 });
     savedOutput = filePath;
     return { file: basename(filePath) };
   } catch (e) {

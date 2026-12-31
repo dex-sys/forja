@@ -1,5 +1,5 @@
 import { ErrorCodes, Methods, type NodeDescribeParams, type RenamesSetParams } from '@shared/protocol';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile, symlink } from 'node:fs/promises';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -1790,6 +1790,69 @@ describe('ProjectWork', () => {
         await third.work.openPath(path);
         const { session: last } = await session(third.work);
         expect(await third.work.scripts(last)).toMatchObject([{ text: 'from another computer' }]);
+      });
+
+      it('has its scripts though somebody took their folder away', async () => {
+        const path = await saved(list('a.js'), undefined, { 'a.js': 'a' });
+        const first = setup();
+        await first.work.openPath(path);
+        await session(first.work);
+        await first.work.settle('Quit anyway');
+        await rename(join(folder(path), 'scripts'), join(folder(path), 'mine'));
+        const { work } = setup();
+        await work.openPath(path);
+        const { session: now } = await session(work);
+        expect(await work.scripts(now)).toMatchObject([{ text: 'a' }]);
+        expect(told(work)).toBe('');
+        // Nothing of the user's goes.
+        expect(await readdir(join(folder(path), 'mine'))).toEqual(['a.js']);
+      });
+
+      it('gives them back also when the project was out of reach at first', async () => {
+        const path = await saved(list('a.js'), undefined, { 'a.js': 'a' });
+        const first = setup();
+        await first.work.openPath(path);
+        await session(first.work);
+        await first.work.settle('Quit anyway');
+        await writeFile(join(folder(path), 'scripts', 'b.js'), 'edited');
+        await files.writeLink(sha, path, true);
+        await rename(path, `${path}.away`);
+        const { work } = setup();
+        await work.openPath(apk);
+        await session(work);
+        await rename(`${path}.away`, path);
+        await work.retry();
+        const { session: now } = await session(work);
+        expect(await work.scripts(now)).toMatchObject([{ file: 'a.js' }, { file: 'b.js', text: 'edited', enabled: false }]);
+        expect(told(work)).toContain('back in the project, turned off: b.js.');
+      });
+
+      it('gives back, turned off, the scripts that were not in the file when Forja was cut', async () => {
+        const path = await saved(list('a.js'), undefined, { 'a.js': 'a' });
+        const first = setup();
+        await first.work.openPath(path);
+        await session(first.work);
+        await first.work.settle('Quit anyway');
+        const at = (file: string) => join(folder(path), 'scripts', file);
+        // Renamed and written, and the project not saved.
+        await rename(at('a.js'), at('b.js'));
+        await writeFile(at('b.js'), 'edited');
+        await writeFile(at('notes.txt'), 'x');
+        await symlink('/etc/hostname', at('link.js'));
+        const { work } = setup();
+        await work.openPath(path);
+        const { session: now } = await session(work);
+        expect(await work.scripts(now)).toMatchObject([
+          { file: 'a.js', text: 'a', enabled: true },
+          { file: 'b.js', text: 'edited', enabled: false, approved: false },
+        ]);
+        expect(told(work)).toContain('back in the project, turned off: b.js.');
+        await work.settle('Quit anyway');
+        expect(await packed(path)).toEqual({ 'a.js': 'a', 'b.js': 'edited' });
+        const again = setup();
+        await again.work.openPath(path);
+        await session(again.work);
+        expect(told(again.work)).toBe('');
       });
 
       it('never takes for newer the scripts of an older file, if those of now cannot be taken out', async () => {

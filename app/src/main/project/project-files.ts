@@ -29,6 +29,9 @@ import {
   copyScripts,
   exists,
   folderBeside,
+  folderProblem,
+  makeFolder,
+  otherScripts,
   removeCopied,
   scriptsIn,
   unpackScripts,
@@ -249,16 +252,19 @@ export class ProjectFiles {
   /**
    * Leaves the scripts of a project in one file in their folder. Those that are there stay if they
    * are of this very file: Forja, or another program, may have been cut before they were in it.
+   * Gives those that the project does not know of, for the same reason.
    */
   async unpack(
     path: string,
     archive: Archive,
     scripts: readonly Script[],
     stamp: Stamp | null,
-  ): Promise<void> {
+  ): Promise<string[]> {
     this.#elsewhere.delete(resolve(path));
     try {
-      await this.#unpack(path, archive.texts(scripts), stamp);
+      const texts = archive.texts(scripts);
+      if (!(await this.#unpack(path, texts, stamp))) return [];
+      return await otherScripts(this.folderOf(path), [...texts.keys(), ...scripts.map((s) => s.file)]).catch(() => []);
     } catch (e) {
       // What is there may be of an older file: it is not to be taken for what somebody wrote since.
       this.#elsewhere.set(resolve(path), randomUUID());
@@ -266,20 +272,27 @@ export class ProjectFiles {
     }
   }
 
-  async #unpack(path: string, texts: ReadonlyMap<string, Uint8Array>, stamp: Stamp | null): Promise<void> {
+  /** Whether what there was in the folder has stayed. */
+  async #unpack(path: string, texts: ReadonlyMap<string, Uint8Array>, stamp: Stamp | null): Promise<boolean> {
     const folder = this.folderOf(path);
     await fs.mkdir(dirname(folder), { recursive: true, mode: 0o700 });
-    if (stamp === null || (await readFileOr(join(folder, OF))) !== ofText(path, stamp)) {
+    const problem = await folderProblem(folder);
+    // A link would lead out of there.
+    const usable = problem === null || problem === 'missing';
+    if (stamp === null || !usable || (await readFileOr(join(folder, OF))) !== ofText(path, stamp)) {
       await unpackScripts(folder, texts, OWN_MODES);
       if (stamp) await this.#note(path, stamp);
-      return;
+      return false;
     }
+    // Somebody may have taken it away: the user can see where it is.
+    await makeFolder(folder, OWN_MODES);
     for (const [file, bytes] of texts) {
       await fs.writeFile(join(scriptsIn(folder), file), bytes, { flag: 'wx', mode: 0o600 }).catch((e: unknown) => {
         if (codeOf(e) !== 'EEXIST') throw e;
       });
     }
     await this.#touch(join(folder, OF));
+    return true;
   }
 
   /** The scripts in the folder of `path` are those of that file as it is now. */

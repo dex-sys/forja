@@ -76,14 +76,14 @@ function leave() {
 let waiting = null;
 setInterval(() => {
   if (!waiting) return;
-  const { id, params } = waiting;
+  const { params, known } = waiting;
   try {
     const all = read().phones.find((p) => p.id === params.device)?.processes ?? [];
-    const pid = all.find((p) => p.name === params.process && p.pid !== params.close)?.pid;
-    if (pid === undefined) return;
-    waiting = null;
-    app = { session: params.session, device: params.device, pid };
-    say({ id, result: { pid } });
+    for (const { name, pid } of all) {
+      if (name !== params.process || known.has(pid)) continue;
+      known.add(pid);
+      say({ event: 'began', params: { session: params.session, pid } });
+    }
   } catch {
     // half written
   }
@@ -150,7 +150,13 @@ createInterface({ input: process.stdin })
       app = { session: params.session, device: phone.id, pid };
       say({ id, result: { pid } });
     } else if (method === 'catch') {
-      waiting = { id, params };
+      waiting = { id, params, known: new Set((phone.processes ?? []).map((p) => p.pid)) };
+    } else if (method === 'began') {
+      say({ id, result: {} });
+      if (!params.ours || !waiting) return;
+      app = { session: params.session, device: waiting.params.device, pid: params.pid };
+      say({ id: waiting.id, result: { pid: params.pid } });
+      waiting = null;
     } else if (method === 'load') {
       const error = load(params);
       if (!error) sources.set(params.script, params.source);

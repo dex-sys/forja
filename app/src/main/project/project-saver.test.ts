@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newProject, serializeProject, type UiWork } from '@shared/project-file';
+import { Archive, entryOf, writeEntries } from './archive';
 import { stampOf, writeAtomic } from './atomic-write';
 import {
   CHANGED_OUTSIDE,
@@ -55,6 +56,28 @@ describe('ProjectSaver', () => {
     await vi.advanceTimersByTimeAsync(ms);
     await s.idle();
   };
+  it('keeps the new name of a script that was renamed while it was being written', async () => {
+    const entries = [await entryOf('scripts/a.js', Buffer.from('text'))];
+    const { archive } = await Archive.read(writeEntries(entries));
+    const ends = Promise.withResolvers<undefined>();
+    const s = saver({
+      archive,
+      writeArchive: async (_file, _text, before) => {
+        await ends.promise;
+        return { stamp: { mtimeMs: 1, size: 1 }, archive: before };
+      },
+    });
+    s.update(ui(1));
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+    await vi.waitFor(() => { expect(s.state.status).toBe('saving'); });
+    s.scriptRenamed('a.js', 'b.js');
+    ends.resolve(undefined);
+    await s.idle();
+    const listed = (name: string) => [{ id: name, file: name, enabled: true, createdAt: '' }];
+    expect([...(s.archive?.texts(listed('b.js')) ?? [])]).toEqual([['b.js', Buffer.from('text')]]);
+    expect([...(s.archive?.texts(listed('a.js')) ?? [])]).toEqual([]);
+  });
+
   const lineOnDisk = async () =>
     (JSON.parse(await readFile(path, 'utf8')) as { ui: UiWork }).ui.tabs[0]?.line;
 

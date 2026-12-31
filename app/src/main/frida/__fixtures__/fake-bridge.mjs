@@ -6,6 +6,7 @@ const flag = (name) => flags.find((f) => f.startsWith(`--${name}=`))?.slice(name
 const say = (message) => process.stdout.write(`${typeof message === 'string' ? message : JSON.stringify(message)}\n`);
 const log = { session: 1, script: 1, cut: false, kind: 'log', level: 'info' };
 let cancelled = 0;
+let waiting = null;
 
 if (flags.includes('--dies')) {
   console.error('Traceback:\nImportError: libfrida \u001b[2J is broken');
@@ -49,6 +50,12 @@ const devices = {
   },
   cancelled: (id) => say({ id, result: [{ id: 'cancelled', name: '', pid: cancelled }] }),
   fails: (id) => say({ id, error: { code: 'protocol', message: 'other version', line: 4 } }),
+  /** Two begin, and it joins the one that is it. */
+  begins(id) {
+    waiting = id;
+    say({ event: 'began', params: { session: 9, pid: 1 } });
+    for (const pid of [3, 4]) say({ event: 'began', params: { session: 5, pid } });
+  },
   failsOddly: (id) => say({ id, error: 'no' }),
 };
 
@@ -57,6 +64,10 @@ createInterface({ input: process.stdin })
     const { id, method, params } = JSON.parse(line);
     if (method === 'cancel') cancelled++;
     else if (method === 'detach') say({ id, result: {} });
+    else if (method === 'began') {
+      say({ id, result: {} });
+      if (params.ours) say({ id: waiting, result: { pid: params.pid } });
+    }
     else if (method === 'hello') {
       if (flags.includes('--no-module')) {
         say({ id, error: { code: 'no-frida', message: "ModuleNotFoundError: No module named 'frida'" } });

@@ -96,6 +96,8 @@ export type FridaEvent =
       readonly reason: string;
       readonly crash: string | null;
     }
+  /** What a session waits for may have begun, and is held until `catch` says whether it is it. */
+  | { readonly kind: 'began'; readonly session: number; readonly pid: number }
   /** A script that did not answer was cut short, to put a new version in its place. */
   | { readonly kind: 'interrupted'; readonly session: number; readonly script: number }
   /** One that was taken out to change another, and did not come back. */

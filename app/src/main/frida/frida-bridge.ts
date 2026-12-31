@@ -192,10 +192,36 @@ export class FridaBridge {
 
   /**
    * Waits for a process to begin, until `signal`, and joins it before it does anything: it waits for
-   * `resume`. `close`: the PID of the one that is running, which is closed first.
+   * `resume`. `close`: the PID of the one that is running, which is closed first. `isIt` says of each
+   * one that is called so whether it is the one: the others go on, with nothing in them. If it
+   * cannot, neither can this.
    */
-  async catch(session: number, device: string, process: string, close: number | null, signal: AbortSignal): Promise<number> {
-    return parsePid(await this.#join('catch', session, { session, device, process, close }, signal, null));
+  async catch(
+    session: number,
+    device: string,
+    process: string,
+    close: number | null,
+    signal: AbortSignal,
+    isIt: (pid: number) => Promise<boolean>,
+  ): Promise<number> {
+    const stop = new AbortController();
+    const off = this.onEvent((event) => {
+      if (event.kind !== 'began' || event.session !== session) return;
+      const { pid } = event;
+      isIt(pid)
+        .then((ours) => this.#request('began', { session, pid, ours }))
+        .catch((e: unknown) => {
+          stop.abort(e);
+        });
+    });
+    try {
+      const both = AbortSignal.any([signal, stop.signal]);
+      return parsePid(await this.#join('catch', session, { session, device, process, close }, both, null));
+    } catch (e) {
+      throw stop.signal.aborted && !signal.aborted ? stop.signal.reason : e;
+    } finally {
+      off();
+    }
   }
 
   /** Says whether it had to go on before all its scripts were there: Frida cannot wait without a server. */

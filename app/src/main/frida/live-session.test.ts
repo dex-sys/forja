@@ -36,11 +36,16 @@ function setUp(scripts: ScriptState[] = [], apps: FridaApp[] = [{ id: APP, name:
     newSession: () => ++last,
     attach: vi.fn<(session: number, device: string, pid: number, signal?: AbortSignal) => Promise<void>>(() => did('attach')),
     spawn: vi.fn(() => did('spawn').then(() => 9)),
-    catch: vi.fn((_s: number, _d: string, name: string, close: number | null, signal: AbortSignal) =>
-      name.endsWith(':never')
-        ? new Promise<number>((_, no) => { signal.addEventListener('abort', () => { no(new FridaError('cancelled', '')); }); })
-        : did(`catch ${name} ${String(close)}`).then(() => 12),
-    ),
+    // One after another begins, from the 12, until one is it.
+    catch: vi.fn(async (_s: number, _d: string, name: string, close: number | null, signal: AbortSignal, isIt: (pid: number) => Promise<boolean>) => {
+      if (name.endsWith(':never')) {
+        return new Promise<number>((_, no) => { signal.addEventListener('abort', () => { no(new FridaError('cancelled', '')); }); });
+      }
+      await did(`catch ${name} ${String(close)}`);
+      let pid = 12;
+      while (!(await isIt(pid))) pid++;
+      return pid;
+    }),
     resume: vi.fn(() => did('resume').then(() => false)),
     detach: vi.fn(() => did('detach')),
     load: vi.fn<(s: number, n: number, name: string, source: string) => Promise<number[]>>((_s, n, name) => did(`load ${String(n)} ${name}`).then(() => [])),
@@ -59,6 +64,8 @@ function setUp(scripts: ScriptState[] = [], apps: FridaApp[] = [{ id: APP, name:
   };
   const state = { scripts: scripts as ScriptState[] | null, server: false };
   const leaves = vi.fn<(device: string) => Promise<boolean>>(() => Promise.resolve(false));
+  const uidOf = vi.fn<(device: string, app: string, pid: number) => Promise<number | null>>(() => Promise.resolve(10_100));
+  const uidAt = vi.fn<(device: string, pid: number) => Promise<number | null>>(() => Promise.resolve(10_100));
   const live = new LiveSession({
     bridge,
     apps: () => Promise.resolve(apps),
@@ -66,9 +73,11 @@ function setUp(scripts: ScriptState[] = [], apps: FridaApp[] = [{ id: APP, name:
     script: (_project, id) => Promise.resolve(state.scripts?.find((s) => s.id === id) ?? null),
     leaves,
     hasServer: () => state.server,
+    uidOf,
+    uidAt,
   });
   return {
-    live, bridge, order, state, apps, leaves,
+    live, bridge, order, state, apps, leaves, uidOf, uidAt,
     say: (event: FridaEvent) => { onEvent(event); },
     status: (status: FridaStatus) => { onStatus(status); },
     said: () => live.take().lines.map((l) => l.text),
@@ -131,6 +140,70 @@ describe('LiveSession', () => {
     await t.live.detach();
     await waiting;
     expect(t.live.live.session).toEqual({ state: 'none' });
+  });
+
+  it('puts nothing in a process of another app that is called the same, and goes on waiting', async () => {
+    const t = setUp([script('a')], [{ id: APP, name: 'App', pid: 7 }, { id: 'x.y', name: 'x.y', pid: 8, of: APP }]);
+    // Of another app, of this one for another user, one that ended, and an isolated one of who knows whom.
+    t.uidAt.mockResolvedValueOnce(10_999).mockResolvedValueOnce(1_010_100).mockResolvedValueOnce(null).mockResolvedValueOnce(99_001);
+    await t.live.attach(1, 'D', 'x.y', 'open');
+    expect(t.uidOf).toHaveBeenCalledWith('D', APP, 7);
+    expect(t.order).toEqual(['catch x.y 8', 'load 1 a.js', 'resume']);
+    expect(t.said()).toEqual([
+      'Waiting for x.y to begin: open on the device what runs in it.',
+      `One called x.y began that is not of ${APP}: nothing was put in it. Still waiting.`,
+      'Attached to x.y (16)',
+      'Loaded a.js',
+    ]);
+  });
+
+  it('knows an isolated process of the app, which has a user of its own', async () => {
+    const t = setUp([], [{ id: `${APP}:x`, name: '', pid: 0, of: APP }]);
+    // For another user of the device, and for this one.
+    t.uidAt.mockResolvedValueOnce(1_099_001).mockResolvedValueOnce(99_001);
+    await t.live.attach(1, 'D', `${APP}:x`, 'open');
+    expect(t.live.live.session).toMatchObject({ state: 'attached', pid: 13 });
+  });
+
+  it('asks again whose a process is, and fails if nobody says it: it does not go on in silence', async () => {
+    const t = setUp([], [{ id: `${APP}:x`, name: '', pid: 0, of: APP }]);
+    t.uidAt.mockRejectedValueOnce(new Error('adb'));
+    await t.live.attach(1, 'D', `${APP}:x`, 'open');
+    expect(t.live.live.session).toMatchObject({ state: 'attached', pid: 12 });
+    await t.live.detach();
+    t.uidAt.mockRejectedValue(new Error('adb'));
+    await t.live.attach(1, 'D', `${APP}:x`, 'open');
+    expect(t.live.live.session).toMatchObject({ state: 'failed', message: 'adb' });
+  });
+
+  it('does not wait for a process if nobody says which app is which', async () => {
+    const t = setUp([script('a')], [{ id: 'x.y', name: 'x.y', pid: 0, of: APP }]);
+    t.uidOf.mockResolvedValueOnce(null);
+    await t.live.attach(1, 'D', 'x.y', 'open');
+    expect(t.uidOf).toHaveBeenCalledWith('D', APP, 0);
+    expect(t.order).toEqual([]);
+    expect(t.live.live.session).toMatchObject({ state: 'failed' });
+  });
+
+  it('gives up waiting only once nothing is stopped in the device', async () => {
+    const t = setUp([], [{ id: `${APP}:never`, name: '', pid: 0, of: APP }]);
+    const waiting = t.live.attach(1, 'D', `${APP}:never`, 'open');
+    await vi.waitFor(() => { expect(t.bridge.catch).toHaveBeenCalled(); });
+    let closed: () => void = () => undefined;
+    t.bridge.detach.mockImplementationOnce(() => new Promise((done) => { closed = () => { done(undefined); }; }));
+    let over = false;
+    const left = t.live.detach().then(() => { over = true; });
+    await waiting;
+    expect(over).toBe(false);
+    // Nor does another begin: what the first one closes is of the whole device.
+    t.apps[0] = { id: `${APP}:x`, name: '', pid: 0, of: APP };
+    const next = t.live.attach(1, 'D', `${APP}:x`, 'open');
+    await new Promise((done) => { setTimeout(done, 20); });
+    expect(t.order).toEqual([]);
+    closed();
+    await left;
+    await next;
+    expect(t.live.live.session).toMatchObject({ state: 'attached' });
   });
 
   it('attaches again to what is running, or opens it', async () => {

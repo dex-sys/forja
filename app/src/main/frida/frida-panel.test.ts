@@ -150,6 +150,24 @@ describe('FridaPanel', () => {
     expect((await t.panel.apps('A1')).map((a) => a.pid)).toEqual([5, 6]);
   });
 
+  it('knows the user of Linux of an app, running or not, and of a process', async () => {
+    const t = setUp();
+    t.answers.set('ps -A -o UID,PID,NAME', '  UID   PID NAME\n10100 3 com.example.app\n');
+    t.answers.set('pm list packages -U com.example.app', 'package:com.example.app.more uid:10200\npackage:com.example.app uid:10100,1010100\n');
+    t.panel.open();
+    t.phones(phone());
+    await t.settled();
+    expect(await t.panel.uidAt('A1', 3)).toBe(10_100);
+    expect(await t.panel.uidAt('A1', 4)).toBeNull();
+    expect(await t.panel.uidOf('A1', 'com.example.app', 3)).toBe(10_100);
+    expect(await t.panel.uidOf('A1', 'com.example.app', 4)).toBe(10_100); // it has just ended
+    expect(await t.panel.uidOf('A1', 'com.example.app', 0)).toBe(10_100);
+    expect(await t.panel.uidOf('A1', 'com.example', 0)).toBeNull();
+    expect(await t.panel.uidOf('A1', 'com.example.app; id', 0)).toBeNull();
+    t.answers.set('ps -A -o UID,PID,NAME', '');
+    await expect(t.panel.uidAt('A1', 3)).rejects.toThrow('Android does not say');
+  });
+
   it('knows the main process of the open APK by the name it gives it', async () => {
     const t = setUp({ main: 'com.example.app:all' });
     t.bridge.device.mockResolvedValue(info('full'));
