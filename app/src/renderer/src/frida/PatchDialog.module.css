@@ -116,6 +116,10 @@
   flex-wrap: wrap;
   gap: var(--space-4);
 }
+.progress {
+  flex: none;
+  padding: 0 var(--space-6) var(--space-4);
+}
 .foot {
   flex: none;
   justify-content: flex-end;

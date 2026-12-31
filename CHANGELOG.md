@@ -5,8 +5,6 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
-### Cambiado
-- **El README empieza por lo que hace Forja,** con capturas. Los detalles de instalación pasan a la [guía](docs/guia.md#instalar).
 ### Añadido
 - **Un proyecto es ahora un solo fichero comprimido, `nombre.forja`** (#264), con los scripts dentro. Ya no hay ni `.forja.json` ni
   carpeta al lado. Los de antes se abren igual, y Forja pregunta si los convierte y qué hace con lo viejo. Los scripts se siguen
@@ -17,8 +15,10 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
     **Close and wait** cierra antes el que ya está en marcha.
   - Al parchear un APK, **Keep the app in one process** lo junta todo donde está el gadget. Sale solo si hace falta, y encendido.
   - El hook que genera Forja dice si su clase corre en otro proceso, y que no dirá nada hasta que la app llame al método.
+- **Al parchear un APK se ve cuánto lleva** (#262): una barra que avanza con lo que ya está hecho, y el tiempo que ha pasado.
 
 ### Cambiado
+- **El README empieza por lo que hace Forja,** con capturas. Los detalles de instalación pasan a la [guía](docs/guia.md#instalar).
 - **La salida de una sesión de Frida se guarda donde digas** (#264), y no con el proyecto: puede llevar contraseñas.
 
 ### Corregido

@@ -253,7 +253,17 @@ export interface PatchPlan {
 
 export type PatchWork =
   | { readonly state: 'off' }
-  | { readonly state: 'busy'; readonly step: PatchStep; readonly done: number; readonly total: number }
+  | {
+      readonly state: 'busy';
+      readonly step: PatchStep;
+      /** Bytes of a download. */
+      readonly done: number;
+      readonly total: number;
+      /** How far all of it is, from 0 to 1; null when nothing tells. */
+      readonly whole: number | null;
+      /** When it began. */
+      readonly since: number;
+    }
   | { readonly state: 'done'; readonly file: string }
   | { readonly state: 'failed'; readonly why: PatchProblem; readonly detail: string; readonly log: string };
 

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readLook } from './apk-look';
 import { ApkPatcher } from './apk-patcher';
 import { parsePatchArgs, parsePatchLookArgs } from './args';
+import { APKTOOL_SAYS } from './patch-progress';
 import { findPatchTools, isSafeApktool, shims } from './patch-tools';
 import { ServerFiles } from './server-file';
 import { versionIn } from './version';
@@ -246,13 +247,18 @@ describe('patching', () => {
   it('leaves the patched copy where it is told, and the original as it was', async () => {
     const t = await ready();
     const steps: string[] = [];
+    const wholes: number[] = [];
     t.patcher.onChange(() => {
       const { work } = t.patcher.state;
+      if (work.state === 'busy') wholes.push(work.whole ?? -1);
       if (work.state === 'busy' && steps.at(-1) !== work.step) steps.push(work.step);
     });
     await t.patcher.start({ ...START, wait: true, certificates: true }, t.to);
     expect(t.patcher.state.work).toEqual({ state: 'done', file: t.to });
     expect(steps).toEqual(['copy', 'unpack', 'build', 'sign', 'check']);
+    expect(wholes).toEqual([...wholes].sort((a, b) => a - b));
+    expect(wholes[0]).toBe(0);
+    expect(wholes.at(-1)).toBeGreaterThan(0.9);
     expect(await sha256InZip(t.to, 'lib/arm64-v8a/libfrida-gadget.so')).toBe(sha256(library()));
     const made = readFileSync(t.to, 'latin1');
     const config = /\{"interaction".*?\}\}[ \t]*/.exec(made)?.[0] ?? '';
@@ -264,6 +270,33 @@ describe('patching', () => {
     expect(t.args()).toContain('-N');
     expect(readFileSync(t.apk, 'utf8')).toBe('the original');
     expect(t.work()).toEqual([]);
+  });
+
+  it('says how far it is while objection says nothing, and starts again from nothing', async () => {
+    const t = await ready({ does: 'slow' });
+    const whole = () => (t.patcher.state.work.state === 'busy' ? t.patcher.state.work.whole : null);
+    const seen: unknown[] = [];
+    t.patcher.onChange(() => {
+      if (t.patcher.state.work.state === 'busy') seen.push(whole());
+    });
+    for (let time = 0; time < 2; time++) {
+      seen.length = 0;
+      const before = Date.now();
+      const work = t.patcher.start(START, t.to);
+      await expect.poll(() => t.patcher.state.work.state).toBe('busy');
+      // Only `apktool` has said something.
+      await expect.poll(whole, { timeout: 5_000 }).toBeGreaterThan(0.1);
+      expect(t.patcher.state.work).toMatchObject({ step: 'unpack' });
+      expect((t.patcher.state.work as { since: number }).since).toBeGreaterThanOrEqual(before);
+      expect(seen[0]).toBe(0);
+      await t.patcher.cancel();
+      await work;
+    }
+    // Taking a gadget is no patch.
+    seen.length = 0;
+    await t.patcher.take('arm64-v8a', t.gadget);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set([null]));
   });
 
   it('gives nothing if something would still run in another process', async () => {
@@ -382,16 +415,21 @@ describe('the programs it needs', () => {
       execFileSync(join(dir, 'room/bin', name), args, { env, encoding: 'utf8' }).trimEnd().split('\n');
     expect(env.HOME).not.toBe('/users/ana');
     expect(say('aapt', 'dump', 'a b')).toEqual(['/users/ana', 'dump', 'a b']);
-    expect(say('apktool', 'decode', '-f', 'x')).toEqual(['/users/ana', 'decode', '--frame-path', join(dir, 'room/frames'), '-f', 'x']);
+    // What `apktool` says as it works is left where it can be read before it ends.
+    const said = () => readFileSync(join(dir, 'room', APKTOOL_SAYS), 'utf8');
+    expect(say('apktool', 'decode', '-f', 'x')).toEqual(['']);
+    expect(said().trimEnd().split('\n')).toEqual(['/users/ana', 'decode', '--frame-path', join(dir, 'room/frames'), '-f', 'x']);
     // What Java says of itself is no error, and the rest goes where it went.
     writeFileSync(tool, '#!/bin/sh\necho "Picked up JAVA_TOOL_OPTIONS: x" >&2\necho out\necho "W: a  b" >&2\nexit 3\n', { mode: 0o755 });
-    for (const name of ['apktool', 'apksigner']) {
+    for (const [name, stdout] of [['apktool', ''], ['apksigner', 'out\n']] as const) {
       expect(spawnSync(join(dir, 'room/bin', name), ['build'], { env, encoding: 'utf8' })).toMatchObject({
         status: 3,
-        stdout: 'out\n',
+        stdout,
         stderr: 'W: a  b\n',
       });
     }
+    // After what it said before.
+    expect(said()).toMatch(/^\/users\/ana\n[^]*\nout\n$/);
     writeFileSync(tool, '#!/bin/sh\necho "$HOME"\nfor a in "$@"; do echo "$a"; done\n', { mode: 0o755 });
     expect(say('apktool', '-version')).toEqual(['/users/ana', '-version']);
     // The user's are not emptied.

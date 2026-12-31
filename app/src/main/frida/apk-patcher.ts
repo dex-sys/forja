@@ -9,6 +9,7 @@ import type { PatchChoice, PatchPlan, PatchProblem, PatchState, PatchStep, Patch
 import { messageOf, printable } from '../child';
 import { lookAtApk, type ApkLook } from './apk-look';
 import { MACHINES, machineOf } from './gadget-file';
+import { lookAt, wholeOf } from './patch-progress';
 import { apktoolVersion, findPatchTools, isSafeApktool, shims, type PatchTools } from './patch-tools';
 import { archOf, isProgram, isRelease, megabytesOf, roomIn, ServerError, sha256Of, type ServerFiles } from './server-file';
 import { sha256InZip } from './zip-entry';
@@ -71,6 +72,7 @@ const configOf = (wait: boolean): string =>
 const MIN_FREE = 1024 ** 3;
 /** Of a folder that something killed may still be writing in. */
 const GONE = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 } as const;
+const NOTHING_SEEN = { said: '', built: 0, written: 0, size: 1 };
 const major = (version: string): string | undefined => version.split('.')[0];
 
 export class ApkPatcher {
@@ -78,6 +80,9 @@ export class ApkPatcher {
   readonly #listeners = new Set<() => void>();
   #plan: PatchPlan | null = null;
   #work: PatchWork = { state: 'off' };
+  /** How far the patch under way is; null if it is something else. */
+  #whole: number | null = null;
+  #since = 0;
   /** What was looked at: the plan is of this one. */
   #seen: { readonly apk: string; readonly look: ApkLook | null; readonly arch: string | null } | null = null;
   #looking: AbortController | null = null;
@@ -184,6 +189,7 @@ export class ApkPatcher {
       // Again: it may be another one since it was looked at.
       const version = await apktoolVersion(found.tools.apktool ?? '', this.#deps.env, signal);
       if (!isSafeApktool(version)) throw new PatchError('apktool', version);
+      this.#whole = 0;
       this.#step('copy');
       const room = roomIn(this.#deps.folder);
       try {
@@ -241,7 +247,15 @@ export class ApkPatcher {
     signal.throwIfAborted();
     const args = ['patchapk', '-s', 'app.apk', '-a', abi, '-V', version, '-c', config, ...(certificates ? ['-N'] : [])];
     const full = new AbortController();
+    const { size } = statSync(apk);
+    let looking = false;
     const watch = setInterval(() => {
+      if (!looking) {
+        looking = true;
+        void this.#tell(room, size, signal).finally(() => {
+          looking = false;
+        });
+      }
       void statfs(room).then(
         ({ bavail, bsize }) => {
           if (bavail * bsize < (this.#deps.minFree ?? MIN_FREE)) full.abort();
@@ -281,6 +295,8 @@ export class ApkPatcher {
   /** One thing at a time. */
   #run(work: (signal: AbortSignal) => Promise<PatchWork>): Promise<void> {
     if (this.#job) return this.#job.over;
+    this.#whole = null;
+    this.#since = Date.now();
     const given = new AbortController();
     const over = (async () => {
       let after: PatchWork;
@@ -351,7 +367,20 @@ export class ApkPatcher {
   }
 
   #step(step: PatchStep, done = 0, total = 0): void {
-    this.#say({ state: 'busy', step, done, total });
+    if (this.#whole !== null) this.#whole = Math.max(this.#whole, wholeOf(step, NOTHING_SEEN));
+    const whole = step === 'download' && total > 0 ? done / total : this.#whole;
+    this.#say({ state: 'busy', step, done, total, whole, since: this.#since });
+  }
+
+  /** How far it is, by what there is in its folder: it never goes back. */
+  async #tell(room: string, size: number, signal: AbortSignal): Promise<void> {
+    const seen = await lookAt(room, size);
+    const work = this.#work;
+    if (signal.aborted || work.state !== 'busy' || this.#whole === null) return;
+    const whole = wholeOf(work.step, seen);
+    if (whole < this.#whole + 0.005) return;
+    this.#whole = whole;
+    this.#say({ ...work, whole });
   }
 
   #say(work: PatchWork): void {
