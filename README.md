@@ -25,7 +25,7 @@ English; the documentation, in Spanish.*
 
 ### Leer una app
 
-Código Java con colores según lo que es cada nombre, y smali al lado. Ir a la definición, ver quién usa cada cosa y buscar en
+Código Java con colores según lo que es cada nombre, y el smali a un atajo. Ir a la definición, ver quién usa cada cosa y buscar en
 nombres, código y recursos. Un resumen enseña permisos, firma y componentes exportados. Abre
 APK, AAB, DEX, JAR y apps repartidas en varios APK, y lee los bundles Hermes de React Native.
 
