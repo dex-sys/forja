@@ -7,6 +7,7 @@
 
 | Documento | Contenido |
 |---|---|
+| [guia.md](guia.md) | Para quien usa Forja: instalar, primer análisis, Frida y límites conocidos |
 | [00-vision.md](00-vision.md) | Problema, usuario, propuesta de valor, principios, alcance y criterios de éxito |
 | [01-requisitos.md](01-requisitos.md) | RF y RNF numerados, priorizados y asignados a sprint |
 | [02-arquitectura.md](02-arquitectura.md) | Vista general, flujos, monorepo, CI e índice de ADRs |
