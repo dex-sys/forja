@@ -163,7 +163,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A candidate (v1.0.0-rc.1) is there to be tried: GitHub goes on giving the last release.
+          case "$GITHUB_REF_NAME" in
+            *-*) kind=(--prerelease --latest=false) ;;
+            *) kind=(--latest) ;;
+          esac
+          # What is new since the last release, not since its candidates.
+          last=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --generate-notes --title "Forja ${GITHUB_REF_NAME#v}" \
+            "${kind[@]}" --generate-notes --notes-start-tag "$last" --title "Forja ${GITHUB_REF_NAME#v}" \
             dist/app/release/Forja-*.AppImage dist/app/release/forja_*.deb \
             dist/app/release/OpenJDK*-jdk-sources_*.tar.gz dist/app/release/SHA256SUMS

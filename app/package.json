@@ -1,7 +1,7 @@
 {
   "name": "forja",
   "productName": "Forja",
-  "version": "0.5.1",
+  "version": "1.0.0-rc.1",
   "private": true,
   "description": "Frontend de escritorio para el descompilador jadx",
   "license": "Apache-2.0",

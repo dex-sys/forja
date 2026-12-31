@@ -10,6 +10,7 @@ import {
   caretLine,
   code,
   codeRegion,
+  engineOf,
   expect,
   id,
   openFromFilter,
@@ -128,6 +129,14 @@ const letGo = (app: ElectronApplication) =>
     (globalThis as unknown as { letGo: () => void }).letGo();
   });
 
+/** Renames `count`, of Greeter: jadx says above it what it was called, and what is below moves down. */
+async function renameCount(page: Page, key = 'n'): Promise<void> {
+  await page.keyboard.press(key);
+  await expect(page.getByRole('dialog', { name: /^New name for / }).getByRole('textbox')).toBeFocused();
+  await page.keyboard.type('tally');
+  await page.keyboard.press('Enter');
+}
+
 test('a bookmark left before its code came is found after a rename that moves it (#212)', async ({
   launch,
 }) => {
@@ -144,15 +153,72 @@ test('a bookmark left before its code came is found after a rename that moves it
   await page.keyboard.press('Alt+ArrowLeft');
   await letGo(app);
   await expect(report).toBeFocused();
-  // jadx says above the field what it was called: what is below moves down.
-  await page.keyboard.press('n');
-  await expect(page.getByRole('dialog', { name: /^New name for / }).getByRole('textbox')).toBeFocused();
-  await page.keyboard.type('tally');
-  await page.keyboard.press('Enter');
+  await renameCount(page);
   await expect(report).toContainText('.tally');
   await page.keyboard.press('Alt+ArrowRight');
   await expect(code(page, 'Greeter.java')).toContainText('tally');
-  await expect(codeRegion(page).locator('.cm-activeLine')).toContainText('public String greet(');
+  const line = codeRegion(page).locator('.cm-activeLine');
+  await expect(line).toContainText('public String greet(');
+});
+
+test('and when the engine stops before it says where its line is', async ({ launch }) => {
+  const forja = await launch({ open: false });
+  const { app, page } = forja;
+  await withBookmarks(forja, 'Report', [
+    bookmark('a', `${id('Greeter')}->greet(Ljava/lang/String;)Ljava/lang/String;`),
+  ]);
+  const report = code(page, 'Report.java');
+  await caretIn(report, 'count');
+  await hold(app, 'code:class');
+  await page.keyboard.press('Alt+PageDown');
+  await expect(tabs(page).filter({ hasText: 'Greeter' })).toHaveCount(1);
+  await page.keyboard.press('Alt+ArrowLeft');
+  await letGo(app);
+  await expect(report).toBeFocused();
+  await renameCount(page);
+  await expect(report).toContainText('.tally');
+  await hold(app, 'notes:places');
+  await page.keyboard.press('Alt+ArrowRight');
+  await page.waitForTimeout(500);
+  process.kill(await engineOf(app), 'SIGKILL');
+  const restart = page.getByRole('button', { name: 'Restart engine' });
+  await expect(restart).toBeVisible();
+  await letGo(app);
+  await page.waitForTimeout(300);
+  await restart.click();
+  await expect(code(page, 'Greeter.java')).toContainText('tally');
+  const line = codeRegion(page).locator('.cm-activeLine');
+  await expect(line).toContainText('public String greet(');
+});
+
+test('and when its code failed, and is asked again after the rename', async ({ launch }) => {
+  const forja = await launch({ open: false });
+  const { app, page } = forja;
+  await withBookmarks(forja, 'Report', [
+    bookmark('a', `${id('Greeter')}->greet(Ljava/lang/String;)Ljava/lang/String;`),
+  ]);
+  await caretIn(code(page, 'Report.java'), 'count');
+  await app.evaluate(({ ipcMain }) => {
+    const handlers = (ipcMain as unknown as Handlers)._invokeHandlers;
+    const real = handlers.get('code:class');
+    handlers.set('code:class', () => {
+      if (real) handlers.set('code:class', real);
+      return Promise.reject(new Error('Injected failure'));
+    });
+  });
+  await page.keyboard.press('Alt+PageDown');
+  const again = codeRegion(page).getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  const tree = page.getByRole('treegrid', { name: 'Classes' });
+  const greeterRow = tree.getByRole('row', { name: /^Greeter/ });
+  await greeterRow.press('ArrowRight');
+  await tree.getByRole('row', { name: /^count/ }).focus();
+  await renameCount(page, 'F2');
+  await expect(tree.getByRole('row', { name: /^tally/ })).toBeVisible();
+  await again.click();
+  await expect(code(page, 'Greeter.java')).toContainText('tally');
+  const line = codeRegion(page).locator('.cm-activeLine');
+  await expect(line).toContainText('public String greet(');
 });
 
 test('with the keyboard: put, gone through, named, deleted, undone and there again', async ({

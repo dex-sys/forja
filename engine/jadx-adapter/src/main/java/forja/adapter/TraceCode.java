@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -239,6 +240,11 @@ final class TraceCode {
     private final Map<String, Set<ClassNode>> under = new HashMap<>();
     private final Map<MethodNode, Sites> callers = new HashMap<>();
     private final Map<FieldNode, Uses> uses = new HashMap<>();
+
+    /** The method {@link #callersReady} was last asked for, and where it may be called. */
+    private @Nullable MethodNode lookedFor;
+
+    private Set<MethodNode> toRead = Set.of();
 
     TraceCode(Hierarchy hierarchy, OutsideCalls outsideCalls, UseLists used) {
         this.hierarchy = hierarchy;
@@ -646,14 +652,30 @@ final class TraceCode {
             return readAhead(in, until, checkCancelled);
         }
         if (!ready(mth, until, checkCancelled)) return false;
-        if (!readAhead(mayCall(mth), until, checkCancelled)) return false;
+        // Kept from one answer to the next: a method many override takes a while to look up.
+        if (lookedFor != mth) {
+            toRead = mayCall(mth);
+            lookedFor = mth;
+        }
+        if (!readAhead(toRead, until, checkCancelled)) return false;
         callers(mth); // kept: what was read may be let go
+        toRead = Set.of();
+        lookedFor = null;
         return true;
     }
 
     /** The same for {@link #writes} and {@link #reads}. */
     boolean usesReady(FieldNode fld, long until, Runnable checkCancelled) {
-        if (uses.containsKey(fld)) return true;
+        Uses known = uses.get(fld);
+        if (known != null) {
+            // As in callersReady.
+            var in =
+                    Stream.concat(known.writes.sites().stream(), known.reads.sites().stream())
+                            .map(Site::mth)
+                            .distinct()
+                            .toList();
+            return readAhead(in, until, checkCancelled);
+        }
         if (!readAhead(used.of(fld), until, checkCancelled)) return false;
         uses(fld);
         return true;

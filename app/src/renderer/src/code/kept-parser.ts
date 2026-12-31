@@ -62,6 +62,8 @@ export class KeptParser extends Parser {
   }
 
   #keep(text: string, tree: Tree, to: number): void {
+    // One too long would take the place of all the others.
+    if (text.length > MAX_CHARS) return;
     if (to < (this.#kept.get(text)?.to ?? 0)) return;
     this.#kept.delete(text);
     this.#kept.set(text, { tree, to });
