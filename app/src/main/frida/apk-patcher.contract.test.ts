@@ -12,6 +12,8 @@ import { sha256InZip } from './zip-entry';
 
 /** A small app of Forja's own, with a screen to open it by. */
 const APK = fileURLToPath(new URL('./__fixtures__/login.apk', import.meta.url));
+/** One with a screen in a process of its own (#260). */
+const TWO = fileURLToPath(new URL('./__fixtures__/two-processes.apk', import.meta.url));
 const there = findPatchTools(process.env, homedir()).missing.length === 0;
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
@@ -27,9 +29,11 @@ function library(): Buffer {
 describe.skipIf(!there)('patching, with objection', () => {
   let dir: string;
   let patcher: ApkPatcher;
+  let open = APK;
   const connections = () => (existsSync(join(dir, 'net')) ? readFileSync(join(dir, 'net'), 'utf8') : '');
 
   beforeEach(async () => {
+    open = APK;
     dir = mkdtempSync(join(tmpdir(), 'forja-patch-'));
     // Python tells of each connection that anything in it tries, before it is made.
     const spy = join(dir, 'spy');
@@ -42,7 +46,7 @@ describe.skipIf(!there)('patching, with objection', () => {
     writeFileSync(join(dir, 'gadget'), library());
     await files.take('arm64-v8a', join(dir, 'gadget'), '17.31.1');
     patcher = new ApkPatcher({
-      apk: () => APK,
+      apk: () => open,
       files,
       folder: join(dir, 'work'),
       env: { ...process.env, PYTHONPATH: [spy, process.env.PYTHONPATH].filter(Boolean).join(delimiter) },
@@ -63,7 +67,7 @@ describe.skipIf(!there)('patching, with objection', () => {
       if (patcher.state.work.state === 'busy') steps.add(patcher.state.work.step);
     });
     const to = join(dir, 'out.apk');
-    await patcher.start({ abi: 'arm64-v8a', wait: false, certificates: true }, to);
+    await patcher.start({ abi: 'arm64-v8a', wait: false, certificates: true, together: false }, to);
     expect(patcher.state.work).toEqual({ state: 'done', file: to });
     expect(readdirSync(dir)).not.toContainEqual(expect.stringContaining('.forja-'));
     expect(await sha256InZip(to, 'lib/arm64-v8a/libfrida-gadget.so')).toBe(sha256(library()));
@@ -74,9 +78,21 @@ describe.skipIf(!there)('patching, with objection', () => {
     expect(readdirSync(join(dir, 'work'))).toEqual([]);
   }, 90_000);
 
+  it('puts everything in the main process if it is asked to', async () => {
+    open = TWO;
+    await patcher.look('arm64-v8a');
+    expect(patcher.state.plan?.processes).toBe(true);
+    const to = join(dir, 'out.apk');
+    await patcher.start({ abi: 'arm64-v8a', wait: false, certificates: false, together: true }, to);
+    expect(patcher.state.work).toEqual({ state: 'done', file: to });
+    open = to;
+    await patcher.look('arm64-v8a');
+    expect(patcher.state.plan).toMatchObject({ processes: false, problem: null });
+  }, 90_000);
+
   it('can be given up half way: nothing is left running, nor in the disk', async () => {
     const to = join(dir, 'out.apk');
-    const work = patcher.start({ abi: 'arm64-v8a', wait: false, certificates: false }, to);
+    const work = patcher.start({ abi: 'arm64-v8a', wait: false, certificates: false, together: false }, to);
     await expect.poll(() => patcher.state.work, { timeout: 15_000 }).toMatchObject({ step: 'unpack' });
     const [room = ''] = readdirSync(join(dir, 'work'));
     await patcher.cancel();

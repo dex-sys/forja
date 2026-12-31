@@ -18,6 +18,8 @@ export interface FakePhone {
   readonly props?: readonly string[];
   /** The bridge says of it what the test puts here: without its app, the session ends. */
   readonly apps?: readonly { readonly id: string; readonly name: string; readonly pid: number }[];
+  /** As Android calls them. */
+  readonly processes?: readonly { readonly name: string; readonly pid: number }[];
   /** Why Android does not install an app, until the one there is uninstalled. */
   readonly refuses?: string;
   /** Its owner does not answer whether to install it. */

@@ -36,6 +36,11 @@ function setUp(scripts: ScriptState[] = [], apps: FridaApp[] = [{ id: APP, name:
     newSession: () => ++last,
     attach: vi.fn<(session: number, device: string, pid: number, signal?: AbortSignal) => Promise<void>>(() => did('attach')),
     spawn: vi.fn(() => did('spawn').then(() => 9)),
+    catch: vi.fn((_s: number, _d: string, name: string, close: number | null, signal: AbortSignal) =>
+      name.endsWith(':never')
+        ? new Promise<number>((_, no) => { signal.addEventListener('abort', () => { no(new FridaError('cancelled', '')); }); })
+        : did(`catch ${name} ${String(close)}`).then(() => 12),
+    ),
     resume: vi.fn(() => did('resume').then(() => false)),
     detach: vi.fn(() => did('detach')),
     load: vi.fn<(s: number, n: number, name: string, source: string) => Promise<number[]>>((_s, n, name) => did(`load ${String(n)} ${name}`).then(() => [])),
@@ -99,6 +104,33 @@ describe('LiveSession', () => {
     await t.attach('open');
     expect(t.order).toEqual(['spawn', 'load 1 a.js', 'resume']);
     expect(t.live.live.session).toMatchObject({ state: 'attached', pid: 9 });
+  });
+
+  it('waits for a process of the app, that nobody can open, and is in it before it does anything', async () => {
+    const other = (id: string, pid: number): FridaApp => ({ id, name: id, pid, of: APP });
+    const t = setUp([script('a')], [other(`${APP}:x`, 0), other(`${APP}:y`, 7), other(`${APP}:never`, 0)]);
+    const go = (name: string, how: 'attach' | 'open' | 'any') => t.live.attach(1, 'D', `${APP}:${name}`, how);
+    await go('x', 'any');
+    expect(t.order).toEqual([`catch ${APP}:x null`, 'load 1 a.js', 'resume']);
+    expect(t.said()).toEqual([
+      `Waiting for ${APP}:x to begin: open on the device what runs in it.`,
+      `Attached to ${APP}:x (12)`,
+      'Loaded a.js',
+    ]);
+    await t.live.detach();
+    t.order.length = 0;
+    // One that is running: as it is, or closed first.
+    await go('y', 'any');
+    await t.live.detach();
+    await go('y', 'open');
+    await t.live.detach();
+    expect(t.order.filter((o) => /^(attach|catch)/.test(o))).toEqual(['attach', `catch ${APP}:y 7`]);
+    // Until it is given up.
+    const waiting = go('never', 'open');
+    await vi.waitFor(() => { expect(t.live.live.session).toMatchObject({ state: 'joining', waiting: true }); });
+    await t.live.detach();
+    await waiting;
+    expect(t.live.live.session).toEqual({ state: 'none' });
   });
 
   it('attaches again to what is running, or opens it', async () => {

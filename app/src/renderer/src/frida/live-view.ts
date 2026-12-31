@@ -24,9 +24,10 @@ export interface AppGroup {
 /** The app of the open APK first, then those that are running. */
 export function groupsOf(apps: readonly FridaApp[], own: string | null): readonly AppGroup[] {
   const sorted = [...apps].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const others = sorted.filter((a) => a.id !== own);
+  const isOwn = (a: FridaApp) => own !== null && (a.id === own || a.of === own);
+  const others = sorted.filter((a) => !isOwn(a));
   return [
-    { name: s.groups.own, apps: sorted.filter((a) => a.id === own) },
+    { name: s.groups.own, apps: sorted.filter(isOwn).sort((a, b) => Number(b.id === own) - Number(a.id === own)) },
     { name: s.groups.running, apps: others.filter((a) => a.pid > 0) },
     { name: s.groups.installed, apps: others.filter((a) => a.pid === 0) },
   ].filter((g) => g.apps.length > 0);
@@ -56,7 +57,7 @@ export function sessionSaid(session: LiveState): { readonly tone: Tone; readonly
     case 'none':
       return null;
     case 'joining':
-      return { tone: 'off', text: s.joining };
+      return { tone: 'off', text: session.waiting ? s.waiting : s.joining };
     case 'attached':
       return { tone: 'ok', text: s.attached };
     case 'ended':

@@ -7,6 +7,15 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ### Cambiado
 - **El README empieza por lo que hace Forja,** con capturas. Los detalles de instalación pasan a la [guía](docs/guia.md#instalar).
+### Añadido
+- **Frida entra también en los otros procesos de una app** (#260), donde un hook se quedaba callado sin decir por qué:
+  - Con `frida-server` salen en la lista de apps. **Wait for it** espera a que el proceso nazca y entra antes de que haga nada;
+    **Close and wait** cierra antes el que ya está en marcha.
+  - Al parchear un APK, **Keep the app in one process** lo junta todo donde está el gadget. Sale solo si hace falta, y encendido.
+  - El hook que genera Forja dice si su clase corre en otro proceso, y que no dirá nada hasta que la app llame al método.
+
+### Corregido
+- **Forja ya no toma otro proceso de una app por la app** (#260). Frida da a veces ese, y los hooks iban al que no era.
 
 ## [1.0.0-rc.1] - 2026-12-31
 

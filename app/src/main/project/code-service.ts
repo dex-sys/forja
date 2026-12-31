@@ -2,11 +2,13 @@ import { NOT_IN_APK, type ProjectState } from '@shared/project';
 import {
   ErrorCodes,
   Methods,
+  type ApkSummaryResult,
   type ClassCodeResult,
   type MethodSignatureResult,
   type ProjectSummary,
   type ResourceContentResult,
 } from '@shared/protocol';
+import type { HookedMethod } from '@shared/project';
 import { isCancelled, type TreeEngine } from './tree-service';
 
 const isUnknown = (e: unknown) =>
@@ -65,18 +67,30 @@ export class CodeService {
    * A method as a Frida script names it (S3-06); `'unknown'` if it is not one of the APK, `null`
    * if the project changed. It is beside the code on screen: neither cancels the other.
    */
-  async signature(methodId: string): Promise<MethodSignatureResult | 'unknown' | null> {
+  async signature(methodId: string): Promise<HookedMethod | 'unknown' | null> {
     const project = this.#openProject();
     try {
       const result = await this.#engine.request<MethodSignatureResult>(Methods.methodSignature, {
         methodId,
       });
-      return this.#stillOpen(project) ? result : null;
+      const process = await this.#processOf(result.className);
+      return this.#stillOpen(project) ? { ...result, process } : null;
     } catch (e) {
       if (!this.#stillOpen(project)) return null;
       if (isUnknown(e)) return 'unknown';
       throw e;
     }
+  }
+
+  /**
+   * The process that the Manifest gives to a component, or to what is inside of one, if it is not the
+   * main one: Frida does not see it from there (#260).
+   */
+  async #processOf(className: string): Promise<string | null> {
+    // Without it there is a hook all the same.
+    const summary = await this.#engine.request<ApkSummaryResult>(Methods.apkSummary).catch(() => null);
+    const runs = (name: string) => name === className || className.startsWith(`${name}$`);
+    return summary?.processes.find((p) => p.classes.some(runs))?.name ?? null;
   }
 
   async #code<T = ClassCodeResult>(

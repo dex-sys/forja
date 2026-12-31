@@ -66,6 +66,15 @@ function newest(folder: string): string[] {
   }
 }
 
+/**
+ * Takes out where each component runs, and the list of processes of Android 11, whose entries are nothing
+ * without their names. In what `apktool` writes, a `<` or a quote is only of the XML itself.
+ */
+const ONE_PROCESS =
+  's#<processes[[:space:]]*/>##g; s#<processes[[:space:]]*>.*</processes>##; ' +
+  ':a; s#(<(application|activity|activity-alias|service|receiver|provider)[[:space:]][^<]*)' +
+  '[[:space:]]([[:alnum:]_.-]+:)?process="[^"]*"#\\1#g; ta';
+
 const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
 /** Puts in `folder` how to call each one, and gives the environment to run `objection` with. */
@@ -74,6 +83,8 @@ export function shims(
   { tools }: PatchTools,
   env: NodeJS.ProcessEnv,
   home: string,
+  /** Everything of the app goes in its main process (#260). */
+  together = false,
 ): NodeJS.ProcessEnv {
   const [bin, own, temporary, frames] = ['bin', 'home', 'tmp', 'frames'].map((n) => join(folder, n)) as [
     string,
@@ -102,9 +113,14 @@ export function shims(
     else if (name !== 'apktool') put(name, `${as}\nexec ${path} "$@"`);
     // `objection` empties the folder of frameworks: the user's stays as it is, and it has its own.
     else {
+      // What `decode` wrote: a value has no quotes nor new lines in it.
+      const merged = together
+        ? `[ "$1" != build ] || for folder in "$@"; do\n  [ ! -f "$folder/AndroidManifest.xml" ] || ` +
+          `sed -i -z -E ${quoted(ONE_PROCESS)} "$folder/AndroidManifest.xml"\ndone\n`
+        : '';
       put(
         name,
-        `${as}\ncase "$1" in\n  empty-framework-dir) exit 0 ;;\n  decode|build) command=$1; shift; ` +
+        `${as}\n${merged}case "$1" in\n  empty-framework-dir) exit 0 ;;\n  decode|build) command=$1; shift; ` +
           `set -- "$command" --frame-path ${quoted(frames)} "$@" ;;\nesac\n${quiet(`${path} "$@"`)}`,
       );
     }

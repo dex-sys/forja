@@ -48,6 +48,8 @@ MAX_MEMORY = 1024 * 1024 * 1024
 # How long an app waits to be opened while the one before is opened, joined, or closed if it was
 # given up. Frida may never end opening one (ADR-0008): after this it is opened all the same.
 TURN_SECONDS = 3
+# How often to see that the server is still there while it waits for a process to begin.
+GATE_SECONDS = 2
 # How long an app that was stopped goes on before it is left.
 FIRST_STEPS = 0.3
 # How long leaving the apps in order may take when Forja ends: it waits a little more.
@@ -346,10 +348,53 @@ class Attached:
         self.lock = threading.Lock()  # one load or unload at a time
         self.leaving = False  # nothing else goes in
         self.asked = {}  # what the terminal waits for, and in which script
+        self.gate = None  # what caught it as it began: open until it goes on
 
     def go_on(self):
-        self.device.resume(self.pid)
-        self.went_on = time.monotonic()
+        try:
+            self.device.resume(self.pid)
+            self.went_on = time.monotonic()
+        finally:
+            self.close_gate()
+
+    def close_gate(self):
+        gate, self.gate = self.gate, None
+        if gate is not None:
+            gate.close()
+
+
+class Gate:
+    """
+    Stops what begins in a device to catch one process by its name (#260). It is for the whole
+    device, and only a server can: the rest goes on at once.
+    """
+
+    def __init__(self, aside, device, name):
+        self._aside, self._device, self._name = aside, device, name
+        self._lock = threading.Lock()
+        self._caught = threading.Event()
+        self.pid = None
+        device.on("spawn-added", self._began)
+
+    def open(self):
+        self._device.enable_spawn_gating()
+
+    def _began(self, spawn):
+        # In Frida's own thread: asking it for anything from here would wait for itself.
+        with self._lock:
+            if self.pid is None and spawn.identifier == self._name:
+                self.pid = spawn.pid
+                self._caught.set()
+                return
+        self._aside(quietly, self._device.resume, spawn.pid)
+
+    def wait(self, seconds):
+        return self._caught.wait(seconds)
+
+    def close(self):
+        # What it had stopped goes on with this.
+        quietly(self._device.disable_spawn_gating)
+        quietly(self._device.off, "spawn-added", self._began)
 
 
 def text_of(params, key):
@@ -402,6 +447,7 @@ class Bridge:
             "processes": self._processes,
             "attach": self._attach,
             "spawn": self._spawn,
+            "catch": self._catch,
             "resume": self._resume,
             "detach": self._detach,
             "load": self._load,
@@ -623,6 +669,34 @@ class Bridge:
         done()
         return joined
 
+    def _catch(self, params):
+        """
+        Waits for a process of an app to begin, for as long as it takes, and joins it stopped. `close`
+        is the pid of the one that is running, to close it first: Frida does not know them by their
+        names.
+        """
+        number, name = self._free(params), text_of(params, "process")
+        close = None if params.get("close") is None else number_of(params, "close")
+        device = self._device(params)
+        gate = Gate(self._aside, device, name)
+        try:
+            gate.open()
+            # After it is open: Android may begin it again at once.
+            if close is not None:
+                device.kill(close)
+            asked = time.monotonic()
+            while not gate.wait(0.05):
+                if self._given_up():
+                    raise Refused("cancelled", "Cancelled")
+                if time.monotonic() - asked >= GATE_SECONDS:
+                    # Fails if the server, or the device, is not there any more.
+                    device.enumerate_pending_spawn()
+                    asked = time.monotonic()
+            return self._join(number, device, gate.pid, True, gate)
+        except BaseException:
+            self._aside(gate.close)
+            raise
+
     def _turn(self, device):
         with self._lock:
             return self._opening[device.id]
@@ -674,9 +748,10 @@ class Bridge:
             raise opened[0]
         return opened[0], done
 
-    def _join(self, number, device, pid, paused):
+    def _join(self, number, device, pid, paused, gate=None):
         session = device.attach(pid)
         attached = Attached(session, device, pid, paused)
+        attached.gate = gate
         with self._lock:
             self._sessions[number] = attached
             if not self._watched:
@@ -707,6 +782,7 @@ class Bridge:
     def _lost(self, number, attached, reason="unknown", crash=None, *_more):
         if not self._forget(number, attached):
             return  # already said, or Forja asked for it
+        self._aside(attached.close_gate)
         report = getattr(crash, "report", None)
         self._output.event(
             "detached",

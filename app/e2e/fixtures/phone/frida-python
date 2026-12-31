@@ -72,6 +72,22 @@ function leave() {
   for (const script of [...floods.keys()]) stopFlood(script);
   app = null;
 }
+/** For a process that the test adds to the phone. */
+let waiting = null;
+setInterval(() => {
+  if (!waiting) return;
+  const { id, params } = waiting;
+  try {
+    const all = read().phones.find((p) => p.id === params.device)?.processes ?? [];
+    const pid = all.find((p) => p.name === params.process && p.pid !== params.close)?.pid;
+    if (pid === undefined) return;
+    waiting = null;
+    app = { session: params.session, device: params.device, pid };
+    say({ id, result: { pid } });
+  } catch {
+    // half written
+  }
+}, 50);
 /** The test closes the app, or pulls the cable, by changing the file. */
 setInterval(() => {
   if (!app) return;
@@ -81,7 +97,7 @@ setInterval(() => {
   } catch {
     return; // half written
   }
-  const running = phone?.apps?.find((a) => a.pid === app.pid);
+  const running = phone?.apps?.find((a) => a.pid === app.pid) ?? phone?.processes?.find((p) => p.pid === app.pid);
   if (running) return;
   const { session } = app;
   leave();
@@ -104,6 +120,10 @@ createInterface({ input: process.stdin })
       return;
     }
     if (method === 'cancel') {
+      if (params.request === waiting?.id) {
+        say({ id: waiting.id, error: { code: 'cancelled', message: 'Cancelled' } });
+        waiting = null;
+      }
       if (params.request === given) say({ id: given, error: { code: 'cancelled', message: 'Cancelled' } });
       return;
     }
@@ -129,6 +149,8 @@ createInterface({ input: process.stdin })
       }
       app = { session: params.session, device: phone.id, pid };
       say({ id, result: { pid } });
+    } else if (method === 'catch') {
+      waiting = { id, params };
     } else if (method === 'load') {
       const error = load(params);
       if (!error) sources.set(params.script, params.source);

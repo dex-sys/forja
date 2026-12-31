@@ -3,10 +3,13 @@ package forja.adapter;
 import forja.protocol.ApkSummaryResult;
 import forja.protocol.SummaryComponent;
 import forja.protocol.SummaryPermission;
+import forja.protocol.SummaryProcess;
 import forja.protocol.SummarySetting;
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -58,6 +61,7 @@ final class ApkSummary {
         @Nullable String read;
         @Nullable String write;
         @Nullable String enabled;
+        @Nullable String process;
         boolean filter;
     }
 
@@ -81,6 +85,9 @@ final class ApkSummary {
     private @Nullable String appPermission;
     private final List<SummaryPermission> permissions = new ArrayList<>();
     private final List<SummaryComponent> components = new ArrayList<>();
+    private @Nullable String appProcess;
+    private final Map<String, List<String>> processes = new LinkedHashMap<>();
+    private int inProcesses;
     private int permissionsLeft;
     private int componentsLeft;
 
@@ -116,6 +123,10 @@ final class ApkSummary {
                 s.odd,
                 s.permissions,
                 s.components,
+                known ? cut(s.mainProcess()) : null,
+                s.processes.entrySet().stream()
+                        .map(p -> new SummaryProcess(p.getKey(), p.getValue()))
+                        .toList(),
                 s.permissionsLeft,
                 s.componentsLeft);
     }
@@ -190,6 +201,7 @@ final class ApkSummary {
         cleartext = android(in, "usesCleartextTraffic");
         networkConfig = android(in, "networkSecurityConfig");
         appPermission = android(in, "permission");
+        appProcess = blank(android(in, "process"));
     }
 
     private void permission(XMLStreamReader in, String tag) {
@@ -216,10 +228,12 @@ final class ApkSummary {
             c.write = android(in, "writePermission");
         }
         c.enabled = android(in, "enabled");
+        c.process = blank(android(in, "process"));
         return c;
     }
 
     private void close(Open c, int target) {
+        process(c);
         String why = why(c, target);
         if (why == null) return;
         if (components.size() >= MAX_ROWS) {
@@ -255,6 +269,29 @@ final class ApkSummary {
                         same ? null : cut(read),
                         same ? null : cut(write),
                         Boolean.TRUE.equals(bool(c.enabled)) ? null : literal(c.enabled)));
+    }
+
+    /** Where it runs, if it is not where the application does (#260). An alias runs its target. */
+    private void process(Open c) {
+        if (c.process == null || c.name.isEmpty() || c.kind.equals(ALIAS)) return;
+        String name = processName(c.process);
+        if (name.equals(mainProcess()) || name.length() > MAX_TEXT || inProcesses >= MAX_ROWS)
+            return;
+        inProcesses++;
+        String full = ManifestAnnotations.qualified(c.name, packageName);
+        Found own = classes.named(full);
+        processes
+                .computeIfAbsent(name, n -> new ArrayList<>())
+                .add(cut(own == null ? full : own.rawName()));
+    }
+
+    private String mainProcess() {
+        return appProcess == null ? packageName : processName(appProcess);
+    }
+
+    /** One that begins with a colon is the app's own: it goes after its package. */
+    private String processName(String written) {
+        return written.startsWith(":") ? packageName + written : written;
     }
 
     /** Why other apps can reach it, or may; null if they cannot. */

@@ -109,6 +109,10 @@ Forja pide confirmación, desinstala, instala, abre y se conecta. Desde la confi
 
 La CI no tiene `objection` ni `apktool`: allí se prueba con unos simulados, y con los de verdad en el equipo del desarrollador.
 
+**Un solo proceso (#260).** `objection` pone el gadget en la primera pantalla: lo que el Manifest lleva a otro proceso
+(`android:process`) no lo carga. Si el APK tiene algo así, Forja ofrece quitar ese atributo antes de montarlo, y no da el
+resultado por bueno si queda alguno. Un servicio con `isolatedProcess` sigue aparte.
+
 ## Consecuencias
 
 - (+) Sirve para un móvil sin root, sin salir de Forja.

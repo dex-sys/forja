@@ -1229,10 +1229,13 @@ export const strings = {
       attach: 'Attach',
       open: 'Open',
       restart: 'Restart',
+      wait: 'Wait for it',
+      closeAndWait: 'Close and wait',
       again: 'Attach again',
       cancel: 'Cancel',
       detach: 'Detach',
       joining: 'Attaching…',
+      waiting: 'Waiting for it to begin…',
       attached: 'Attached',
       failed: 'Not attached',
       ended: {
@@ -1339,6 +1342,8 @@ export const strings = {
       needs: 'This computer has none for this processor: choose its file.',
       wait: 'Wait for Forja at start',
       waitText: 'The app stays still when it is opened, until Forja attaches. To see what it does first.',
+      together: 'Keep the app in one process',
+      togetherText: 'Some of its screens or services run in another process, where the gadget is not and hooks would say nothing.',
       certificates: 'Trust user certificates',
       certificatesText: 'To see its traffic with a proxy. It replaces what the app says of its network.',
       notes: {
@@ -1373,6 +1378,7 @@ export const strings = {
         apktool:
           'This apktool has a flaw that lets an APK write anywhere in this computer, or does not say its version. Install 2.9.2 or later (not 3.0.0 nor 3.0.1):',
         objection: 'objection could not be run.',
+        'processes-stay': 'Something of the app would still run in another process. What came out has been deleted. Patch it without “Keep the app in one process”.',
         'not-patched': 'It was not patched: what came out does not have the gadget. It has been deleted.',
         signature: 'What came out has no valid signature. It has been deleted.',
         original: 'That is the open APK. Choose another name: Forja does not write over it.',
