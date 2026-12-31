@@ -9,13 +9,14 @@ justo después de pintar una clase, así que **las pausas al abrir clases pueden
 
 | Requisito | Límite | Binary Eye (2.899 clases) | NewPipe (7.724) | Element (31.420) |
 |---|---|---|---|---|
-| RNF-02 · Abrir, frente a jadx solo (2026-12-28) | +10 % | **+13 a +15 %, no cumple** | **+12 a +13 %, no cumple** | +8 % |
+| RNF-02 · Abrir, frente a jadx solo (2026-12-30) | +10 % | **+13 %, no cumple** | **+12 %, no cumple** | +2 % |
 | RNF-02 · Primer aviso en pantalla | 200 ms | 64 ms | 46 ms | 57 ms |
 | RNF-03 · Clase nueva, p95 | 1,5 s | 0,65 s | 0,34 s | 0,56 s |
 | RNF-03 · Clase ya vista, p95 | 150 ms | 79 ms | 77 ms | 96 ms |
-| RNF-01 · Pausa al abrir el paquete mayor (2026-12-28) | 50 ms | **55 ms, no cumple** | **78 ms, no cumple** | **65 ms, no cumple** |
-| RNF-01 · Pausa al quitar el filtro del árbol (2026-12-28) | 50 ms | **85 ms, no cumple** | **102 ms, no cumple** | **83 ms, no cumple** |
-| RNF-01 · Pausa al filtrar el árbol (2026-12-28) | 50 ms | **71 ms, no cumple** | menos de 50 ms | menos de 50 ms |
+| RNF-01 · Pausa al abrir el paquete mayor (2026-12-31) | 50 ms | **79 ms, no cumple** | **76 ms, no cumple** | **67 ms, no cumple** |
+| RNF-01 · Pausa al quitar el filtro del árbol (2026-12-31) | 50 ms | **76 ms, no cumple** | **78 ms, no cumple** | **74 ms, no cumple** |
+| RNF-01 · Pausa al filtrar el árbol (2026-12-31) | 50 ms | **63 ms, no cumple** | **57 ms, no cumple** | **55 ms, no cumple** |
+| RNF-01 · Pausa al ir a la pestaña de una clase muy larga (2026-12-31) | 50 ms | sin medir | **54 ms, no cumple** | sin medir |
 | RNF-07 · Memoria de la ventana (2026-12-28) | 500 MB | 411 MB | 399 MB | 409 MB |
 
 - **Element, 100 clases seguidas:** la peor pausa fue de 351 ms. Incluye escribir en el filtro para encontrar cada clase,
@@ -35,7 +36,7 @@ El motor deja de guardar una copia del grafo de usos de jadx que nadie volvía a
 | Element | 1.571 MB | 1.271 MB (−19 %) |
 | Binary Eye | 102 MB | 87 MB (−14 %) |
 
-Las filas del árbol y de su filtro llegan por partes, de 150 en 150, y la ventana atiende entre una y otra. La peor pausa,
+Las filas del árbol y de su filtro llegan por partes, entonces de 150 en 150, y la ventana atiende entre una y otra. La peor pausa,
 en ms, medida el 2026-12-28 con y sin el cambio en el mismo equipo:
 
 | | Binary Eye | NewPipe | Element |
@@ -62,6 +63,24 @@ decompilarlo todo. Medido en el motor el 2026-12-28, con seis hilos, una vez por
 - Abrir el APK no cambia: el fichero se lee al buscar.
 - **Con nombres puestos por el usuario se gana menos:** las clases que los enseñan se decompilan otra vez. Con unos 1.900
   nombres repartidos por Element, 4.589 de 31.420 clases y 52 s (medido antes del último ajuste, que ahorra unos segundos).
+
+Cambiar de pestaña con una clase muy larga (#124, #241). El editor analizaba otra vez todo el código en cada cambio, y el árbol
+se dibujaba entero dos o tres veces por acción. Ahora el análisis se guarda y el árbol solo se dibuja si cambia lo suyo. Medido el
+2026-12-30 en NewPipe, con `RecyclerView`: veces que se pasó de 50 ms, de 40 cambios.
+
+| | Antes | Después |
+|---|---|---|
+| A la clase larga | 40 (de 61 a 127 ms) | 7 (de 50 a 59 ms; el primero tras abrir, unos 150) |
+| Desde ella | 40 (de 69 a 106 ms) | 9 (de 51 a 69 ms) |
+
+- **Las filas del árbol llegan ahora de 75 en 75.** Al quitar el filtro en NewPipe, sin otros paquetes abiertos, ninguna pausa de
+  más de 50 ms en 40 veces; con 150 eran 10 de 40. El árbol tarda unos 50 ms más en estar entero.
+- **Las pausas de la tabla son la peor de 15,** con el equipo en reposo. De 50 ms se pasa, según el APK, en 3 a 10 de 15 al abrir el
+  paquete mayor, en 7 a 9 al quitar el filtro, en 2 o 3 al filtrar y en 2 al ir a la clase larga.
+- **El benchmark contaba su propio trabajo.** Playwright recorría la página en el hilo de la ventana mientras esperaba, y eso
+  eran hasta 35 ms. Las medidas de antes del 2026-12-30 lo llevan dentro, así que no se comparan con las nuevas.
+- **Abrir (RNF-02) no ha cambiado.** Se probó a preparar dos partes a la vez y no se notó. Son 0,35 s de más en Binary Eye y 0,65 s
+  en NewPipe.
 
 ## Qué ha costado algo
 

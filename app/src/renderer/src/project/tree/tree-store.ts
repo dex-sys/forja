@@ -23,7 +23,7 @@ export const RESTORE_ROWS = 300;
  * Rows added in one notice, in the whole tree (S3-08): each one is a task of the window, and
  * React Aria copies every row of the tree in each. The rest of a large package comes after.
  */
-export const ROWS_AT_ONCE = 150;
+export const ROWS_AT_ONCE = 75;
 
 const EMPTY: readonly TreeNode[] = Object.freeze([]);
 
