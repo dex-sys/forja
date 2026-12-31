@@ -1,5 +1,5 @@
 /** A live session (S5-06): an app of a phone, the scripts in it and what they say. */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { answerSaveDialog, expect, projectOpen, screen, test } from './helpers';
@@ -194,6 +194,8 @@ test('filters, copies, saves and clears the console', async ({ launch }, info) =
   await expect(region(page).getByText('Saved as said.jsonl')).toBeVisible();
   const lines = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as object);
   expect(lines).toHaveLength(6);
+  // What an app says may have passwords in it.
+  expect(statSync(file).mode & 0o777).toBe(0o600);
   expect(lines).toContainEqual(expect.objectContaining({ level: 'info', script: 'a.js', text: 'token=abc' }));
   expect(readFileSync(file, 'utf8')).not.toContain(PIXEL.id);
   // Nor is it in the project, which is shared.
@@ -425,7 +427,7 @@ test('the terminal runs what is written, calls functions and sends messages', as
 test('goes into another process of the app, or waits for it to begin (#260)', async ({ launch }, info) => {
   const phone = fakes(info.outputPath());
   const SYNC = `${APP}:sync`;
-  const at = (...processes: { name: string; pid: number }[]) => {
+  const at = (...processes: { name: string; pid: number; uid?: number }[]) => {
     phone.put([{ ...phoneWith(4881), processes: [{ name: APP, pid: 4881 }, ...processes] }]);
   };
   at({ name: SYNC, pid: 50 });
@@ -446,6 +448,10 @@ test('goes into another process of the app, or waits for it to begin (#260)', as
   await screen(page, 's7-process-waiting');
   at();
   await expect(region(page)).toContainText('Waiting for it to begin…');
+  // One of another app may be called the same: nothing goes into it.
+  at({ name: SYNC, pid: 60, uid: 10999 });
+  await expect(line(page, `One called ${SYNC} began that is not of ${APP}: nothing was put in it. Still waiting.`)).toHaveCount(1);
+  await expect(line(page, 'from the start')).toHaveCount(1);
   at({ name: SYNC, pid: 51 });
   await expect(line(page, `Attached to ${SYNC} (51)`)).toHaveCount(1);
   await expect(line(page, 'from the start')).toHaveCount(2);

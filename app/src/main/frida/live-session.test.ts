@@ -59,6 +59,8 @@ function setUp(scripts: ScriptState[] = [], apps: FridaApp[] = [{ id: APP, name:
   };
   const state = { scripts: scripts as ScriptState[] | null, server: false };
   const leaves = vi.fn<(device: string) => Promise<boolean>>(() => Promise.resolve(false));
+  const uidOf = vi.fn<(device: string, app: string, pid: number) => Promise<number | null>>(() => Promise.resolve(10_100));
+  const uidAt = vi.fn<(device: string, pid: number) => Promise<number | null>>(() => Promise.resolve(10_100));
   const live = new LiveSession({
     bridge,
     apps: () => Promise.resolve(apps),
@@ -66,9 +68,11 @@ function setUp(scripts: ScriptState[] = [], apps: FridaApp[] = [{ id: APP, name:
     script: (_project, id) => Promise.resolve(state.scripts?.find((s) => s.id === id) ?? null),
     leaves,
     hasServer: () => state.server,
+    uidOf,
+    uidAt,
   });
   return {
-    live, bridge, order, state, apps, leaves,
+    live, bridge, order, state, apps, leaves, uidOf, uidAt,
     say: (event: FridaEvent) => { onEvent(event); },
     status: (status: FridaStatus) => { onStatus(status); },
     said: () => live.take().lines.map((l) => l.text),
@@ -130,6 +134,66 @@ describe('LiveSession', () => {
     await vi.waitFor(() => { expect(t.live.live.session).toMatchObject({ state: 'joining', waiting: true }); });
     await t.live.detach();
     await waiting;
+    expect(t.live.live.session).toEqual({ state: 'none' });
+  });
+
+  it('puts nothing in a process of another app that is called the same, and goes on waiting', async () => {
+    const t = setUp([script('a')], [{ id: APP, name: 'App', pid: 7 }, { id: 'x.y', name: 'x.y', pid: 8, of: APP }]);
+    // Of another app, and one that ended before it was looked at.
+    t.uidAt.mockResolvedValueOnce(10_999).mockResolvedValueOnce(null);
+    await t.live.attach(1, 'D', 'x.y', 'open');
+    expect(t.uidOf).toHaveBeenCalledWith('D', APP, 7);
+    expect(t.order).toEqual(['catch x.y 8', 'detach', 'catch x.y null', 'detach', 'catch x.y null', 'load 1 a.js', 'resume']);
+    expect(t.bridge.detach.mock.calls).toEqual([[1], [2]]);
+    expect(t.bridge.load.mock.calls[0]?.[0]).toBe(3);
+    t.say(log(1, 'of the other'));
+    t.say(log(3, 'mine'));
+    expect(t.said()).toEqual([
+      'Waiting for x.y to begin: open on the device what runs in it.',
+      `One called x.y began that is not of ${APP}: nothing was put in it. Still waiting.`,
+      'Attached to x.y (12)',
+      'Loaded a.js',
+      'mine',
+    ]);
+  });
+
+  it('goes on waiting if what began ends while it is looked at', async () => {
+    const t = setUp([script('a')], [{ id: APP, name: 'App', pid: 7 }, { id: 'x.y', name: 'x.y', pid: 0, of: APP }]);
+    // One of another app, and one of its own.
+    for (const [session, uid] of [[1, 10_999], [2, 10_100]] as const) {
+      t.uidAt.mockImplementationOnce(() => {
+        t.say({ kind: 'detached', session, reason: 'process-terminated', crash: null });
+        return Promise.resolve(uid);
+      });
+    }
+    t.bridge.detach.mockRejectedValue(new FridaError('no-session', 'That session has ended'));
+    await t.live.attach(1, 'D', 'x.y', 'open');
+    expect(t.live.live.session).toMatchObject({ state: 'attached', pid: 12 });
+    expect(t.bridge.detach.mock.calls).toEqual([[1], [2]]);
+    expect(t.bridge.load.mock.calls.map(([number]) => number)).toEqual([3]);
+  });
+
+  it('does not wait for a process if nobody says which app is which', async () => {
+    const t = setUp([script('a')], [{ id: 'x.y', name: 'x.y', pid: 0, of: APP }]);
+    t.uidOf.mockResolvedValueOnce(null);
+    await t.live.attach(1, 'D', 'x.y', 'open');
+    expect(t.uidOf).toHaveBeenCalledWith('D', APP, 0);
+    expect(t.order).toEqual([]);
+    expect(t.live.live.session).toMatchObject({ state: 'failed' });
+  });
+
+  it('gives up waiting only once nothing is stopped in the device', async () => {
+    const t = setUp([], [{ id: `${APP}:never`, name: '', pid: 0, of: APP }]);
+    const waiting = t.live.attach(1, 'D', `${APP}:never`, 'open');
+    await vi.waitFor(() => { expect(t.bridge.catch).toHaveBeenCalled(); });
+    let closed: () => void = () => undefined;
+    t.bridge.detach.mockImplementationOnce(() => new Promise((done) => { closed = () => { done(undefined); }; }));
+    let over = false;
+    const left = t.live.detach().then(() => { over = true; });
+    await waiting;
+    expect(over).toBe(false);
+    closed();
+    await left;
     expect(t.live.live.session).toEqual({ state: 'none' });
   });
 

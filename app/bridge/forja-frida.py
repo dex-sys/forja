@@ -438,6 +438,7 @@ class Bridge:
         self._manager = None
         self._retired = []
         self._opening = collections.defaultdict(threading.Lock)  # by device
+        self._gates = {}  # by session: set once what each one waits for is over
         self._methods = {
             "hello": self._hello,
             "devices": self._devices,
@@ -678,7 +679,9 @@ class Bridge:
         number, name = self._free(params), text_of(params, "process")
         close = None if params.get("close") is None else number_of(params, "close")
         device = self._device(params)
-        gate = Gate(self._aside, device, name)
+        gate, over = Gate(self._aside, device, name), threading.Event()
+        with self._lock:
+            self._gates[number] = over
         try:
             gate.open()
             # After it is open: Android may begin it again at once.
@@ -692,10 +695,22 @@ class Bridge:
                     # Fails if the server, or the device, is not there any more.
                     device.enumerate_pending_spawn()
                     asked = time.monotonic()
-            return self._join(number, device, gate.pid, True, gate)
+            joined = self._join(number, device, gate.pid, True, gate)
         except BaseException:
-            self._aside(gate.close)
+
+            def close():
+                gate.close()
+                self._gate_over(number, over)
+
+            self._aside(close)
             raise
+        self._gate_over(number, over)
+        return joined
+
+    def _gate_over(self, number, over):
+        with self._lock:
+            self._gates.pop(number, None)
+        over.set()
 
     def _turn(self, device):
         with self._lock:
@@ -816,6 +831,11 @@ class Bridge:
         return {"late": attached.late}
 
     def _detach(self, params):
+        with self._lock:
+            over = self._gates.get(number_of(params, "session"))
+        # Given up as it waited: answered once nothing is stopped in the device.
+        if over is not None:
+            over.wait(GATE_SECONDS)
         number, attached = self._session(params)
         if self._forget(number, attached):
             with self._lock:

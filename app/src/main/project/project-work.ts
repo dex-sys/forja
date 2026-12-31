@@ -1348,10 +1348,9 @@ export class ProjectWork {
           ? { ...pending.loaded, file: from.file, stamp: from.stamp, archive: from.archive, unwritten: from.dirty || pending.loaded.unwritten === true }
           : pending.loaded;
         // Its scripts are where they were, with what may not be in the file yet.
-        if (!from) await this.#unpack(loaded);
+        if (!from) loaded = await this.#unpack(loaded);
       } else {
-        loaded = await this.#deps.files.load(apk);
-        await this.#unpack(loaded);
+        loaded = await this.#unpack(await this.#deps.files.load(apk));
       }
     } catch {
       // Without a project file the APK is still usable; nothing to show for it.
@@ -1392,9 +1391,23 @@ export class ProjectWork {
   }
 
   /** The scripts of a project in one file, to where they can be used. Without them it opens all the same. */
-  async #unpack({ path, file, stamp, archive }: Loaded): Promise<void> {
-    if (!archive) return;
-    await this.#deps.files.unpack(path, archive, scriptsOf(file).scripts, stamp).catch(() => undefined);
+  async #unpack(loaded: Loaded): Promise<Loaded> {
+    const { path, file, stamp, archive } = loaded;
+    if (!archive) return loaded;
+    const { scripts } = scriptsOf(file);
+    const found = await this.#deps.files.unpack(path, archive, scripts, stamp).catch((): string[] => []);
+    // Forja ended before they were in the file: no other place says that they are there.
+    const added = found.slice(0, Math.max(0, MAX_SCRIPTS - scripts.length));
+    if (added.length === 0 || loaded.blocked !== undefined) return loaded;
+    const createdAt = new Date().toISOString();
+    const news = added.map((name) => ({ id: randomUUID(), file: name, enabled: false, createdAt }));
+    const notice = `Not saved the last time, and back in the project, turned off: ${added.join(', ')}.`;
+    return {
+      ...loaded,
+      file: withScripts(file, [...scripts, ...news]),
+      unwritten: true,
+      notice: loaded.notice === undefined ? notice : `${loaded.notice} ${notice}`,
+    };
   }
 
   /** `anew`: written to a new place, where the path is worked out again. */

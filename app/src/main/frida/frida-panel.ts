@@ -177,6 +177,25 @@ export class FridaPanel {
     await seen;
   }
 
+  /** The user of Linux that a process runs as; null if it is not there, or Android does not say. */
+  async uidAt(id: string, pid: number): Promise<number | null> {
+    const running = this.#tool ? await processesIn(this.#tool, id) : [];
+    return running.find((p) => p.pid === pid)?.uid ?? null;
+  }
+
+  /** That of an app, whose main process is `pid`, or 0 if it is not running: then, for the first user. */
+  async uidOf(id: string, app: string, pid: number): Promise<number | null> {
+    if (pid > 0) return this.uidAt(id, pid);
+    // It goes in a line of a shell.
+    if (!this.#tool || !/^[\w.]{1,255}$/.test(app)) return null;
+    const { out } = await this.#tool.shell(id, `pm list packages -U ${app}`);
+    for (const line of out.split('\n')) {
+      const [, name, uid] = /^package:(\S+) uid:(\d{1,10})(?:,\d+)*\s*$/.exec(line) ?? [];
+      if (name === app) return Number(uid);
+    }
+    return null;
+  }
+
   /** Whether what goes into its apps goes through a server. */
   hasServer(id: string): boolean {
     return this.#devices.find((d) => d.id === id)?.frida.state === 'server';

@@ -77,6 +77,8 @@ export class ProjectSaver {
   #stamp: Stamp | null;
   #written: string;
   #archive: Archive | undefined;
+  /** The scripts renamed since the write under way began. */
+  #renamed: (readonly [from: string, to: string])[] | undefined;
   /** Counts the changes of its scripts, which are not in the JSON. */
   #scripts = 0;
   #state: SaverState = { status: 'saved' };
@@ -131,6 +133,7 @@ export class ProjectSaver {
 
   scriptRenamed(from: string, to: string): void {
     this.#archive = this.#archive?.renamed(from, to);
+    this.#renamed?.push([from, to]);
   }
 
   /** Whether another program changed the file, though there is nothing to write: a conflict, then. */
@@ -266,7 +269,11 @@ export class ProjectSaver {
       }
       const { write = writeAtomic, writeArchive, newMode } = this.#options;
       if (this.#archive && writeArchive) {
-        ({ stamp: this.#stamp, archive: this.#archive } = await writeArchive(file, made.text, this.#archive));
+        this.#renamed = [];
+        const written = await writeArchive(file, made.text, this.#archive);
+        this.#stamp = written.stamp;
+        // It began with the names of before.
+        this.#archive = this.#renamed.reduce((all, [from, to]) => all.renamed(from, to), written.archive);
       } else this.#stamp = await write(this.path, made.text, { newMode });
       this.#written = work;
       if (this.#work(this.#file) !== work) {
@@ -275,6 +282,8 @@ export class ProjectSaver {
       } else this.#set({ status: 'saved' });
     } catch (e) {
       this.#set({ status: 'failed', reason: writeReason(e) });
+    } finally {
+      this.#renamed = undefined;
     }
   }
 
