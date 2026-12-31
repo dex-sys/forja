@@ -248,12 +248,14 @@ describe('ProjectFiles', () => {
       await utimes(join(at(n), 'project.json'), new Date(2026, 0, 1), new Date(2026, 0, 1, 0, n));
     }
     // Cut in the middle of taking them out.
-    await mkdir(join(files.dir, 'open', '.cut.tmp'));
+    const cut = '.0f8fad5b-d9cb-469f-a165-70867728950e.tmp';
+    await mkdir(join(files.dir, 'open', cut));
     await files.prune();
     const left = await readdir(join(files.dir, 'open'));
     expect(left).toHaveLength(KEPT_UNUSED);
     expect(left).not.toContain(basename(at(1)));
     expect(left).toContain(basename(at(2)));
+    expect(left).not.toContain(cut);
   });
 
   it('refuses a file that is not a project in one file, says why, and leaves it alone', async () => {

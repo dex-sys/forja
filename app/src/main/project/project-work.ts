@@ -589,10 +589,13 @@ export class ProjectWork {
       if (scripts.some((s) => s.id !== id && scriptKey(s.file) === scriptKey(file))) {
         return { refused: 'taken' };
       }
+      // One that another program has just broken: the project keeps what it said by its name.
+      if ('problem' in (await this.#stateOf(now, script))) return { refused: 'changed' };
       const { folder, modes } = await this.#scriptsFolder(now.saver.path);
       const done = await renameScript(folder, script.file, file, modes);
       if (done !== 'done') return { refused: done };
       const renamed = { ...script, file };
+      (this.#current ?? now).saver.scriptRenamed(script.file, file);
       this.#changeScript(this.#current ?? now, renamed);
       return { script: await this.#stateOf(now, renamed) };
     });
@@ -1208,7 +1211,7 @@ export class ProjectWork {
       if (pieces) {
         const beside = folderBeside(old.path);
         // Something else called so is of the user, and the file has another name.
-        aside = await files.setAside(beside === resolve(path) ? [beside] : []);
+        aside = await files.setAside(beside === resolve(path) ? [beside] : [], old.path);
       }
       written = await files.writeArchive(path, file, made.text, archive);
     } catch (e) {
@@ -1220,7 +1223,10 @@ export class ProjectWork {
     const notices: string[] = [];
     try {
       const moved = files.isOwn(old.path) && old.blocked === undefined;
-      await files.writeLink(now.apk.sha256, path, moved);
+      // Another file for the same project: its APK opens this one only if it opened that one.
+      if (!pieces || (await files.leadsTo(now.apk.sha256, old.path))) {
+        await files.writeLink(now.apk.sha256, path, moved);
+      }
       const left = moved ? await files.leaveScripts(old.path, path, scripts).catch(() => null) : null;
       if (left !== null) notices.push(`What else its scripts had beside them is now in ${left}.`);
     } catch {
@@ -1288,13 +1294,14 @@ export class ProjectWork {
       const answer = await dialogs.oneFile({ old: basename(path), now: basename(to) });
       if (answer === 'later' || this.#current !== now) return;
       await this.#deps.collect();
-      // Changed outside meanwhile: that is asked about first, and this another day.
-      if (now.saver.state.status === 'conflict') return;
+      // Changed outside meanwhile: that is asked about, and this another day.
+      if (await now.saver.isChangedOutside()) return;
       await this.#filed(async () => {
         if (this.#current === now) await this.#moveTo(now, to, answer);
       });
     })().finally(() => {
       this.#asking = undefined;
+      if (this.#current === now && now.saver.state.status === 'conflict' && !this.#settling) void this.#askConflict();
     });
   }
 

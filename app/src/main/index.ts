@@ -471,7 +471,7 @@ async function openWithDialog(): Promise<void> {
       properties: ['openFile'],
       filters: [
         { name: 'Android apps and Java archives', extensions: [...OPENABLE_EXTENSIONS] },
-        { name: 'Forja projects', extensions: ['json'] },
+        { name: 'Forja projects', extensions: ['forja', 'json'] },
         { name: 'All files', extensions: ['*'] },
       ],
     });
@@ -1023,7 +1023,10 @@ handleFromApp(FridaChannels.save, appUrl, noArgs, async (): Promise<SavedOutput>
       filters: [{ name: 'Lines of JSON (.jsonl)', extensions: ['jsonl'] }],
     });
     if (canceled || !filePath) return null;
-    await writeAtomic(filePath, live.saved() ?? []);
+    // It may have been cleared meanwhile.
+    const said = live.saved();
+    if (!said) return { failed: 'There is nothing to save.' };
+    await writeAtomic(filePath, said);
     savedOutput = filePath;
     return { file: basename(filePath) };
   } catch (e) {

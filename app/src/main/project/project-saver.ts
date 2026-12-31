@@ -129,6 +129,21 @@ export class ProjectSaver {
     return `${String(this.#scripts)} ${workOf(file)}`;
   }
 
+  scriptRenamed(from: string, to: string): void {
+    this.#archive = this.#archive?.renamed(from, to);
+  }
+
+  /** Whether another program changed the file, though there is nothing to write: a conflict, then. */
+  async isChangedOutside(): Promise<boolean> {
+    await this.idle();
+    const there = await this.#onDisk();
+    if (there && (there.mtimeMs !== this.#stamp?.mtimeMs || there.size !== this.#stamp.size)) {
+      this.#clear();
+      this.#set({ status: 'conflict', reason: CHANGED_OUTSIDE });
+    }
+    return this.#state.status === 'conflict';
+  }
+
   /** What a script says changed: nothing to do if they are not in the file. */
   scriptsChanged(): void {
     if (!this.#archive) return;

@@ -235,6 +235,16 @@ export class Archive {
     return new Map(this.#kept(scripts).map(([file, { bytes }]) => [file, bytes]));
   }
 
+  /** A script has another name: what it said goes with it. */
+  renamed(from: string, to: string): Archive {
+    const said = this.#scripts.get(from);
+    if (!said) return this;
+    const scripts = new Map(this.#scripts);
+    scripts.delete(from);
+    scripts.set(to, { ...said, entry: { ...said.entry, name: SCRIPTS + to } });
+    return new Archive(scripts, this.#loose, this.#others);
+  }
+
   /** With what the files of `folder` say now; the same one if it is what this has. */
   async taking(folder: string, scripts: readonly Script[]): Promise<Archive> {
     let next: Map<string, Packed> | undefined;

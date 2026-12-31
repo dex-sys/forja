@@ -1,7 +1,7 @@
 // The project files (S3-02, RF-41): the ones of the profile, one for each APK seen, and the ones
 // the user saves where they like, each in one file (ADR-0011). What is on disk and cannot be used is
 // never written over.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -214,6 +214,8 @@ const readFileOr = (path: string) => fs.readFile(path, 'utf8').catch(() => null)
 
 export class ProjectFiles {
   readonly dir: string;
+  /** Projects in one file whose scripts could not be taken out, and the empty place they have instead. */
+  readonly #elsewhere = new Map<string, string>();
 
   /** `userData/projects`. */
   constructor(dir: string) {
@@ -231,15 +233,17 @@ export class ProjectFiles {
   /** Where the scripts of the project at `path` are while it is open. */
   folderOf(path: string): string {
     if (!isArchivePath(path)) return folderBeside(path);
-    return join(this.dir, OPEN, createHash('sha256').update(resolve(path)).digest('hex').slice(0, 32));
+    const name = createHash('sha256').update(resolve(path)).digest('hex').slice(0, 32);
+    return join(this.dir, OPEN, this.#elsewhere.get(resolve(path)) ?? name);
   }
 
   placeOf(path: string): ScriptsPlace {
     const folder = this.folderOf(path);
-    return {
-      folder,
-      where: isArchivePath(path) ? 'the project file' : `the folder ${basename(folder)}, beside the project`,
-    };
+    if (!isArchivePath(path)) return { folder, where: `the folder ${basename(folder)}, beside the project` };
+    const where = this.#elsewhere.has(resolve(path))
+      ? "Forja's own folder, which could not be written (what the project has of them stays in it)"
+      : 'the project file';
+    return { folder, where };
   }
 
   /**
@@ -252,7 +256,17 @@ export class ProjectFiles {
     scripts: readonly Script[],
     stamp: Stamp | null,
   ): Promise<void> {
-    const texts = archive.texts(scripts);
+    this.#elsewhere.delete(resolve(path));
+    try {
+      await this.#unpack(path, archive.texts(scripts), stamp);
+    } catch (e) {
+      // What is there may be of an older file: it is not to be taken for what somebody wrote since.
+      this.#elsewhere.set(resolve(path), randomUUID());
+      throw e;
+    }
+  }
+
+  async #unpack(path: string, texts: ReadonlyMap<string, Uint8Array>, stamp: Stamp | null): Promise<void> {
     const folder = this.folderOf(path);
     await fs.mkdir(dirname(folder), { recursive: true, mode: 0o700 });
     if (stamp === null || (await readFileOr(join(folder, OF))) !== ofText(path, stamp)) {
@@ -322,10 +336,17 @@ export class ProjectFiles {
     return path;
   }
 
-  /** Puts `paths` aside, those that there are, all with one ending; gives it, and how to undo it. */
-  async setAside(paths: readonly string[]): Promise<{ readonly end: string; undo(): Promise<void> }> {
+  /**
+   * Puts `paths` aside, those that there are, all with one ending; gives it, and how to undo it.
+   * `later` can take that ending too: nothing is called so.
+   */
+  async setAside(
+    paths: readonly string[],
+    later: string,
+  ): Promise<{ readonly end: string; undo(): Promise<void> }> {
     let end = '.kept';
-    const taken = async () => (await Promise.all(paths.map((path) => exists(path + end)))).some(Boolean);
+    const taken = async () =>
+      (await Promise.all([...paths, later].map((path) => exists(path + end)))).some(Boolean);
     for (let n = 2; await taken(); n++) end = `.kept.${String(n)}`;
     const undo = async () => {
       for (const path of paths) if (!(await exists(path))) await moveIfThere(path + end, path);
@@ -498,6 +519,12 @@ export class ProjectFiles {
     });
   }
 
+  /** Whether opening `sha256` alone opens the project at `path`. */
+  async leadsTo(sha256: string, path: string): Promise<boolean> {
+    const found = await read(this.autoPath(sha256));
+    return found.kind === 'link' && resolve(found.to) === resolve(path);
+  }
+
   /**
    * Marks a file of the profile as used now, for `prune`: by its time of change, as reading alone
    * moves the access one. Before reading it, so that the saver compares the new time.
@@ -540,6 +567,10 @@ export class ProjectFiles {
     const folders: { path: string; used: number }[] = [];
     for (const name of await fs.readdir(open).catch(() => [])) {
       const path = join(open, name);
+      if (isTemporaryName(name)) {
+        await fs.rm(path, { recursive: true, force: true });
+        continue;
+      }
       const info = await fs.lstat(join(path, OF)).catch(() => null);
       folders.push({ path, used: info?.mtimeMs ?? 0 });
     }
