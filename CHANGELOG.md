@@ -5,6 +5,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Cambiado
+- **El README empieza por lo que hace Forja,** con capturas. Los detalles de instalación pasan a la [guía](docs/guia.md#instalar).
 ### Añadido
 - **Un proyecto es ahora un solo fichero comprimido, `nombre.forja`** (#264), con los scripts dentro. Ya no hay ni `.forja.json` ni
   carpeta al lado. Los de antes se abren igual, y Forja pregunta si los convierte y qué hace con lo viejo. Los scripts se siguen
