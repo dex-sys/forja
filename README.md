@@ -8,7 +8,7 @@ telemetría.
 
 > **Estado:** séptima versión, [v0.5.1](https://github.com/dex-sys/forja/releases/tag/v0.5.1), de seguridad: además de leer y navegar
 > el código, rastrear un dato y ver grafos de flujo y de llamadas, se renombra, se importan los nombres y comentarios de
-> jadx-gui, hay ajustes, resumen del APK y paleta de comandos, y se usa Frida sin salir de ella. Es una versión intermedia antes de la 1.0.0.
+> jadx-gui, hay ajustes, resumen del APK y paleta de comandos, y se usa Frida sin salir de ella. La 1.0.0 está en pruebas: su candidata es la `v1.0.0-rc.1`.
 >
 > **¿Empiezas ahora?** La [guía](docs/guia.md) va de la instalación a un primer análisis, y explica cómo usar Frida.
 

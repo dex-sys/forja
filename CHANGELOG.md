@@ -5,6 +5,11 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+## [1.0.0-rc.1] - 2026-12-31
+
+Versión candidata a la 1.0.0, para probarla en un análisis de verdad. No trae funciones nuevas: la guía y arreglos. Lo que se
+guardó con las versiones anteriores se abre en esta.
+
 ### Añadido
 - **[Guía](docs/guia.md)** (#243): instalar Forja, un primer análisis con un APK libre, Frida y los límites conocidos.
 
