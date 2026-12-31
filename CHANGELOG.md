@@ -5,6 +5,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Cambiado
+- **El README empieza por lo que hace Forja,** con capturas. Los detalles de instalación pasan a la [guía](docs/guia.md#instalar).
 ### Añadido
 - **Frida entra también en los otros procesos de una app** (#260), donde un hook se quedaba callado sin decir por qué:
   - Con `frida-server` salen en la lista de apps. **Wait for it** espera a que el proceso nazca y entra antes de que haga nada;
