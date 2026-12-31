@@ -10,6 +10,7 @@ import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { Shortcut } from '../ui/Kbd';
 import { Mark } from '../ui/Mark';
+import { Progress } from '../ui/Progress';
 import { useElapsed } from '../ui/useElapsed';
 import styles from './Opening.module.css';
 
@@ -19,7 +20,7 @@ type Opening = Extract<ProjectState, { kind: 'opening' }>;
 
 /**
  * While a file opens: which phase the engine is in, how long it has taken, and a way out (the
- * button or Esc). jadx reports phases, not percentages, so there is no progress bar to fake.
+ * button or Esc). The bar is of what the engine can count, and is not there until it does (#263).
  */
 export function Opening({ state }: { readonly state: Opening }) {
   const elapsed = useElapsed(state.startedAt);
@@ -81,7 +82,13 @@ export function Opening({ state }: { readonly state: Opening }) {
               ? strings.opening.phases[state.phase]
               : strings.opening.startingEngine}
         </p>
-        <p className={styles.note}>{note}</p>
+        {state.whole !== null && !state.cancelling ? (
+          <div className={cx(styles.progress)}>
+            <Progress label={strings.opening.progress} value={state.whole} since={state.startedAt} />
+          </div>
+        ) : (
+          <p className={styles.note}>{note}</p>
+        )}
         <Button
           autoFocus
           isDisabled={state.cancelling}

@@ -74,6 +74,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -139,6 +140,17 @@ public final class ProjectService {
                 return t;
             });
     private final Executor decompilers;
+
+    /** Tells how far the classes being decompiled are, without stopping them. */
+    private final ScheduledExecutorService teller =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "forja-teller");
+                t.setDaemon(true);
+                return t;
+            });
+
+    private static final long FIRST_TOLD_MS = 150;
+    private static final long TELL_EVERY_MS = 250;
 
     /** Where the text searches run, apart: the class the user opens must not queue behind one. */
     private final Executor searchers = newSearchers(Runtime.getRuntime().availableProcessors());
@@ -445,7 +457,50 @@ public final class ProjectService {
         }
         String id = params.classId();
         return tasks.submit(
-                "Decompile " + id, null, decompilers, ctx -> withProject(p -> p.classCode(id)));
+                "Decompile " + id,
+                params.progressToken(),
+                decompilers,
+                ctx -> withProject(p -> decompile(p, id, params.progressToken() != null, ctx)));
+    }
+
+    /**
+     * Says how far it is from time to time, from another thread (#263): a class that is quick to
+     * come says nothing.
+     */
+    private ClassCodeResult decompile(
+            JadxProject project, String id, boolean tell, Tasks.TaskContext ctx) {
+        if (!tell) return project.classCode(id);
+        try (var watch = project.watch(id)) {
+            var told = new AtomicInteger(-1);
+            var telling =
+                    teller.scheduleWithFixedDelay(
+                            () -> {
+                                try {
+                                    tell(ctx, told, watch.whole());
+                                } catch (RuntimeException e) {
+                                    // jadx is at work in what is read: the next time will do.
+                                    log.warn("How far {} is, not known: {}", id, e.toString());
+                                }
+                            },
+                            FIRST_TOLD_MS,
+                            TELL_EVERY_MS,
+                            TimeUnit.MILLISECONDS);
+            try {
+                return project.classCode(id);
+            } finally {
+                telling.cancel(false);
+            }
+        }
+    }
+
+    /**
+     * Whole numbers, each once, and never back; 100 is for when it is over, which is said apart.
+     */
+    private static void tell(Tasks.TaskContext ctx, AtomicInteger told, double whole) {
+        int percentage = (int) Math.clamp(whole * 100, 0, 99);
+        if (percentage <= told.get()) return;
+        told.set(percentage);
+        ctx.report(null, percentage);
     }
 
     /**
@@ -1045,10 +1100,16 @@ public final class ProjectService {
     }
 
     private static OpenListener listener(Tasks.TaskContext ctx) {
+        var told = new AtomicInteger(-1);
         return new OpenListener() {
             @Override
             public void phase(String phase) {
                 ctx.report(phase, null);
+            }
+
+            @Override
+            public void progress(double whole) {
+                tell(ctx, told, whole);
             }
 
             @Override

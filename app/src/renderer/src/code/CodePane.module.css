@@ -115,7 +115,7 @@
   font-size: var(--size-sm);
 }
 
-/* Decompiling, or a failure: centred text, nothing that moves (design system §6). */
+/* Decompiling, or a failure: centred text; only the bar moves, and only when there is more done. */
 .status {
   display: grid;
   place-content: center;
@@ -124,6 +124,14 @@
   height: 100%;
   padding: var(--space-6);
   text-align: center;
+}
+.status > [role='status'] {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+}
+.progress {
+  width: min(320px, 100%);
 }
 .statusTitle {
   margin: 0;

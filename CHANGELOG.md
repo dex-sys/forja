@@ -16,6 +16,8 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
   - Al parchear un APK, **Keep the app in one process** lo junta todo donde está el gadget. Sale solo si hace falta, y encendido.
   - El hook que genera Forja dice si su clase corre en otro proceso, y que no dirá nada hasta que la app llame al método.
 - **Al parchear un APK se ve cuánto lleva** (#262): una barra que avanza con lo que ya está hecho, y el tiempo que ha pasado.
+- **Al abrir un APK y al decompilar una clase lenta también** (#263): la barra cuenta las clases leídas, las que usa la clase y
+  las pasadas de jadx. Es trabajo hecho, no una previsión del tiempo.
 
 ### Cambiado
 - **El README empieza por lo que hace Forja,** con capturas. Los detalles de instalación pasan a la [guía](docs/guia.md#instalar).

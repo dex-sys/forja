@@ -51,6 +51,7 @@ import {
 } from './code-model';
 import type { FlowTarget } from './code-editor';
 import type { UsagesRequest } from './usages';
+import { Progress } from '../ui/Progress';
 import styles from './CodePane.module.css';
 import { MAX_BOOKMARKS, type Bookmark, type Note } from '@shared/project-file';
 import { MAX_SHOWN, type PlacedBookmark } from './code-marks';
@@ -833,7 +834,8 @@ export function CodePane({
   let body;
   if (decompiling) {
     body = (
-      <div className={cx(styles.status)} role="status">
+      <div className={cx(styles.status)}>
+        <div role="status">
         <p className={cx(styles.statusTitle)}>
           <NamedIn
             sentence={
@@ -847,6 +849,13 @@ export function CodePane({
           />
         </p>
         <p className={cx(styles.hint)}>{isFile ? strings.code.slowFileHint : strings.code.slowHint}</p>
+        </div>
+        {/* Out of what is announced: it changes all the time. */}
+        {!isFile && view === 'java' && (
+          <div className={cx(styles.progress)}>
+            <Progress label={strings.code.progress} value={code.whole} since={code.since} />
+          </div>
+        )}
       </div>
     );
   } else if (failure) {

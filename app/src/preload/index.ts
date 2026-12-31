@@ -38,7 +38,7 @@ import {
 import { CallsChannels, type CallsAnswer } from '@shared/calls';
 import { TableChannels } from '@shared/table';
 import { PictureChannels, type PictureChosen } from '@shared/picture';
-import { CodeChannels, type UsagesSearch } from '@shared/code';
+import { CodeChannels, type ClassProgress, type UsagesSearch } from '@shared/code';
 import { NoteChannels } from '@shared/notes';
 import {
   FridaChannels,
@@ -156,6 +156,11 @@ const api = {
     /** Decompiled code of the top-level class holding `classId`; `null` if another project opened. */
     classCode: (classId: string): Promise<ClassCodeResult | null> =>
       ipcRenderer.invoke(CodeChannels.classCode, classId) as Promise<ClassCodeResult | null>,
+    /** How far it is, while it is on its way (#263). */
+    onClassProgress: (listener: (progress: ClassProgress) => void): (() => void) =>
+      subscribe(CodeChannels.classProgress, (p) => {
+        listener(p as ClassProgress);
+      }),
     /** The smali of the top-level class holding `classId` (S2-09); `null` as for classCode. */
     classSmali: (classId: string): Promise<ClassCodeResult | null> =>
       ipcRenderer.invoke(CodeChannels.classSmali, classId) as Promise<ClassCodeResult | null>,

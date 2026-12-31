@@ -52,6 +52,8 @@ export type ProjectState =
       readonly name: string;
       /** `null` until the engine reports its first phase (also while it starts). */
       readonly phase: OpenPhaseCode | null;
+      /** From 0 to 1; `null` until the engine can count something (#263). */
+      readonly whole: number | null;
       /** When the open started, in ms since the epoch (for the elapsed time). */
       readonly startedAt: number;
       /** Cancel was asked for: the engine is being restarted. */

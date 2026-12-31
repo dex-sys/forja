@@ -39,7 +39,6 @@ import jadx.api.JavaClass;
 import jadx.api.args.GeneratedRenamesMappingFileMode;
 import jadx.api.security.JadxSecurityFlag;
 import jadx.api.security.impl.JadxSecurity;
-import jadx.api.usage.impl.EmptyUsageInfoCache;
 import jadx.core.dex.nodes.ClassNode;
 import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.ProcessState;
@@ -144,6 +143,7 @@ public final class JadxProject implements AutoCloseable {
     private final Renames renames;
     private final UseLists uses;
     private final LoadMarks marks;
+    private final DecompileProgress progress;
     private final ReentrantLock renaming = new ReentrantLock(); // one rename at a time
     private final Flows flows;
     private final Map<ClassNode, ClassNode> hidden; // as they are when it opens; see hidden()
@@ -167,6 +167,7 @@ public final class JadxProject implements AutoCloseable {
         this.strings = new StringsTable(jadx, resources, tree);
         this.gate = new DecompileGate(options.sweepEvery(), this::unloadProcessed);
         this.marks = new LoadMarks(jadx.getRoot());
+        this.progress = new DecompileProgress(jadx.getRoot().getProcessClasses().getPasses());
         this.search =
                 new ProjectSearch(
                         tree,
@@ -215,9 +216,10 @@ public final class JadxProject implements AutoCloseable {
         args.setRenamePrintable(false);
         // jadx would keep its usage graph once copied into the nodes, and reads it again only on a
         // deep reload, which Forja never asks for (seen in the 1.5.6 bytecode).
-        args.setUsageInfoCache(new EmptyUsageInfoCache());
+        var progress = new LoadProgress(listener);
+        args.setUsageInfoCache(progress.new Uses());
         // See each: what a file says of itself is not to be trusted (#240).
-        var code = new CodeInput(Runtime.getRuntime().maxMemory(), args.getInputFiles());
+        var code = new CodeInput(Runtime.getRuntime().maxMemory(), args.getInputFiles(), progress);
         args.setSecurity(new JadxSecurity(JadxSecurityFlag.all(), new ZipLimits(code::refused)));
         args.setPluginLoader(code.inPlaceOfTheirs());
         ResourceDecoder.install(args);
@@ -226,10 +228,12 @@ public final class JadxProject implements AutoCloseable {
         jadx.addCustomPass(new OddNamesPass());
         var names = new UserNames();
         jadx.addCustomPass(new UserNamesPass(names));
+        progress.marks().forEach(jadx::addCustomPass);
         try {
             listener.checkCancelled();
             listener.phase(OpenPhase.LOADING);
             jadx.load();
+            progress.loaded();
             if (code.tooMuch()) {
                 throw new InputException(
                         nameOf(inputs)
@@ -472,6 +476,15 @@ public final class JadxProject implements AutoCloseable {
             ICodeInfo info = codeInfo(top);
             return new ClassCodeResult(Ids.of(top), info.getCodeStr(), Annotations.of(top, info));
         });
+    }
+
+    /**
+     * How far {@link #classCode} is with a class; to be asked for before it, and closed after.
+     *
+     * @throws UnknownNodeException if the id is not a class of the project
+     */
+    public DecompileProgress.Watch watch(String classId) {
+        return progress.watch(tree.clazz(classId).getTopParentClass());
     }
 
     /** Behind the gate: unloading a class while it decompiles would break it. */

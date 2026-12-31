@@ -107,6 +107,14 @@ final class DexCheck {
         return starts;
     }
 
+    /** How many classes a DEX says it has, with those of a container; of one already checked. */
+    static long classes(byte[] content) throws BadDexException {
+        var in = ByteBuffer.wrap(content).order(ByteOrder.LITTLE_ENDIAN);
+        long sum = 0;
+        for (int start : starts(content)) sum += in.getInt(start + 96);
+        return sum;
+    }
+
     private void dex(int start) throws BadDexException {
         codeSeen.clear();
         in.position(start + 52);

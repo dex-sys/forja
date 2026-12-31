@@ -121,6 +121,7 @@ export class ProjectController {
         throw e;
       }
     },
+    onProgress: (listener: (p: ProgressParams) => void) => this.#deps.engine.onProgress(listener),
   };
 
   onState(listener: (s: ProjectState) => void): () => void {
@@ -165,6 +166,7 @@ export class ProjectController {
       path,
       name: check.name,
       phase: null,
+      whole: null,
       startedAt: this.#now(),
       cancelling: false,
     });
@@ -407,10 +409,18 @@ export class ProjectController {
   #onProgress(p: ProgressParams): void {
     const state = this.#state;
     if (p.token !== this.#attempt?.token) return;
+    if (p.value.kind !== 'report') return;
+    const { percentage } = p.value;
     const phase = p.value.message;
-    if (p.value.kind !== 'report' || phase === undefined || !PHASES.has(phase)) return;
-    if (state.kind === 'opening') this.#set({ ...state, phase: phase as OpenPhaseCode });
-    else if (state.kind === 'open' && state.reopening) {
+    const known = phase !== undefined && PHASES.has(phase);
+    if (state.kind === 'opening') {
+      if (!known && percentage === undefined) return;
+      this.#set({
+        ...state,
+        ...(known && { phase: phase as OpenPhaseCode }),
+        ...(percentage !== undefined && { whole: percentage / 100 }),
+      });
+    } else if (known && state.kind === 'open' && state.reopening) {
       this.#set({ ...state, reopening: { ...state.reopening, phase: phase as OpenPhaseCode } });
     }
   }

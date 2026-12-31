@@ -70,6 +70,10 @@
   border-radius: 50%;
   background: var(--color-accent);
 }
+.progress {
+  align-self: stretch;
+  margin: var(--space-7) 0 var(--space-6);
+}
 .note {
   margin: var(--space-7) 0 var(--space-6);
   color: var(--color-fg-muted);

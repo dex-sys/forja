@@ -63,6 +63,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -155,6 +156,16 @@ class ProjectServiceTest {
                                 1));
 
         List<ProgressParams> events = drainUntilEnd();
+        // How far it is comes apart, in whole numbers, each once.
+        assertThat(events)
+                .extracting(p -> p.value().percentage())
+                .filteredOn(Objects::nonNull)
+                .isNotEmpty()
+                .doesNotHaveDuplicates()
+                .isSorted()
+                .last()
+                .isEqualTo(94);
+        events.removeIf(p -> p.value().percentage() != null);
         assertThat(events)
                 .extracting(p -> p.value().kind() + ":" + p.value().message())
                 .containsExactly(

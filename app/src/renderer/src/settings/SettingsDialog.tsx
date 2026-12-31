@@ -300,7 +300,11 @@ export function SettingsDialog({
   const isOpen = view !== null;
   useEffect(() => {
     if (!isOpen) return;
-    return window.forja.project.onState(() => {
+    let before = '';
+    return window.forja.project.onState(({ kind }) => {
+      // While it opens it says how far it is many times over.
+      if (kind === 'opening' && before === kind) return;
+      before = kind;
       const mine = turn.current;
       void window.forja.settings.get().then(
         (now) => {
