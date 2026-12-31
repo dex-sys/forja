@@ -17,6 +17,8 @@ export interface ApkLook {
    */
   readonly named: boolean;
   readonly internet: boolean;
+  /** Something of it runs in a process that its Manifest names. */
+  readonly processes: boolean;
   /** The processors it has libraries for. */
   readonly abis: readonly string[];
 }
@@ -76,8 +78,20 @@ export function readLook(badging: string, manifest: string): ApkLook {
         .filter((l) => /\(0x01010202\)|[\s:]targetActivity[(=]/.test(l))
         .every((l) => CLASS.test(/^[^"]*"([^"]*)"(?: \(Raw: "[^"]*"\))?[ \t\r]*$/.exec(l)?.[1] ?? '')),
     internet: lines.some((l) => l.startsWith(`uses-permission: name='android.permission.INTERNET'`)),
+    processes: hasProcesses(manifest),
     abis: natives.flatMap((l) => [...l.matchAll(/'([^']+)'/g)].map((m) => m[1] ?? '')),
   };
+}
+
+/** By the number of the attribute, whatever its name says: Android goes by it. And only where it counts. */
+function hasProcesses(manifest: string): boolean {
+  let component = false;
+  for (const line of manifest.split('\n')) {
+    const element = /^[ \t]*E: (\S+)/.exec(line)?.[1];
+    if (element !== undefined) component = /^(?:application|activity|activity-alias|service|receiver|provider)$/.test(element);
+    else if (component && /^[^"]*\(0x01010011\)/.test(line)) return true;
+  }
+  return false;
 }
 
 const lastLine = (text: string): string => printable(text.trim().split('\n').at(-1) ?? '').slice(0, 300);

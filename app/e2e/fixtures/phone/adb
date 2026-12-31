@@ -78,7 +78,9 @@ if (args[0] === 'track-devices') {
     console.log('forja-pid 1');
     process.stdin.on('data', stop).on('end', stop);
   } else if (command.startsWith('getprop')) console.log(phone.props.join('\n'));
-  else if (command.startsWith('ps')) console.log(['ARGS', 'init', ...(phone.programs ?? [])].join('\n'));
+  else if (command === 'ps -A -o UID,PID,NAME') {
+    console.log(['UID PID NAME', ...(phone.processes ?? []).map((p) => `10100 ${p.pid} ${p.name}`)].join('\n'));
+  } else if (command.startsWith('ps')) console.log(['ARGS', 'init', ...(phone.programs ?? [])].join('\n'));
   else if (command.endsWith('--version')) console.log(phone.server ?? '17.31.1');
   else if (command.startsWith('run-as') && !phone.debuggable) {
     console.log(`run-as: package not debuggable: ${command.split(' ')[1]}`);

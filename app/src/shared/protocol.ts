@@ -7,7 +7,7 @@ export interface ProtocolVersion {
 }
 
 /** The version this app speaks. Must match ProtocolVersion.CURRENT in the engine. */
-export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 28 };
+export const PROTOCOL_VERSION: ProtocolVersion = { major: 0, minor: 29 };
 
 const FORMAT = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 
@@ -455,6 +455,13 @@ export interface SummaryComponent {
   readonly enabled?: string | null;
 }
 
+export interface SummaryProcess {
+  /** As the system names it: `com.a:sync`, or one of its own. */
+  readonly name: string;
+  /** The original names of the components that run in it. */
+  readonly classes: readonly string[];
+}
+
 /** `apk/summary` (S2-14): what the Manifest says of the APK. */
 export interface ApkSummaryResult {
   /** Only `ok` and `partial` (broken XML: what comes before) have more. */
@@ -477,6 +484,10 @@ export interface ApkSummaryResult {
   readonly odd: boolean;
   readonly permissions: readonly SummaryPermission[];
   readonly components: readonly SummaryComponent[];
+  /** Where the application runs: its package, or what it says. */
+  readonly mainProcess?: string | null;
+  /** The processes that are not the main one, with what runs in them, exported or not. */
+  readonly processes: readonly SummaryProcess[];
   /** How many more the limit left out. */
   readonly permissionsLeft: number;
   readonly componentsLeft: number;

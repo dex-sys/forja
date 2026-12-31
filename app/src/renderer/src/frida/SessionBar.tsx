@@ -95,7 +95,7 @@ export function SessionBar({ store, scripts, device }: SessionBarProps) {
             attach('open');
           }}
         >
-          {s.open}
+          {app.of === undefined ? s.open : s.wait}
         </Button>
       ) : (
         app && (
@@ -113,7 +113,7 @@ export function SessionBar({ store, scripts, device }: SessionBarProps) {
                   attach('open');
                 }}
               >
-                {s.restart}
+                {app.of === undefined ? s.restart : s.closeAndWait}
               </Button>
             )}
           </>

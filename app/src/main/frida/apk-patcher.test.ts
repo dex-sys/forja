@@ -70,7 +70,7 @@ function setUp({ version = '17.31.1', first = '/nowhere', apktool = '3.0.3', min
     work: () => (existsSync(join(dir, 'work')) ? readdirSync(join(dir, 'work')) : []),
   };
 }
-const START = { abi: 'arm64-v8a', wait: false, certificates: false } as const;
+const START = { abi: 'arm64-v8a', wait: false, certificates: false, together: false } as const;
 
 describe('what is known of an APK', () => {
   it('reads what aapt says', () => {
@@ -82,10 +82,25 @@ describe('what is known of an APK', () => {
       launcher: true,
       named: true,
       internet: true,
+      processes: false,
       abis: ['x86', 'arm64-v8a', 'armeabi-v7a'],
     });
-    expect(readLook(`package: name='a.b' versionCode='3' versionName='1.2'\napplication-label:'It\\'s mine'`, '')).toEqual({ id: 'a.b', label: "It's mine", version: '1.2', split: false, launcher: false, named: true, internet: false, abis: [] });
+    expect(readLook(`package: name='a.b' versionCode='3' versionName='1.2'\napplication-label:'It\\'s mine'`, '')).toEqual({ id: 'a.b', label: "It's mine", version: '1.2', split: false, launcher: false, named: true, internet: false, processes: false, abis: [] });
     expect(readLook(`package: name='a.b'`, `E: category\n A: android:name(0x01010003)="android.intent.category.LAUNCHER"`).launcher).toBe(true);
+  });
+
+  it('knows that something runs in another process, whatever the attribute is called', () => {
+    for (const line of [
+      '      A: android:process(0x01010011)=":preview" (Raw: ":preview")',
+      '      A: x(0x01010011)=":preview"',
+      '      A: http://schemas.android.com/apk/res/android:process(0x01010011)=":preview"',
+    ]) expect(readLook(BADGING, `    E: service (line=3)\n${line}`).processes).toBe(true);
+    // Nothing to Android: without its number, of something else, or only a text.
+    for (const manifest of [
+      'E: service (line=3)\n A: process=":x"',
+      'E: service (line=3)\n A: android:name(0x01010003)="(0x01010011)"',
+      'E: service (line=3)\n E: meta-data (line=4)\n A: android:process(0x01010011)=":x"',
+    ]) expect(readLook(BADGING, manifest).processes).toBe(false);
   });
 
   it.each([
@@ -251,6 +266,16 @@ describe('patching', () => {
     expect(t.work()).toEqual([]);
   });
 
+  it('gives nothing if something would still run in another process', async () => {
+    const t = await ready({ manifest: 'E: service (line=3)\n A: android:process(0x01010011)=":x"' });
+    expect(t.patcher.state.plan?.processes).toBe(true);
+    await t.patcher.start({ ...START, together: true }, t.to);
+    expect(t.patcher.state.work).toMatchObject({ state: 'failed', why: 'processes-stay' });
+    expect(existsSync(t.to)).toBe(false);
+    await t.patcher.start(START, t.to);
+    expect(t.patcher.state.work.state).toBe('done');
+  });
+
   it.each([
     [{ does: 'lies' }, 'not-patched', 'Signed the new APK'],
     [{ does: 'fails' }, 'not-patched', '\nException: Unable to determine launchable activity'],
@@ -402,8 +427,8 @@ describe('what the window may ask', () => {
     expect(parsePatchLookArgs([null])).toEqual([null]);
     expect(parsePatchLookArgs([''])).toEqual([null]);
     expect(parsePatchLookArgs(['x86'])).toEqual(['x86']);
-    expect(parsePatchArgs([{ do: 'start', abi: 'x86', wait: true, certificates: false, more: 1 }])).toEqual([
-      { do: 'start', abi: 'x86', wait: true, certificates: false },
+    expect(parsePatchArgs([{ do: 'start', abi: 'x86', wait: true, certificates: false, together: true, more: 1 }])).toEqual([
+      { do: 'start', abi: 'x86', wait: true, certificates: false, together: true },
     ]);
     expect(parsePatchArgs([{ do: 'cancel' }])).toEqual([{ do: 'cancel' }]);
     for (const odd of [null, {}, { do: 'start', abi: 'x86' }, { do: 'choose', abi: '../x' }, { do: 'choose', abi: 'constructor' }]) {

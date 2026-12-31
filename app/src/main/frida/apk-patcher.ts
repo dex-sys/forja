@@ -42,6 +42,7 @@ export interface PatchOptions {
   readonly abi: string;
   readonly wait: boolean;
   readonly certificates: boolean;
+  readonly together: boolean;
 }
 
 interface Gadget {
@@ -211,10 +212,10 @@ export class ApkPatcher {
     apk: string,
     gadget: Gadget,
     tools: PatchTools,
-    { abi, wait, certificates }: PatchOptions,
+    { abi, wait, certificates, together }: PatchOptions,
     signal: AbortSignal,
   ): Promise<string> {
-    const env = shims(room, tools, this.#deps.env, this.#deps.home);
+    const env = shims(room, tools, this.#deps.env, this.#deps.home, together);
     const kept = join(room, 'home', '.objection');
     const library = join(kept, 'android', abi, 'libfrida-gadget.so');
     const config = join(room, 'gadget.json');
@@ -270,6 +271,9 @@ export class ApkPatcher {
     }
     const signed = await run(join(room, 'bin', 'apksigner'), ['verify', made], { cwd: room, env, signal }, () => undefined);
     signal.throwIfAborted();
+    if (together && (await lookAtApk(tools.tools.aapt ?? '', made, env, signal)).processes) {
+      throw new PatchError('processes-stay', '', log);
+    }
     if (signed.code !== 0) throw new PatchError('signature', '', `${log}\n${signed.log}`);
     return made;
   }
@@ -305,6 +309,7 @@ export class ApkPatcher {
       missing: this.#tools().missing,
       problem,
       internet: look?.internet ?? false,
+      processes: look?.processes ?? false,
       choices: abis.map((abi): PatchChoice => {
         const gadget = this.#gadget(abi);
         const arch = archOf(abi);

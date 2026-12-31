@@ -8,6 +8,7 @@ import {
   type RenameAnswer,
   type RecentFile,
   type WorkAnswer,
+  type HookedMethod,
 } from '@shared/project';
 import { ScriptChannels, type ScriptAnswer, type ScriptStamp, type ScriptState } from '@shared/scripts';
 import type { MarkChange, UiWork } from '@shared/project-file';
@@ -15,7 +16,6 @@ import {
   formatProtocolVersion,
   PROTOCOL_VERSION,
   type ClassCodeResult,
-  type MethodSignatureResult,
   type NodeDescription,
   type NoteAnchor,
   type NotePlace,
@@ -163,9 +163,9 @@ const api = {
     smaliBeside: (classId: string): Promise<ClassCodeResult | null> =>
       ipcRenderer.invoke(CodeChannels.smaliBeside, classId) as Promise<ClassCodeResult | null>,
     /** A method as a Frida script names it (S3-06); `'unknown'` if it is not one of the APK. */
-    signature: (methodId: string): Promise<MethodSignatureResult | 'unknown' | null> =>
+    signature: (methodId: string): Promise<HookedMethod | 'unknown' | null> =>
       ipcRenderer.invoke(CodeChannels.signature, methodId) as Promise<
-        MethodSignatureResult | 'unknown' | null
+        HookedMethod | 'unknown' | null
       >,
     /** A file of the APK's resources (S2-10); `null` as for classCode. */
     resourceContent: (nodeId: string): Promise<ResourceContentResult | null> =>

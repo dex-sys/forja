@@ -46,6 +46,8 @@ export interface FridaApp {
   readonly name: string;
   /** 0 when it is not running. */
   readonly pid: number;
+  /** It is not the app but another process of it (`com.a:sync`): whose. */
+  readonly of?: string;
 }
 
 export interface FridaProcess {
@@ -220,6 +222,7 @@ export type PatchProblem =
   | 'apktool'
   | 'objection'
   | 'not-patched'
+  | 'processes-stay'
   | 'signature'
   | 'original';
 
@@ -241,6 +244,8 @@ export interface PatchPlan {
   readonly problem: { readonly why: PatchProblem; readonly detail: string } | null;
   /** It asks for the network already: if not, it will. */
   readonly internet: boolean;
+  /** Something of it runs in another process, where the gadget is not. */
+  readonly processes: boolean;
   readonly choices: readonly PatchChoice[];
   /** The best for the device on screen. */
   readonly suggested: string | null;
@@ -261,8 +266,11 @@ export interface PatchState {
 export type PatchAction =
   | { readonly do: 'download'; readonly abi: string }
   | { readonly do: 'choose'; readonly abi: string }
-  /** `wait`: the app waits for somebody to attach. `certificates`: it trusts those of the user. */
-  | { readonly do: 'start'; readonly abi: string; readonly wait: boolean; readonly certificates: boolean }
+  /**
+   * `wait`: the app waits for somebody to attach. `certificates`: it trusts those of the user.
+   * `together`: what its Manifest puts in other processes goes in the main one.
+   */
+  | { readonly do: 'start'; readonly abi: string; readonly wait: boolean; readonly certificates: boolean; readonly together: boolean }
   | { readonly do: 'cancel' }
   | { readonly do: 'show' };
 
@@ -372,7 +380,8 @@ interface OfApp {
 /** The live session (S5-06): one at a time. */
 export type LiveState =
   | { readonly state: 'none' }
-  | (OfApp & { readonly state: 'joining' })
+  /** `waiting`: for a process that has not begun. It is the user who opens what runs in it. */
+  | (OfApp & { readonly state: 'joining'; readonly waiting?: boolean })
   | (OfApp & { readonly state: 'attached'; readonly pid: number })
   | (OfApp & { readonly state: 'ended'; readonly why: EndReason })
   | (OfApp & { readonly state: 'failed'; readonly message: string });

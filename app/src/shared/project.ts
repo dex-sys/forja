@@ -2,6 +2,7 @@
 import type { Bookmark, Note, Rename, UiWork } from './project-file';
 import type {
   JadxOptions,
+  MethodSignatureResult,
   OpenPhaseCode,
   ProjectSummary,
   RenameRefusalReason,
@@ -16,6 +17,9 @@ export type OpenFailureReason =
   | 'engine'
   /** The engine stopped (or could not start) while opening. */
   | 'engineStopped';
+
+/** A method to hook, and the process it runs in if the Manifest gives it another than the main one. */
+export type HookedMethod = MethodSignatureResult & { readonly process: string | null };
 
 export interface OpenFailure {
   readonly name: string;

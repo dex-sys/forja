@@ -9,6 +9,7 @@ const SUMMARY: ApkSummaryResult = {
   odd: false,
   permissions: [],
   components: [],
+  processes: [],
   permissionsLeft: 0,
   componentsLeft: 0,
 };

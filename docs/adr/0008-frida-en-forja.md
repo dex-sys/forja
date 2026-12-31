@@ -261,5 +261,9 @@ propia herramienta. Tampoco se han probado otros gestores de root. El PO dio la 
   y a mano en la review.
 - **Un proceso dice llamarse como quiere.** Solo se le pide la versión a un programa de `/data/local/tmp`, donde ninguna app
   puede escribir: si no, una app podría hacer que Forja ejecutara lo suyo.
+- **Los otros procesos de una app (#260).** Una sesión sigue siendo de un proceso, y ahora se elige cuál. Nadie puede abrir uno
+  solo, así que Forja espera a que nazca: pide al servidor que pare lo que empieza en el dispositivo, deja seguir al momento
+  todo lo demás y se queda con el que tiene ese nombre. Cancelar, salir o que Forja muera lo deja todo como estaba. Los nombres
+  los da Android (`ps`): Frida llama a todos por el de la app y a veces da uno por otro.
 - **Frida 17.0.0** funciona con el puente, con dos límites suyos: no interrumpe un script atascado ni da la columna de los
   errores.
