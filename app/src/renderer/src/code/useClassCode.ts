@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { engineStopped, useEngine } from '../engine/engine-life';
 import type { ClassCodeResult, ResourceContentResult, TreeNode } from '@shared/protocol';
-import { declarationOf, type CodeTarget, type CodeViewKind } from './code-model';
+import { declarationOf, staleSpot, type CodeTarget, type CodeViewKind } from './code-model';
 import { ipcErrorMessage } from '../ipc';
 import { nextRequest } from '../marks/useMarkPlaces';
 
@@ -28,19 +28,9 @@ export function keptFor(
   return undefined;
 }
 
-/**
- * `target` in the code that has arrived: the line of a note or a bookmark is looked for again, as a
- * rename may have moved it since it was gone to (#212).
- */
-async function placed(target: CodeTarget | null, answer: Answer): Promise<CodeTarget | null> {
-  if (!target || !('at' in target) || !target.mark || 'nodeId' in answer) return target;
-  const view = target.view ?? 'java';
-  const places = await window.forja.notes
-    .places(nextRequest(), answer.classId, view, [target.mark])
-    .catch(() => null);
-  const start = places?.[0]?.start;
-  return start === undefined ? target : { ...target, at: start };
-}
+/** The note or bookmark `target` is the line of, if a rename may have moved it unseen (#212). */
+const movedMark = (target: CodeTarget | null) =>
+  target && 'at' in target && target.restored && !target.position ? target.mark : undefined;
 
 /** What is on screen for a class: its code, or why there is none; or a file of the APK. */
 export type ShownCode =
@@ -128,7 +118,12 @@ export function useClassCode(
     if (onScreen && shown.view === 'java') setOutdated(shown);
     if (view === 'java' && node && node.kind !== 'file' && (pending || onScreen)) {
       // One on its way is asked again as it was.
-      setRequest({ ...request, number: request.number + 1, refresh: !pending || request.refresh });
+      setRequest({
+        ...request,
+        target: request.target && staleSpot(request.target),
+        number: request.number + 1,
+        refresh: !pending || request.refresh,
+      });
     }
   } else if (seen !== life && shown && ('error' in shown || shown.request !== request.number)) {
     // The engine is back: what it could not answer is asked again.
@@ -152,6 +147,8 @@ export function useClassCode(
     if (!node) return;
     let live = true;
     const isLive = () => live;
+    /** The line asked for, to cancel it. */
+    let asking: number | null = null;
     // The same code is on screen: nothing to say while it is brought up to date.
     const timer = setTimeout(() => {
       if (live && !refresh) setSlowRequest(number);
@@ -179,14 +176,25 @@ export function useClassCode(
           answers.set(key, result);
           const [oldest] = answers.keys();
           if (answers.size > KEPT && oldest !== undefined) answers.delete(oldest);
-          const target = refresh ? requestTarget : await placed(requestTarget, result);
-          if (isLive()) setShown(shown(result, target));
+          const mark = refresh || 'nodeId' in result ? undefined : movedMark(requestTarget);
+          if (!mark || 'nodeId' in result) {
+            setShown(shown(result));
+            return;
+          }
+          asking = nextRequest();
+          const places = await window.forja.notes
+            .places(asking, result.classId, 'java', [mark])
+            .catch(() => null);
+          asking = null;
+          const at = places?.[0]?.start;
+          // Not known: its class, not another line.
+          if (isLive()) setShown(shown(result, at === undefined ? null : { at }));
         },
         (e: unknown) => {
           // The old code stays; it is asked again when the engine is back.
           if (!live || (refresh && engineStopped(e))) return;
           const before = engineStopped(e) ? keptFor(answers, requestView, node.id) : undefined;
-          if (before) setShown(shown(before));
+          if (before) setShown(shown(before, movedMark(requestTarget) ? null : requestTarget));
           else setShown({ node, request: number, view: requestView, error: ipcErrorMessage(e) });
         },
       )
@@ -196,6 +204,7 @@ export function useClassCode(
     return () => {
       live = false;
       clearTimeout(timer);
+      if (asking !== null) void window.forja.notes.cancel(asking);
     };
   }, [node, number, requestTarget, requestView, refresh]);
 

@@ -565,10 +565,11 @@ export const strings = {
     renaming: 'Renaming…',
     /** An undo or a redo that waits (#210). */
     waiting: {
-      undo: (name: string) => `Undoing the rename of ${name}: waiting for a class to be decompiled.`,
-      redo: (name: string) => `Redoing the rename of ${name}: waiting for a class to be decompiled.`,
+      undo: (name: string) => `Undoing the rename of ${name}: the engine is busy.`,
+      redo: (name: string) => `Redoing the rename of ${name}: the engine is busy.`,
     },
     cancel: 'Cancel',
+    cancelling: 'Cancelling…',
     notAName: 'Not a Java name.',
     reservedWord: (word: string) => `${word} is a word of Java.`,
     tooLong: (most: number) => `A name has ${String(most)} characters at most.`,

@@ -15,6 +15,7 @@ const SLOW_UNDO_MS = 500;
 export function WaitingNotice({ store }: { readonly store: MarksStore }) {
   const { waiting } = useSyncExternalStore(store.subscribe, store.snapshot);
   const [slow, setSlow] = useState<Waiting | null>(null);
+  const [cancelled, setCancelled] = useState<Waiting | null>(null);
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(() => {
@@ -36,10 +37,12 @@ export function WaitingNotice({ store }: { readonly store: MarksStore }) {
         </div>
         <Button
           onPress={() => {
+            // It stays until the engine answers: what it has begun it finishes.
+            setCancelled(waiting);
             store.cancelWaiting();
           }}
         >
-          {strings.rename.cancel}
+          {cancelled === waiting ? strings.rename.cancelling : strings.rename.cancel}
         </Button>
       </div>
     </NoticeRow>

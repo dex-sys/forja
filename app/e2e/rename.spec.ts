@@ -282,6 +282,7 @@ test('an undo that waits says so and can be cancelled (#210)', async ({ launch }
     await screen(page, 's7-04-undo-waits');
     await page.getByRole('button', { name: 'Cancel', exact: true }).focus();
     await page.keyboard.press('Enter');
+    await expect(waiting.getByRole('button')).toHaveText('Cancelling…');
   } finally {
     process.kill(engine, 'SIGCONT');
   }

@@ -211,6 +211,9 @@ final class TraceCode {
      */
     record Sites(List<Site> sites, boolean partial, int many) {}
 
+    /** Those of a field, kept apart: to tell them takes the code, which may have been let go. */
+    private record Uses(Sites writes, Sites reads) {}
+
     private static final String OBJECT = "Ljava/lang/Object;";
 
     /** More functions than these behind one call are not followed. */
@@ -235,7 +238,7 @@ final class TraceCode {
     private final Map<String, Targets> answers = new HashMap<>();
     private final Map<String, Set<ClassNode>> under = new HashMap<>();
     private final Map<MethodNode, Sites> callers = new HashMap<>();
-    private final Map<FieldNode, Sites> uses = new HashMap<>();
+    private final Map<FieldNode, Uses> uses = new HashMap<>();
 
     TraceCode(Hierarchy hierarchy, OutsideCalls outsideCalls, UseLists used) {
         this.hierarchy = hierarchy;
@@ -636,7 +639,12 @@ final class TraceCode {
      * until {@code until}, and the next time it goes on from there.
      */
     boolean callersReady(MethodNode mth, long until, Runnable checkCancelled) {
-        if (callers.containsKey(mth)) return true;
+        Sites known = callers.get(mth);
+        if (known != null) {
+            // Their code is looked at again, and may have been let go.
+            var in = known.sites().stream().map(Site::mth).distinct().toList();
+            return readAhead(in, until, checkCancelled);
+        }
         if (!ready(mth, until, checkCancelled)) return false;
         if (!readAhead(mayCall(mth), until, checkCancelled)) return false;
         callers(mth); // kept: what was read may be let go
@@ -745,31 +753,33 @@ final class TraceCode {
 
     /** Where {@code fld} is written. */
     Sites writes(FieldNode fld) {
-        return only(fld, Op.FIELD_PUT);
+        return uses(fld).writes;
     }
 
     /** Where {@code fld} is read. */
     Sites reads(FieldNode fld) {
-        return only(fld, Op.FIELD_GET);
+        return uses(fld).reads;
     }
 
-    private Sites uses(FieldNode fld) {
+    private Uses uses(FieldNode fld) {
         return uses.computeIfAbsent(
                 fld,
-                f ->
-                        find(
-                                new LinkedHashSet<>(used.of(f)),
-                                (code, i) -> {
-                                    Insn insn = code.insns.get(i);
-                                    if (insn.op != Op.FIELD_GET && insn.op != Op.FIELD_PUT)
-                                        return null;
-                                    if (!insn.ref.name().equals(f.getName())) return null;
-                                    return field(insn.ref) == f ? true : null;
-                                }));
+                f -> {
+                    Sites all =
+                            find(
+                                    new LinkedHashSet<>(used.of(f)),
+                                    (code, i) -> {
+                                        Insn insn = code.insns.get(i);
+                                        if (insn.op != Op.FIELD_GET && insn.op != Op.FIELD_PUT)
+                                            return null;
+                                        if (!insn.ref.name().equals(f.getName())) return null;
+                                        return field(insn.ref) == f ? true : null;
+                                    });
+                    return new Uses(only(all, Op.FIELD_PUT), only(all, Op.FIELD_GET));
+                });
     }
 
-    private Sites only(FieldNode fld, Op op) {
-        Sites all = uses(fld);
+    private Sites only(Sites all, Op op) {
         return new Sites(
                 all.sites().stream().filter(s -> of(s.mth).insns.get(s.insn).op == op).toList(),
                 all.partial(),
