@@ -474,7 +474,14 @@ public final class ProjectService {
             var told = new AtomicInteger(-1);
             var telling =
                     teller.scheduleWithFixedDelay(
-                            () -> tell(ctx, told, watch.whole()),
+                            () -> {
+                                try {
+                                    tell(ctx, told, watch.whole());
+                                } catch (RuntimeException e) {
+                                    // jadx is at work in what is read: the next time will do.
+                                    log.warn("How far {} is, not known: {}", id, e.toString());
+                                }
+                            },
                             FIRST_TOLD_MS,
                             TELL_EVERY_MS,
                             TimeUnit.MILLISECONDS);

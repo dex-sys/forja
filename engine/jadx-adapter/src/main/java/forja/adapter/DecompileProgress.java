@@ -19,6 +19,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class DecompileProgress {
 
+    /** All of the passes done, and the code to be written. */
+    private static final double PASSED = 0.82;
+
     /**
      * After which of jadx's passes it is looked at, and how much of the class is done by then, of
      * 1: the slow ones. Measured with the 16 largest classes of each of two APKs. What is left is
@@ -36,7 +39,7 @@ public final class DecompileProgress {
                     Map.entry("ReplaceNewArray", 0.6),
                     Map.entry("RegionMakerVisitor", 0.71),
                     Map.entry("MethodInvokeVisitor", 0.78),
-                    Map.entry("PrepareForCodeGen", 0.82));
+                    Map.entry("PrepareForCodeGen", PASSED));
 
     /** A class takes about twice as long as one of the same size that is only used by it. */
     private static final int ITSELF = 2;
@@ -44,8 +47,15 @@ public final class DecompileProgress {
     /** What a method weighs besides its code, in units of code of the DEX (two bytes). */
     private static final int METHOD = 20;
 
-    /** Of the classes being watched, how much of each is done. */
-    private final Map<ClassNode, Double> done = new ConcurrentHashMap<>();
+    /** A class being watched, by one or by several that asked for it: jadx does it once for all. */
+    private static final class Seen {
+        /** Only within the map's {@code compute}. */
+        private int watches;
+
+        private volatile double done;
+    }
+
+    private final Map<ClassNode, Seen> seen = new ConcurrentHashMap<>();
 
     /** Before anything is decompiled. */
     DecompileProgress(List<IDexTreeVisitor> passes) {
@@ -65,7 +75,8 @@ public final class DecompileProgress {
         @Override
         public boolean visit(ClassNode cls) {
             // Of almost every class nobody asks.
-            if (!done.isEmpty()) done.computeIfPresent(cls, (c, before) -> after);
+            Seen one = seen.isEmpty() ? null : seen.get(cls);
+            if (one != null) one.done = after;
             return false;
         }
 
@@ -82,13 +93,23 @@ public final class DecompileProgress {
     /** Of one class, from before it is asked for until it is there. For one thread. */
     public final class Watch implements AutoCloseable {
         private final ClassNode top;
+        private final Seen itsOwn;
         private Map<ClassNode, Long> before;
         private long all;
         private long itself;
 
         private Watch(ClassNode top) {
             this.top = top;
-            done.put(top, 0.0);
+            this.itsOwn =
+                    seen.compute(
+                            top,
+                            (cls, there) -> {
+                                // One that another class uses may have been gone through for it.
+                                Seen one = there == null ? new Seen() : there;
+                                if (there == null && isDone(cls)) one.done = PASSED;
+                                one.watches++;
+                                return one;
+                            });
         }
 
         /** From 0 to 1. */
@@ -98,8 +119,7 @@ public final class DecompileProgress {
             for (var one : before.entrySet()) {
                 if (isDone(one.getKey())) sum += one.getValue();
             }
-            // Another that watched the same class has ended: so has this one, or is about to.
-            return (sum + itself * done.getOrDefault(top, 1.0)) / all;
+            return (sum + itself * itsOwn.done) / all;
         }
 
         /** Not when it begins: most classes are there before anybody asks how far they are. */
@@ -119,7 +139,7 @@ public final class DecompileProgress {
 
         @Override
         public void close() {
-            done.remove(top);
+            seen.computeIfPresent(top, (cls, one) -> --one.watches == 0 ? null : one);
         }
     }
 

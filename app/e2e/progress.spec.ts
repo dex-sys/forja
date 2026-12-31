@@ -30,6 +30,7 @@ test('a class that is slow to come shows how far it is', async ({ launch }) => {
   await send(app, 'code:class-progress', { classId: id('Greeter'), whole: 0.42 });
   await expect(bar).toHaveAttribute('aria-valuenow', '42');
   await expect(codeRegion(page)).toContainText('42 %');
+  expect((await bar.boundingBox())?.width).toBeGreaterThan(100);
   // Of the one that was left.
   await send(app, 'code:class-progress', { classId: id('Other'), whole: 0.9 });
   await expect(bar).toHaveAttribute('aria-valuenow', '42');
@@ -48,6 +49,7 @@ test('an APK that is opening shows how far it is', async ({ launch }) => {
   await expect(bar).toHaveCount(0);
   await send(app, 'project:state-changed', { ...opening, phase: 'loading', whole: 0.6 });
   await expect(bar).toHaveAttribute('aria-valuenow', '60');
+  expect((await bar.boundingBox())?.width).toBeGreaterThan(100);
   await screen(page, '263-opening');
   await send(app, 'project:state-changed', { ...opening, phase: 'loading', whole: 0.6, cancelling: true });
   await expect(bar).toHaveCount(0);

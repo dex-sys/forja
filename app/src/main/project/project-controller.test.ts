@@ -180,6 +180,9 @@ describe('ProjectController', () => {
     t.progress(token, undefined, 40);
     t.progress('open-of-another', undefined, 90);
     expect(t.controller.state).toMatchObject({ phase: 'loading', whole: 0.4 });
+    t.progress(token, 'indexing', 94);
+    expect(t.controller.state).toMatchObject({ phase: 'indexing', whole: 0.94 });
+    t.progress(token, 'loading');
     t.progress(token, 'not-a-phase');
     expect(t.controller.state).toMatchObject({ phase: 'loading' });
     t.pending[0]?.resolve(result('app.apk'));

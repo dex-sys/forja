@@ -89,14 +89,30 @@ class ProgressContractTest {
         try (var p = JadxProject.open(app(), JadxProject.Options.defaults(), OpenListener.NONE)) {
             try (var watch = p.watch("Lapp/Main;")) {
                 assertThat(watch.whole()).isZero();
-                // One of those it uses, for itself: jadx will not go through it again, unless it
-                // dropped it.
                 assertThat(p.classCode("Lapp/Main;").code()).contains("U39.go();");
                 // All but to write it.
                 assertThat(watch.whole()).isBetween(0.8, 0.99);
             }
-            try (var again = p.watch("Lapp/Main;")) {
-                assertThat(again.whole()).isBetween(0.0, 1.0);
+        }
+    }
+
+    @Test
+    void whoComesBackToAClassUnderWaySeesItWhereItIs() throws Exception {
+        try (var p = JadxProject.open(app(), JadxProject.Options.defaults(), OpenListener.NONE)) {
+            var left = p.watch("Lapp/Main;");
+            left.whole();
+            p.classCode("Lapp/Main;");
+            double before = left.whole();
+            try (var back = p.watch("Lapp/Main;")) {
+                assertThat(back.whole()).isBetween(0.8, 0.99);
+                // The first is over: it takes nothing from the other.
+                left.close();
+                assertThat(back.whole()).isBetween(0.8, 0.99);
+            }
+            assertThat(before).isBetween(0.8, 0.99);
+            // Nobody is left: from the beginning.
+            try (var anew = p.watch("Lapp/Main;")) {
+                assertThat(anew.whole()).isLessThan(0.8);
             }
         }
     }

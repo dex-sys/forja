@@ -83,7 +83,7 @@ export function Opening({ state }: { readonly state: Opening }) {
               : strings.opening.startingEngine}
         </p>
         {state.whole !== null && !state.cancelling ? (
-          <div className={cx(styles.note)}>
+          <div className={cx(styles.progress)}>
             <Progress label={strings.opening.progress} value={state.whole} since={state.startedAt} />
           </div>
         ) : (

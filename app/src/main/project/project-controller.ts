@@ -409,14 +409,18 @@ export class ProjectController {
   #onProgress(p: ProgressParams): void {
     const state = this.#state;
     if (p.token !== this.#attempt?.token) return;
+    if (p.value.kind !== 'report') return;
     const { percentage } = p.value;
-    if (p.value.kind === 'report' && percentage !== undefined && state.kind === 'opening') {
-      this.#set({ ...state, whole: percentage / 100 });
-    }
     const phase = p.value.message;
-    if (p.value.kind !== 'report' || phase === undefined || !PHASES.has(phase)) return;
-    if (state.kind === 'opening') this.#set({ ...state, phase: phase as OpenPhaseCode });
-    else if (state.kind === 'open' && state.reopening) {
+    const known = phase !== undefined && PHASES.has(phase);
+    if (state.kind === 'opening') {
+      if (!known && percentage === undefined) return;
+      this.#set({
+        ...state,
+        ...(known && { phase: phase as OpenPhaseCode }),
+        ...(percentage !== undefined && { whole: percentage / 100 }),
+      });
+    } else if (known && state.kind === 'open' && state.reopening) {
       this.#set({ ...state, reopening: { ...state.reopening, phase: phase as OpenPhaseCode } });
     }
   }
