@@ -9,13 +9,14 @@ justo después de pintar una clase, así que **las pausas al abrir clases pueden
 
 | Requisito | Límite | Binary Eye (2.899 clases) | NewPipe (7.724) | Element (31.420) |
 |---|---|---|---|---|
-| RNF-02 · Abrir, frente a jadx solo (2026-12-28) | +10 % | **+13 a +15 %, no cumple** | **+12 a +13 %, no cumple** | +8 % |
+| RNF-02 · Abrir, frente a jadx solo (2026-12-30) | +10 % | **+13 %, no cumple** | **+12 %, no cumple** | +2 % |
 | RNF-02 · Primer aviso en pantalla | 200 ms | 64 ms | 46 ms | 57 ms |
 | RNF-03 · Clase nueva, p95 | 1,5 s | 0,65 s | 0,34 s | 0,56 s |
 | RNF-03 · Clase ya vista, p95 | 150 ms | 79 ms | 77 ms | 96 ms |
-| RNF-01 · Pausa al abrir el paquete mayor (2026-12-28) | 50 ms | **55 ms, no cumple** | **78 ms, no cumple** | **65 ms, no cumple** |
-| RNF-01 · Pausa al quitar el filtro del árbol (2026-12-28) | 50 ms | **85 ms, no cumple** | **102 ms, no cumple** | **83 ms, no cumple** |
-| RNF-01 · Pausa al filtrar el árbol (2026-12-28) | 50 ms | **71 ms, no cumple** | menos de 50 ms | menos de 50 ms |
+| RNF-01 · Pausa al abrir el paquete mayor (2026-12-31) | 50 ms | **80 ms, no cumple** | **73 ms, no cumple** | **65 ms, no cumple** |
+| RNF-01 · Pausa al quitar el filtro del árbol (2026-12-31) | 50 ms | **57 ms, no cumple** | **71 ms, no cumple** | **70 ms, no cumple** |
+| RNF-01 · Pausa al filtrar el árbol (2026-12-31) | 50 ms | **61 ms, no cumple** | **54 ms, no cumple** | 50 ms |
+| RNF-01 · Pausa al ir a la pestaña de una clase muy larga (2026-12-31) | 50 ms | sin medir | **52 ms, no cumple** | sin medir |
 | RNF-07 · Memoria de la ventana (2026-12-28) | 500 MB | 411 MB | 399 MB | 409 MB |
 
 - **Element, 100 clases seguidas:** la peor pausa fue de 351 ms. Incluye escribir en el filtro para encontrar cada clase,
@@ -72,13 +73,14 @@ se dibujaba entero dos o tres veces por acción. Ahora el análisis se guarda y 
 | A la clase larga | 40 (de 61 a 127 ms) | 7 (de 50 a 59 ms; el primero tras abrir, unos 150) |
 | Desde ella | 40 (de 69 a 106 ms) | 9 (de 51 a 69 ms) |
 
-- **Las filas del árbol llegan ahora de 75 en 75.** Al quitar el filtro en NewPipe, ninguna pausa de más de 50 ms en 40 veces; con
-  150 eran 10 de 40. El árbol tarda unos 50 ms más en estar entero. Con el equipo ocupado aún hay pausas de hasta 78 ms al abrir
-  un paquete, filtrar o quitar el filtro: falta medirlo en reposo.
-- **Abrir (RNF-02), el mismo día:** Binary Eye +9 a +14 %, NewPipe +11 a +12 % y Element +1,5 %. Una parte de lo que Forja
-  prepara al abrir va ahora a la vez que otra.
+- **Las filas del árbol llegan ahora de 75 en 75.** Al quitar el filtro en NewPipe, sin otros paquetes abiertos, ninguna pausa de
+  más de 50 ms en 40 veces; con 150 eran 10 de 40. El árbol tarda unos 50 ms más en estar entero.
+- **Las pausas de la tabla son la peor de 15,** con el equipo en reposo. La mayoría de las veces no se llega a 50 ms: al abrir el
+  paquete mayor se pasa en 5 a 9 de 15, y al filtrar, en 1 a 4.
 - **El benchmark contaba su propio trabajo.** Playwright recorría la página en el hilo de la ventana mientras esperaba, y eso
-  eran hasta 35 ms. Las pausas de las tablas de arriba lo llevan dentro.
+  eran hasta 35 ms. Las medidas de antes del 2026-12-30 lo llevan dentro, así que no se comparan con las nuevas.
+- **Abrir (RNF-02) no ha cambiado.** Se probó a preparar dos partes a la vez y no se notó. Son 0,35 s de más en Binary Eye y 0,65 s
+  en NewPipe.
 
 ## Qué ha costado algo
 

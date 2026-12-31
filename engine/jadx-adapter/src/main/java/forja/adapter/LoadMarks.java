@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +24,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 
 /**
  * What jadx marks on classes, methods and fields while it loads the APK, once, and drops with their
@@ -80,7 +80,7 @@ final class LoadMarks {
     private static final Marked[] NONE = {};
 
     /** By the class they are in, inner or not; only the classes with something marked. */
-    private final Map<ClassNode, Marked[]> byClass;
+    private final Map<ClassNode, Marked[]> byClass = new HashMap<>();
 
     /**
      * By top-level class, what jadx said of the access it opened up. It opens it for good, but the
@@ -95,24 +95,18 @@ final class LoadMarks {
 
     /** To be made before anything is decompiled. */
     LoadMarks(RootNode root) {
-        var seen = new ConcurrentHashMap<Marks, Marks>();
-        // Several at once, for the opening to be short (RNF-02): each only looks at its own class.
-        this.byClass =
-                root.getClasses().parallelStream()
-                        .map(cls -> Map.entry(cls, of(cls, m -> seen.computeIfAbsent(m, k -> k))))
-                        .filter(e -> e.getValue().length > 0)
-                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        var seen = new HashMap<Marks, Marks>();
+        UnaryOperator<Marks> shared = m -> seen.computeIfAbsent(m, k -> k);
+        for (ClassNode cls : root.getClasses()) {
+            var marked = new ArrayList<Marked>();
+            save(cls, marked, shared);
+            for (AttrNode mth : cls.getMethods()) save(mth, marked, shared);
+            for (AttrNode fld : cls.getFields()) save(fld, marked, shared);
+            if (!marked.isEmpty()) byClass.put(cls, marked.toArray(new Marked[0]));
+        }
         var passes = root.getProcessClasses().getPasses();
         passes.addFirst(new Pass("ForjaRestoreMarks", this::restore));
         passes.addLast(new Pass("ForjaSaveOpened", this::saveOpened));
-    }
-
-    private static Marked[] of(ClassNode cls, UnaryOperator<Marks> shared) {
-        var marked = new ArrayList<Marked>();
-        save(cls, marked, shared);
-        for (AttrNode mth : cls.getMethods()) save(mth, marked, shared);
-        for (AttrNode fld : cls.getFields()) save(fld, marked, shared);
-        return marked.toArray(NONE);
     }
 
     /** Over a top-level class, with those inside it: jadx processes them together. */

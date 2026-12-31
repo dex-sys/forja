@@ -56,7 +56,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
@@ -162,14 +161,12 @@ public final class JadxProject implements AutoCloseable {
         this.jadx = jadx;
         this.leftOut = leftOut;
         this.cache = cache;
-        // While the tree is made (RNF-02): the two only read.
-        var marked = CompletableFuture.supplyAsync(() -> new LoadMarks(jadx.getRoot()));
         this.tree =
                 new PackageTree(jadx.getClasses().stream().map(JavaClass::getClassNode).toList());
         this.resources = new ResourceTree(jadx, this::manifestNames);
         this.strings = new StringsTable(jadx, resources, tree);
         this.gate = new DecompileGate(options.sweepEvery(), this::unloadProcessed);
-        this.marks = marked.join();
+        this.marks = new LoadMarks(jadx.getRoot());
         this.search =
                 new ProjectSearch(
                         tree,

@@ -527,8 +527,11 @@ for (const [key, apk] of Object.entries(APKS)) {
     );
     save('memory', { renderer: memoryOf(renderer), engine: memoryOf(await engineOf(app)) });
 
-    // A tab with a very long class, from another one (#124). Last: it takes memory that no other time counted.
+    // A tab with a very long class, from another one (#124). Last: its memory was never counted.
     if (apk.long) {
+      // The search has a tab too, and would be the next one.
+      await page.getByRole('textbox', { name: 'Search for' }).press('Control+w');
+      await expect(page.getByRole('region', { name: 'Search the APK' })).toBeHidden();
       const labels: string[] = [];
       for (const id of apk.long) {
         const name = id.slice(id.lastIndexOf('/') + 1, -1);
