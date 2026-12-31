@@ -50,6 +50,9 @@ desktop-file-validate /usr/share/applications/forja.desktop
 appstreamcli validate --no-net /usr/share/metainfo/io.github.dex_sys.forja.metainfo.xml
 echo "PASS  the menu entry and the AppStream metadata are valid"
 
+apt-get install -y -qq --no-install-recommends sway > /dev/null
+runuser -u tester -- "$here/wayland-window.sh" /opt/Forja/forja "$out"
+
 # AppArmor 4 has just arrived, after Forja: the package's trigger puts the profile in /etc, as when
 # the system is upgraded. Loading it takes a privilege this container does not have, and that must
 # not fail the installation.

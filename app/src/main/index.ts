@@ -716,6 +716,9 @@ async function recoverWindow(win: BrowserWindow, reason: string): Promise<void> 
   if (!win.isDestroyed()) void win.loadURL(startUrl);
 }
 
+/** With the page loaded, how long to wait for it to be drawn before showing the window. */
+const SHOW_ANYWAY_MS = 500;
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
@@ -738,8 +741,17 @@ function createWindow(): void {
     },
   });
 
-  win.once('ready-to-show', () => {
+  let shown = false;
+  const show = () => {
+    if (shown || win.isDestroyed()) return;
+    shown = true;
     win.show();
+  };
+  win.once('ready-to-show', show);
+  // In Wayland without a graphics card, as in many virtual machines, that never comes: a hidden
+  // window draws nothing there, and Forja would run with no window (#242).
+  win.webContents.once('did-finish-load', () => {
+    setTimeout(show, SHOW_ANYWAY_MS);
   });
 
   // New windows, navigation and <webview> are refused for every web contents (security.ts).
