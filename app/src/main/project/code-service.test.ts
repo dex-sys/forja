@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ProjectState } from '@shared/project';
 import { ErrorCodes, type ClassCodeResult, type ProjectSummary } from '@shared/protocol';
 import { CodeService } from './code-service';
@@ -161,20 +161,39 @@ describe('CodeService', () => {
     });
     expect(calls[0]?.signal?.aborted).toBe(false);
     calls[0]?.resolve(CODE);
-    calls[1]?.resolve({ name: 'm' });
+    // What its Manifest says of the processes is asked too (#260).
+    const said = async (at: number, className: string, process: string | null) => {
+      calls[at]?.resolve({ className });
+      await vi.waitFor(() => { expect(calls[at + 1]?.method).toBe('apk/summary'); });
+      calls[at + 1]?.resolve({ processes: [{ name: 'com.a:x', classes: ['com.a.A'] }] });
+      return { className, process };
+    };
+    const first = await said(1, 'com.a.A', 'com.a:x');
     await expect(code).resolves.toEqual(CODE);
-    await expect(answer).resolves.toEqual({ name: 'm' });
+    await expect(answer).resolves.toEqual(first);
+    const inner = service.signature('Lcom/a/A$B;->m()V');
+    await expect(inner).resolves.toEqual(await said(3, 'com.a.A$B', 'com.a:x'));
+    const other = service.signature('Lcom/a/Ab;->m()V');
+    await expect(other).resolves.toEqual(await said(5, 'com.a.Ab', null));
+    // Without a Manifest to read there is a hook all the same.
+    const without = service.signature('Lcom/a/A;->m()V');
+    calls[7]?.resolve({ className: 'com.a.A' });
+    await vi.waitFor(() => { expect(calls).toHaveLength(9); });
+    calls[8]?.reject(new Error('no'));
+    await expect(without).resolves.toEqual({ className: 'com.a.A', process: null });
 
     const unknown = service.signature('La/Out;->m()V');
-    calls[2]?.reject({ code: ErrorCodes.NodeNotFound, message: 'Unknown node' });
+    calls[9]?.reject({ code: ErrorCodes.NodeNotFound, message: 'Unknown node' });
     await expect(unknown).resolves.toBe('unknown');
     const failed = service.signature('Lcom/a/A;->m()V');
-    calls[3]?.reject(new Error('Internal engine error'));
+    calls[10]?.reject(new Error('Internal engine error'));
     await expect(failed).rejects.toThrow('Internal engine error');
 
     const late = service.signature('Lcom/a/A;->m()V');
     setState(openState(summary('b.apk')));
-    calls[4]?.resolve({ name: 'm' });
+    calls[11]?.resolve({ className: 'com.a.A' });
+    await vi.waitFor(() => { expect(calls).toHaveLength(13); });
+    calls[12]?.resolve({ processes: [] });
     await expect(late).resolves.toBeNull();
   });
 });

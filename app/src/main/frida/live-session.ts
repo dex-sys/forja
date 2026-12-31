@@ -23,7 +23,7 @@ import { argumentsOf, declaredIn, jsonOf, wantedName } from '@shared/terminal';
 
 type Bridge = Pick<
   FridaBridge,
-  | 'onStatus' | 'onEvent' | 'newSession' | 'attach' | 'spawn' | 'resume' | 'detach' | 'load' | 'unload'
+  | 'onStatus' | 'onEvent' | 'newSession' | 'attach' | 'spawn' | 'catch' | 'resume' | 'detach' | 'load' | 'unload'
   | 'run' | 'call' | 'functions' | 'names' | 'post'
 >;
 
@@ -165,10 +165,15 @@ export class LiveSession {
         throw new Error(`${app === GADGET ? 'The app with the gadget' : app} is not running.`);
       }
       let { pid } = found;
-      if (opened) pid = await bridge.spawn(run.number, device, app, run.given.signal);
+      if (opened && found.of !== undefined) {
+        // Nobody can open a process by itself: it begins when the app needs it.
+        this.#become({ state: 'joining', device, app, waiting: true });
+        this.#note(`Waiting for ${app} to begin: open on the device what runs in it.`);
+        pid = await bridge.catch(run.number, device, app, pid > 0 ? pid : null, run.given.signal);
+      } else if (opened) pid = await bridge.spawn(run.number, device, app, run.given.signal);
       else await bridge.attach(run.number, device, pid, run.given.signal);
       if (!this.#is(run)) return;
-      this.#note(`${opened ? 'Opened' : 'Attached to'} ${app} (${String(pid)})`);
+      this.#note(`${opened && found.of === undefined ? 'Opened' : 'Attached to'} ${app} (${String(pid)})`);
       this.#become({ state: 'attached', device, app, pid });
     } catch (e) {
       if (!this.#is(run)) return;

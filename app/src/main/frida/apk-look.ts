@@ -17,6 +17,8 @@ export interface ApkLook {
    */
   readonly named: boolean;
   readonly internet: boolean;
+  /** Something of it runs in a process that its Manifest names. */
+  readonly processes: boolean;
   /** The processors it has libraries for. */
   readonly abis: readonly string[];
 }
@@ -76,6 +78,8 @@ export function readLook(badging: string, manifest: string): ApkLook {
         .filter((l) => /\(0x01010202\)|[\s:]targetActivity[(=]/.test(l))
         .every((l) => CLASS.test(/^[^"]*"([^"]*)"(?: \(Raw: "[^"]*"\))?[ \t\r]*$/.exec(l)?.[1] ?? '')),
     internet: lines.some((l) => l.startsWith(`uses-permission: name='android.permission.INTERNET'`)),
+    // By its number too: Android goes by it, whatever the name says.
+    processes: /\(0x01010011\)|^[ \t]*A: (?:android:)?process[(=]/m.test(manifest),
     abis: natives.flatMap((l) => [...l.matchAll(/'([^']+)'/g)].map((m) => m[1] ?? '')),
   };
 }

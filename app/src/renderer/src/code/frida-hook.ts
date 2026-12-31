@@ -1,4 +1,5 @@
 // "Copy as Frida hook" (S3-06, RF-44): the script for one method, from its raw signature.
+import type { HookedMethod } from '@shared/project';
 import type { MethodSignatureResult } from '@shared/protocol';
 
 /** Array items a hook logs before it says how many there are. */
@@ -43,7 +44,7 @@ const PRIMITIVES: ReadonlySet<string> = new Set([
 const typesOf = (types: readonly string[]) =>
   types.map((type) => `[${[...new Set([type, generic(type) ?? type])].map(literal).join(', ')}]`).join(', ');
 
-export function fridaHook(method: MethodSignatureResult): string {
+export function fridaHook(method: HookedMethod): string {
   const name = method.isConstructor ? '$init' : method.name;
   const full = `${method.className}.${name}`;
   const label = literal(full);
@@ -83,6 +84,13 @@ export function fridaHook(method: MethodSignatureResult): string {
   return [
     `// ${inComment(full)}(${method.params.map(inComment).join(', ')}): ${inComment(method.returns)}`,
     '// Made by Forja. Use it only on apps you are allowed to test.',
+    ...(method.process === null
+      ? []
+      : [
+          `// It runs in another process of the app, ${inComment(method.process)}: attach to that one.`,
+          '// In a patched APK it only works if it was patched with "Keep the app in one process".',
+        ]),
+    '// It says nothing until the app calls it: if it did before this was loaded, load it from the start.',
     'Java.perform(function () {',
     `  const cls = Java.use(${literal(method.className)});`,
     ...pick,

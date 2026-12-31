@@ -1,9 +1,9 @@
-import type { MethodSignatureResult } from '@shared/protocol';
+import type { HookedMethod } from '@shared/project';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { fridaHook } from './frida-hook';
 
-const signature = (over: Partial<MethodSignatureResult> = {}): MethodSignatureResult => ({
+const signature = (over: Partial<HookedMethod> = {}): HookedMethod => ({
   methodId: 'Lcom/a/B$C;->decrypt(Ljava/lang/String;[B)Ljava/lang/String;',
   className: 'com.a.B$C',
   name: 'decrypt',
@@ -18,6 +18,7 @@ const signature = (over: Partial<MethodSignatureResult> = {}): MethodSignatureRe
   hiddenParams: false,
   overloads: 1,
   sameParams: false,
+  process: null,
   ...over,
 });
 
@@ -132,9 +133,19 @@ const SHOW = `
   }
 });
 `;
-const WARNING = '// Made by Forja. Use it only on apps you are allowed to test.\n';
+const WARNING =
+  '// Made by Forja. Use it only on apps you are allowed to test.\n' +
+  '// It says nothing until the app calls it: if it did before this was loaded, load it from the start.\n';
 
 describe('the Frida hook of a method', () => {
+  it('says that the class runs in another process, and nothing of it if it does not', () => {
+    expect(fridaHook(signature())).not.toContain('process');
+    const made = fridaHook(signature({ process: 'com.a:x\nalert(1)//\u202e' }));
+    expect(made.split('\n')[2]).toBe(
+      '// It runs in another process of the app, com.a:x\\nalert(1)//\\u202e: attach to that one.',
+    );
+  });
+
   it('writes a method, a constructor and a void one as expected', () => {
     expect(fridaHook(signature())).toBe(
       `// com.a.B$C.decrypt(java.lang.String, [B): java.lang.String
@@ -321,7 +332,7 @@ ${SHOW}`,
       expect(text).not.toContain('</');
     }
     // Comments aside, the names are only inside strings: the header is still one line.
-    expect(script.split('\n')[1]).toBe(WARNING.trimEnd());
+    expect(`${script.split('\n').slice(1, 3).join('\n')}\n`).toBe(WARNING);
     const hook = run(script, [{ types: [odd], returns: odd }]);
     expect(hook.used).toEqual([odd]);
     expect(hook.asked).toEqual([odd]);

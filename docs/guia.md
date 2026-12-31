@@ -164,6 +164,14 @@ salvo el 3.0.0 y el 3.0.1. Los demás tienen un fallo de seguridad, y Forja se n
 Debajo están la consola, con lo que dice la app, y una terminal para probar JavaScript dentro de ella. Los scripts se guardan
 en la carpeta `.forja` del proyecto. **Si te pasan un proyecto con scripts, léelos antes:** Forja no los carga sin tu permiso.
 
+**Si un hook no dice nada,** casi siempre es por una de estas dos cosas:
+
+- **La app ya llamó al método antes de cargar el script.** Es lo normal en lo que pasa al abrir una pantalla. Deja encendido
+  **Load when attached** y usa **Restart**. En un APK parcheado, parchéalo con **Wait for Forja at start**.
+- **La clase corre en otro proceso de la app.** El propio hook lo dice en sus primeras líneas. Con `frida-server`, elige ese
+  proceso (`com.ejemplo.app:otro`) en la lista de apps, pulsa **Wait for it** y abre esa pantalla en el móvil. En un APK
+  parcheado, deja encendido **Keep the app in one process** al parchearlo.
+
 ## Cuándo sale Forja a la red
 
 Nunca por su cuenta: no hay telemetría, ni avisos de versión nueva, ni se envía nada de lo que analizas. Solo sale en un caso, y

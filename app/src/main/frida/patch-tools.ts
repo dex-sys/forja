@@ -74,6 +74,8 @@ export function shims(
   { tools }: PatchTools,
   env: NodeJS.ProcessEnv,
   home: string,
+  /** Everything of the app goes in its main process (#260). */
+  together = false,
 ): NodeJS.ProcessEnv {
   const [bin, own, temporary, frames] = ['bin', 'home', 'tmp', 'frames'].map((n) => join(folder, n)) as [
     string,
@@ -102,9 +104,14 @@ export function shims(
     else if (name !== 'apktool') put(name, `${as}\nexec ${path} "$@"`);
     // `objection` empties the folder of frameworks: the user's stays as it is, and it has its own.
     else {
+      // What `decode` wrote: a value has no quotes nor new lines in it.
+      const merged = together
+        ? `[ "$1" != build ] || for folder in "$@"; do\n  [ ! -f "$folder/AndroidManifest.xml" ] || ` +
+          `sed -i -E 's/[[:space:]][[:alnum:]_.-]+:process="[^"]*"//g' "$folder/AndroidManifest.xml"\ndone\n`
+        : '';
       put(
         name,
-        `${as}\ncase "$1" in\n  empty-framework-dir) exit 0 ;;\n  decode|build) command=$1; shift; ` +
+        `${as}\n${merged}case "$1" in\n  empty-framework-dir) exit 0 ;;\n  decode|build) command=$1; shift; ` +
           `set -- "$command" --frame-path ${quoted(frames)} "$@" ;;\nesac\n${quiet(`${path} "$@"`)}`,
       );
     }

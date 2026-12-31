@@ -422,3 +422,39 @@ test('the terminal runs what is written, calls functions and sends messages', as
   await button(page, 'Detach').click();
   await expect(terminal).toHaveCount(0);
 });
+
+test('goes into another process of the app, or waits for it to begin (#260)', async ({ launch }, info) => {
+  const phone = fakes(info.outputPath());
+  const SYNC = `${APP}:sync`;
+  const at = (...processes: { name: string; pid: number }[]) => {
+    phone.put([{ ...phoneWith(4881), processes: [{ name: APP, pid: 4881 }, ...processes] }]);
+  };
+  at({ name: SYNC, pid: 50 });
+  const { page } = await launch({ env: phone.env });
+  await projectOpen(page);
+  await openFrida(page);
+  await newScript(page, 'hook', "console.log('from the start');\n");
+  await expect(saved(page)).toBeVisible();
+  await picker(page).selectOption(SYNC);
+  await button(page, 'Attach').click();
+  await expect(line(page, `Attached to ${SYNC} (50)`)).toHaveCount(1);
+  await button(page, 'Detach').click();
+
+  await button(page, 'Close and wait').click();
+  await expect(region(page)).toContainText('Waiting for it to begin…');
+  await expect(line(page, `Waiting for ${SYNC} to begin: open on the device what runs in it.`)).toHaveCount(1);
+  expect(await violations(page)).toEqual([]);
+  await screen(page, 's7-process-waiting');
+  at();
+  await expect(region(page)).toContainText('Waiting for it to begin…');
+  at({ name: SYNC, pid: 51 });
+  await expect(line(page, `Attached to ${SYNC} (51)`)).toHaveCount(1);
+  await expect(line(page, 'from the start')).toHaveCount(2);
+
+  // Given up, nothing is left waiting.
+  await button(page, 'Detach').click();
+  await button(page, 'Close and wait').click();
+  await expect(region(page)).toContainText('Waiting for it to begin…');
+  await button(page, 'Cancel').click();
+  await expect(button(page, 'Close and wait')).toBeVisible();
+});

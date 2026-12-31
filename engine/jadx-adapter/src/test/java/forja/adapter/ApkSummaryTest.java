@@ -105,6 +105,31 @@ class ApkSummaryTest {
     }
 
     @Test
+    void whatRunsInAnotherProcessIsToldExportedOrNot() {
+        String inside =
+                """
+                <activity android:name=".Main" android:exported="true"/>
+                <activity android:name=".Preview" android:process=":preview"/>
+                <service android:name=".Sync" android:process=":preview" android:exported="true"/>
+                <service android:name="b.Own" android:process="b.own"/>
+                <activity android:name=".Same" android:process="a"/>
+                <activity-alias android:name=".Alias" android:process=":x"/>
+                <activity android:process=":nameless"/>
+                """;
+        assertThat(manifest("", "", inside).processes())
+                .extracting("name", "classes")
+                .containsExactly(
+                        tuple("a:preview", java.util.List.of("a.Preview", "a.Sync")),
+                        tuple("b.own", java.util.List.of("b.Own")));
+        // The whole app has another one: that is its main one.
+        assertThat(
+                        manifest("", "android:process=':all'", inside.replace(":preview", ":all"))
+                                .processes())
+                .extracting("name")
+                .containsExactly("b.own", "a");
+    }
+
+    @Test
     void permissionsComeFromTheApplicationUnlessTheComponentSays() {
         String inside =
                 """

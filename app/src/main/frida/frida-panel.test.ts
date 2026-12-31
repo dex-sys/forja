@@ -71,6 +71,7 @@ function setUp({
     bridge,
     adb: () => tool,
     packageName: () => Promise.resolve(packageName),
+    processes: () => Promise.resolve(['com.example.app:x', 'own.name', 'com.example.app', 'bad name;']),
     gadget: () => ({ gadgetFile: '~/gadget.so', hasGadget }),
     server: ({ id }) => ({ id, file: null, offer: null, own: { state: 'off' } }),
   });
@@ -105,6 +106,32 @@ describe('FridaPanel', () => {
     await new Promise((done) => setTimeout(done, 10));
     expect(seen).toEqual([]);
     expect(t.panel.state.devices).toEqual([]);
+  });
+
+  it('tells of the other processes of the apps, only with a server', async () => {
+    const t = setUp();
+    t.bridge.apps.mockResolvedValue([
+      // Frida gives the one it finds first for the app.
+      { id: 'com.example.app', name: 'App', pid: 5 },
+      { id: 'com.b', name: 'B', pid: 6 },
+    ]);
+    t.answers.set(
+      'ps -A -o PID,NAME',
+      '  PID NAME\n    3 com.example.app\n    5 com.example.app:x\n    6 com.b:sync\n    7 com.unknown:x\n    8 com.b:$(id)\n    9 zygote64\n',
+    );
+    t.panel.open();
+    t.phones(phone());
+    await t.settled();
+    expect(await t.panel.apps('A1')).toEqual([]);
+    t.bridge.device.mockResolvedValue(info('full'));
+    await t.panel.look('A1');
+    expect(await t.panel.apps('A1')).toEqual([
+      { id: 'com.example.app', name: 'App', pid: 3 },
+      { id: 'com.b', name: 'B', pid: 0 },
+      { id: 'com.example.app:x', name: 'com.example.app:x', pid: 5, of: 'com.example.app' },
+      { id: 'own.name', name: 'own.name', pid: 0, of: 'com.example.app' },
+      { id: 'com.b:sync', name: 'com.b:sync', pid: 6, of: 'com.b' },
+    ]);
   });
 
   it('sees a device leave, also one that comes back at once (#232)', async () => {
@@ -261,7 +288,7 @@ describe('FridaPanel', () => {
     t.phones(phone());
     await t.settled();
     const { apps, own } = await t.panel.appsAndOwn('A1');
-    expect(apps.map(({ id }) => id)).toEqual(expected);
+    expect(apps.filter((a) => a.of === undefined).map(({ id }) => id)).toEqual(expected);
     expect(own).toBe('com.example.app');
   });
 

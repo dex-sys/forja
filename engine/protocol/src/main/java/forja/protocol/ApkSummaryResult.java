@@ -15,6 +15,7 @@ import java.util.List;
  * @param networkSecurityConfig the file that rules it from Android 7; {@code null} without one
  * @param odd an attribute is out of Android's namespace: it counts, but no usual tool writes it so
  * @param components the exported ones and those that cannot be told; at most 2,000
+ * @param processes those that are not the main one, with what runs in them, exported or not
  * @param permissionsLeft how many more there are than the limit lets in
  */
 public record ApkSummaryResult(
@@ -32,6 +33,7 @@ public record ApkSummaryResult(
         boolean odd,
         List<SummaryPermission> permissions,
         List<SummaryComponent> components,
+        List<SummaryProcess> processes,
         int permissionsLeft,
         int componentsLeft) {
 
@@ -50,6 +52,6 @@ public record ApkSummaryResult(
     public static ApkSummaryResult without(String status) {
         return new ApkSummaryResult(
                 status, null, null, null, null, null, 1, null, null, null, null, false, List.of(),
-                List.of(), 0, 0);
+                List.of(), List.of(), 0, 0);
     }
 }

@@ -24,9 +24,11 @@ export function PatchDialog({ arch, onClose, onInstall }: PatchDialogProps) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [wait, setWait] = useState(false);
   const [certificates, setCertificates] = useState(false);
+  const [together, setTogether] = useState(true);
   const processor = useId();
   const waitText = useId();
   const certificatesText = useId();
+  const togetherText = useId();
   // The device it was opened for: another one that is connected meanwhile changes nothing.
   const [forArch] = useState(arch);
   useEffect(() => {
@@ -146,6 +148,23 @@ export function PatchDialog({ arch, onClose, onInstall }: PatchDialogProps) {
                         onChange={setCertificates}
                       />
                     </div>
+                    {plan.processes && (
+                      <div className={cx(styles.row)}>
+                        <div>
+                          <span>{s.together}</span>
+                          <p id={togetherText} className={cx(styles.muted)}>
+                            {s.togetherText}
+                          </p>
+                        </div>
+                        <Switch
+                          label={s.together}
+                          describedBy={togetherText}
+                          isSelected={together}
+                          isDisabled={busy}
+                          onChange={setTogether}
+                        />
+                      </div>
+                    )}
                     <div className={cx(styles.notes)}>
                       <span>{s.notes.title}</span>
                       <ul>
@@ -185,7 +204,7 @@ export function PatchDialog({ arch, onClose, onInstall }: PatchDialogProps) {
               <Button
                 variant="primary"
                 onPress={() =>
-                  void window.forja.patch.act({ do: 'start', abi: choice.abi, wait, certificates })
+                  void window.forja.patch.act({ do: 'start', abi: choice.abi, wait, certificates, together: together && plan.processes })
                 }
               >
                 {s.start}

@@ -76,12 +76,12 @@ export function parsePatchLookArgs(args: readonly unknown[]): [string | null] {
 export function parsePatchArgs(args: readonly unknown[]): [PatchAction] {
   const [asked] = args;
   if (args.length !== 1 || typeof asked !== 'object' || asked === null) return refuse();
-  const { do: what, abi, wait, certificates } = asked as Readonly<Record<string, unknown>>;
+  const { do: what, abi, wait, certificates, together } = asked as Readonly<Record<string, unknown>>;
   if (what === 'cancel' || what === 'show') return [{ do: what }];
   if (typeof abi !== 'string' || !Object.hasOwn(MACHINES, abi)) return refuse();
   if (what === 'download' || what === 'choose') return [{ do: what, abi }];
-  if (what === 'start' && typeof wait === 'boolean' && typeof certificates === 'boolean') {
-    return [{ do: what, abi, wait, certificates }];
+  if (what === 'start' && typeof wait === 'boolean' && typeof certificates === 'boolean' && typeof together === 'boolean') {
+    return [{ do: what, abi, wait, certificates, together }];
   }
   return refuse();
 }

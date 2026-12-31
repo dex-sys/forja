@@ -190,6 +190,14 @@ export class FridaBridge {
     return parsePid(await this.#join('spawn', session, { session, device, app }, signal));
   }
 
+  /**
+   * Waits for a process to begin, until `signal`, and joins it before it does anything: it waits for
+   * `resume`. `close`: the PID of the one that is running, which is closed first.
+   */
+  async catch(session: number, device: string, process: string, close: number | null, signal: AbortSignal): Promise<number> {
+    return parsePid(await this.#join('catch', session, { session, device, process, close }, signal, null));
+  }
+
   /** Says whether it had to go on before all its scripts were there: Frida cannot wait without a server. */
   async resume(session: number): Promise<boolean> {
     const said = await this.#request('resume', { session });
@@ -258,9 +266,15 @@ export class FridaBridge {
   }
 
   /** One given up may have joined the app all the same, just before: it is left. */
-  async #join(method: string, session: number, params: object, signal?: AbortSignal): Promise<unknown> {
+  async #join(
+    method: string,
+    session: number,
+    params: object,
+    signal?: AbortSignal,
+    timeoutMs?: number | null,
+  ): Promise<unknown> {
     try {
-      return await this.#request(method, params, signal);
+      return await this.#request(method, params, signal, timeoutMs);
     } catch (e) {
       void this.detach(session).catch(() => undefined);
       throw e;
