@@ -1,0 +1,4 @@
+.notice {
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-line-subtle);
+}

@@ -310,3 +310,14 @@ test('says why it cannot start frida-server (S5-07)', async ({ launch }, info) =
   await expect(region(page)).toContainText('Forja did not start it, so it will not stop it.');
   await expect(button('Stop frida-server')).toHaveCount(0);
 });
+
+test('killed, it leaves no adb behind (#237)', async ({ launch }, info) => {
+  const phone = fakes(info.outputPath());
+  const { app, page } = await launch({ from: SUMMARY_APK, env: phone.env });
+  await projectOpen(page);
+  await openFrida(page);
+  const watching = () => phone.alive().filter((run) => run.includes('track-devices'));
+  await expect.poll(watching).toHaveLength(1);
+  app.process().kill('SIGKILL');
+  await expect.poll(watching).toEqual([]);
+});

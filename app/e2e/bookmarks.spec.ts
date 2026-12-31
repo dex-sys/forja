@@ -15,6 +15,7 @@ import {
   openFromFilter,
   projectOpen,
   screen,
+  tabs,
   test,
   TRACE_APK,
   type Forja,
@@ -126,6 +127,33 @@ const letGo = (app: ElectronApplication) =>
   app.evaluate(() => {
     (globalThis as unknown as { letGo: () => void }).letGo();
   });
+
+test('a bookmark left before its code came is found after a rename that moves it (#212)', async ({
+  launch,
+}) => {
+  const forja = await launch({ open: false });
+  const { app, page } = forja;
+  await withBookmarks(forja, 'Report', [
+    bookmark('a', `${id('Greeter')}->greet(Ljava/lang/String;)Ljava/lang/String;`),
+  ]);
+  const report = code(page, 'Report.java');
+  await caretIn(report, 'count');
+  await hold(app, 'code:class');
+  await page.keyboard.press('Alt+PageDown');
+  await expect(tabs(page).filter({ hasText: 'Greeter' })).toHaveCount(1);
+  await page.keyboard.press('Alt+ArrowLeft');
+  await letGo(app);
+  await expect(report).toBeFocused();
+  // jadx says above the field what it was called: what is below moves down.
+  await page.keyboard.press('n');
+  await expect(page.getByRole('dialog', { name: /^New name for / }).getByRole('textbox')).toBeFocused();
+  await page.keyboard.type('tally');
+  await page.keyboard.press('Enter');
+  await expect(report).toContainText('.tally');
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect(code(page, 'Greeter.java')).toContainText('tally');
+  await expect(codeRegion(page).locator('.cm-activeLine')).toContainText('public String greet(');
+});
 
 test('with the keyboard: put, gone through, named, deleted, undone and there again', async ({
   launch,

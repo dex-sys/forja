@@ -1,4 +1,4 @@
-import type { AnnotationKind, CodeAnnotation, UsagePlace } from '@shared/protocol';
+import type { AnnotationKind, CodeAnnotation, NoteAnchor, UsagePlace } from '@shared/protocol';
 import { codeNames } from '../ui/odd-chars';
 
 /** A run of code and the classes that colour it. */
@@ -385,6 +385,11 @@ export interface CodeSpot {
    * else `position` and `top`, and `at` and `scroll.line` nothing.
    */
   readonly restored?: boolean;
+  /**
+   * The note or bookmark whose line this is, until its code is seen: `at` is of the code there was
+   * when it was gone to, and a rename may have moved it since (#212).
+   */
+  readonly mark?: NoteAnchor;
 }
 
 /** Both from 1. */

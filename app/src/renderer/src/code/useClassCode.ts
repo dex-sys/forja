@@ -3,6 +3,7 @@ import { engineStopped, useEngine } from '../engine/engine-life';
 import type { ClassCodeResult, ResourceContentResult, TreeNode } from '@shared/protocol';
 import { declarationOf, type CodeTarget, type CodeViewKind } from './code-model';
 import { ipcErrorMessage } from '../ipc';
+import { nextRequest } from '../marks/useMarkPlaces';
 
 /** A class still decompiling after this long shows "Decompiling…" (S1-10). */
 export const SLOW_CODE_MS = 150;
@@ -25,6 +26,20 @@ export function keptFor(
     if (declarationOf(answer.annotations, nodeId)) return answer;
   }
   return undefined;
+}
+
+/**
+ * `target` in the code that has arrived: the line of a note or a bookmark is looked for again, as a
+ * rename may have moved it since it was gone to (#212).
+ */
+async function placed(target: CodeTarget | null, answer: Answer): Promise<CodeTarget | null> {
+  if (!target || !('at' in target) || !target.mark || 'nodeId' in answer) return target;
+  const view = target.view ?? 'java';
+  const places = await window.forja.notes
+    .places(nextRequest(), answer.classId, view, [target.mark])
+    .catch(() => null);
+  const start = places?.[0]?.start;
+  return start === undefined ? target : { ...target, at: start };
 }
 
 /** What is on screen for a class: its code, or why there is none; or a file of the APK. */
@@ -136,15 +151,16 @@ export function useClassCode(
   useEffect(() => {
     if (!node) return;
     let live = true;
+    const isLive = () => live;
     // The same code is on screen: nothing to say while it is brought up to date.
     const timer = setTimeout(() => {
       if (live && !refresh) setSlowRequest(number);
     }, SLOW_CODE_MS);
     const code = window.forja.code;
-    const shown = (result: ClassCodeResult | ResourceContentResult): ShownCode =>
+    const shown = (result: Answer, target = requestTarget): ShownCode =>
       'nodeId' in result
-        ? { node, request: number, resource: result, view: requestView, target: requestTarget }
-        : { node, request: number, result, view: requestView, target: requestTarget, refresh };
+        ? { node, request: number, resource: result, view: requestView, target }
+        : { node, request: number, result, view: requestView, target, refresh };
     const asked: Promise<ClassCodeResult | ResourceContentResult | null> =
       node.kind === 'file'
         ? code.resourceContent(node.id)
@@ -155,7 +171,7 @@ export function useClassCode(
     const key = `${requestView} ${node.id}`;
     asked
       .then(
-        (result) => {
+        async (result) => {
           // null: another project opened meanwhile, or a newer request replaced this one.
           if (!live || !result) return;
           // The last used go last; the oldest makes room.
@@ -163,7 +179,8 @@ export function useClassCode(
           answers.set(key, result);
           const [oldest] = answers.keys();
           if (answers.size > KEPT && oldest !== undefined) answers.delete(oldest);
-          setShown(shown(result));
+          const target = refresh ? requestTarget : await placed(requestTarget, result);
+          if (isLive()) setShown(shown(result, target));
         },
         (e: unknown) => {
           // The old code stays; it is asked again when the engine is back.

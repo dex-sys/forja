@@ -65,6 +65,14 @@ const INSTALL_TIMEOUT_MS = 10 * 60_000;
 const UNINSTALL_TIMEOUT_MS = 2 * 60_000;
 const MAX_ANSWER = 256 * 1024;
 
+/**
+ * Runs `track-devices` in place of this shell, and leaves one waiting for the input to end: that is
+ * Forja stopping it, or gone, killed too. adb itself does not notice, and would stay for ever (#237).
+ */
+const WATCH = `exec 3<&0
+{ read -r _; kill $$; } <&3 >/dev/null 2>&1 &
+exec "$0" track-devices 3<&- </dev/null`;
+
 export class Adb implements AdbTool {
   readonly #path: string | undefined;
 
@@ -83,7 +91,11 @@ export class Adb implements AdbTool {
       live = false;
     };
     // It waits for adb to say something: nobody asks it again and again.
-    const child: ChildProcessWithoutNullStreams = spawn(this.#path ?? '', ['track-devices'], { stdio: 'pipe' });
+    const child: ChildProcessWithoutNullStreams = spawn(
+      '/bin/sh',
+      ['-c', WATCH, this.#path ?? ''],
+      { stdio: 'pipe' },
+    );
     const read = phoneReader(
       (phones) => {
         if (live) onPhones(phones);

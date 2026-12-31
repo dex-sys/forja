@@ -266,6 +266,29 @@ test('Esc closes the box while the engine renames, also from its button (#195)',
   }
 });
 
+test('an undo that waits says so and can be cancelled (#210)', async ({ launch }) => {
+  const { app, page } = await launch();
+  const editor = await greeter(page);
+  await caretIn(editor, 'count');
+  await editor.press('n');
+  await enter(page, 'tally');
+  await expect(editor).toContainText('tally');
+  const waiting = page.getByRole('status').filter({ hasText: 'Undoing the rename of tally' });
+  const engine = await engineOf(app);
+  process.kill(engine, 'SIGSTOP');
+  try {
+    await editor.press('Control+z');
+    await expect(waiting).toBeVisible();
+    await screen(page, 's7-04-undo-waits');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).focus();
+    await page.keyboard.press('Enter');
+  } finally {
+    process.kill(engine, 'SIGCONT');
+  }
+  await expect(waiting).toBeHidden();
+  await expect(editor).toBeFocused();
+});
+
 test('usages on screen are searched again, and the focus stays in the code', async ({ launch }) => {
   const { page } = await launch();
   const editor = await greeter(page);

@@ -563,6 +563,12 @@ export const strings = {
     original: 'Original name:',
     useOriginal: 'Use the original name',
     renaming: 'Renaming…',
+    /** An undo or a redo that waits (#210). */
+    waiting: {
+      undo: (name: string) => `Undoing the rename of ${name}: waiting for a class to be decompiled.`,
+      redo: (name: string) => `Redoing the rename of ${name}: waiting for a class to be decompiled.`,
+    },
+    cancel: 'Cancel',
     notAName: 'Not a Java name.',
     reservedWord: (word: string) => `${word} is a word of Java.`,
     tooLong: (most: number) => `A name has ${String(most)} characters at most.`,

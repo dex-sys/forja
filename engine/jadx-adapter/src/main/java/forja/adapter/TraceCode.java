@@ -13,6 +13,7 @@ import jadx.core.dex.nodes.MethodNode;
 import jadx.core.dex.nodes.RootNode;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -36,7 +37,9 @@ final class TraceCode {
 
     /** The classes under each class or interface, the ones outside the APK too. */
     static final class Hierarchy {
-        private final Map<String, List<ClassNode>> children = new HashMap<>();
+        /** Sets: most classes are under Object, and a list of those is slow to look in. */
+        private final Map<String, Set<ClassNode>> children = new HashMap<>();
+
         private final Map<String, ClassNode> classes = new HashMap<>();
         private final List<ClassNode> all;
         private final RootNode root;
@@ -51,15 +54,13 @@ final class TraceCode {
 
         private void add(ClassNode cls) {
             for (String parent : parents(cls)) {
-                children.computeIfAbsent(parent, k -> new ArrayList<>(2)).add(cls);
+                children.computeIfAbsent(parent, k -> new LinkedHashSet<>(2)).add(cls);
                 // jadx knows Android's classes: a List is a Collection too.
                 if (classes.get(parent) != null) continue;
                 String name = parent.substring(1, parent.length() - 1).replace('/', '.');
                 for (String above : cls.root().getClsp().getSuperTypes(name)) {
-                    List<ClassNode> under =
-                            children.computeIfAbsent(
-                                    "L" + above.replace('.', '/') + ";", k -> new ArrayList<>(2));
-                    if (!under.contains(cls)) under.add(cls);
+                    String type = "L" + above.replace('.', '/') + ";";
+                    children.computeIfAbsent(type, k -> new LinkedHashSet<>(2)).add(cls);
                 }
             }
         }
@@ -82,7 +83,7 @@ final class TraceCode {
             var todo = new ArrayDeque<String>();
             todo.add(type);
             while (!todo.isEmpty()) {
-                for (ClassNode c : children.getOrDefault(todo.poll(), List.of())) {
+                for (ClassNode c : children.getOrDefault(todo.poll(), Set.of())) {
                     if (out.add(c)) todo.add(Ids.of(c));
                 }
             }
@@ -630,6 +631,41 @@ final class TraceCode {
                 || outsideCalls.read(until, checkCancelled);
     }
 
+    /**
+     * Whether {@link #callers} can answer for {@code mth} at once: it reads the methods to look in
+     * until {@code until}, and the next time it goes on from there.
+     */
+    boolean callersReady(MethodNode mth, long until, Runnable checkCancelled) {
+        if (callers.containsKey(mth)) return true;
+        if (!ready(mth, until, checkCancelled)) return false;
+        if (!readAhead(mayCall(mth), until, checkCancelled)) return false;
+        callers(mth); // kept: what was read may be let go
+        return true;
+    }
+
+    /** The same for {@link #writes} and {@link #reads}. */
+    boolean usesReady(FieldNode fld, long until, Runnable checkCancelled) {
+        if (uses.containsKey(fld)) return true;
+        if (!readAhead(used.of(fld), until, checkCancelled)) return false;
+        uses(fld);
+        return true;
+    }
+
+    /** Reads those that {@link #find} will look in, one at least; whether they all are. */
+    private boolean readAhead(Collection<MethodNode> in, long until, Runnable checkCancelled) {
+        boolean late = false;
+        int read = 0;
+        for (MethodNode m : in) {
+            if (read++ == MAX_READ) break;
+            if (codes.get(m) != null) continue; // and it is the last to be let go now
+            if (late) return false;
+            checkCancelled.run();
+            of(m);
+            late = System.nanoTime() - until >= 0;
+        }
+        return true;
+    }
+
     /** Where {@code mth} may be called, once {@link #ready}. */
     Sites callers(MethodNode mth) {
         return callers.computeIfAbsent(mth, this::findCallers);
@@ -717,20 +753,23 @@ final class TraceCode {
         return only(fld, Op.FIELD_GET);
     }
 
+    private Sites uses(FieldNode fld) {
+        return uses.computeIfAbsent(
+                fld,
+                f ->
+                        find(
+                                new LinkedHashSet<>(used.of(f)),
+                                (code, i) -> {
+                                    Insn insn = code.insns.get(i);
+                                    if (insn.op != Op.FIELD_GET && insn.op != Op.FIELD_PUT)
+                                        return null;
+                                    if (!insn.ref.name().equals(f.getName())) return null;
+                                    return field(insn.ref) == f ? true : null;
+                                }));
+    }
+
     private Sites only(FieldNode fld, Op op) {
-        Sites all =
-                uses.computeIfAbsent(
-                        fld,
-                        f ->
-                                find(
-                                        new LinkedHashSet<>(used.of(f)),
-                                        (code, i) -> {
-                                            Insn insn = code.insns.get(i);
-                                            if (insn.op != Op.FIELD_GET && insn.op != Op.FIELD_PUT)
-                                                return null;
-                                            if (!insn.ref.name().equals(f.getName())) return null;
-                                            return field(insn.ref) == f ? true : null;
-                                        }));
+        Sites all = uses(fld);
         return new Sites(
                 all.sites().stream().filter(s -> of(s.mth).insns.get(s.insn).op == op).toList(),
                 all.partial(),
