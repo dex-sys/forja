@@ -160,9 +160,12 @@ describe('FridaPanel', () => {
     expect(await t.panel.uidAt('A1', 3)).toBe(10_100);
     expect(await t.panel.uidAt('A1', 4)).toBeNull();
     expect(await t.panel.uidOf('A1', 'com.example.app', 3)).toBe(10_100);
+    expect(await t.panel.uidOf('A1', 'com.example.app', 4)).toBe(10_100); // it has just ended
     expect(await t.panel.uidOf('A1', 'com.example.app', 0)).toBe(10_100);
     expect(await t.panel.uidOf('A1', 'com.example', 0)).toBeNull();
     expect(await t.panel.uidOf('A1', 'com.example.app; id', 0)).toBeNull();
+    t.answers.set('ps -A -o UID,PID,NAME', '');
+    await expect(t.panel.uidAt('A1', 3)).rejects.toThrow('Android does not say');
   });
 
   it('knows the main process of the open APK by the name it gives it', async () => {

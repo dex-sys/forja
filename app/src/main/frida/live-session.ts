@@ -39,19 +39,20 @@ export interface LiveSessionDeps {
   readonly leaves: (device: string) => Promise<boolean>;
   /** Whether there is a server in a device: then Frida tells an app that ends from a device that goes. */
   readonly hasServer: (device: string) => boolean;
-  /** The user of Linux of an app, with the pid of its main process or 0; and of a process. */
+  /** The user of Linux of an app, with the pid of its main process or 0; and of a process, null if it ended. */
   readonly uidOf: (device: string, app: string, pid: number) => Promise<number | null>;
   readonly uidAt: (device: string, pid: number) => Promise<number | null>;
   readonly now?: () => number;
   readonly limits?: ConsoleLimits;
 }
 
+/** Android numbers the users of Linux by these for each user of the device; its isolated ones come last. */
+const USERS = 100_000;
+const ISOLATED = 90_000;
+
 /** One time in an app. */
 interface Run {
-  /** Another one if what it joined was not what it waited for. */
-  number: number;
-  /** While it is looked at whose what it joined is: whether it ended meanwhile. */
-  looked?: { ended: boolean } | undefined;
+  readonly number: number;
   readonly device: string;
   readonly app: string;
   readonly given: AbortController;
@@ -180,7 +181,8 @@ export class LiveSession {
         if (!this.#is(run)) return;
         if (uid === null) throw new Error(`Android does not say which processes are of ${found.of}.`);
         this.#note(`Waiting for ${app} to begin: open on the device what runs in it.`);
-        pid = await this.#catch(run, found.of, uid, pid > 0 ? pid : null);
+        const isIt = this.#isOf(run, found.of, uid);
+        pid = await bridge.catch(run.number, device, app, pid > 0 ? pid : null, run.given.signal, isIt);
       } else if (opened) pid = await bridge.spawn(run.number, device, app, run.given.signal);
       else await bridge.attach(run.number, device, pid, run.given.signal);
       if (!this.#is(run)) return;
@@ -215,30 +217,25 @@ export class LiveSession {
   }
 
   /**
-   * Waits for the process, and goes into it. Any app may call one of its own the same, and so does
-   * the app itself for another user of the device: those go on as they were, with nothing in them.
+   * Whether a process called as the one waited for is of the app. Any app may call one of its own the
+   * same, and so does the app itself for another user of the device.
    */
-  async #catch(run: Run, of: string, uid: number, close: number | null): Promise<number> {
-    const { bridge, uidAt } = this.#deps;
+  #isOf(run: Run, of: string, uid: number): (pid: number) => Promise<boolean> {
+    const { uidAt } = this.#deps;
     let said = false;
-    for (let first = true; ; first = false) {
-      const looked: { ended: boolean } = { ended: false };
-      run.looked = looked;
-      const pid = await bridge.catch(run.number, run.device, run.app, first ? close : null, run.given.signal);
-      const theirs = await uidAt(run.device, pid).catch(() => null);
-      if (!this.#is(run) || (theirs === uid && !looked.ended)) {
-        run.looked = undefined;
-        return pid;
-      }
-      // There is nothing to leave if it ended.
-      await bridge.detach(run.number).catch(() => undefined);
-      if (!this.#is(run)) throw new FridaError('cancelled', 'Cancelled.');
-      if (theirs !== null && theirs !== uid && !said) {
+    return async (pid) => {
+      // Once more, as adb may be starting again: let go, it would not come back.
+      const theirs = await uidAt(run.device, pid).catch(() => uidAt(run.device, pid));
+      if (theirs === null) return false; // it ended
+      // An isolated service has a user of its own; and only the app can put its name before the `:`.
+      const isolated = theirs % USERS >= ISOLATED && Math.floor(theirs / USERS) === Math.floor(uid / USERS);
+      if (theirs === uid || (isolated && run.app.startsWith(`${of}:`))) return true;
+      if (!said && this.#is(run)) {
         said = true;
         this.#note(`One called ${run.app} began that is not of ${of}: nothing was put in it. Still waiting.`);
       }
-      run.number = bridge.newSession();
-    }
+      return false;
+    };
   }
 
   /** Also gives up one that is not there yet. */
@@ -254,7 +251,9 @@ export class LiveSession {
     if (joining) {
       run.given.abort();
       // Until nothing in the device is stopped for it.
-      if (waiting) await this.#deps.bridge.detach(run.number).catch(() => undefined);
+      if (!waiting) return;
+      this.#leaving = this.#deps.bridge.detach(run.number).catch(() => undefined);
+      await this.#leaving;
       return;
     }
     this.#note(`Detached from ${run.app}`);
@@ -520,13 +519,10 @@ export class LiveSession {
         this.#problem(`${known.file} did not go in again: ${event.why}`);
         return;
       }
+      case 'began': // it is whoever asked to wait that answers
+        return;
       case 'detached':
         if (event.session !== run.number) return;
-        if (run.looked) {
-          // Not known to be of the app: the wait goes on, and fails by itself if the device went.
-          run.looked.ended = true;
-          return;
-        }
         if (event.crash !== null) {
           this.#end(run, 'crashed');
           // It is of the app: without this it would read as if Forja said it.

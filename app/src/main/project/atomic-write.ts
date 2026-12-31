@@ -21,6 +21,8 @@ export const stampOf = ({ mtimeMs, size }: Stats): Stamp => ({ mtimeMs, size });
 export interface WriteOptions {
   /** Who may read a new file (less the umask); one that replaces another keeps its mode. */
   readonly newMode?: number;
+  /** Who may read it, whoever could read the one before. */
+  readonly mode?: number;
   readonly files?: AtomicFiles;
 }
 
@@ -43,14 +45,14 @@ async function followed(path: string, files: AtomicFiles): Promise<string> {
 export async function writeAtomic(
   path: string,
   text: string | Uint8Array | Iterable<string>,
-  { newMode = 0o666, files = fs }: WriteOptions = {},
+  { newMode = 0o666, mode: given, files = fs }: WriteOptions = {},
 ): Promise<Stamp> {
   const target = await followed(path, files);
   const temporary = join(dirname(target), temporaryName());
   let stamp;
   try {
     const old = await files.stat(target).catch(() => null);
-    const mode = old ? old.mode & 0o777 : newMode;
+    const mode = given ?? (old ? old.mode & 0o777 : newMode);
     await files.writeFile(temporary, text, { flag: 'wx', mode, flush: true });
     if (old) await files.chmod(temporary, mode);
     // Before the rename, which keeps both: no one else's write can slip in between.

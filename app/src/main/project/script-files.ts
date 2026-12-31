@@ -316,7 +316,7 @@ const PROBLEMS: Record<Exclude<ScriptProblem, 'missing'>, string> = {
 };
 const NAMED = 5;
 
-const named = (names: readonly string[]) =>
+export const named = (names: readonly string[]) =>
   names.length <= NAMED
     ? names.join(', ')
     : `${names.slice(0, NAMED).join(', ')} and ${String(names.length - NAMED)} more`;

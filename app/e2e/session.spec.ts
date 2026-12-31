@@ -1,5 +1,5 @@
 /** A live session (S5-06): an app of a phone, the scripts in it and what they say. */
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { answerSaveDialog, expect, projectOpen, screen, test } from './helpers';
@@ -189,6 +189,7 @@ test('filters, copies, saves and clears the console', async ({ launch }, info) =
 
   // All of it, whatever is shown.
   const file = join(home, 'said.jsonl');
+  writeFileSync(file, 'before', { mode: 0o644 });
   await answerSaveDialog(app, file);
   await button(page, 'Save…').click();
   await expect(region(page).getByText('Saved as said.jsonl')).toBeVisible();

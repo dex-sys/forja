@@ -16,6 +16,7 @@ import collections
 import contextlib
 import json
 import os
+import queue
 import re
 import signal
 import sys
@@ -366,14 +367,15 @@ class Attached:
 class Gate:
     """
     Stops what begins in a device to catch one process by its name (#260). It is for the whole
-    device, and only a server can: the rest goes on at once.
+    device, and only a server can: the rest goes on at once. Any app may call one of its own the
+    same: each one is held, with nothing in it, until Forja says whether it is the one.
     """
 
     def __init__(self, aside, device, name):
         self._aside, self._device, self._name = aside, device, name
-        self._lock = threading.Lock()
-        self._caught = threading.Event()
-        self.pid = None
+        self._begun = queue.SimpleQueue()
+        self._said = queue.SimpleQueue()
+        self.over = threading.Event()  # nothing is waited for any more
         device.on("spawn-added", self._began)
 
     def open(self):
@@ -381,20 +383,37 @@ class Gate:
 
     def _began(self, spawn):
         # In Frida's own thread: asking it for anything from here would wait for itself.
-        with self._lock:
-            if self.pid is None and spawn.identifier == self._name:
-                self.pid = spawn.pid
-                self._caught.set()
-                return
-        self._aside(quietly, self._device.resume, spawn.pid)
+        if spawn.identifier == self._name:
+            self._begun.put(spawn.pid)
+        else:
+            self._aside(self.let_go, spawn.pid)
 
-    def wait(self, seconds):
-        return self._caught.wait(seconds)
+    def let_go(self, pid):
+        quietly(self._device.resume, pid)
+
+    def next(self, seconds):
+        """The pid of one that is held, or None."""
+        return taken(self._begun, seconds)
+
+    def say(self, pid, ours):
+        self._said.put((pid, ours))
+
+    def said(self, pid, seconds):
+        """Whether that one is of the app; None while Forja has not said it."""
+        of, ours = taken(self._said, seconds) or (None, None)
+        return ours if of == pid else None
 
     def close(self):
         # What it had stopped goes on with this.
         quietly(self._device.disable_spawn_gating)
         quietly(self._device.off, "spawn-added", self._began)
+
+
+def taken(waiting, seconds):
+    try:
+        return waiting.get(timeout=seconds)
+    except queue.Empty:
+        return None
 
 
 def text_of(params, key):
@@ -438,7 +457,7 @@ class Bridge:
         self._manager = None
         self._retired = []
         self._opening = collections.defaultdict(threading.Lock)  # by device
-        self._gates = {}  # by session: set once what each one waits for is over
+        self._gates = {}  # by session, while it waits
         self._methods = {
             "hello": self._hello,
             "devices": self._devices,
@@ -449,6 +468,7 @@ class Bridge:
             "attach": self._attach,
             "spawn": self._spawn,
             "catch": self._catch,
+            "began": self._said_of,
             "resume": self._resume,
             "detach": self._detach,
             "load": self._load,
@@ -674,43 +694,71 @@ class Bridge:
         """
         Waits for a process of an app to begin, for as long as it takes, and joins it stopped. `close`
         is the pid of the one that is running, to close it first: Frida does not know them by their
-        names.
+        names. Of each one that is called the same Forja is asked, with `began`, whether it is it.
         """
         number, name = self._free(params), text_of(params, "process")
         close = None if params.get("close") is None else number_of(params, "close")
         device = self._device(params)
-        gate, over = Gate(self._aside, device, name), threading.Event()
+        gate = Gate(self._aside, device, name)
         with self._lock:
-            self._gates[number] = over
+            self._gates[number] = gate
         try:
             gate.open()
             # After it is open: Android may begin it again at once.
             if close is not None:
                 device.kill(close)
-            asked = time.monotonic()
-            while not gate.wait(0.05):
-                if self._given_up():
-                    raise Refused("cancelled", "Cancelled")
-                if time.monotonic() - asked >= GATE_SECONDS:
-                    # Fails if the server, or the device, is not there any more.
-                    device.enumerate_pending_spawn()
-                    asked = time.monotonic()
-            joined = self._join(number, device, gate.pid, True, gate)
+            joined = None
+            while joined is None:
+                pid = self._next(gate, device)
+                if self._is_it(number, gate, pid):
+                    try:
+                        joined = self._join(number, device, pid, True, gate)
+                    except frida.ProcessNotFoundError:
+                        pass  # it ended meanwhile
+                else:
+                    gate.let_go(pid)
         except BaseException:
 
             def close():
                 gate.close()
-                self._gate_over(number, over)
+                self._gate_over(number, gate)
 
             self._aside(close)
             raise
-        self._gate_over(number, over)
+        self._gate_over(number, gate)
         return joined
 
-    def _gate_over(self, number, over):
+    def _next(self, gate, device):
+        asked = time.monotonic()
+        while (pid := gate.next(0.05)) is None:
+            if self._given_up():
+                raise Refused("cancelled", "Cancelled")
+            if time.monotonic() - asked >= GATE_SECONDS:
+                # Fails if the server, or the device, is not there any more.
+                device.enumerate_pending_spawn()
+                asked = time.monotonic()
+        return pid
+
+    def _is_it(self, number, gate, pid):
+        self._output.event("began", {"session": number, "pid": pid})
+        while (ours := gate.said(pid, 0.05)) is None:
+            if self._given_up():
+                raise Refused("cancelled", "Cancelled")
+        return ours
+
+    def _said_of(self, params):
+        """What Forja says of one that began."""
+        with self._lock:
+            gate = self._gates.get(number_of(params, "session"))
+        if gate is None:
+            raise Refused("no-session", "Nothing is waited for there")
+        gate.say(number_of(params, "pid"), params.get("ours") is True)
+        return {}
+
+    def _gate_over(self, number, gate):
         with self._lock:
             self._gates.pop(number, None)
-        over.set()
+        gate.over.set()
 
     def _turn(self, device):
         with self._lock:
@@ -832,10 +880,10 @@ class Bridge:
 
     def _detach(self, params):
         with self._lock:
-            over = self._gates.get(number_of(params, "session"))
+            gate = self._gates.get(number_of(params, "session"))
         # Given up as it waited: answered once nothing is stopped in the device.
-        if over is not None:
-            over.wait(GATE_SECONDS)
+        if gate is not None:
+            gate.over.wait(GATE_SECONDS)
         number, attached = self._session(params)
         if self._forget(number, attached):
             with self._lock:

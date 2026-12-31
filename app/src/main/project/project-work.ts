@@ -60,6 +60,7 @@ import {
   createScript,
   folderBeside,
   isAllCopied,
+  named,
   readScript,
   removeScript,
   renameScript,
@@ -980,8 +981,7 @@ export class ProjectWork {
     if (this.#current !== now) return;
     const { saver } = now;
     if (saver.blocked !== undefined) {
-      const loaded = await this.#deps.files.load(now.apk);
-      await this.#unpack(loaded);
+      const loaded = await this.#unpack(await this.#deps.files.load(now.apk));
       const missing = await scriptsNotice(this.#deps.files.placeOf(loaded.path), scriptsOf(loaded.file));
       await this.#renamed(); // one still waiting goes to the saver of then
       if (this.#current !== now) return;
@@ -1401,7 +1401,7 @@ export class ProjectWork {
     if (added.length === 0 || loaded.blocked !== undefined) return loaded;
     const createdAt = new Date().toISOString();
     const news = added.map((name) => ({ id: randomUUID(), file: name, enabled: false, createdAt }));
-    const notice = `Not saved the last time, and back in the project, turned off: ${added.join(', ')}.`;
+    const notice = `Not saved the last time, and back in the project, turned off: ${named(added)}.`;
     return {
       ...loaded,
       file: withScripts(file, [...scripts, ...news]),
@@ -1480,7 +1480,7 @@ export class ProjectWork {
     if (!(await this.#renamed())) this.#cancelNow();
     await this.#renaming;
     if (this.#current !== now) return false;
-    const loaded = {
+    let loaded: Loaded = {
       path: now.saver.path,
       file: opened.file,
       stamp: opened.stamp,
@@ -1494,7 +1494,9 @@ export class ProjectWork {
       return true;
     }
     await now.saver.stop();
-    await this.#filed(() => this.#unpack(loaded));
+    await this.#filed(async () => {
+      loaded = await this.#unpack(loaded);
+    });
     const missing = await scriptsNotice(this.#deps.files.placeOf(loaded.path), scriptsOf(loaded.file));
     if (this.#current !== now) return false;
     const saver = this.#saverFor(now.apk, now.jadx, loaded);
@@ -1503,7 +1505,7 @@ export class ProjectWork {
       ...now,
       saver,
       session: ++this.#sessions,
-      notice: undefined,
+      notice: this.#tell(loaded.notice),
       missing: this.#tell(missing),
       unsent: differs,
     };

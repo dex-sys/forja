@@ -1036,7 +1036,7 @@ handleFromApp(FridaChannels.save, appUrl, noArgs, async (): Promise<SavedOutput>
     // It may have been cleared meanwhile.
     const said = live.saved();
     if (!said) return { failed: 'There is nothing to save.' };
-    await writeAtomic(filePath, said, { newMode: 0o600 });
+    await writeAtomic(filePath, said, { mode: 0o600 });
     savedOutput = filePath;
     return { file: basename(filePath) };
   } catch (e) {

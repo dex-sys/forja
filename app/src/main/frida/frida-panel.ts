@@ -177,15 +177,17 @@ export class FridaPanel {
     await seen;
   }
 
-  /** The user of Linux that a process runs as; null if it is not there, or Android does not say. */
+  /** The user of Linux that a process runs as; null if it is not there. Rejects if Android does not say. */
   async uidAt(id: string, pid: number): Promise<number | null> {
     const running = this.#tool ? await processesIn(this.#tool, id) : [];
+    if (running.length === 0) throw new Error('Android does not say which processes are running.');
     return running.find((p) => p.pid === pid)?.uid ?? null;
   }
 
   /** That of an app, whose main process is `pid`, or 0 if it is not running: then, for the first user. */
   async uidOf(id: string, app: string, pid: number): Promise<number | null> {
-    if (pid > 0) return this.uidAt(id, pid);
+    const running = pid > 0 ? await this.uidAt(id, pid).catch(() => null) : null;
+    if (running !== null) return running;
     // It goes in a line of a shell.
     if (!this.#tool || !/^[\w.]{1,255}$/.test(app)) return null;
     const { out } = await this.#tool.shell(id, `pm list packages -U ${app}`);

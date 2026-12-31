@@ -1808,6 +1808,25 @@ describe('ProjectWork', () => {
         expect(await readdir(join(folder(path), 'mine'))).toEqual(['a.js']);
       });
 
+      it('gives them back also when the project was out of reach at first', async () => {
+        const path = await saved(list('a.js'), undefined, { 'a.js': 'a' });
+        const first = setup();
+        await first.work.openPath(path);
+        await session(first.work);
+        await first.work.settle('Quit anyway');
+        await writeFile(join(folder(path), 'scripts', 'b.js'), 'edited');
+        await files.writeLink(sha, path, true);
+        await rename(path, `${path}.away`);
+        const { work } = setup();
+        await work.openPath(apk);
+        await session(work);
+        await rename(`${path}.away`, path);
+        await work.retry();
+        const { session: now } = await session(work);
+        expect(await work.scripts(now)).toMatchObject([{ file: 'a.js' }, { file: 'b.js', text: 'edited', enabled: false }]);
+        expect(told(work)).toContain('back in the project, turned off: b.js.');
+      });
+
       it('gives back, turned off, the scripts that were not in the file when Forja was cut', async () => {
         const path = await saved(list('a.js'), undefined, { 'a.js': 'a' });
         const first = setup();

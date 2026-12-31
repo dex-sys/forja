@@ -68,6 +68,21 @@ describe('FridaBridge', () => {
     expect(await codeOf(b.devices())).toBe('not-ready');
   });
 
+  it('waits for a process until one is it, and fails if nobody can say which is', async () => {
+    const b = fake();
+    await b.start();
+    const asked: number[] = [];
+    const wait = (isIt: (pid: number) => Promise<boolean>) =>
+      b.catch(5, 'begins', 'x.y', null, new AbortController().signal, isIt);
+    const pid = await wait((of) => {
+      asked.push(of);
+      return Promise.resolve(of === 4);
+    });
+    expect(pid).toBe(4);
+    expect(asked).toEqual([3, 4]); // and not the one of another session
+    await expect(wait(() => Promise.reject(new Error('who knows')))).rejects.toThrow('who knows');
+  });
+
   it('says that Frida is missing, and looks again when asked', async () => {
     let there = false;
     bridge = new FridaBridge(() => {
