@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactNode,
 } from 'react';
 import { TabPanel } from 'react-aria-components';
 import type { TracePlaceResult, UsagePlace } from '@shared/protocol';
@@ -103,6 +102,7 @@ import { useProjectState, useRecentFiles } from './project/useProjectState';
 import { EngineContext, engineStopped } from './engine/engine-life';
 import { RecoveryBanner } from './engine/RecoveryBanner';
 import { ProjectNotice } from './project/ProjectNotice';
+import { WaitingNotice } from './rename/WaitingNotice';
 import { useWorkSync } from './project/useWorkSync';
 import { restore } from './project/work';
 import { SearchPane, type SearchFocus } from './search/SearchPane';
@@ -122,7 +122,7 @@ import { AppHeader } from './shell/AppHeader';
 import { Shell } from './shell/Shell';
 import { cx } from './ui/cx';
 import { deepActiveElement } from './ui/focus';
-import { useFocusBack } from './ui/useFocusBack';
+import { NoticeRow } from './ui/NoticeRow';
 import { StatusBar } from './StatusBar';
 import { strings } from './strings';
 import { MenuBar, type MenuBarState } from './menu/MenuBar';
@@ -200,15 +200,6 @@ function BookmarkSaid({
   // Of the renames too (S3-01): anything done, undone or redone takes it away.
   const edits = useSyncExternalStore(store?.subscribe ?? noStore, () => store?.snapshot().edits);
   return said !== null && said.of === edits ? said.text : null;
-}
-
-/** A notice over the work: dismissed with the keyboard, the focus goes back where it was. */
-function NoticeRow({ children }: { readonly children: ReactNode }) {
-  return (
-    <div ref={useFocusBack()} className={styles.notice}>
-      {children}
-    </div>
-  );
 }
 
 /** A search over the app's own calls, for one project (S2-07). */
@@ -897,11 +888,11 @@ export function App() {
         { classId }: NodeDescription,
         turn = ++markTurn.current,
       ) => {
-        const anchors = [{ node, offset: offset ?? null }];
+        const anchor = { node, offset: offset ?? null };
         let stopped = !ready;
         const at = async (view: 'java' | 'smali') => {
           if (stopped) return null;
-          const asked = window.forja.notes.places(nextRequest(), classId, view, anchors);
+          const asked = window.forja.notes.places(nextRequest(), classId, view, [anchor]);
           const places = await asked.catch((e: unknown) => {
             stopped ||= engineStopped(e);
             return null;
@@ -922,7 +913,7 @@ export function App() {
         // With neither, its class says what is wrong with it.
         jump({
           node: classNodeOf(classId),
-          target: start === undefined ? null : { at: start, view },
+          target: start === undefined ? null : { at: start, view, mark: anchor },
         });
       };
       /** From a use only the smali shows (#100) to it. */
@@ -1472,6 +1463,7 @@ export function App() {
                   />
                 </NoticeRow>
               )}
+              {marks && <WaitingNotice store={marks} />}
             </>
           }
           sidebar={

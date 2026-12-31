@@ -82,6 +82,18 @@ se dibujaba entero dos o tres veces por acción. Ahora el análisis se guarda y 
 - **Abrir (RNF-02) no ha cambiado.** Se probó a preparar dos partes a la vez y no se notó. Son 0,35 s de más en Binary Eye y 0,65 s
   en NewPipe.
 
+El primer rastreo de un dato (#114). Preparar qué clase hereda de cuál buscaba cada una en una lista que crecía con ellas. Medido en
+el motor el 2026-12-31 con Element: un campo y una variable de unas 150 clases repartidas por el APK, 222 rastreos.
+
+| | Antes | Después |
+|---|---|---|
+| Primera respuesta del proyecto | 4,4 s | 0,4 s |
+| Las demás, mediana | 3 ms | 3 ms |
+| La más lenta | 0,53 s | 0,32 y 0,48 s, en dos veces |
+
+- **Un rastreo largo responde cada 250 ms más o menos.** Ahora también si un campo o una función se usa en miles de sitios: los
+  lee a trozos.
+
 ## Qué ha costado algo
 
 Guardar al abrir lo que jadx marca en cada clase (#165), para que decompilarla otra vez dé el mismo código. Medido el

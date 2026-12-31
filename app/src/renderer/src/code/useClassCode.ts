@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { engineStopped, useEngine } from '../engine/engine-life';
 import type { ClassCodeResult, ResourceContentResult, TreeNode } from '@shared/protocol';
-import { declarationOf, type CodeTarget, type CodeViewKind } from './code-model';
+import { declarationOf, staleSpot, type CodeTarget, type CodeViewKind } from './code-model';
 import { ipcErrorMessage } from '../ipc';
+import { nextRequest } from '../marks/useMarkPlaces';
 
 /** A class still decompiling after this long shows "Decompiling…" (S1-10). */
 export const SLOW_CODE_MS = 150;
@@ -26,6 +27,10 @@ export function keptFor(
   }
   return undefined;
 }
+
+/** The note or bookmark `target` is the line of, if a rename may have moved it unseen (#212). */
+const movedMark = (target: CodeTarget | null) =>
+  target && 'at' in target && target.restored && !target.position ? target.mark : undefined;
 
 /** What is on screen for a class: its code, or why there is none; or a file of the APK. */
 export type ShownCode =
@@ -113,7 +118,12 @@ export function useClassCode(
     if (onScreen && shown.view === 'java') setOutdated(shown);
     if (view === 'java' && node && node.kind !== 'file' && (pending || onScreen)) {
       // One on its way is asked again as it was.
-      setRequest({ ...request, number: request.number + 1, refresh: !pending || request.refresh });
+      setRequest({
+        ...request,
+        target: request.target && staleSpot(request.target),
+        number: request.number + 1,
+        refresh: !pending || request.refresh,
+      });
     }
   } else if (seen !== life && shown && ('error' in shown || shown.request !== request.number)) {
     // The engine is back: what it could not answer is asked again.
@@ -136,15 +146,18 @@ export function useClassCode(
   useEffect(() => {
     if (!node) return;
     let live = true;
+    const isLive = () => live;
+    /** The line asked for, to cancel it. */
+    let asking: number | null = null;
     // The same code is on screen: nothing to say while it is brought up to date.
     const timer = setTimeout(() => {
       if (live && !refresh) setSlowRequest(number);
     }, SLOW_CODE_MS);
     const code = window.forja.code;
-    const shown = (result: ClassCodeResult | ResourceContentResult): ShownCode =>
+    const shown = (result: Answer, target = requestTarget): ShownCode =>
       'nodeId' in result
-        ? { node, request: number, resource: result, view: requestView, target: requestTarget }
-        : { node, request: number, result, view: requestView, target: requestTarget, refresh };
+        ? { node, request: number, resource: result, view: requestView, target }
+        : { node, request: number, result, view: requestView, target, refresh };
     const asked: Promise<ClassCodeResult | ResourceContentResult | null> =
       node.kind === 'file'
         ? code.resourceContent(node.id)
@@ -155,7 +168,7 @@ export function useClassCode(
     const key = `${requestView} ${node.id}`;
     asked
       .then(
-        (result) => {
+        async (result) => {
           // null: another project opened meanwhile, or a newer request replaced this one.
           if (!live || !result) return;
           // The last used go last; the oldest makes room.
@@ -163,13 +176,25 @@ export function useClassCode(
           answers.set(key, result);
           const [oldest] = answers.keys();
           if (answers.size > KEPT && oldest !== undefined) answers.delete(oldest);
-          setShown(shown(result));
+          const mark = refresh || 'nodeId' in result ? undefined : movedMark(requestTarget);
+          if (!mark || 'nodeId' in result) {
+            setShown(shown(result));
+            return;
+          }
+          asking = nextRequest();
+          const places = await window.forja.notes
+            .places(asking, result.classId, 'java', [mark])
+            .catch(() => null);
+          asking = null;
+          const at = places?.[0]?.start;
+          // Not known: its class, not another line.
+          if (isLive()) setShown(shown(result, at === undefined ? null : { at }));
         },
         (e: unknown) => {
           // The old code stays; it is asked again when the engine is back.
           if (!live || (refresh && engineStopped(e))) return;
           const before = engineStopped(e) ? keptFor(answers, requestView, node.id) : undefined;
-          if (before) setShown(shown(before));
+          if (before) setShown(shown(before, movedMark(requestTarget) ? null : requestTarget));
           else setShown({ node, request: number, view: requestView, error: ipcErrorMessage(e) });
         },
       )
@@ -179,6 +204,7 @@ export function useClassCode(
     return () => {
       live = false;
       clearTimeout(timer);
+      if (asking !== null) void window.forja.notes.cancel(asking);
     };
   }, [node, number, requestTarget, requestView, refresh]);
 

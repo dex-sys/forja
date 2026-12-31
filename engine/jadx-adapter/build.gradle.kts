@@ -23,8 +23,8 @@ dependencies {
     testRuntimeOnly(libs.jadx.smali.input)
 }
 
-// The load benchmark (RNF-02): in its own source set, so no test or check run takes it. It runs
-// only when asked for: ./gradlew :jadx-adapter:loadBench -Papk=<file>
+// The benchmarks of opening (RNF-02) and of the traces: in their own source set, so no test or check
+// run takes them. They run only when asked for: ./gradlew :jadx-adapter:loadBench -Papk=<file>
 val bench: SourceSet by sourceSets.creating {
     compileClasspath += sourceSets.main.get().output
     // First, as in the engine: it has its own of some of jadx's classes (#240).
@@ -34,11 +34,17 @@ configurations[bench.implementationConfigurationName].extendsFrom(configurations
 configurations[bench.compileOnlyConfigurationName].extendsFrom(configurations.compileOnly.get())
 configurations[bench.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
 
-tasks.register<JavaExec>("loadBench") {
-    description = "Times jadx's load against Forja's opening of one APK (-Papk=<file>)."
-    classpath = bench.runtimeClasspath
-    mainClass = "forja.adapter.LoadBench"
-    // A relative path is from where gradlew was run, not from this module.
-    val from = gradle.startParameter.currentDir
-    args(providers.gradleProperty("apk").map { from.resolve(it).path }.getOrElse(""))
-}
+mapOf(
+        "loadBench" to "Times jadx's load against Forja's opening of one APK (-Papk=<file>).",
+        "traceBench" to "Times the answers of the traces of one APK (-Papk=<file>).",
+    )
+    .forEach { (name, what) ->
+        tasks.register<JavaExec>(name) {
+            description = what
+            classpath = bench.runtimeClasspath
+            mainClass = "forja.adapter." + name.replaceFirstChar { it.uppercase() }
+            // A relative path is from where gradlew was run, not from this module.
+            val from = gradle.startParameter.currentDir
+            args(providers.gradleProperty("apk").map { from.resolve(it).path }.getOrElse(""))
+        }
+    }
