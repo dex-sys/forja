@@ -1,4 +1,4 @@
-import type { AnnotationKind, CodeAnnotation, UsagePlace } from '@shared/protocol';
+import type { AnnotationKind, CodeAnnotation, NoteAnchor, UsagePlace } from '@shared/protocol';
 import { codeNames } from '../ui/odd-chars';
 
 /** A run of code and the classes that colour it. */
@@ -385,6 +385,11 @@ export interface CodeSpot {
    * else `position` and `top`, and `at` and `scroll.line` nothing.
    */
   readonly restored?: boolean;
+  /**
+   * The note or bookmark whose line this is, until its code is seen: `at` is of the code there was
+   * when it was gone to, and a rename may have moved it since (#212).
+   */
+  readonly mark?: NoteAnchor;
 }
 
 /** Both from 1. */
@@ -395,10 +400,12 @@ export interface Position {
 
 /**
  * A place kept in Java whose code is another now (S3-01): found by its symbol, else by its line
- * and column, as one read from the project file.
+ * and column, as one read from the project file. That of a note or a bookmark whose code was never
+ * seen, by asking for its line again (#212).
  */
 export function staleSpot(target: CodeTarget): CodeTarget {
-  if (!('at' in target) || !target.position || (target.view ?? 'java') !== 'java') return target;
+  if (!('at' in target) || (target.view ?? 'java') !== 'java') return target;
+  if (!target.position && !target.mark) return target;
   return { ...target, restored: true };
 }
 

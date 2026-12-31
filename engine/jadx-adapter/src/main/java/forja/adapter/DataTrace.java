@@ -387,6 +387,7 @@ final class DataTrace {
             queue = !asked.isEmpty() ? asked : !steps.isEmpty() ? steps : links;
             var next = queue.next();
             now = next.element();
+            if (!ready(now, until, checkCancelled)) return;
             switch (now) {
                 case Start s -> {
                     next.remove();
@@ -399,13 +400,61 @@ final class DataTrace {
                     else behind(f);
                 }
                 case Leaving l -> {
-                    if (!code.ready(l.scope.code.mth, until, checkCancelled)) return;
                     next.remove();
                     if (l.scope.ahead) returnToAll(l.scope, l.certain);
                     else takeFromAll(l.scope, l.port, l.certain);
                 }
             }
         }
+    }
+
+    /**
+     * Whether what {@code step} looks for in other functions is read: it may be in thousands, more
+     * than there is time for in one go.
+     */
+    private boolean ready(Step step, long until, Runnable checkCancelled) {
+        return switch (step) {
+            case Start s -> code.usesReady(s.fld, until, checkCancelled);
+            case Leaving l -> code.callersReady(l.scope.code.mth, until, checkCancelled);
+            case Fact f -> {
+                for (Ref ref : fields(f)) {
+                    FieldNode fld = code.field(ref);
+                    if (fld != null && !code.usesReady(fld, until, checkCancelled)) yield false;
+                }
+                yield true;
+            }
+        };
+    }
+
+    /** The fields {@link #ahead} or {@link #behind} goes through. */
+    private static List<Ref> fields(Fact f) {
+        MethodCode in = f.scope.code;
+        List<Ref> out = new ArrayList<>();
+        if (!f.scope.ahead) {
+            Insn insn = MethodCode.isParam(f.definition) ? null : in.insns.get(f.definition);
+            if (insn != null && insn.op == Op.FIELD_GET) out.add(insn.ref);
+            return out;
+        }
+        for (Use use : in.uses(f.definition)) {
+            Insn insn = in.insns.get(use.insn());
+            int arg = use.arg();
+            if (insn.op == Op.FIELD_PUT && arg == 0) out.add(insn.ref);
+            // Put inside an object that a field holds: see keep.
+            int holder = -1;
+            if (insn.op == Op.ARRAY_PUT && arg == 0) holder = 1;
+            if (insn.op == Op.INVOKE
+                    && insn.ref != null
+                    && LibraryModel.keepsIt(insn.ref, insn.isStatic, arg)) {
+                holder = 0;
+            }
+            if (holder < 0) continue;
+            for (int d : TraceCode.roots(in, use.insn(), holder)) {
+                if (MethodCode.isParam(d)) continue;
+                Insn from = in.insns.get(d);
+                if (from.op == Op.FIELD_GET) out.add(from.ref);
+            }
+        }
+        return out;
     }
 
     // --- Forward: who reads the value ------------------------------------------------------------

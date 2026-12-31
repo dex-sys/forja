@@ -6,6 +6,7 @@ export default defineConfig({
   testDir: '.',
   testIgnore: [
     '**/bench/**',
+    '**/guide/**',
     // A control that must fail the offline run: only when asked for.
     ...(process.env.FORJA_E2E_CONTROL ? [] : ['**/controls/**']),
   ],

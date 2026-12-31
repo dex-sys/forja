@@ -256,4 +256,32 @@ describe('renames', () => {
     expect(rename).toHaveBeenCalledOnce();
     expect(store.snapshot().edits.undo).toHaveLength(0);
   });
+
+  it('cancels the undos that wait: what they were of stays to be undone (#210)', async () => {
+    let answer: (a: null) => void = () => undefined;
+    const rename = vi
+      .fn<NonNullable<MarksApi['rename']>>()
+      .mockResolvedValueOnce(done('token', null))
+      .mockImplementationOnce(() => new Promise<null>((end) => { answer = end; }))
+      .mockResolvedValueOnce(done('a', 'token'));
+    const cancelRename = vi.fn(() => { answer(null); });
+    const store = new MarksStore(
+      { notes: [], bookmarks: [], unread: 0, unreadBookmarks: 0 },
+      { send: vi.fn(), describe: () => Promise.resolve(null), rename, cancelRename },
+    );
+    await store.rename('La;', 'a', 'token');
+    store.undo();
+    store.undo(); // behind it: cancelled too
+    await vi.waitFor(() => { expect(rename).toHaveBeenCalledTimes(2); });
+    expect(store.snapshot().waiting).toEqual({ way: 'undo', name: 'token' });
+    store.cancelWaiting();
+    expect(cancelRename).toHaveBeenCalledOnce();
+    await vi.waitFor(() => { expect(store.snapshot().waiting).toBeNull(); });
+    expect(store.snapshot().edits.undo).toHaveLength(1);
+    // The next one is asked as if nothing had been.
+    store.undo();
+    await vi.waitFor(() => { expect(store.snapshot().edits.undo).toHaveLength(0); });
+    expect(rename).toHaveBeenCalledTimes(3);
+    expect(cancelRename).toHaveBeenCalledOnce();
+  });
 });

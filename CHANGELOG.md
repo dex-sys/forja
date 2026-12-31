@@ -5,9 +5,17 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 
 ## [Sin publicar]
 
+### Añadido
+- **[Guía](docs/guia.md)** (#243): instalar Forja, un primer análisis con un APK libre, Frida y los límites conocidos.
+
 ### Corregido
 - **Cambiar a la pestaña de una clase muy larga ya no para la ventana cada vez** (#124), y el árbol responde antes al quitar el
   filtro (#241).
+- **El primer rastreo de un dato en un APK muy grande ya no tarda segundos** (#114): en Element, de 4,4 s a 0,4 s. Y ninguna
+  respuesta se alarga por un campo o una función que se usa en miles de sitios.
+- **Deshacer o rehacer un renombrado que espera a una clase lenta se ve y se puede cancelar** (#210).
+- **Volver a un marcador o una nota que no llegó a verse va a su línea,** aunque un renombrado la haya movido (#212).
+- **Si Forja muere de golpe, su `adb` se cierra también** (#237).
 
 ## [0.5.1] - 2026-12-30
 

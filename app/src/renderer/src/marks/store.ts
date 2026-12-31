@@ -51,6 +51,14 @@ export interface MarksSnapshot {
   readonly unreadBookmarks: number;
   /** The nodes the project has a name for, with the name (S3-01). */
   readonly renamed: ReadonlyMap<string, string>;
+  /** The undo or redo of a rename under way: it may wait for a class being decompiled (#210). */
+  readonly waiting: Waiting | null;
+}
+
+export interface Waiting {
+  readonly way: 'undo' | 'redo';
+  /** What is renamed, as it is called now. */
+  readonly name: string;
 }
 
 /** A rename that was done, as the window has to show it. */
@@ -116,6 +124,8 @@ export class MarksStore {
   /** Renames, and the undos behind one: one at a time, as the engine takes them. */
   #queue: Promise<unknown> = Promise.resolve();
   #queued = 0;
+  /** Of the undos and redos asked and not done. */
+  #travels = new AbortController();
   /** Named before a rename and not read again since: asked when the engine is back. */
   readonly #old = new Set<string>();
 
@@ -128,6 +138,7 @@ export class MarksStore {
       unread,
       unreadBookmarks,
       renamed: new Map(renames?.map((r) => [r.node, r.name])),
+      waiting: null,
     };
     this.#api = api;
   }
@@ -257,21 +268,35 @@ export class MarksStore {
   #travel(way: 'undo' | 'redo'): boolean {
     const top = this.#snapshot.edits[way].at(-1);
     if (this.#queued === 0 && top?.kind !== 'rename') return this.#step(way);
+    const { signal } = this.#travels;
     void this.#enqueue(async () => {
+      if (signal.aborted) return;
       const step = this.#snapshot.edits[way].at(-1);
-      if (step?.kind === 'rename') await this.#takeRename(step, way);
+      if (step?.kind === 'rename') await this.#takeRename(step, way, signal);
       else this.#step(way);
     });
     return true;
+  }
+
+  /** Cancels the undos and redos that wait: what they were of stays as it is (#210). */
+  cancelWaiting(): void {
+    this.#travels.abort();
+    this.#travels = new AbortController();
   }
 
   #step(way: 'undo' | 'redo'): boolean {
     return this.#apply((way === 'undo' ? undo : redo)(this.#snapshot.edits));
   }
 
-  async #takeRename(step: RenameStep, way: 'undo' | 'redo'): Promise<void> {
+  async #takeRename(step: RenameStep, way: 'undo' | 'redo', signal: AbortSignal): Promise<void> {
     const before = this.#snapshot.edits;
     const name = way === 'undo' ? step.from : step.to;
+    const cancel = () => this.#api.cancelRename?.();
+    signal.addEventListener('abort', cancel);
+    this.#set({
+      ...this.#snapshot,
+      waiting: { way, name: way === 'undo' ? step.name : step.label },
+    });
     let answer;
     try {
       answer = await this.#api.rename?.(step.node, name);
@@ -279,6 +304,9 @@ export class MarksStore {
       // It stays, to be tried again.
       this.#api.onRenameFailed?.(step, { error });
       return;
+    } finally {
+      signal.removeEventListener('abort', cancel);
+      this.#set({ ...this.#snapshot, waiting: null });
     }
     if (!answer) return;
     const { edits } = this.#snapshot;

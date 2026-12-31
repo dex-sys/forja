@@ -1098,6 +1098,7 @@ class TraceContractTest {
 
     private static final int FILLING = 40;
     private static final String CONSUMER = "Ljava/util/function/Consumer;";
+    private static final String SHARED = PKG + "Shared;->name:Ljava/lang/String;";
     private static final String TO_TASK = "< Pool.go -> Task.accept: argument 1, possible";
 
     /** A project of its own, so nothing of it is read yet; the bytecode of a function, broken. */
@@ -1124,7 +1125,17 @@ class TraceContractTest {
                         "    .registers 2",
                         "    return-void",
                         ".end method"));
-        for (int i = 0; i < FILLING; i++) add.accept("Filling" + i, List.of());
+        for (int i = 0; i < FILLING; i++) {
+            add.accept(
+                    "Filling" + i,
+                    List.of(
+                            ".method public static show()Ljava/lang/String;",
+                            "    .registers 1",
+                            "    sget-object v0, " + SHARED,
+                            "    return-object v0",
+                            ".end method"));
+        }
+        add.accept("Shared", List.of(".field public static name:Ljava/lang/String;"));
         add.accept(
                 "Broken",
                 List.of(
@@ -1212,6 +1223,39 @@ class TraceContractTest {
         }
         // At each class, not only between functions.
         assertThat(steps[0]).isGreaterThan(FILLING);
+    }
+
+    /** #114: who uses a field may be thousands, more than there is time to read in one answer. */
+    @Test
+    void theReadingOfTheUsersOfAFieldStopsAndGoesOn(@TempDir Path dir) throws Exception {
+        int[] steps = {0};
+        Runnable everyThird =
+                () -> {
+                    if (++steps[0] % 3 == 0) throw new CancellationException();
+                };
+        try (var in = pool(dir, false)) {
+            int id = go(in, NEVER).trace() + 1;
+            ClassCodeResult code = in.classCode(PKG + "Shared;");
+            int at = declaration(code, "name:Ljava/lang/String;");
+            int start = code.annotations().get(at).start();
+            assertThatThrownBy(
+                            () -> in.startTrace(code.classId(), SHARED, start, LIMIT, everyThird))
+                    .isInstanceOf(CancellationException.class);
+            // Within the first step: nobody is known to read it yet.
+            assertThat(steps[0]).isEqualTo(3);
+            TraceResult r = null;
+            int stops = 0;
+            while (r == null || !r.done()) {
+                try {
+                    r = in.continueTrace(id, everyThird);
+                } catch (CancellationException e) {
+                    stops++;
+                }
+            }
+            assertThat(r.nodes()).hasSize(FILLING + 1);
+            // Two are read between stops, and no more.
+            assertThat(stops).isGreaterThanOrEqualTo(FILLING / 2 - 1);
+        }
     }
 
     @Test

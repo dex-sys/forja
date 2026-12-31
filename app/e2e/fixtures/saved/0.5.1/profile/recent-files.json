@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "path": "/media/ana/analysis.forja.json",
+      "name": "analysis.forja.json",
+      "sizeBytes": 5791,
+      "classCount": 15,
+      "openedAt": 1798677210352
+    },
+    {
+      "path": "/media/ana/forja-fixtures.apk",
+      "name": "forja-fixtures.apk",
+      "sizeBytes": 5791,
+      "classCount": 15,
+      "openedAt": 1798677206259
+    }
+  ]
+}

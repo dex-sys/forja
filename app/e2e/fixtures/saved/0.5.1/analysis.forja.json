@@ -1,0 +1,89 @@
+{
+  "format": "forja-project",
+  "formatVersion": 2,
+  "createdWith": {
+    "app": "0.5.1",
+    "jadx": "1.5.6",
+    "protocol": "0.28"
+  },
+  "inputs": [
+    {
+      "path": "forja-fixtures.apk",
+      "sha256": "e5a049ee46ab641d8f0af7aeda5d641c55d627fa0d20b15bc0f732c045b7fa91",
+      "size": 5791
+    }
+  ],
+  "renames": [
+    {
+      "node": "Lcom/forja/demo/Greeter;->count:I",
+      "name": "tally"
+    }
+  ],
+  "notes": [
+    {
+      "id": "305045d0-19a6-4c84-99e7-dd275290cba8",
+      "node": "Lcom/forja/demo/Greeter;->greet(Ljava/lang/String;)Ljava/lang/String;",
+      "offset": 12,
+      "text": "checks the name",
+      "createdAt": "2026-12-31T00:33:27.152Z",
+      "updatedAt": "2026-12-31T00:33:27.152Z"
+    }
+  ],
+  "bookmarks": [
+    {
+      "id": "22d0b00f-a0e8-4048-849c-8ebcaa44a266",
+      "node": "Lcom/forja/demo/Greeter;->greet(Ljava/lang/String;)Ljava/lang/String;",
+      "offset": 12,
+      "createdAt": "2026-12-31T00:33:27.215Z"
+    }
+  ],
+  "frida": {
+    "scripts": [
+      {
+        "id": "bccfc578-890d-448a-aedc-dd28f5d05071",
+        "file": "pin.js",
+        "enabled": true,
+        "createdAt": "2026-12-31T00:33:30.846Z"
+      }
+    ]
+  },
+  "ui": {
+    "tabs": [
+      {
+        "node": "Lcom/forja/demo/Greeter;",
+        "kind": "class",
+        "name": "Greeter",
+        "view": "java",
+        "fixed": true,
+        "line": 7,
+        "column": 17,
+        "top": 1
+      },
+      {
+        "node": "Lcom/forja/demo/LongList;",
+        "kind": "class",
+        "name": "LongList",
+        "view": "smali",
+        "fixed": true,
+        "line": 41,
+        "column": 1,
+        "top": 11
+      },
+      {
+        "node": "Lcom/forja/demo/Report;",
+        "kind": "class",
+        "name": "Report",
+        "view": "java",
+        "fixed": false,
+        "line": 5,
+        "column": 1,
+        "top": 1
+      }
+    ],
+    "active": 2,
+    "tree": {
+      "expanded": [],
+      "filter": "Report"
+    }
+  }
+}
