@@ -75,6 +75,7 @@ class Disk implements ScriptsApi {
     this.files.set(id, f);
     return Promise.resolve({ script: this.#state(id) });
   };
+  show = () => Promise.resolve();
   onChanged = (listener: () => void) => {
     this.changed = listener;
     return () => {

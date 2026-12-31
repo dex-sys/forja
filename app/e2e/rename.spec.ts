@@ -1,7 +1,7 @@
 // Renaming symbols (S3-01): from the code and the tree with the keyboard, seen everywhere, undone,
 // kept with the project, and refused where the name cannot change.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import {
@@ -24,6 +24,7 @@ import {
   treeRow,
   type Forja,
 } from './helpers';
+import { projectJson, writeProject } from './project-zip';
 
 const box = (page: Page) => page.getByRole('dialog', { name: /^New name for / });
 const field = (page: Page) => box(page).getByRole('textbox');
@@ -347,8 +348,8 @@ test('a hostile project file: names are text at most, and every entry is kept', 
     { node: 'Lno/Such;', name: 'Gone' },
     { node: COUNT, name: 'tally' },
   ];
-  const path = join(home, 'given.forja.json');
-  writeFileSync(
+  const path = join(home, 'given.forja');
+  writeProject(
     path,
     JSON.stringify({
       format: 'forja-project',
@@ -383,7 +384,7 @@ test('a hostile project file: names are text at most, and every entry is kept', 
   await enter(page, 'welcome');
   await expect(editor).toContainText('welcome(');
   await app.close();
-  const kept = (JSON.parse(readFileSync(path, 'utf8')) as { renames: unknown[] }).renames;
+  const kept = (JSON.parse(projectJson(path)) as { renames: unknown[] }).renames;
   expect(kept).toHaveLength(5);
   for (const entry of renames) expect(kept).toContainEqual(entry);
 });

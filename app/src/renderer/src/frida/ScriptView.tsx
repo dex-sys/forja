@@ -1,5 +1,5 @@
 // The script on screen (S5-05): its bar, what is wrong with it or has to be decided, and its editor.
-import { Pencil, Trash2 } from 'lucide-react';
+import { FolderOpen, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { strings } from '../strings';
 import { Button, IconButton } from '../ui/Button';
@@ -96,6 +96,9 @@ export function ScriptView({
           }}
         >
           <Pencil {...iconProps} />
+        </IconButton>
+        <IconButton label={s.show} isDisabled={problem === 'missing'} onPress={() => void store.show(id)}>
+          <FolderOpen {...iconProps} />
         </IconButton>
         <IconButton label={s.remove} isDisabled={draft !== null && conflict} onPress={() => void store.remove(id)}>
           <Trash2 {...iconProps} />

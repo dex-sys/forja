@@ -10,6 +10,8 @@ export const ScriptChannels = {
   approve: 'scripts:approve',
   remove: 'scripts:remove',
   restore: 'scripts:restore',
+  /** Shows its file, to open it with another program. */
+  show: 'scripts:show',
   /** Their folder changed: another program, or Forja itself. */
   changed: 'scripts:changed',
 } as const;

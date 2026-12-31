@@ -1,6 +1,8 @@
 # ADR-0004 · Formato del fichero de proyecto: JSON propio y versionado
 
 - **Estado:** **Aceptado** (PO, 2026-12-12)
+- **Sustituido en parte por el [ADR-0011](0011-proyecto-en-un-fichero.md)** (2026-12-31): este JSON va ahora dentro de un
+  `.forja`. Lo que dice no cambia
 - **Relacionado:** RF-40–RF-45, RNF-23
 
 ## Contexto

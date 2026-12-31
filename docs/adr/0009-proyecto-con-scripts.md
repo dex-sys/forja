@@ -2,6 +2,8 @@
 
 - **Estado:** **Decidido por el equipo** por encargo del PO (2026-12-24). Se implementa en el Sprint 6 y se
   confirma en su planning
+- **Sustituido en parte por el [ADR-0011](0011-proyecto-en-un-fichero.md)** (2026-12-31): el proyecto guardado es un solo fichero.
+  Esto sigue valiendo para el proyecto automático del perfil y para los guardados antes de la 1.0.0
 - **Relacionado:** amplía el [ADR-0004](0004-formato-proyecto.md); RF-41, RF-59, RF-62, RNF-18
 
 ## Contexto

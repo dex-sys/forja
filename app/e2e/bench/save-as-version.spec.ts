@@ -23,6 +23,7 @@ import {
   tabs,
   test,
 } from '../helpers';
+import { projectJson } from '../project-zip';
 import { fakes, openFrida, PIXEL, region, SERVER } from '../phones';
 
 const version = process.env.FORJA_SAVED_VERSION ?? '';
@@ -93,7 +94,10 @@ test('saves a project, the settings and the recent files', async ({ launch }, in
     await expect(settings).toBeHidden();
   }
 
-  const path = join(home, 'analysis.forja.json');
+  // One file since 1.0.0; a JSON and a folder before.
+  const name = has('one-file') ? 'analysis.forja' : 'analysis.forja.json';
+  const json = () => (has('one-file') ? projectJson(path) : readFileSync(path, 'utf8'));
+  const path = join(home, name);
   await answerSaveDialog(app, path);
   await page.keyboard.press('Control+s');
   await expect.poll(() => existsSync(path)).toBe(true);
@@ -110,16 +114,16 @@ test('saves a project, the settings and the recent files', async ({ launch }, in
     await page.keyboard.press('Control+a');
     await page.keyboard.type('console.log("pin");');
     await expect(region(page).getByText('Saved with the project')).toBeVisible();
-    await expect.poll(() => readFileSync(path, 'utf8')).toContain('pin.js');
+    await expect.poll(json).toContain('pin.js');
   }
   await app.close();
 
-  const { createdWith } = JSON.parse(readFileSync(path, 'utf8')) as { createdWith: unknown };
+  const { createdWith } = JSON.parse(json()) as { createdWith: unknown };
   expect(createdWith).toMatchObject({ app: version });
   mkdirSync(OUT, { recursive: true });
   if (!existsSync(join(OUT, '../forja-fixtures.apk'))) copyFileSync(apk, join(OUT, '../forja-fixtures.apk'));
-  copyFileSync(path, join(OUT, 'analysis.forja.json'));
-  if (has('scripts')) cpSync(join(home, 'analysis.forja'), join(OUT, 'analysis.forja'), { recursive: true });
+  copyFileSync(path, join(OUT, name));
+  if (has('scripts') && !has('one-file')) cpSync(join(home, 'analysis.forja'), join(OUT, 'analysis.forja'), { recursive: true });
   const profile = join(home, '.config', 'Forja');
   for (const file of readdirSync(profile, { recursive: true, encoding: 'utf8' })) {
     if (!/^(projects\/.+\.json|(recent-files|settings|approved-scripts)\.json)$/.test(file)) continue;

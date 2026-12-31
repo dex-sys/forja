@@ -1,7 +1,7 @@
 // Bookmarks (S3-04): put with Ctrl+F11 or the mouse, a flag left of the line's number in Java and
 // smali, gone through with Alt+PageDown and Alt+PageUp, listed beside the notes, and kept.
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import {
@@ -21,6 +21,7 @@ import {
   TRACE_APK,
   type Forja,
 } from './helpers';
+import { writeProject } from './project-zip';
 
 const flags = (page: Page) => codeRegion(page).locator('.cm-bookmarks .cm-bookmark');
 const panel = (page: Page) => page.getByRole('region', { name: 'Bookmarks', exact: true });
@@ -76,8 +77,8 @@ async function withBookmarks(
   bookmarks: readonly object[],
 ): Promise<void> {
   const { app, page, apk, home } = forja;
-  const path = join(home, 'given.forja.json');
-  writeFileSync(
+  const path = join(home, 'given.forja');
+  writeProject(
     path,
     JSON.stringify({
       format: 'forja-project',

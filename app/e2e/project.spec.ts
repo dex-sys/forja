@@ -7,7 +7,6 @@ import {
   readFileSync,
   renameSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -31,6 +30,7 @@ import {
   TRACE_APK,
   type Forja,
 } from './helpers';
+import { projectJson, scriptsOf, writeProject } from './project-zip';
 
 interface Saved {
   readonly inputs: readonly [{ readonly path: string; readonly sha256: string }];
@@ -45,7 +45,9 @@ const valid = new Ajv().compile(
     readFileSync(resolve(__dirname, '../../docs/forja-project.schema.json'), 'utf8'),
   ) as object,
 );
-const readProject = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as Saved;
+/** The profile has only the JSON. */
+const readProject = (path: string) =>
+  JSON.parse(path.endsWith('.json') ? readFileSync(path, 'utf8') : projectJson(path)) as Saved;
 const profile = (home: string) => join(home, '.config', 'Forja', 'projects');
 
 /** Answers every message box with the button `response`, and keeps what each one said. */
@@ -132,9 +134,9 @@ test('saved where the user says, it opens with its APK from the command line', a
   const line = await caretLine(first.page).innerText();
   const folder = join(first.home, 'mis análisis 🔍');
   mkdirSync(folder);
-  const path = join(folder, 'demo.forja.json');
+  const path = join(folder, 'demo.forja');
   await saveTo(first, path);
-  await expect(first.page.getByRole('banner')).toContainText('demo.forja.json');
+  await expect(first.page.getByRole('banner')).toContainText('demo.forja');
   const written = readProject(path);
   expect(valid(written), JSON.stringify(valid.errors)).toBe(true);
   expect(written.inputs[0].path).toBe('../forja-fixtures.apk');
@@ -156,14 +158,14 @@ test('saved where the user says, it opens with its APK from the command line', a
 
   const other = await launch({ file: path });
   await isBack(other.page, line);
-  await expect(other.page.getByRole('banner')).toContainText('demo.forja.json');
+  await expect(other.page.getByRole('banner')).toContainText('demo.forja');
 });
 
 test('a changed APK is warned about before it is used', async ({ launch }) => {
   const first = await launch();
   await projectOpen(first.page);
   await keep(first.page, 'Greeter');
-  const path = join(first.home, 'demo.forja.json');
+  const path = join(first.home, 'demo.forja');
   await saveTo(first, path);
   await first.app.close();
   copyFileSync(TRACE_APK, first.apk);
@@ -183,7 +185,7 @@ test('a changed APK is warned about before it is used', async ({ launch }) => {
   await answerMessages(app, 0);
   await page.keyboard.press('Control+o');
   await projectOpen(page);
-  await expect(page.getByRole('banner')).toContainText('demo.forja.json');
+  await expect(page.getByRole('banner')).toContainText('demo.forja');
   // Its class is not in this APK: the tab says so (S3-03).
   await expect(tabs(page)).toHaveText(['Greeter']);
   await expect(page.getByRole('alert')).toContainText('This class is not in this APK.');
@@ -193,25 +195,32 @@ test('a changed APK is warned about before it is used', async ({ launch }) => {
 test('a damaged project and a newer one are refused and left as they are', async ({ launch }) => {
   const { app, page, home } = await launch({ open: false });
   const cases = [
-    ['cut.forja.json', '{"format": "forja-project",', 'This project is damaged: it is not complete JSON.'],
+    ['cut.forja', '{"format": "forja-project",', 'This project is damaged: it is not complete JSON.'],
     [
-      'new.forja.json',
+      'new.forja',
       '{"format": "forja-project", "formatVersion": 3}',
       'This project was made by a newer Forja (format 3); this one reads format 2.',
     ],
-    ['other.forja.json', '{"name": "x"}', 'This is not a Forja project.'],
+    ['other.forja', '{"name": "x"}', 'This is not a Forja project.'],
   ] as const;
   for (const [name, content, message] of cases) {
     const path = join(home, name);
-    writeFileSync(path, content);
+    writeProject(path, content);
+    const bytes = readFileSync(path);
     await answerOpenDialog(app, path);
     await page.keyboard.press('Control+o');
     const notice = page.getByRole('alert');
     await expect(notice).toContainText(`Forja could not open ${name}`);
     await expect(notice).toContainText(message);
-    if (name === 'new.forja.json') await screen(page, '28-4-newer');
-    expect(readFileSync(path, 'utf8')).toBe(content);
+    if (name === 'new.forja') await screen(page, '28-4-newer');
+    expect(readFileSync(path)).toEqual(bytes);
   }
+  // Not even a ZIP: one of before, say, with its name changed.
+  const path = join(home, 'text.forja');
+  writeFileSync(path, '{}');
+  await answerOpenDialog(app, path);
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('alert')).toContainText('This project is damaged: it is not a complete ZIP file.');
 });
 
 test('a write that fails is said, and can be tried again', async ({ launch }) => {
@@ -221,7 +230,7 @@ test('a write that fails is said, and can be tried again', async ({ launch }) =>
   await keep(page, 'Greeter');
   const folder = join(home, 'read only');
   mkdirSync(folder);
-  const path = join(folder, 'demo.forja.json');
+  const path = join(folder, 'demo.forja');
   await saveTo(forja, path);
   chmodSync(folder, 0o500);
   try {
@@ -245,7 +254,7 @@ test('a saved project that is out of reach is waited for, not replaced', async (
   await keep(first.page, 'Greeter');
   const drive = join(first.home, 'drive');
   mkdirSync(drive);
-  await saveTo(first, join(drive, 'demo.forja.json'));
+  await saveTo(first, join(drive, 'demo.forja'));
   await first.app.close();
   const [file] = readdirSync(profile(first.home));
   const link = join(profile(first.home), file ?? '');
@@ -257,7 +266,7 @@ test('a saved project that is out of reach is waited for, not replaced', async (
   const second = await launch({ home: first.home });
   const { page } = second;
   await projectOpen(page);
-  const notice = page.getByRole('status').filter({ hasText: 'demo.forja.json, is not where it was' });
+  const notice = page.getByRole('status').filter({ hasText: 'demo.forja, is not where it was' });
   await expect(notice.filter({ hasText: 'Nothing you do is saved' })).toBeVisible();
   const unsaved = page.getByRole('status').filter({ hasText: 'Not saved: Its project' });
   await expect(unsaved).toBeVisible();
@@ -272,7 +281,7 @@ test('a saved project that is out of reach is waited for, not replaced', async (
   await expect(notice.filter({ hasText: 'Nothing you do is saved' })).toHaveCount(0);
   chmodSync(profile(first.home), 0o500);
   try {
-    await saveTo(second, join(first.home, 'other.forja.json'));
+    await saveTo(second, join(first.home, 'other.forja'));
     await expect(page.getByText('Forja could not note it')).toBeVisible();
     await expect(unsaved).toHaveCount(0);
   } finally {
@@ -286,7 +295,7 @@ test('a saved project that is out of reach is waited for, not replaced', async (
   await keep(third.page, 'LongList');
   renameSync(away, drive);
   await third.page.getByRole('button', { name: 'Try again' }).press('Enter');
-  await expect(third.page.getByRole('banner')).toContainText('demo.forja.json');
+  await expect(third.page.getByRole('banner')).toContainText('demo.forja');
   await expect(tabs(third.page)).toHaveText(['Greeter', 'LongList']);
 });
 
@@ -299,10 +308,10 @@ test('names that look like markup are text in the header', async ({ launch }, in
 
   const forja = await launch({ from: odd });
   await projectOpen(forja.page);
-  await saveTo(forja, join(forja.home, '<b>mío.forja.json'));
+  await saveTo(forja, join(forja.home, '<b>mío.forja'));
   const banner = forja.page.getByRole('banner');
   await expect(banner).toContainText('<img src=x onerror=alert(1)> ñ.apk');
-  await expect(banner).toContainText('<b>mío.forja.json');
+  await expect(banner).toContainText('<b>mío.forja');
   await expect(banner.locator('img, b')).toHaveCount(0);
   await screen(forja.page, '28-6-markup-names');
 });
@@ -479,11 +488,11 @@ test('the scripts of a project go with it, and those that are not there are told
 }) => {
   const forja = await launch();
   await projectOpen(forja.page);
-  const first = join(forja.home, 'login-app.forja.json');
+  const first = join(forja.home, 'login-app.forja');
   await saveTo(forja, first);
   await forja.app.close();
 
-  // As if it came from someone else: one script less, and one that leads out of the project.
+  // As if it came from someone else: two scripts less, and one with a name that leads out of it.
   const entry = (file: string) => ({
     id: file,
     file,
@@ -493,29 +502,27 @@ test('the scripts of a project go with it, and those that are not there are told
   const scripts = ['login.js', 'pin.js', 'keys.js'].map(entry);
   const project = { ...readProject(first), formatVersion: 2, frida: { scripts } };
   expect(valid(project)).toBe(true);
-  const written = `${JSON.stringify(project)}\n`;
-  writeFileSync(first, written);
-  const folder = join(forja.home, 'login-app.forja', 'scripts');
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'login.js'), 'send(1);\n');
-  symlinkSync('/etc/hostname', join(folder, 'keys.js'));
+  writeProject(first, JSON.stringify(project), {
+    'login.js': 'send(1);\n',
+    '../../../../keys.js': 'out of here',
+  });
+  const written = readFileSync(first);
 
   const { app, page } = await launch({ home: forja.home, file: first });
   await projectOpen(page);
-  const notice = page.getByText(/^1 script is not in the folder login-app\.forja/);
-  await expect(notice).toContainText('pin.js');
-  await expect(notice).toContainText('keys.js (it is a link)');
+  const notice = page.getByText(/^2 scripts are not in the project file/);
+  await expect(notice).toContainText('pin.js, keys.js');
   await screen(page, 's5-04-missing');
-  expect(readFileSync(first, 'utf8')).toBe(written);
+  expect(readFileSync(first)).toEqual(written);
+  expect(readdirSync(forja.home, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('keys.js'))).toEqual([]);
 
-  const second = join(forja.home, 'copy.forja.json');
+  const second = join(forja.home, 'copy.forja');
   await answerSaveDialog(app, second);
   await page.getByRole('menuitem', { name: 'File' }).click();
   await page.getByRole('menuitem', { name: 'Save project as…' }).click();
   await expect.poll(() => existsSync(second)).toBe(true);
   expect(valid(readProject(second))).toBe(true);
-  // Only what is a script of the project, and never what a link leads to.
-  expect(readdirSync(join(forja.home, 'copy.forja', 'scripts'))).toEqual(['login.js']);
-  expect(readFileSync(first, 'utf8')).toBe(written);
+  expect(scriptsOf(second)['login.js']).toBe('send(1);\n');
+  expect(readFileSync(first)).toEqual(written);
   await screen(page, 's5-04-saved-as');
 });

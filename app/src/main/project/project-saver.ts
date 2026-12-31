@@ -10,6 +10,7 @@ import {
   type ProjectFile,
   type UiWork,
 } from '@shared/project-file';
+import type { Archive } from './archive';
 import { stampOf, writeAtomic, writeReason, type Stamp } from './atomic-write';
 
 export const SAVE_DELAY_MS = 2000;
@@ -40,8 +41,18 @@ export interface SaverOptions {
   readonly blocked?: string | undefined;
   /** What `prepare` puts in is news to the file: it is written with no other change. */
   readonly unwritten?: boolean | undefined;
+  /** What the file has besides its JSON; none if the JSON is all of it. */
+  readonly archive?: Archive | undefined;
+  /** Writes one that has an `archive`, with `text` for its JSON. */
+  readonly writeArchive?: (file: ProjectFile, text: string, archive: Archive) => Promise<Written>;
   readonly write?: typeof writeAtomic;
   readonly now?: () => number;
+}
+
+export interface Written {
+  readonly stamp: Stamp;
+  /** What it has now besides its JSON. */
+  readonly archive: Archive;
 }
 
 /** The part the user made: a file is written only when this changes. */
@@ -65,6 +76,9 @@ export class ProjectSaver {
   #file: ProjectFile;
   #stamp: Stamp | null;
   #written: string;
+  #archive: Archive | undefined;
+  /** Counts the changes of its scripts, which are not in the JSON. */
+  #scripts = 0;
   #state: SaverState = { status: 'saved' };
   #timer: ReturnType<typeof setTimeout> | undefined;
   /** When the first change not yet written arrived. */
@@ -79,7 +93,8 @@ export class ProjectSaver {
     this.blocked = options.blocked;
     this.#file = options.file;
     this.#stamp = options.stamp;
-    this.#written = workOf(options.file);
+    this.#archive = options.archive;
+    this.#written = this.#work(options.file);
     if (options.unwritten) this.#written = '';
     if (options.blocked !== undefined) this.#state = { status: 'failed', reason: options.blocked };
     else if (options.unwritten) {
@@ -101,9 +116,24 @@ export class ProjectSaver {
     return this.#stamp;
   }
 
+  get archive(): Archive | undefined {
+    return this.#archive;
+  }
+
   /** Something here is not on disk. */
   get dirty(): boolean {
-    return workOf(this.#file) !== this.#written;
+    return this.#work(this.#file) !== this.#written;
+  }
+
+  #work(file: ProjectFile): string {
+    return `${String(this.#scripts)} ${workOf(file)}`;
+  }
+
+  /** What a script says changed: nothing to do if they are not in the file. */
+  scriptsChanged(): void {
+    if (!this.#archive) return;
+    this.#scripts++;
+    this.change((file) => file);
   }
 
   update(ui: UiWork): void {
@@ -212,16 +242,19 @@ export class ProjectSaver {
       // A failure stays said until a write succeeds: it does not blink as it is tried again.
       if (this.#state.status !== 'failed') this.#set({ status: 'saving' });
       const file = this.#options.prepare(this.#file);
-      const work = workOf(file);
+      // Before they are read: one that changes meanwhile is written next.
+      const work = this.#work(file);
       const made = textOf(file);
       if ('problem' in made) {
         this.#set({ status: 'failed', reason: made.problem });
         return;
       }
-      const write = this.#options.write ?? writeAtomic;
-      this.#stamp = await write(this.path, made.text, { newMode: this.#options.newMode });
+      const { write = writeAtomic, writeArchive, newMode } = this.#options;
+      if (this.#archive && writeArchive) {
+        ({ stamp: this.#stamp, archive: this.#archive } = await writeArchive(file, made.text, this.#archive));
+      } else this.#stamp = await write(this.path, made.text, { newMode });
       this.#written = work;
-      if (workOf(this.#file) !== work) {
+      if (this.#work(this.#file) !== work) {
         this.#set({ status: 'pending' });
         this.#schedule();
       } else this.#set({ status: 'saved' });

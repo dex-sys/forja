@@ -7,11 +7,12 @@ import {
   readFile,
   rm,
   stat,
+  truncate,
   utimes,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   applyMarks,
@@ -20,6 +21,7 @@ import {
   withScripts,
   type ProjectFile,
 } from '@shared/project-file';
+import { Archive, entryOf, MAX_ARCHIVE_BYTES, writeEntries } from './archive';
 import { writeAtomic } from './atomic-write';
 import { inputPathFor, KEPT_UNUSED, ProjectFiles } from './project-files';
 
@@ -237,6 +239,41 @@ describe('ProjectFiles', () => {
       ].sort(),
     );
     expect(await read(outside)).toBe(serializeProject(project()));
+  });
+
+  it('keeps the scripts of the projects in one file open last, and none of older ones', async () => {
+    const at = (n: number) => files.folderOf(join(dir, `${String(n)}.forja`));
+    for (let n = 0; n < KEPT_UNUSED + 2; n++) {
+      await files.unpack(join(dir, `${String(n)}.forja`), Archive.empty, [], { mtimeMs: n, size: 1 });
+      await utimes(join(at(n), 'project.json'), new Date(2026, 0, 1), new Date(2026, 0, 1, 0, n));
+    }
+    // Cut in the middle of taking them out.
+    await mkdir(join(files.dir, 'open', '.cut.tmp'));
+    await files.prune();
+    const left = await readdir(join(files.dir, 'open'));
+    expect(left).toHaveLength(KEPT_UNUSED);
+    expect(left).not.toContain(basename(at(1)));
+    expect(left).toContain(basename(at(2)));
+  });
+
+  it('refuses a file that is not a project in one file, says why, and leaves it alone', async () => {
+    const saved = join(dir, 'p.forja');
+    const zip = async (name: string, text: string) => writeEntries([await entryOf(name, Buffer.from(text))]);
+    for (const [bytes, message] of [
+      [Buffer.from(serializeProject(project())), 'This project is damaged: it is not a complete ZIP file.'],
+      [await zip('other.txt', 'x'), 'This is not a Forja project.'],
+      [await zip('project.json', '{'), 'This project is damaged: it is not complete JSON.'],
+      [
+        await zip('project.json', JSON.stringify({ ...project(), formatVersion: 3 })),
+        'This project was made by a newer Forja (format 3); this one reads format 2.',
+      ],
+    ] as const) {
+      await writeFile(saved, bytes);
+      expect(await files.open(saved)).toEqual({ ok: false, message });
+      expect(await readFile(saved)).toEqual(bytes);
+    }
+    await truncate(saved, MAX_ARCHIVE_BYTES + 1);
+    expect(await files.open(saved)).toEqual({ ok: false, message: 'This project is damaged: it is larger than 80 MB.' });
   });
 
   it('clears what a write that was cut left in the profile, and nothing else', async () => {

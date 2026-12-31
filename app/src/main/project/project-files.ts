@@ -1,11 +1,15 @@
 // The project files (S3-02, RF-41): the ones of the profile, one for each APK seen, and the ones
-// the user saves where they like. What is on disk and cannot be used is never written over.
+// the user saves where they like, each in one file (ADR-0011). What is on disk and cannot be used is
+// never written over.
+import { createHash } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import * as fs from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   FORMAT_VERSION,
+  isArchivePath,
   isProjectPath,
+  JSON_SUFFIX,
   MAX_PROJECT_BYTES,
   MAX_TEXT,
   newProject,
@@ -14,15 +18,31 @@ import {
   type ParsedProject,
   type ProjectFile,
   type ProjectInput,
+  scriptsOf,
   type Refusal,
   type Script,
 } from '@shared/project-file';
+import { Archive, BadArchive, MAX_ARCHIVE_BYTES } from './archive';
 import { isTemporaryName, stampOf, writeAtomic, type Stamp } from './atomic-write';
-import { copyScripts, exists, folderOf, removeCopied, takeSessions, type Modes } from './script-files';
+import type { Written } from './project-saver';
+import {
+  copyScripts,
+  exists,
+  folderBeside,
+  removeCopied,
+  scriptsIn,
+  unpackScripts,
+  type Modes,
+  type ScriptsPlace,
+} from './script-files';
 
 export const LINK_FORMAT = 'forja-link';
 /** Automatic projects with nothing of the user's that are kept. */
 export const KEPT_UNUSED = 20;
+/** The scripts of the projects in one file, while they are open. In the folder of the profile. */
+const OPEN = 'open';
+/** In each: which state of its project they are the scripts of. */
+const OF = 'project.json';
 
 export interface Apk {
   readonly path: string;
@@ -36,6 +56,8 @@ export interface Loaded {
   readonly file: ProjectFile;
   /** Of what is at `path` now; null if nothing is. */
   readonly stamp: Stamp | null;
+  /** What it has besides its JSON, if it is a project in one file. */
+  readonly archive?: Archive | undefined;
   /** Something to tell the user, once. */
   readonly notice?: string;
   /** Why nothing may be written at `path`. */
@@ -49,6 +71,7 @@ export type Opened =
       readonly ok: true;
       readonly file: ProjectFile;
       readonly stamp: Stamp;
+      readonly archive?: Archive | undefined;
       /** The APK it names, made absolute. */
       readonly apkPath: string;
     }
@@ -72,7 +95,7 @@ type Read =
   /** Not to be touched: it could not be read, or it is not a file. */
   | { readonly kind: 'unreadable'; readonly why: string }
   | { readonly kind: 'link'; readonly to: string; readonly stamp: Stamp }
-  | { readonly kind: 'project'; readonly parsed: ParsedProject; readonly stamp: Stamp };
+  | { readonly kind: 'project'; readonly parsed: ParsedProject; readonly stamp: Stamp; readonly archive?: Archive };
 
 function linkOf(content: string): string | null {
   try {
@@ -92,32 +115,69 @@ type TextRead =
   | { readonly kind: 'tooLarge' | 'notText'; readonly stamp: Stamp }
   | { readonly kind: 'text'; readonly content: string; readonly stamp: Stamp };
 
-/** A regular file of up to 20 MB, in UTF-8: Forja's projects, and those of jadx-gui. */
-export async function readText(path: string): Promise<TextRead> {
+type BytesRead =
+  | Extract<TextRead, { kind: 'none' | 'unreadable' }>
+  | { readonly kind: 'tooLarge'; readonly stamp: Stamp }
+  | { readonly kind: 'bytes'; readonly bytes: Buffer; readonly stamp: Stamp };
+
+async function readBytes(path: string, max: number): Promise<BytesRead> {
   let info: Stats;
   let bytes: Buffer;
   try {
     info = await fs.stat(path);
     // A pipe or a device would never end.
     if (!info.isFile()) return { kind: 'unreadable', why: 'it is not a regular file' };
-    if (info.size > MAX_PROJECT_BYTES) return { kind: 'tooLarge', stamp: stampOf(info) };
+    if (info.size > max) return { kind: 'tooLarge', stamp: stampOf(info) };
     bytes = await fs.readFile(path);
   } catch (e) {
     const code = codeOf(e);
     if (code === 'ENOENT' || code === 'ENOTDIR') return { kind: 'none' };
     return { kind: 'unreadable', why: code === 'EACCES' ? 'access denied' : `error ${code}` };
   }
-  const stamp = stampOf(info);
+  return { kind: 'bytes', bytes, stamp: stampOf(info) };
+}
+
+/** Fatal: writing back a file with its bad bytes replaced would change them. */
+function decoded(bytes: Buffer): string | null {
   try {
-    // Fatal: writing back a file with its bad bytes replaced would change them.
-    const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    return { kind: 'text', content, stamp };
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
-    return { kind: 'notText', stamp };
+    return null;
+  }
+}
+
+/** A regular file of up to 20 MB, in UTF-8: Forja's projects, and those of jadx-gui. */
+export async function readText(path: string): Promise<TextRead> {
+  const found = await readBytes(path, MAX_PROJECT_BYTES);
+  if (found.kind !== 'bytes') return found;
+  const { bytes, stamp } = found;
+  const content = decoded(bytes);
+  return content === null ? { kind: 'notText', stamp } : { kind: 'text', content, stamp };
+}
+
+/** A project in one file. */
+async function readArchive(path: string): Promise<Read> {
+  const found = await readBytes(path, MAX_ARCHIVE_BYTES);
+  if (found.kind === 'none' || found.kind === 'unreadable') return found;
+  const { stamp } = found;
+  const damaged = (detail: string): Read => ({ kind: 'project', parsed: { refused: 'damaged', detail }, stamp });
+  if (found.kind === 'tooLarge') return damaged('it is larger than 80 MB');
+  try {
+    const { json, archive } = await Archive.read(found.bytes);
+    if (json === null) return { kind: 'project', parsed: { refused: 'notAProject', detail: '' }, stamp };
+    const content = decoded(json);
+    if (content === null) return damaged('it is not UTF-8');
+    const parsed = parseProjectFile(content);
+    if (!('file' in parsed)) return { kind: 'project', parsed, stamp };
+    return { kind: 'project', parsed, stamp, archive: archive.listing(scriptsOf(parsed.file).scripts) };
+  } catch (e) {
+    if (e instanceof BadArchive) return damaged(e.message);
+    throw e;
   }
 }
 
 async function read(path: string): Promise<Read> {
+  if (isArchivePath(path)) return readArchive(path);
   const found = await readText(path);
   if (found.kind === 'none' || found.kind === 'unreadable') return found;
   const { stamp } = found;
@@ -148,6 +208,10 @@ async function moveIfThere(from: string, to: string): Promise<void> {
   if (await exists(from)) await fs.rename(from, to);
 }
 
+const OWN_MODES: Modes = { folder: 0o700, file: 0o600 };
+const ofText = (path: string, { mtimeMs, size }: Stamp) => `${JSON.stringify({ path: resolve(path), mtimeMs, size })}\n`;
+const readFileOr = (path: string) => fs.readFile(path, 'utf8').catch(() => null);
+
 export class ProjectFiles {
   readonly dir: string;
 
@@ -157,11 +221,71 @@ export class ProjectFiles {
   }
 
   autoPath(sha256: string): string {
-    return join(this.dir, `${sha256}${PROJECT_SUFFIX}`);
+    return join(this.dir, `${sha256}${JSON_SUFFIX}`);
   }
 
   isOwn(path: string): boolean {
     return dirname(resolve(path)) === resolve(this.dir);
+  }
+
+  /** Where the scripts of the project at `path` are while it is open. */
+  folderOf(path: string): string {
+    if (!isArchivePath(path)) return folderBeside(path);
+    return join(this.dir, OPEN, createHash('sha256').update(resolve(path)).digest('hex').slice(0, 32));
+  }
+
+  placeOf(path: string): ScriptsPlace {
+    const folder = this.folderOf(path);
+    return {
+      folder,
+      where: isArchivePath(path) ? 'the project file' : `the folder ${basename(folder)}, beside the project`,
+    };
+  }
+
+  /**
+   * Leaves the scripts of a project in one file in their folder. Those that are there stay if they
+   * are of this very file: Forja, or another program, may have been cut before they were in it.
+   */
+  async unpack(
+    path: string,
+    archive: Archive,
+    scripts: readonly Script[],
+    stamp: Stamp | null,
+  ): Promise<void> {
+    const texts = archive.texts(scripts);
+    const folder = this.folderOf(path);
+    await fs.mkdir(dirname(folder), { recursive: true, mode: 0o700 });
+    if (stamp === null || (await readFileOr(join(folder, OF))) !== ofText(path, stamp)) {
+      await unpackScripts(folder, texts, OWN_MODES);
+      if (stamp) await this.#note(path, stamp);
+      return;
+    }
+    for (const [file, bytes] of texts) {
+      await fs.writeFile(join(scriptsIn(folder), file), bytes, { flag: 'wx', mode: 0o600 }).catch((e: unknown) => {
+        if (codeOf(e) !== 'EEXIST') throw e;
+      });
+    }
+    await this.#touch(join(folder, OF));
+  }
+
+  /** The scripts in the folder of `path` are those of that file as it is now. */
+  async #note(path: string, stamp: Stamp): Promise<void> {
+    await writeAtomic(join(this.folderOf(path), OF), ofText(path, stamp), { newMode: 0o600 });
+  }
+
+  /** Writes a project in one file, with its scripts as they are in their folder now. */
+  async writeArchive(
+    path: string,
+    file: ProjectFile,
+    text: string,
+    before: Archive,
+  ): Promise<Written> {
+    const { scripts } = scriptsOf(file);
+    const archive = await before.taking(this.folderOf(path), scripts);
+    const stamp = await writeAtomic(path, await archive.file(text, scripts));
+    // Without it they are taken from the file next time, which has them.
+    await this.#note(path, stamp).catch(() => undefined);
+    return { stamp, archive };
   }
 
   /**
@@ -169,7 +293,7 @@ export class ProjectFiles {
    * the project goes with it, called the same.
    */
   async #putAside(path: string, suffix: string): Promise<string> {
-    const folder = folderOf(path);
+    const folder = folderBeside(path);
     let end = `.${suffix}`;
     for (let n = 2; (await exists(path + end)) || (await exists(folder + end)); n++) {
       end = `.${suffix}.${String(n)}`;
@@ -185,13 +309,43 @@ export class ProjectFiles {
     return basename(path + end);
   }
 
+  /** Whether `path` is anywhere in the folder of the profile: not a place to save in. */
+  isInside(path: string): boolean {
+    return resolve(path).startsWith(resolve(this.dir) + sep);
+  }
+
+  /** A name that nothing has, for the project at `jsonPath` in one file. */
+  async freeName(jsonPath: string): Promise<string> {
+    const stem = resolve(jsonPath).replace(/\.forja\.json$/i, '');
+    let path = `${stem}${PROJECT_SUFFIX}`;
+    for (let n = 2; await exists(path); n++) path = `${stem}-${String(n)}${PROJECT_SUFFIX}`;
+    return path;
+  }
+
+  /** Puts `paths` aside, those that there are, all with one ending; gives it, and how to undo it. */
+  async setAside(paths: readonly string[]): Promise<{ readonly end: string; undo(): Promise<void> }> {
+    let end = '.kept';
+    const taken = async () => (await Promise.all(paths.map((path) => exists(path + end)))).some(Boolean);
+    for (let n = 2; await taken(); n++) end = `.kept.${String(n)}`;
+    const undo = async () => {
+      for (const path of paths) if (!(await exists(path))) await moveIfThere(path + end, path);
+    };
+    try {
+      for (const path of paths) await moveIfThere(path, path + end);
+    } catch (e) {
+      await undo().catch(() => undefined);
+      throw e;
+    }
+    return { end, undo };
+  }
+
   /** Who may read what is made beside the project at `path`. */
   modesFor(path: string): Modes {
-    return this.isOwn(path) ? { folder: 0o700, file: 0o600 } : { folder: 0o777, file: 0o666 };
+    return this.isOwn(path) || isArchivePath(path) ? OWN_MODES : { folder: 0o777, file: 0o666 };
   }
 
   /**
-   * Leaves the scripts of the project at `from` where one at `to` has them. If another project has
+   * Leaves the scripts of the project at `from` where the one of the profile at `to` has them. If another project has
    * a folder there, both are put aside. Gives how to leave everything as it was, for when the
    * project itself cannot be written.
    */
@@ -202,9 +356,9 @@ export class ProjectFiles {
   ): Promise<() => Promise<void>> {
     const nothing = () => Promise.resolve();
     if (resolve(from) === resolve(to)) return nothing;
-    const folder = folderOf(to);
+    const folder = this.folderOf(to);
     if (this.isOwn(to)) await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
-    const made = await copyScripts(folderOf(from), dirname(folder), scripts, this.modesFor(to));
+    const made = await copyScripts(this.folderOf(from), dirname(folder), scripts, this.modesFor(to));
     let aside: string | undefined;
     const back = async () => {
       if (aside === undefined) return;
@@ -228,15 +382,18 @@ export class ProjectFiles {
     };
   }
 
-  /** The project of the profile at `from` is at `to` now: its folder goes, or is put aside. */
-  async leaveScripts(from: string, to: string, scripts: readonly Script[]): Promise<void> {
-    const folder = folderOf(from);
-    await takeSessions(folder, folderOf(to), this.modesFor(to)).catch(() => undefined);
-    await removeCopied(folder, folderOf(to), scripts);
-    if (!(await exists(folder))) return;
+  /**
+   * The project of the profile at `from` is at `to` now: its folder goes, or is put aside with what
+   * else it has. Gives where, then.
+   */
+  async leaveScripts(from: string, to: string, scripts: readonly Script[]): Promise<string | null> {
+    const folder = this.folderOf(from);
+    await removeCopied(folder, this.folderOf(to), scripts);
+    if (!(await exists(folder))) return null;
     let kept = `${folder}.kept`;
     for (let n = 2; await exists(kept); n++) kept = `${folder}.kept.${String(n)}`;
     await fs.rename(folder, kept);
+    return kept;
   }
 
   /** The work of `apk`: of its project in the profile, or of the one that one points to. */
@@ -256,7 +413,7 @@ export class ProjectFiles {
         if (target.kind === 'project' && 'file' in target.parsed) {
           const { file } = target.parsed;
           if (file.inputs[0].sha256 === apk.sha256) {
-            return { path: found.to, file, stamp: target.stamp };
+            return { path: found.to, file, stamp: target.stamp, archive: target.archive };
           }
         }
         const name = basename(found.to);
@@ -311,12 +468,12 @@ export class ProjectFiles {
       case 'link':
         return { ok: false, message: refusalMessage('notAProject', '') };
       case 'project': {
-        const { parsed, stamp } = found;
+        const { parsed, stamp, archive } = found;
         if ('refused' in parsed) {
           return { ok: false, message: refusalMessage(parsed.refused, parsed.detail) };
         }
         const apkPath = resolve(dirname(resolve(projectPath)), parsed.file.inputs[0].path);
-        return { ok: true, file: parsed.file, stamp, apkPath };
+        return { ok: true, file: parsed.file, stamp, archive, apkPath };
       }
     }
   }
@@ -362,18 +519,32 @@ export class ProjectFiles {
     const unused: { path: string; used: number }[] = [];
     for (const name of names) {
       if (isTemporaryName(name)) await fs.rm(join(this.dir, name), { recursive: true, force: true });
-      if (!name.endsWith(PROJECT_SUFFIX)) continue;
+      if (!name.endsWith(JSON_SUFFIX)) continue;
       const path = join(this.dir, name);
       const info = await fs.lstat(path).catch(() => null);
       if (!info?.isFile()) continue;
       const found = await read(path);
       if (found.kind !== 'project' || !('file' in found.parsed)) continue;
       // A folder beside it is work too, whatever the project says.
-      if (hasUserWork(found.parsed.file) || (await exists(folderOf(path)))) continue;
+      if (hasUserWork(found.parsed.file) || (await exists(folderBeside(path)))) continue;
       unused.push({ path, used: info.mtimeMs });
     }
     unused.sort((a, b) => b.used - a.used);
     for (const { path } of unused.slice(KEPT_UNUSED)) await fs.rm(path, { force: true });
+    await this.#pruneOpen();
+  }
+
+  /** The scripts of the projects open last stay, for `unpack`; all are in their files. */
+  async #pruneOpen(): Promise<void> {
+    const open = join(this.dir, OPEN);
+    const folders: { path: string; used: number }[] = [];
+    for (const name of await fs.readdir(open).catch(() => [])) {
+      const path = join(open, name);
+      const info = await fs.lstat(join(path, OF)).catch(() => null);
+      folders.push({ path, used: info?.mtimeMs ?? 0 });
+    }
+    folders.sort((a, b) => b.used - a.used);
+    for (const { path } of folders.slice(KEPT_UNUSED)) await fs.rm(path, { recursive: true, force: true });
   }
 }
 

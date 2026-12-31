@@ -299,8 +299,8 @@ const api = {
       ipcRenderer.invoke(FridaChannels.output) as Promise<ConsoleBatch>,
     onOutput: (listener: () => void): (() => void) => subscribe(FridaChannels.outputReady, listener),
     clear: (): Promise<void> => ipcRenderer.invoke(FridaChannels.clear) as Promise<void>,
-    save: (project: number): Promise<SavedOutput> =>
-      ipcRenderer.invoke(FridaChannels.save, project) as Promise<SavedOutput>,
+    save: (): Promise<SavedOutput> =>
+      ipcRenderer.invoke(FridaChannels.save) as Promise<SavedOutput>,
     showSaved: (): Promise<void> => ipcRenderer.invoke(FridaChannels.showSaved) as Promise<void>,
     /** The terminal (S5-10): what the user writes and confirms. It answers once the app has. */
     talk: (asked: Talk): Promise<TalkAnswer> =>
@@ -359,6 +359,8 @@ const api = {
       ipcRenderer.invoke(ScriptChannels.remove, session, id) as Promise<ScriptAnswer | null>,
     restore: (session: number, id: string): Promise<ScriptAnswer | null> =>
       ipcRenderer.invoke(ScriptChannels.restore, session, id) as Promise<ScriptAnswer | null>,
+    show: (session: number, id: string): Promise<void> =>
+      ipcRenderer.invoke(ScriptChannels.show, session, id) as Promise<void>,
     onChanged: (listener: () => void): (() => void) => subscribe(ScriptChannels.changed, listener),
   },
   /** The calls of a class (S2-18). `null`: cancelled, or another project opened. */

@@ -39,10 +39,10 @@ async function followed(path: string, files: AtomicFiles): Promise<string> {
   throw Object.assign(new Error('Too many links'), { code: 'ELOOP' });
 }
 
-/** Writes `text` (or bytes) to `path`; the stamp of what is now there. */
+/** Writes `text` (or bytes, or text as it comes) to `path`; the stamp of what is now there. */
 export async function writeAtomic(
   path: string,
-  text: string | Uint8Array,
+  text: string | Uint8Array | Iterable<string>,
   { newMode = 0o666, files = fs }: WriteOptions = {},
 ): Promise<Stamp> {
   const target = await followed(path, files);
@@ -74,8 +74,12 @@ export async function writeAtomic(
   return stamp;
 }
 
+/** Not written, for a reason of ours: its message is to be shown. */
+export class NotWritten extends Error {}
+
 /** Why it was not written, to show. The system's own message has the path in it. */
 export function writeReason(e: unknown): string {
+  if (e instanceof NotWritten) return e.message;
   const code = e instanceof Error && 'code' in e ? String(e.code) : '';
   switch (code) {
     case 'EACCES':

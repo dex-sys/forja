@@ -16,6 +16,7 @@ export interface ScriptsApi {
   approve(session: number, id: string, text: string): Promise<ScriptAnswer | null>;
   remove(session: number, id: string): Promise<ScriptAnswer | null>;
   restore(session: number, id: string): Promise<ScriptAnswer | null>;
+  show(session: number, id: string): Promise<void>;
   onChanged(listener: () => void): () => void;
 }
 
@@ -386,6 +387,12 @@ export class ScriptsStore {
     this.#set({ reveal: { id, at: start.length } });
     await this.write(id);
     return null;
+  }
+
+  /** Its file, with what is typed in it, for another program. */
+  async show(id: string): Promise<void> {
+    await this.write(id);
+    await this.#api.show(this.#session, id);
   }
 
   /** What it says goes with it, typed or not: `undoRemove` brings it back. */

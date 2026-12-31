@@ -1,8 +1,9 @@
 /** A live session (S5-06): an app of a phone, the scripts in it and what they say. */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { answerSaveDialog, expect, projectOpen, screen, test } from './helpers';
+import { unzip } from './project-zip';
 import { fakes, openFrida, PIXEL, region, SERVER, violations, type FakePhone } from './phones';
 
 const APP = 'com.forja.login';
@@ -153,7 +154,7 @@ test('filters, copies, saves and clears the console', async ({ launch }, info) =
   phone.put([phoneWith(4881)]);
   const { app, page, home } = await launch({ env: phone.env });
   await projectOpen(page);
-  const project = join(home, 'login.forja.json');
+  const project = join(home, 'login.forja');
   await answerSaveDialog(app, project);
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Save project as…' }).click();
@@ -167,7 +168,6 @@ test('filters, copies, saves and clears the console', async ({ launch }, info) =
   await expect(line(page, 'Loaded b.js')).toHaveCount(1);
   const all = text(page).locator('.cm-line');
   await expect(all).toHaveCount(6);
-  expect(readdirSync(join(home, 'login.forja'))).not.toContain('sessions');
 
   const field = region(page).getByRole('textbox', { name: 'Filter the console' });
   await field.fill('TOKEN');
@@ -188,17 +188,16 @@ test('filters, copies, saves and clears the console', async ({ launch }, info) =
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/^\d\d:\d\d:\d\d {2}b\.js {2}error {2}bad$/);
 
   // All of it, whatever is shown.
-  await button(page, 'Save').click();
-  await expect(region(page).getByText(/^Saved with the project, in sessions\//)).toBeVisible();
-  const folder = join(home, 'login.forja', 'sessions');
-  const [file = ''] = readdirSync(folder).filter((name) => name.endsWith('.jsonl'));
-  // Git leaves the output out even if the project's own .gitignore says otherwise.
-  expect(readFileSync(join(folder, '.gitignore'), 'utf8')).toContain('*');
-  const lines = readFileSync(join(folder, file), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as object);
+  const file = join(home, 'said.jsonl');
+  await answerSaveDialog(app, file);
+  await button(page, 'Save…').click();
+  await expect(region(page).getByText('Saved as said.jsonl')).toBeVisible();
+  const lines = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as object);
   expect(lines).toHaveLength(6);
   expect(lines).toContainEqual(expect.objectContaining({ level: 'info', script: 'a.js', text: 'token=abc' }));
-  expect(readFileSync(join(home, 'login.forja', '.gitignore'), 'utf8')).toContain('sessions/');
-  expect(readFileSync(join(folder, file), 'utf8')).not.toContain(PIXEL.id);
+  expect(readFileSync(file, 'utf8')).not.toContain(PIXEL.id);
+  // Nor is it in the project, which is shared.
+  await expect.poll(() => Object.keys(unzip(project)).sort()).toEqual(['project.json', 'scripts/a.js', 'scripts/b.js']);
 
   await button(page, 'Full height').click();
   await expect(editor(page, 'b.js')).toHaveCount(0);

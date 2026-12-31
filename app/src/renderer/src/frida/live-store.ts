@@ -26,7 +26,7 @@ export interface LiveApi {
   output(): Promise<ConsoleBatch>;
   onOutput(listener: () => void): () => void;
   clear(): Promise<void>;
-  save(project: number): Promise<SavedOutput>;
+  save(): Promise<SavedOutput>;
   showSaved(): Promise<void>;
   talk(asked: Talk): Promise<TalkAnswer>;
   giveUp(): Promise<void>;
@@ -197,9 +197,9 @@ export class LiveStore {
     void this.#api.clear();
   }
 
-  async save(scripts: ScriptsStore): Promise<void> {
+  async save(): Promise<void> {
     const saved = await this.#api
-      .save(scripts.session)
+      .save()
       .catch((e: unknown) => ({ failed: e instanceof Error ? e.message : String(e) }));
     this.#set({ saved });
   }

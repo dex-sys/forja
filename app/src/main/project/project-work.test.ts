@@ -6,9 +6,11 @@ import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileState, ProjectState } from '@shared/project';
 import { newProject, serializeProject, type ProjectFile, type UiWork } from '@shared/project-file';
+import { Archive, contentOf, readEntries, writeEntries, entryOf } from './archive';
 import { ApprovedScripts } from './approved-scripts';
 import { checkOpenable } from './open-file';
 import { ProjectFiles } from './project-files';
+import { GITIGNORE } from './script-files';
 import {
   parseCollectedArgs,
   parseEnableArgs,
@@ -95,6 +97,7 @@ describe('ProjectWork', () => {
       conflict: vi.fn<WorkDialogs['conflict']>().mockResolvedValue('later'),
       giveUp: vi.fn<WorkDialogs['giveUp']>().mockResolvedValue(false),
       renameWaits: vi.fn<WorkDialogs['renameWaits']>().mockResolvedValue(false),
+      oneFile: vi.fn<WorkDialogs['oneFile']>().mockResolvedValue('later'),
       saveAs: vi.fn<WorkDialogs['saveAs']>().mockResolvedValue(null),
       failed: vi.fn<WorkDialogs['failed']>().mockResolvedValue(undefined),
       chooseJadx: vi.fn<WorkDialogs['chooseJadx']>().mockResolvedValue(null),
@@ -160,6 +163,11 @@ describe('ProjectWork', () => {
       },
       versions: { app: '0.3.0', protocol: '1.0' },
       remember: (e) => recents.push(e),
+      forget: (path) => recents.splice(0, recents.length, ...recents.filter((r) => r.path !== path)),
+      trash: async (path) => {
+        await mkdir(join(dir, 'trash'), { recursive: true });
+        await rename(path, join(dir, 'trash', basename(path)));
+      },
       onFileState: (s) => states.push(s),
       flushTimeoutMs: 1_000,
     });
@@ -201,14 +209,31 @@ describe('ProjectWork', () => {
   };
   const told = (work: ProjectWork) => work.fileState.notices.map((n) => n.text).join(' ');
   const auto = () => files.autoPath(sha);
-  const onDisk = async (path: string) => JSON.parse(await readFile(path, 'utf8')) as ProjectFile;
-  const saved = async (change: Partial<ProjectFile> = {}, path = join(dir, 'p.forja.json')) => {
+  const onDisk = async (path: string) => {
+    const bytes = await readFile(path);
+    const json = path.endsWith('.forja') ? (await Archive.read(bytes)).json : bytes;
+    return JSON.parse(String(json)) as ProjectFile;
+  };
+  /** A project in one file, or, if `path` is a `.forja.json`, only its JSON. */
+  const saved = async (
+    change: Partial<ProjectFile> = {},
+    path = join(dir, 'p.forja'),
+    scripts: Record<string, string | Buffer> = {},
+  ) => {
     const file = {
       ...newProject({ path: 'a.apk', sha256: sha, size: 3 }, { app: '', jadx: '', protocol: '' }),
       ui: ui(7),
       ...change,
     };
-    await writeFile(path, serializeProject(file));
+    const json = serializeProject(file);
+    if (path.endsWith('.json')) await writeFile(path, json);
+    else {
+      const entries = [await entryOf('project.json', Buffer.from(json))];
+      for (const [name, text] of Object.entries(scripts)) {
+        entries.push(await entryOf(`scripts/${name}`, Buffer.from(text as string)));
+      }
+      await writeFile(path, writeEntries(entries));
+    }
     return path;
   };
 
@@ -469,11 +494,11 @@ describe('ProjectWork', () => {
     const chosen = join(dir, 'mi proyecto');
     dialogs.saveAs.mockResolvedValue(chosen);
     await work.save();
-    const path = `${chosen}.forja.json`;
+    const path = `${chosen}.forja`;
     expect((await onDisk(path)).inputs[0].path).toBe('a.apk');
     expect((await onDisk(path)).ui).toEqual(ui(3));
     expect(await files.load({ path: apk, sha256: sha, size: 3 })).toMatchObject({ path });
-    expect(states.at(-1)).toMatchObject({ session: id, name: 'mi proyecto.forja.json' });
+    expect(states.at(-1)).toMatchObject({ session: id, name: 'mi proyecto.forja' });
     expect(recents.at(-1)?.path).toBe(path);
     work.changed(id, ui(5));
     expect(await work.settle('Quit anyway')).toBe(true);
@@ -482,7 +507,7 @@ describe('ProjectWork', () => {
 
   it('keeps saving after a project is refused while the open one was loading', async () => {
     const { work } = setup();
-    const damaged = join(dir, 'bad.forja.json');
+    const damaged = join(dir, 'bad.forja');
     await writeFile(damaged, '{');
     await work.openPath(apk);
     // Not awaiting its work: it is still being read.
@@ -495,7 +520,7 @@ describe('ProjectWork', () => {
 
   it('asks before going on when the work cannot be written', async () => {
     const { work, dialogs, opened } = setup();
-    const path = await saved({}, join(dir, 'p.forja.json'));
+    const path = await saved({}, join(dir, 'p.forja'));
     await work.openPath(path);
     const { session: id } = await session(work);
     work.changed(id, ui(8));
@@ -569,7 +594,7 @@ describe('ProjectWork', () => {
     await writeFile(text, 'one');
     dialogs.locate.mockResolvedValue(text);
     await work.openPath(path);
-    expect(refused.at(-1)).toContain('p.forja.json: notes.txt is not an Android app.');
+    expect(refused.at(-1)).toContain('p.forja: notes.txt is not an Android app.');
     dialogs.locate.mockResolvedValue(moved);
     await work.openPath(path);
     expect(opened).toEqual([moved]);
@@ -581,10 +606,10 @@ describe('ProjectWork', () => {
 
   it('refuses a damaged project without touching it', async () => {
     const { work, refused, opened } = setup();
-    const path = join(dir, 'bad.forja.json');
+    const path = join(dir, 'bad.forja');
     await writeFile(path, '{');
     await work.openPath(path);
-    expect(refused).toEqual(['bad.forja.json: This project is damaged: it is not complete JSON.']);
+    expect(refused).toEqual(['bad.forja: This project is damaged: it is not a complete ZIP file.']);
     expect(opened).toEqual([]);
     expect(await readFile(path, 'utf8')).toBe('{');
   });
@@ -593,7 +618,7 @@ describe('ProjectWork', () => {
     const { work, dialogs } = setup();
     await work.openPath(apk);
     // A project of someone else, with the very name that is proposed.
-    const theirs = await saved({ ui: ui(50) }, join(dir, 'a.forja.json'));
+    const theirs = await saved({ ui: ui(50) }, join(dir, 'a.forja'));
     dialogs.saveAs.mockResolvedValueOnce(join(dir, 'a')).mockResolvedValueOnce(null);
     await work.save();
     expect(dialogs.saveAs.mock.calls).toEqual([[theirs], [theirs]]);
@@ -636,7 +661,7 @@ describe('ProjectWork', () => {
     await mkdir(drive);
     const { work, dialogs, states, collects } = setup();
     await work.openPath(apk);
-    dialogs.saveAs.mockResolvedValue(join(drive, 'p.forja.json'));
+    dialogs.saveAs.mockResolvedValue(join(drive, 'p.forja'));
     await work.saveAs();
     // On two places: of two on one, only the newer is kept.
     const before = { ...note('before', 'a'), offset: 1 };
@@ -653,7 +678,7 @@ describe('ProjectWork', () => {
     await add(meanwhile);
     expect(await work.settle('Quit anyway')).toBe(false);
     expect(states.at(-1)).toMatchObject({ status: 'failed' });
-    expect(told(work)).toContain('p.forja.json, is not where it was');
+    expect(told(work)).toContain('p.forja, is not where it was');
     expect(await readFile(auto(), 'utf8')).toBe(link);
 
     await rename(away, drive);
@@ -664,10 +689,10 @@ describe('ProjectWork', () => {
     });
     await work.retry();
     expect((await session(work)).ui).toEqual(ui(5));
-    expect(work.fileState).toMatchObject({ name: 'p.forja.json' });
+    expect(work.fileState).toMatchObject({ name: 'p.forja' });
     expect(told(work)).toBe('');
     expect(await work.settle('Quit anyway')).toBe(true);
-    expect(await notesOnDisk(join(drive, 'p.forja.json'))).toEqual([before, meanwhile]);
+    expect(await notesOnDisk(join(drive, 'p.forja'))).toEqual([before, meanwhile]);
     expect(await readFile(auto(), 'utf8')).toBe(link);
   });
 
@@ -675,7 +700,7 @@ describe('ProjectWork', () => {
   async function outOfReach(change: Partial<ProjectFile> = {}) {
     const t = setup();
     const path = await saved(change);
-    const content = await readFile(path, 'utf8');
+    const content = await readFile(path);
     await files.writeLink(sha, path, true);
     await rm(path);
     await t.work.openPath(apk);
@@ -705,13 +730,14 @@ describe('ProjectWork', () => {
       renames: [{ node: 'La;', name: 'Theirs' }],
     });
     await writeFile(path, content);
-    let then = '';
+    let then = Buffer.of();
     reopens(() => {
-      then = readFileSync(path, 'utf8');
+      then = readFileSync(path);
     });
     await work.retry();
     expect(opened).toEqual([apk, apk]);
-    expect((JSON.parse(then) as ProjectFile).notes).toEqual([note('meanwhile')]);
+    const { json } = await Archive.read(then);
+    expect((JSON.parse(String(json)) as ProjectFile).notes).toEqual([note('meanwhile')]);
     const now = await session(work);
     expect(now.renames).toEqual([{ node: 'La;', name: 'Theirs' }]);
     expect(now.notes).toEqual([note('meanwhile')]);
@@ -722,7 +748,7 @@ describe('ProjectWork', () => {
     const [first] = work.fileState.notices;
     await writeFile(path, '{');
     await work.retry();
-    expect(work.fileState).toMatchObject({ status: 'failed', reason: 'Its project, p.forja.json, cannot be used.' });
+    expect(work.fileState).toMatchObject({ status: 'failed', reason: 'Its project, p.forja, cannot be used.' });
     expect(work.fileState.notices).toHaveLength(1);
     expect(work.fileState.notices[0]?.id).not.toBe(first?.id);
     // Another version of the app has it now: there is nothing to wait for.
@@ -763,7 +789,7 @@ describe('ProjectWork', () => {
 
   it('takes what someone else wrote in the open project when it is opened again', async () => {
     const { work, checks } = setup();
-    const path = await saved();
+    const path = await saved({}, join(dir, 'p.forja.json'));
     await work.openPath(path);
     await session(work);
     checks(() => {
@@ -856,7 +882,7 @@ describe('ProjectWork', () => {
     work.marksChanged(first.session, change(note('new')));
     work.marksChanged(first.session + 1, change(note('of another', 'x')));
     expect(await work.settle('Quit anyway')).toBe(true);
-    expect(await notesOnDisk(join(dir, 'p.forja.json'))).toEqual([
+    expect(await notesOnDisk(join(dir, 'p.forja'))).toEqual([
       note('old', 'a'),
       note('new'),
       { id: 'n1' },
@@ -864,7 +890,7 @@ describe('ProjectWork', () => {
     work.marksChanged(first.session, { notes: { set: [], remove: ['a'] } });
     set({ kind: 'none' });
     await vi.waitFor(async () => {
-      expect(await notesOnDisk(join(dir, 'p.forja.json'))).toEqual([note('new'), { id: 'n1' }]);
+      expect(await notesOnDisk(join(dir, 'p.forja'))).toEqual([note('new'), { id: 'n1' }]);
     });
   });
 
@@ -959,7 +985,7 @@ describe('ProjectWork', () => {
     expect(first.bookmarks).toEqual([bookmark('old')]);
     expect(first.unreadBookmarks).toBe(1);
     work.marksChanged(first.session, put('new'));
-    const path = join(dir, 'as.forja.json');
+    const path = join(dir, 'as.forja');
     // Once the new file is being written, with what there was when it started.
     dialogs.saveAs.mockImplementation(() => {
       setImmediate(() => {
@@ -990,7 +1016,7 @@ describe('ProjectWork', () => {
     await work.openPath(apk);
     const { session: id } = await session(work);
     work.marksChanged(id, change(note('one', 'a')));
-    const path = join(dir, 'as.forja.json');
+    const path = join(dir, 'as.forja');
     dialogs.saveAs.mockResolvedValue(path);
     const saving = work.saveAs();
     await vi.waitFor(() => { expect(dialogs.saveAs).toHaveBeenCalled(); });
@@ -1006,7 +1032,7 @@ describe('ProjectWork', () => {
     const { session: id } = await session(work);
     const many = Array.from({ length: 5_500 }, (_, i) => note('x'.repeat(4_000), `n${String(i)}`));
     work.marksChanged(id, { notes: { set: many, remove: [] } });
-    const path = join(dir, 'as.forja.json');
+    const path = join(dir, 'as.forja');
     dialogs.saveAs.mockResolvedValue(path);
     await work.saveAs();
     expect(dialogs.failed).toHaveBeenCalledWith('It would be larger than 20 MB.');
@@ -1056,7 +1082,7 @@ describe('ProjectWork', () => {
     await work.openPath(apk);
     const { session: id } = await session(work);
     await work.rename(id, 'La;', 'One');
-    const path = join(dir, 'as.forja.json');
+    const path = join(dir, 'as.forja');
     dialogs.saveAs.mockResolvedValue(path);
     // After the file is written and before it is the one of the project.
     const link = files.writeLink.bind(files);
@@ -1110,14 +1136,14 @@ describe('ProjectWork', () => {
       stopEngine();
       await work.recover();
     };
-    const path = join(dir, 'as.forja.json');
+    const path = join(dir, 'as.forja');
     dialogs.saveAs.mockImplementation(async () => {
       refusals.push({ node: 'La;', reason: 'taken' });
       await restart();
       return path;
     });
     await work.saveAs();
-    expect(work.fileState.name).toBe('as.forja.json');
+    expect(work.fileState.name).toBe('as.forja');
     expect(told(work)).toContain('1 name was not applied');
     await restart();
     expect(told(work)).toBe('');
@@ -1153,7 +1179,7 @@ describe('ProjectWork', () => {
     await rm(files.dir, { recursive: true, force: true });
     await mkdir(dirname(files.dir), { recursive: true });
     await writeFile(files.dir, '');
-    dialogs.saveAs.mockResolvedValue(join(dir, 'as.forja.json'));
+    dialogs.saveAs.mockResolvedValue(join(dir, 'as.forja'));
     await work.saveAs();
     expect(work.fileState.session).toBe(before.session);
     // Beside the other one, which is the same as it was.
@@ -1168,7 +1194,7 @@ describe('ProjectWork', () => {
     work.changed((await session(work)).session, ui(9));
     await saved({ renames: [{ node: 'La;', name: 'Theirs' }] }, path);
     dialogs.conflict.mockResolvedValue('reload');
-    const bad = join(dir, 'bad.forja.json');
+    const bad = join(dir, 'bad.forja');
     await writeFile(bad, 'not a project');
     await work.openPath(bad);
     await vi.waitFor(() => {
@@ -1377,7 +1403,14 @@ describe('ProjectWork', () => {
   });
 
   describe('with scripts', () => {
-    const folder = (path: string) => path.replace(/\.json$/, '');
+    const folder = (path: string) => files.folderOf(path);
+    /** The scripts that the file of the project has. */
+    const packed = async (path: string) => {
+      const all = readEntries(await readFile(path)).filter((e) => e.name.startsWith('scripts/'));
+      return Object.fromEntries(
+        await Promise.all(all.map(async (e) => [e.name.slice(8), String(await contentOf(e))] as const)),
+      );
+    };
     const scriptAt = (path: string, file: string) =>
       readFile(join(folder(path), 'scripts', file), 'utf8');
     const add = async (work: ProjectWork, file: string, text = file) => {
@@ -1423,7 +1456,7 @@ describe('ProjectWork', () => {
 
     it('refuses what is not a script, and says why', async () => {
       const { work } = setup();
-      await work.openPath(await saved());
+      await work.openPath(await saved({}, join(dir, 'p.forja.json')));
       const { session: now } = await session(work);
       expect(await work.addScript(now, '../a.js', '')).toEqual({ refused: 'name' });
       expect(await work.addScript(now, 'a.js', 'ñ'.repeat(600_000))).toEqual({ refused: 'tooLarge' });
@@ -1575,7 +1608,7 @@ describe('ProjectWork', () => {
       expect(await t.work.settle('Quit anyway')).toBe(true);
       expect(await scriptAt(path, 'a.js')).toBe('theirs');
       // Opening another project settles twice, and asks once; another open asks again.
-      const other = join(dir, 'other.forja.json');
+      const other = join(dir, 'other.forja');
       await writeFile(other, await readFile(path));
       for (const times of [1, 2]) {
         t.dialogs.giveUp.mockClear();
@@ -1595,7 +1628,7 @@ describe('ProjectWork', () => {
       await work.openPath(apk);
       await add(work, 'a.js');
       await add(work, 'b.js');
-      const first = join(dir, 're', 'one.forja.json');
+      const first = join(dir, 're', 'one.forja');
       await mkdir(dirname(first));
       dialogs.saveAs.mockResolvedValue(first);
       await work.saveAs();
@@ -1603,7 +1636,7 @@ describe('ProjectWork', () => {
       expect(await scriptAt(first, 'b.js')).toBe('b.js');
       expect(await there(folder(auto()))).toBe(false);
       // From one place to another, the first stays as it was.
-      const second = join(dir, 'two.forja.json');
+      const second = join(dir, 'two.forja');
       dialogs.saveAs.mockResolvedValue(second);
       await work.saveAs();
       await add(work, 'c.js');
@@ -1624,47 +1657,29 @@ describe('ProjectWork', () => {
       await work.openPath(apk);
       await add(work, 'a.js');
       await writeFile(join(folder(auto()), 'mine.txt'), 'mine');
-      dialogs.saveAs.mockResolvedValue(join(dir, 'one.forja.json'));
+      dialogs.saveAs.mockResolvedValue(join(dir, 'one.forja'));
       await work.saveAs();
       expect(await readFile(join(`${folder(auto())}.kept`, 'mine.txt'), 'utf8')).toBe('mine');
     });
 
-    it('takes along what the sessions said too', async () => {
+    it('writes over the project the user said, with nothing of it left', async () => {
       const { work, dialogs } = setup();
-      await work.openPath(apk);
-      const session = (await work.work())?.session ?? 0;
-      expect(await work.saveSession(session + 1, 's', ['other'])).toBeNull();
-      expect(await work.saveSession(session, 's', ['said'])).toBe(join(folder(auto()), 'sessions', 's.jsonl'));
-      const path = join(dir, 'one.forja.json');
-      dialogs.saveAs.mockResolvedValue(path);
-      await work.saveAs();
-      expect(await readFile(join(folder(path), 'sessions', 's.jsonl'), 'utf8')).toBe('said');
-      expect(await there(folder(auto()))).toBe(false);
-      expect(await there(`${folder(auto())}.kept`)).toBe(false);
-    });
-
-    it('puts aside, with its folder, the project that "Save as" writes over', async () => {
-      const { work, dialogs } = setup();
-      const other = await saved({ notes: [{}] }, join(dir, 'other.forja.json'));
-      const before = await readFile(other, 'utf8');
-      await mkdir(join(folder(other), 'scripts'), { recursive: true });
-      await writeFile(join(folder(other), 'scripts', 'a.js'), 'theirs');
-      const path = await saved();
-      await work.openPath(path);
+      const other = await saved({ notes: [{}] }, join(dir, 'other.forja'), { 'a.js': 'theirs', 'b.js': 'b' });
+      await work.openPath(await saved());
       await add(work, 'a.js', 'mine');
       dialogs.saveAs.mockResolvedValue(other);
       await work.saveAs();
-      expect(await scriptAt(other, 'a.js')).toBe('mine');
-      expect(await readFile(`${other}.kept`, 'utf8')).toBe(before);
-      expect(await readFile(join(`${folder(other)}.kept`, 'scripts', 'a.js'), 'utf8')).toBe('theirs');
+      expect(await packed(other)).toEqual({ 'a.js': 'mine' });
+      expect((await onDisk(other)).notes).toEqual([]);
+      expect(await names(work)).toEqual(['a.js']);
     });
 
-    it('leaves everything as it was if "Save as" cannot write', async () => {
+    it('leaves everything as it was if another version cannot take them', async () => {
       const { files: store } = setup();
-      const other = await saved({ notes: [{}] }, join(dir, 'other.forja.json'));
+      const other = files.autoPath('c'.repeat(64));
       await mkdir(join(folder(other), 'scripts'), { recursive: true });
       await writeFile(join(folder(other), 'scripts', 'a.js'), 'theirs');
-      const path = await saved();
+      const path = await saved({}, join(dir, 'p.forja.json'));
       await mkdir(join(folder(path), 'scripts'), { recursive: true });
       await writeFile(join(folder(path), 'scripts', 'a.js'), 'mine');
       const createdAt = '2026-12-29T10:00:00.000Z';
@@ -1685,14 +1700,14 @@ describe('ProjectWork', () => {
       const path = await saved({ frida: { scripts } });
       await work.openPath(path);
       await session(work);
-      expect(told(work)).toBe('2 scripts are not in the folder p.forja, beside the project: a.js, b.js.');
+      expect(told(work)).toBe('2 scripts are not in the project file: a.js, b.js.');
       // A new one does not take the name of one that may come back.
       expect((await add(work, 'a.js')).script.file).toBe('a-2.js');
       await work.settle('Quit anyway');
       expect(listed(await onDisk(path))).toEqual(['a.js', 'b.js', 'a-2.js']);
-      dialogs.saveAs.mockResolvedValue(join(dir, 'q.forja.json'));
+      dialogs.saveAs.mockResolvedValue(join(dir, 'q.forja'));
       await work.saveAs();
-      expect(told(work)).toContain('not in the folder q.forja,');
+      expect(told(work)).toBe('2 scripts are not in the project file: a.js, b.js.');
     });
 
     it('says which "Save as" could not take, though they were there before', async () => {
@@ -1701,10 +1716,259 @@ describe('ProjectWork', () => {
       await add(work, 'a.js');
       await add(work, 'b.js');
       expect(told(work)).toBe('');
-      await writeFile(join(dir, 'p.forja', 'scripts', 'b.js'), Buffer.from([0xff, 0xfe]));
-      dialogs.saveAs.mockResolvedValue(join(dir, 'q.forja.json'));
+      await writeFile(join(folder(join(dir, 'p.forja')), 'scripts', 'b.js'), Buffer.from([0xff, 0xfe]));
+      dialogs.saveAs.mockResolvedValue(join(dir, 'q.forja'));
       await work.saveAs();
-      expect(told(work)).toBe('1 script is not in the folder q.forja, beside the project: b.js.');
+      expect(told(work)).toBe('1 script is not in the project file: b.js.');
+    });
+
+    describe('in one file', () => {
+      const createdAt = '2026-12-29T10:00:00.000Z';
+      const list = (...files: string[]) => ({
+        frida: { scripts: files.map((file) => ({ id: file, file, enabled: true, createdAt })) },
+      });
+
+      it('has them inside, and nothing beside it', async () => {
+        const { work } = setup();
+        const path = await saved(list('a.js'), undefined, { 'a.js': 'one' });
+        await work.openPath(path);
+        const before = await readFile(path);
+        await session(work);
+        expect(await work.settle('Quit anyway')).toBe(true);
+        // Opening alone writes nothing.
+        expect(await readFile(path)).toEqual(before);
+        const { script } = await add(work, 'b.js', 'two');
+        await work.settle('Quit anyway');
+        expect(await packed(path)).toEqual({ 'a.js': 'one', 'b.js': 'two' });
+        const { session: now } = await session(work);
+        await work.writeScript(now, script.id, 'three', script.stamp);
+        await work.settle('Quit anyway');
+        expect(await packed(path)).toEqual({ 'a.js': 'one', 'b.js': 'three' });
+        await work.renameScript(now, script.id, 'c.js');
+        await work.removeScript(now, 'a.js');
+        await work.settle('Quit anyway');
+        expect(await packed(path)).toEqual({ 'c.js': 'three' });
+        expect((await readdir(dir)).sort()).toEqual(['a.apk', 'approved', 'p.forja', 'profile']);
+        expect((await stat(folder(path))).mode & 0o777).toBe(0o700);
+      });
+
+      it('takes what another program writes, and loses nothing that one deletes or breaks', async () => {
+        const { work } = setup();
+        const path = await saved(list('a.js', 'b.js', 'c.js'), undefined, { 'a.js': 'a', 'b.js': 'b', 'c.js': 'c' });
+        await work.openPath(path);
+        await session(work);
+        const at = (file: string) => join(folder(path), 'scripts', file);
+        await writeFile(at('a.js'), 'edited');
+        await rm(at('b.js'));
+        await writeFile(at('c.js'), Buffer.from([0xff, 0xfe]));
+        // Nobody told: it is looked at before closing.
+        expect(await work.settle('Quit anyway')).toBe(true);
+        expect(await packed(path)).toEqual({ 'a.js': 'edited', 'b.js': 'b', 'c.js': 'c' });
+      });
+
+      it('takes what was written as Forja was closed, but not over a file that is another', async () => {
+        const path = await saved(list('a.js', 'b.js'), undefined, { 'a.js': 'a', 'b.js': 'b' });
+        const first = setup();
+        await first.work.openPath(path);
+        await session(first.work);
+        await writeFile(join(folder(path), 'scripts', 'a.js'), 'later');
+        await rm(join(folder(path), 'scripts', 'b.js'));
+        const second = setup();
+        await second.work.openPath(path);
+        const { session: now } = await session(second.work);
+        expect(await second.work.scripts(now)).toMatchObject([
+          // Nobody has read it here.
+          { text: 'later', approved: false },
+          { text: 'b' },
+        ]);
+        await second.work.settle('Quit anyway');
+        expect(await packed(path)).toEqual({ 'a.js': 'later', 'b.js': 'b' });
+
+        await writeFile(join(folder(path), 'scripts', 'a.js'), 'old');
+        await saved(list('a.js'), path, { 'a.js': 'from another computer' });
+        const third = setup();
+        await third.work.openPath(path);
+        const { session: last } = await session(third.work);
+        expect(await third.work.scripts(last)).toMatchObject([{ text: 'from another computer' }]);
+      });
+
+      it('keeps what it does not know, and a script that is not on its list', async () => {
+        const { work } = setup();
+        const path = await saved({}, undefined, { 'loose.js': 'loose' });
+        const entries = [...readEntries(await readFile(path)), await entryOf('later/x.bin', Buffer.from([1, 2, 3]))];
+        await writeFile(path, writeEntries(entries));
+        await work.openPath(path);
+        // Its name is taken.
+        expect((await add(work, 'loose.js', 'mine')).script.file).toBe('loose-2.js');
+        await work.settle('Quit anyway');
+        expect(await packed(path)).toEqual({ 'loose.js': 'loose', 'loose-2.js': 'mine' });
+        const kept = readEntries(await readFile(path)).find((e) => e.name === 'later/x.bin');
+        expect(kept && [...(await contentOf(kept))]).toEqual([1, 2, 3]);
+      });
+
+      it('gives the scripts of the file, not its own, on "Reload it", and its own on "Keep mine"', async () => {
+        const { work, dialogs } = setup();
+        const path = await saved(list('a.js'), undefined, { 'a.js': 'a' });
+        await work.openPath(path);
+        for (const [answer, inFile, ofMine] of [
+          ['reload', 'theirs', 'mine'],
+          ['keep', 'mine again', 'mine again'],
+        ] as const) {
+          const { session: now } = await session(work);
+          const one = await work.script(now, 'a.js');
+          if (!one || !('text' in one)) throw new Error('No script');
+          await work.writeScript(now, 'a.js', ofMine, one.stamp);
+          await saved(list('a.js'), path, { 'a.js': 'theirs' });
+          dialogs.conflict.mockResolvedValue(answer);
+          expect(await work.settle('Quit anyway')).toBe(true);
+          expect(await packed(path)).toEqual({ 'a.js': inFile });
+          expect(await work.script((await session(work)).session, 'a.js')).toMatchObject({ text: inFile });
+        }
+      });
+
+      it('does not bring back with "Save as" one that was deleted', async () => {
+        const { work, dialogs } = setup();
+        await work.openPath(await saved(list('a.js', 'b.js'), undefined, { 'a.js': 'a', 'b.js': 'b' }));
+        await work.removeScript((await session(work)).session, 'b.js');
+        const path = join(dir, 'q.forja');
+        dialogs.saveAs.mockResolvedValue(path);
+        await work.saveAs();
+        expect(await packed(path)).toEqual({ 'a.js': 'a' });
+        expect(await readdir(join(folder(path), 'scripts'))).toEqual(['a.js']);
+      });
+
+      it('stays as it was if it cannot be written', async () => {
+        const { work } = setup();
+        const path = await saved(list('a.js'), undefined, { 'a.js': 'a' });
+        await work.openPath(path);
+        await session(work);
+        const before = await readFile(path);
+        await chmod(dir, 0o500);
+        await writeFile(join(folder(path), 'scripts', 'a.js'), 'b');
+        expect(await work.settle('Quit anyway')).toBe(false);
+        expect(await readFile(path)).toEqual(before);
+        await chmod(dir, 0o700);
+        expect(await work.settle('Quit anyway')).toBe(true);
+        expect(await packed(path)).toEqual({ 'a.js': 'b' });
+      });
+    });
+
+    describe('of a project in two pieces', () => {
+      const createdAt = '2026-12-29T10:00:00.000Z';
+      const pieces = async (extra: Record<string, string | Buffer> = {}) => {
+        const scripts = ['a.js', 'b.js'].map((file) => ({ id: file, file, enabled: true, createdAt }));
+        const path = await saved({ formatVersion: 2, notes: [note('mine')], frida: { scripts } }, join(dir, 'p.forja.json'));
+        const beside = join(dir, 'p.forja');
+        await mkdir(join(beside, 'scripts'), { recursive: true });
+        await writeFile(join(beside, '.gitignore'), GITIGNORE);
+        const all = { 'scripts/a.js': 'a', 'scripts/b.js': 'b', ...extra };
+        for (const [name, text] of Object.entries(all)) {
+          await mkdir(dirname(join(beside, name)), { recursive: true });
+          await writeFile(join(beside, name), text);
+        }
+        return path;
+      };
+      const around = async () => (await readdir(dir)).filter((n) => !['a.apk', 'approved', 'profile'].includes(n)).sort();
+      const converted = async (work: ProjectWork) => {
+        await vi.waitFor(() => {
+          expect(work.fileState.name).toBe('p.forja');
+        });
+        await work.settle('Quit anyway');
+      };
+
+      it('makes it one file, with all it had, and trashes the old ones if the user says so', async () => {
+        const t = setup();
+        t.dialogs.oneFile.mockResolvedValue('trash');
+        const path = await pieces();
+        const before = await onDisk(path);
+        await t.work.openPath(path);
+        const { session: id } = await session(t.work);
+        await converted(t.work);
+        expect(t.dialogs.oneFile.mock.calls).toEqual([[{ old: 'p.forja.json', now: 'p.forja' }]]);
+        const now = await onDisk(join(dir, 'p.forja'));
+        expect({ ...now, createdWith: null }).toEqual({ ...before, createdWith: null });
+        expect(await packed(join(dir, 'p.forja'))).toEqual({ 'a.js': 'a', 'b.js': 'b' });
+        expect(await around()).toEqual(['p.forja', 'trash']);
+        expect((await readdir(join(dir, 'trash'))).sort()).toEqual(['p.forja.json.kept', 'p.forja.kept']);
+        // The same work goes on, and its APK leads to it.
+        expect((await session(t.work)).session).toBe(id);
+        expect(await files.load({ path: apk, sha256: sha, size: 3 })).toMatchObject({ path: join(dir, 'p.forja') });
+        expect(t.recents.map((r) => r.name)).toEqual(['p.forja']);
+        expect(told(t.work)).toBe('');
+      });
+
+      it('keeps the old ones, or leaves all as it was, if the user says so', async () => {
+        const t = setup();
+        const path = await pieces();
+        const before = await readFile(path);
+        await t.work.openPath(path);
+        await add(t.work, 'c.js', 'c');
+        await t.work.settle('Quit anyway');
+        // Not now: it goes on as it is, and is not asked again.
+        expect(await readFile(join(dir, 'p.forja', 'scripts', 'c.js'), 'utf8')).toBe('c');
+        await t.work.openPath(path);
+        await t.work.settle('Quit anyway');
+        expect(t.dialogs.oneFile).toHaveBeenCalledOnce();
+        expect(await around()).toEqual(['p.forja', 'p.forja.json']);
+
+        await writeFile(path, before);
+        const again = setup();
+        again.dialogs.oneFile.mockResolvedValue('keep');
+        await again.work.openPath(path);
+        await session(again.work);
+        await converted(again.work);
+        expect(await around()).toEqual(['p.forja', 'p.forja.json.kept', 'p.forja.kept']);
+        expect(await readFile(`${path}.kept`)).toEqual(before);
+      });
+
+      it('throws away nothing that is not in the file', async () => {
+        const t = setup();
+        t.dialogs.oneFile.mockResolvedValue('trash');
+        const path = await pieces({ 'scripts/b.js': Buffer.from([0xff]), 'sessions/s.jsonl': 'said' });
+        await t.work.openPath(path);
+        await session(t.work);
+        await converted(t.work);
+        expect(await around()).toEqual(['p.forja', 'p.forja.kept', 'trash']);
+        expect(await readFile(join(dir, 'p.forja.kept', 'sessions', 's.jsonl'), 'utf8')).toBe('said');
+        expect(told(t.work)).toContain('p.forja.kept has more than the scripts of the project');
+        expect(told(t.work)).toContain('1 script is not in the project file: b.js.');
+      });
+
+      it('leaves them as they were if it cannot write the file', async () => {
+        const t = setup();
+        t.dialogs.oneFile.mockResolvedValue('trash');
+        const path = await pieces();
+        vi.spyOn(t.files, 'writeArchive').mockRejectedValue(Object.assign(new Error('full'), { code: 'ENOSPC' }));
+        await t.work.openPath(path);
+        await session(t.work);
+        await t.work.settle('Quit anyway');
+        expect(t.dialogs.failed).toHaveBeenCalledWith('The disk is full.');
+        expect(await around()).toEqual(['p.forja', 'p.forja.json']);
+        expect(t.work.fileState.name).toBe('p.forja.json');
+        expect(await names(t.work)).toEqual(['a.js', 'b.js']);
+      });
+
+      it('takes another name if there is a file called so', async () => {
+        const t = setup();
+        t.dialogs.oneFile.mockResolvedValue('keep');
+        await writeFile(join(dir, 'p.forja'), 'of the user');
+        const path = await saved({}, join(dir, 'p.forja.json'));
+        await t.work.openPath(path);
+        await session(t.work);
+        await t.work.settle('Quit anyway');
+        expect(t.work.fileState.name).toBe('p-2.forja');
+        expect(await readFile(join(dir, 'p.forja'), 'utf8')).toBe('of the user');
+      });
+
+      it('does not "Save as" over the folder of its scripts', async () => {
+        const t = setup();
+        await t.work.openPath(await pieces());
+        await session(t.work);
+        t.dialogs.saveAs.mockResolvedValueOnce(join(dir, 'p.forja')).mockResolvedValueOnce(null);
+        await t.work.saveAs();
+        expect(t.dialogs.saveAs).toHaveBeenNthCalledWith(1, join(dir, 'p-2.forja'));
+        expect(t.dialogs.failed).toHaveBeenCalledWith('There is a folder called p.forja there. Choose another name.');
+      });
     });
 
     it('leaves nothing of them in the profile if the other version does not open', async () => {

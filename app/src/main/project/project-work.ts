@@ -1,4 +1,4 @@
-// The open project's work (S3-02): which file it lives in, what opening a `.forja.json` does, and
+// The open project's work (S3-02): which file it lives in, what opening a project does, and
 // saving before anything that would lose it. The dialogs and the window are given from outside.
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
@@ -27,6 +27,7 @@ import {
   applyMarks,
   applyRename,
   bookmarksOf,
+  isArchivePath,
   isProjectPath,
   joinMarks,
   joinUi,
@@ -48,6 +49,7 @@ import {
   type UiWork,
 } from '@shared/project-file';
 import { writeAtomic, writeReason, type Stamp } from './atomic-write';
+import { Archive } from './archive';
 import { importedText, importQuestion, type ImportQuestion } from './jadx-import';
 import type { FileCheck } from './open-file';
 import { inputPathFor, readText, type Apk, type Loaded, type ProjectFiles } from './project-files';
@@ -56,15 +58,16 @@ import type { RecentEntry } from './recents';
 import { setAll, type EngineRequest } from './rename-service';
 import {
   createScript,
-  folderOf,
+  folderBeside,
+  isAllCopied,
   readScript,
   removeScript,
   renameScript,
   scriptReason,
+  scriptsIn,
   scriptsNotice,
   writeAgain,
   writeScript,
-  writeSession,
 } from './script-files';
 import type { ApprovedScripts } from './approved-scripts';
 
@@ -95,6 +98,11 @@ export interface WorkDialogs {
   giveUp(reason: string, choice: GiveUp): Promise<boolean>;
   /** A rename waits for a class being decompiled: whether to go on without it (#195). */
   renameWaits(choice: GiveUp): Promise<boolean>;
+  /**
+   * The project is a JSON and a folder, as those of before 1.0.0: make it one file? The old ones go
+   * to the trash, or stay with another name.
+   */
+  oneFile(names: { readonly old: string; readonly now: string }): Promise<'trash' | 'keep' | 'later'>;
   saveAs(defaultPath: string): Promise<string | null>;
   failed(reason: string): Promise<void>;
   /** Which jadx-gui project to import, or null. */
@@ -116,6 +124,9 @@ export interface ProjectWorkDeps {
   readonly collect: () => Promise<void>;
   readonly versions: { readonly app: string; readonly protocol: string };
   readonly remember: (entry: RecentEntry) => void;
+  /** It is not there any more: another file has taken its place. */
+  readonly forget: (path: string) => void;
+  readonly trash: (path: string) => Promise<void>;
   readonly onFileState: (state: FileState) => void;
   readonly flushTimeoutMs?: number;
 }
@@ -201,6 +212,12 @@ export async function sha256Of(path: string, over: () => boolean = () => false):
   return hash.digest('hex');
 }
 
+const isFolder = (path: string) =>
+  fs.stat(path).then(
+    (info) => info.isDirectory(),
+    () => false,
+  );
+
 const gone = (path: string) =>
   fs.stat(path).then(
     () => false,
@@ -238,6 +255,8 @@ export class ProjectWork {
   #turn = 0;
   #isOpen = false;
   #importing = false;
+  /** The projects of two pieces that are to stay so: not asked again in this run. */
+  readonly #inPieces = new Set<string>();
 
   constructor(deps: ProjectWorkDeps) {
     this.#deps = deps;
@@ -263,9 +282,23 @@ export class ProjectWork {
     };
   }
 
-  /** Beside the open project; null without one. It may not be there. */
+  /** Of the open project; null without one. It may not be there. */
   get scriptsFolder(): string | null {
-    return this.#current ? folderOf(this.#current.saver.path) : null;
+    return this.#current ? this.#deps.files.folderOf(this.#current.saver.path) : null;
+  }
+
+  /** Where what is made of the open project is offered to be saved: by the project, or by its APK. */
+  get folder(): string | null {
+    const now = this.#current;
+    if (!now) return null;
+    return dirname(this.#deps.files.isOwn(now.saver.path) ? now.apk.path : now.saver.path);
+  }
+
+  /** The file of a script, for another program. */
+  scriptPath(session: number, id: string): string | null {
+    const now = this.#current;
+    const script = now?.session === session && scriptsOf(now.saver.file).scripts.find((s) => s.id === id);
+    return now && script ? join(scriptsIn(this.#deps.files.folderOf(now.saver.path)), script.file) : null;
   }
 
   async work(): Promise<WorkAnswer | null> {
@@ -401,8 +434,24 @@ export class ProjectWork {
       if (now?.session !== session) return null;
       const states: ScriptState[] = [];
       for (const script of scriptsOf(now.saver.file).scripts) states.push(await this.#stateOf(now, script));
+      await this.#look(now);
       return states;
     });
+  }
+
+  /** Something changed in their folder: another program may have written one. */
+  async scriptsEdited(): Promise<void> {
+    await this.#filed(async () => {
+      if (this.#current) await this.#look(this.#current);
+    });
+  }
+
+  /** What another program wrote in a script goes to the file of the project too. */
+  async #look({ saver }: Current): Promise<void> {
+    const { archive, path, file } = saver;
+    if (!archive) return;
+    const now = await archive.taking(this.#deps.files.folderOf(path), scriptsOf(file).scripts);
+    if (now !== archive) saver.scriptsChanged();
   }
 
   /** One of them, without reading the others. */
@@ -415,7 +464,7 @@ export class ProjectWork {
   }
 
   async #stateOf(now: Current, script: Script): Promise<ScriptState> {
-    const read = await readScript(folderOf(now.saver.path), script.file);
+    const read = await readScript(this.#deps.files.folderOf(now.saver.path), script.file);
     if ('problem' in read) return { ...script, ...read };
     return { ...script, ...read, approved: await this.#deps.approved.has(script.id, read.text) };
   }
@@ -423,24 +472,9 @@ export class ProjectWork {
   /** The folder of the scripts, once it can be written in. */
   async #scriptsFolder(path: string) {
     const { files } = this.#deps;
-    if (files.isOwn(path)) await fs.mkdir(files.dir, { recursive: true, mode: 0o700 });
-    return { folder: folderOf(path), modes: files.modesFor(path) };
-  }
-
-  /** What a Frida session said, beside the project; null if that one is gone. Rejects with why. */
-  saveSession(session: number, name: string, parts: Iterable<string>): Promise<string | null> {
-    return this.#filed(async () => {
-      const now = this.#current;
-      if (now?.session !== session) return null;
-      const { path, blocked } = now.saver;
-      if (blocked !== undefined) throw new Error(blocked);
-      try {
-        const { folder, modes } = await this.#scriptsFolder(path);
-        return await writeSession(folder, name, parts, modes);
-      } catch (e) {
-        throw new Error(scriptReason(e), { cause: e });
-      }
-    });
+    const folder = files.folderOf(path);
+    if (files.isInside(folder)) await fs.mkdir(dirname(folder), { recursive: true, mode: 0o700 });
+    return { folder, modes: files.modesFor(path) };
   }
 
   /** What `run` does with one script of the project of `session`, one at a time. */
@@ -502,7 +536,7 @@ export class ProjectWork {
     // The names are taken again by "Reload it": the project of now, if it is still the same.
     const after = this.#current;
     if (after?.session !== session) {
-      await removeScript(folderOf(path), made.file).catch(() => undefined);
+      await removeScript(this.#deps.files.folderOf(path), made.file).catch(() => undefined);
       return null;
     }
     const script = { ...wanted, file: made.file };
@@ -537,6 +571,7 @@ export class ProjectWork {
       } else written = await writeAgain(folder, script.file, text, modes);
       if (written === 'changed') return { refused: 'changed' };
       if (approved) await known.add(id, text);
+      this.#current?.saver.scriptsChanged();
       return { script: { ...script, text, stamp: written, approved: await known.has(id, text) } };
     });
     if (answer && 'refused' in answer) {
@@ -586,7 +621,7 @@ export class ProjectWork {
     return this.#withScript(session, id, async (now, script) => {
       const state = await this.#stateOf(now, script);
       const text = 'text' in state ? state.text : null;
-      if (text !== null) await removeScript(folderOf(now.saver.path), script.file);
+      if (text !== null) await removeScript(this.#deps.files.folderOf(now.saver.path), script.file);
       const { saver } = this.#current?.session === session ? this.#current : now;
       const index = scriptsOf(saver.file).scripts.findIndex((s) => s.id === id);
       this.#removed.set(id, { session, script, index, text, approved: 'text' in state && state.approved });
@@ -674,11 +709,12 @@ export class ProjectWork {
       await this.#deps.controller.open(state.path);
       return;
     }
-    const { path, file, stamp, blocked } = now.saver;
+    const { path, file, stamp, archive, blocked } = now.saver;
     const loaded = {
       path,
       file,
       stamp,
+      archive,
       ...(blocked !== undefined && { blocked }),
       // It may not have been read yet.
       ...(now.notice !== undefined && { notice: now.notice.text }),
@@ -852,7 +888,7 @@ export class ProjectWork {
     const unwritten = changed || apkPath !== opened.apkPath;
     this.#pending = {
       apkPath,
-      loaded: { path, file: opened.file, stamp: opened.stamp, unwritten },
+      loaded: { path, file: opened.file, stamp: opened.stamp, archive: opened.archive, unwritten },
       ...(from && { from }),
     };
     await controller.open(apkPath, path);
@@ -879,6 +915,8 @@ export class ProjectWork {
         // What is let go is only that: the project itself is still to be saved.
         if (!(await this.#deps.dialogs.giveUp('Writing its scripts took too long.', choice))) return false;
       }
+      // What another program has just written, before anybody could tell.
+      if (this.#current?.saver.archive) await this.#inTime(this.scriptsEdited());
       const unwritten = [...this.#unwritten.values()].join('\n');
       const asked = `${choice} ${String(this.#turn)} ${unwritten}`;
       if (unwritten && asked !== this.#letGo) {
@@ -940,7 +978,8 @@ export class ProjectWork {
     const { saver } = now;
     if (saver.blocked !== undefined) {
       const loaded = await this.#deps.files.load(now.apk);
-      const missing = await scriptsNotice(loaded.path, scriptsOf(loaded.file));
+      await this.#unpack(loaded);
+      const missing = await scriptsNotice(this.#deps.files.placeOf(loaded.path), scriptsOf(loaded.file));
       await this.#renamed(); // one still waiting goes to the saver of then
       if (this.#current !== now) return;
       if (loaded.blocked !== undefined) {
@@ -980,9 +1019,9 @@ export class ProjectWork {
       // go to disk: the open may be cancelled.
       if (this.#settling || !differs) return;
       if (!(await next.flush()) || this.#current !== current) return;
-      const { path, file, stamp } = next;
+      const { path, file, stamp, archive } = next;
       const { notice } = loaded;
-      await this.#openAgain(current, { path, file, stamp, ...(notice && { notice }) }, next);
+      await this.#openAgain(current, { path, file, stamp, archive, ...(notice && { notice }) }, next);
       return;
     }
     if (saver.state.status === 'conflict') await this.#askConflict();
@@ -999,20 +1038,25 @@ export class ProjectWork {
     const stem = basename(now.apk.path, extname(now.apk.path));
     let proposed = files.isOwn(now.saver.path)
       ? join(dirname(now.apk.path), `${stem}${PROJECT_SUFFIX}`)
-      : now.saver.path;
+      : now.saver.archive
+        ? now.saver.path
+        : await files.freeName(now.saver.path);
     let path;
     for (;;) {
       const chosen = await dialogs.saveAs(proposed);
       if (chosen === null || this.#current !== now) return;
-      path = isProjectPath(chosen)
+      path = isArchivePath(chosen)
         ? resolve(chosen)
-        : `${resolve(chosen).replace(/\.json$/i, '')}${PROJECT_SUFFIX}`;
+        : `${resolve(chosen).replace(/(\.forja)?\.json$/i, '')}${PROJECT_SUFFIX}`;
       // The dialog asked about replacing the name the user typed, not this one: proposed whole,
       // it will.
       if (path !== resolve(chosen) && existsSync(path)) {
         proposed = path;
-      } else if (files.isOwn(path)) {
+      } else if (files.isInside(path)) {
         await dialogs.failed('Choose a folder outside Forja’s own.');
+      } else if (await isFolder(path)) {
+        // The scripts of a project of before 1.0.0, most likely.
+        await dialogs.failed(`There is a folder called ${basename(path)} there. Choose another name.`);
       } else break;
     }
     const writing = this.#filed(() => this.#moveTo(now, path));
@@ -1105,8 +1149,8 @@ export class ProjectWork {
     }
     const imported = `Imported ${importedText({ names, notes })}.`;
     if (over() === null) {
-      const { path, file, stamp } = saver;
-      await this.#openAgain(this.#current, { path, file, stamp, notice: imported }, saver);
+      const { path, file, stamp, archive } = saver;
+      await this.#openAgain(this.#current, { path, file, stamp, archive, notice: imported }, saver);
       await this.#attaching;
     }
     // Still the old one, or none.
@@ -1134,7 +1178,8 @@ export class ProjectWork {
     return { names, nodes: new Set(ids.filter((_, i) => nodes[i])), jadx };
   }
 
-  async #moveTo(now: Current, path: string): Promise<void> {
+  /** `pieces`: the project was a JSON and a folder, and what to do with them once it is one file. */
+  async #moveTo(now: Current, path: string, pieces?: 'trash' | 'keep'): Promise<void> {
     const { files, dialogs } = this.#deps;
     const old = now.saver;
     await old.stop();
@@ -1146,34 +1191,50 @@ export class ProjectWork {
       return;
     }
     const { scripts } = scriptsOf(file);
-    let undo = () => Promise.resolve();
-    let stamp;
+    const before = now.missing && (await scriptsNotice(files.placeOf(old.path), scriptsOf(file)));
+    let aside;
+    let written;
     try {
-      undo = await files.takeScripts(old.path, path, scripts);
-      stamp = await writeAtomic(path, made.text);
+      let archive = old.archive ?? Archive.empty;
+      if (resolve(path) !== resolve(old.path)) {
+        archive = await archive.taking(files.folderOf(old.path), scripts);
+        await files.unpack(path, archive, scripts, null).catch((e: unknown) => {
+          // Without scripts, their folder is no reason not to save.
+          if (scripts.length > 0) throw e;
+        });
+      }
+      // The folder of its scripts is called as the file is to be. Its JSON goes last: while it is
+      // there, it is the project.
+      if (pieces) {
+        const beside = folderBeside(old.path);
+        // Something else called so is of the user, and the file has another name.
+        aside = await files.setAside(beside === resolve(path) ? [beside] : []);
+      }
+      written = await files.writeArchive(path, file, made.text, archive);
     } catch (e) {
-      await undo().catch(() => undefined);
+      await aside?.undo().catch(() => undefined);
       old.resume();
       await dialogs.failed(writeReason(e));
       return;
     }
-    let notice;
+    const notices: string[] = [];
     try {
       const moved = files.isOwn(old.path) && old.blocked === undefined;
       await files.writeLink(now.apk.sha256, path, moved);
-      if (moved) await files.leaveScripts(old.path, path, scripts).catch(() => undefined);
+      const left = moved ? await files.leaveScripts(old.path, path, scripts).catch(() => null) : null;
+      if (left !== null) notices.push(`What else its scripts had beside them is now in ${left}.`);
     } catch {
-      notice = `Saved. Opening the APK alone will not open ${basename(path)}: Forja could not note it.`;
+      notices.push(`Saved. Opening the APK alone will not open ${basename(path)}: Forja could not note it.`);
     }
+    if (aside && pieces) notices.push(...(await this.#leavePieces(old.path, path, aside.end, pieces)));
     // The same as before, already closed or not, of the folder it has now.
     // One that was there as it opened, and could not be copied, is news.
-    const text = await scriptsNotice(path, scriptsOf(file));
-    const before = now.missing && (await scriptsNotice(old.path, scriptsOf(file)));
+    const text = await scriptsNotice(files.placeOf(path), scriptsOf(file));
     const same = now.missing && before === now.missing.text;
     const missing = text !== undefined && same ? { id: now.missing.id, text } : this.#tell(text);
     if (this.#current !== now) return;
-    const saver = this.#saverFor(now.apk, now.jadx, { path, file, stamp });
-    this.#current = { ...now, saver, notice: this.#tell(notice), missing };
+    const saver = this.#saverFor(now.apk, now.jadx, { path, file, ...written });
+    this.#current = { ...now, saver, notice: this.#tell(notices.join(' ') || undefined), missing };
     // What changed while it was being written.
     saver.change((f) => ({
       ...f,
@@ -1190,6 +1251,51 @@ export class ProjectWork {
       openedAt: Date.now(),
     });
     this.#emit();
+  }
+
+  /** The JSON and the folder that are one file now. What is not in it is never thrown away. */
+  async #leavePieces(json: string, path: string, end: string, what: 'trash' | 'keep'): Promise<string[]> {
+    const { files, trash, forget } = this.#deps;
+    const folder = folderBeside(json) + end;
+    try {
+      await fs.rename(json, json + end);
+      forget(json);
+    } catch {
+      return [`${basename(json)} could not be put aside: ${basename(path)} is your project now.`];
+    }
+    if (what === 'keep') return [];
+    try {
+      await trash(json + end);
+      if (!existsSync(folder)) return [];
+      if (await isAllCopied(folder, files.folderOf(path))) await trash(folder);
+      else return [`${basename(folder)} has more than the scripts of the project: it is still there.`];
+    } catch {
+      return [`The old files could not go to the trash: they are beside your project, ending in ${end}.`];
+    }
+    return [];
+  }
+
+  /** A project of two pieces, as those of before 1.0.0: whether to make it one file. */
+  #offerOneFile(now: Current): void {
+    const { path, archive, blocked } = now.saver;
+    const { files, dialogs } = this.#deps;
+    if (archive || blocked !== undefined || files.isOwn(path) || this.#asking || this.#inPieces.has(path)) return;
+    this.#inPieces.add(path);
+    this.#asking = (async () => {
+      // Its folder is called as the file, and makes way for it.
+      const plain = folderBeside(path);
+      const to = (await isFolder(plain)) ? plain : await files.freeName(path);
+      const answer = await dialogs.oneFile({ old: basename(path), now: basename(to) });
+      if (answer === 'later' || this.#current !== now) return;
+      await this.#deps.collect();
+      // Changed outside meanwhile: that is asked about first, and this another day.
+      if (now.saver.state.status === 'conflict') return;
+      await this.#filed(async () => {
+        if (this.#current === now) await this.#moveTo(now, to, answer);
+      });
+    })().finally(() => {
+      this.#asking = undefined;
+    });
   }
 
   #onState(state: ProjectState): void {
@@ -1232,9 +1338,14 @@ export class ProjectWork {
         const { from } = pending;
         await pending.ended;
         loaded = from
-          ? { ...pending.loaded, file: from.file, stamp: from.stamp, unwritten: from.dirty || pending.loaded.unwritten === true }
+          ? { ...pending.loaded, file: from.file, stamp: from.stamp, archive: from.archive, unwritten: from.dirty || pending.loaded.unwritten === true }
           : pending.loaded;
-      } else loaded = await this.#deps.files.load(apk);
+        // Its scripts are where they were, with what may not be in the file yet.
+        if (!from) await this.#unpack(loaded);
+      } else {
+        loaded = await this.#deps.files.load(apk);
+        await this.#unpack(loaded);
+      }
     } catch {
       // Without a project file the APK is still usable; nothing to show for it.
       return;
@@ -1252,7 +1363,7 @@ export class ProjectWork {
       left = unread + renames.length;
     }
     if (generation !== this.#generation) return;
-    const missing = await scriptsNotice(loaded.path, scriptsOf(loaded.file));
+    const missing = await scriptsNotice(this.#deps.files.placeOf(loaded.path), scriptsOf(loaded.file));
     if (generation !== this.#generation) return;
     const saver = this.#saverFor(apk, jadx, loaded);
     if (pending) pending.used = true;
@@ -1268,6 +1379,15 @@ export class ProjectWork {
       unappliedId: ++this.#notices,
     };
     this.#emit();
+    // What another program wrote in them as Forja closed, or was cut.
+    await this.#look(this.#current);
+    if (generation === this.#generation && this.#current.saver === saver) this.#offerOneFile(this.#current);
+  }
+
+  /** The scripts of a project in one file, to where they can be used. Without them it opens all the same. */
+  async #unpack({ path, file, stamp, archive }: Loaded): Promise<void> {
+    if (!archive) return;
+    await this.#deps.files.unpack(path, archive, scriptsOf(file).scripts, stamp).catch(() => undefined);
   }
 
   /** `anew`: written to a new place, where the path is worked out again. */
@@ -1297,6 +1417,8 @@ export class ProjectWork {
       unwritten: loaded.unwritten,
       newMode: own ? 0o600 : 0o666,
       prepare: (file) => this.#prepare(apk, jadx, loaded.path, file),
+      archive: loaded.archive,
+      writeArchive: (file, text, archive) => this.#deps.files.writeArchive(loaded.path, file, text, archive),
       write: async (path, text, options) => {
         if (own) await fs.mkdir(this.#deps.files.dir, { recursive: true, mode: 0o700 });
         return writeAtomic(path, text, options);
@@ -1334,7 +1456,6 @@ export class ProjectWork {
     }
     const changed = opened.file.inputs[0].sha256 !== now.apk.sha256;
     if (changed && !(await dialogs.confirmChanged())) return false;
-    const missing = await scriptsNotice(now.saver.path, scriptsOf(opened.file));
     // Of the work the user leaves for the file's.
     if (!(await this.#renamed())) this.#cancelNow();
     await this.#renaming;
@@ -1343,6 +1464,7 @@ export class ProjectWork {
       path: now.saver.path,
       file: opened.file,
       stamp: opened.stamp,
+      archive: opened.archive,
       unwritten: changed,
     };
     // The engine only takes a whole set of names into a project it has just opened.
@@ -1351,7 +1473,10 @@ export class ProjectWork {
       await this.#openAgain(now, loaded);
       return true;
     }
-    void now.saver.stop();
+    await now.saver.stop();
+    await this.#filed(() => this.#unpack(loaded));
+    const missing = await scriptsNotice(this.#deps.files.placeOf(loaded.path), scriptsOf(loaded.file));
+    if (this.#current !== now) return false;
     const saver = this.#saverFor(now.apk, now.jadx, loaded);
     // A new session: the window takes the work again, and what it had on the way is dropped.
     this.#current = {
@@ -1389,7 +1514,7 @@ export class ProjectWork {
     await this.#deps.collect();
     if (!(await saver.flush()) || this.#current !== now) return;
     now.unsent = false;
-    await this.#openAgain(now, { path: saver.path, file: saver.file, stamp: saver.stamp }, saver);
+    await this.#openAgain(now, { path: saver.path, file: saver.file, stamp: saver.stamp, archive: saver.archive }, saver);
   }
 
   #tell(text: string | undefined): Notice | undefined {

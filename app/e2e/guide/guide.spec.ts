@@ -87,7 +87,7 @@ test('the walk of the guide', async ({ launch }) => {
   await page.keyboard.press('Escape');
 
   // Saved.
-  const project = join(home, 'binaryeye.forja.json');
+  const project = join(home, 'binaryeye.forja');
   await answerSaveDialog(app, project);
   await page.keyboard.press('Control+s');
   await expect.poll(() => existsSync(project)).toBe(true);

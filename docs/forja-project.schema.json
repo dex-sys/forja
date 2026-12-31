@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Forja project (.forja.json), formats 1 and 2",
-  "description": "ADR-0004 and ADR-0009. Format 2 is the same with something in `frida`; without it, format 1 is written. Fields not listed are allowed and are kept when Forja writes the file again. Keys named __proto__, constructor or prototype are refused, and the file may be 20 MB at most.",
+  "title": "Forja project (project.json in a .forja, or a .forja.json), formats 1 and 2",
+  "description": "ADR-0004 and ADR-0011. Format 2 is the same with something in `frida`; without it, format 1 is written. Fields not listed are allowed and are kept when Forja writes the file again. Keys named __proto__, constructor or prototype are refused, and the file may be 20 MB at most.",
   "type": "object",
   "required": [
     "format",
@@ -121,7 +121,7 @@
     },
     "frida": {
       "type": "object",
-      "description": "Only in format 2. The files are in the folder beside the project: `scripts/` for the scripts.",
+      "description": "Only in format 2. The scripts are in `scripts/`, beside `project.json` in the .forja; for a .forja.json, in the folder beside it.",
       "properties": {
         "scripts": {
           "type": "array",

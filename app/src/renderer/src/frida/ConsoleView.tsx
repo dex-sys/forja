@@ -343,7 +343,7 @@ export function ConsoleView({ live, scripts, onPlace, onLeave }: ConsoleViewProp
         <IconButton label={s.copy} isDisabled={shown === 0} onPress={copy}>
           <Copy {...iconProps} />
         </IconButton>
-        <IconButton label={s.save} isDisabled={total === 0} onPress={() => void live.save(scripts)}>
+        <IconButton label={s.save} isDisabled={total === 0} onPress={() => void live.save()}>
           <ArrowDownToLine {...iconProps} />
         </IconButton>
         <IconButton

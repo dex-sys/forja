@@ -22,4 +22,5 @@ FORJA_E2E_APP=$R/app.asar FORJA_ENGINE_LIB=$R/engine/lib FORJA_JAVA=$R/engine/jr
 
 La app empaquetada no se deja depurar, así que su código y su motor se ejecutan con el Electron de desarrollo, que tiene que
 ser de la misma versión. `FORJA_SAVED_WITH` dice qué tenía ya esa versión: la 0.3.0, nada de la lista; la 0.4.0 y la 0.4.1,
-`names,settings`.
+`names,settings`. Desde la 1.0.0, también `one-file`: el proyecto es un `.forja` y no un JSON con su carpeta (ADR-0011); con la
+primera que lo guarde así hay que enseñárselo a `homeOf`, en `compat.spec.ts`.

@@ -6,11 +6,18 @@ sigue [SemVer](https://semver.org/lang/es/). Cada sprint cierra con una release 
 ## [Sin publicar]
 
 ### Añadido
+- **Un proyecto es ahora un solo fichero comprimido, `nombre.forja`** (#264), con los scripts dentro. Ya no hay ni `.forja.json` ni
+  carpeta al lado. Los de antes se abren igual, y Forja pregunta si los convierte y qué hace con lo viejo. Los scripts se siguen
+  editando en otro programa: el botón de la carpeta, sobre cada script, enseña dónde están
+  ([ADR-0011](docs/adr/0011-proyecto-en-un-fichero.md)).
 - **Frida entra también en los otros procesos de una app** (#260), donde un hook se quedaba callado sin decir por qué:
   - Con `frida-server` salen en la lista de apps. **Wait for it** espera a que el proceso nazca y entra antes de que haga nada;
     **Close and wait** cierra antes el que ya está en marcha.
   - Al parchear un APK, **Keep the app in one process** lo junta todo donde está el gadget. Sale solo si hace falta, y encendido.
   - El hook que genera Forja dice si su clase corre en otro proceso, y que no dirá nada hasta que la app llame al método.
+
+### Cambiado
+- **La salida de una sesión de Frida se guarda donde digas** (#264), y no con el proyecto: puede llevar contraseñas.
 
 ### Corregido
 - **Forja ya no toma otro proceso de una app por la app** (#260). Frida da a veces ese, y los hooks iban al que no era.
