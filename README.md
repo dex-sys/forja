@@ -26,7 +26,7 @@ No reimplementa ningún descompilador: todo el análisis lo hace jadx.
 
 ## Descargar y ejecutar
 
-Para Linux x86_64 (se prueba en Debian 13; el `.deb` se ha probado también en Ubuntu 24.04). Cada [release](https://github.com/dex-sys/forja/releases)
+Para Linux x86_64 (se prueba en Debian 13; el `.deb`, también en Ubuntu 24.04 y 26.04). Cada [release](https://github.com/dex-sys/forja/releases)
 publica un paquete `.deb`, el AppImage, `SHA256SUMS` y una atestación de procedencia de GitHub.
 No hace falta tener Java: los dos llevan el suyo. El `.deb` existe desde la 0.3.0.
 

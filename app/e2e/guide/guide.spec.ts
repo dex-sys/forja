@@ -43,10 +43,14 @@ test('the walk of the guide', async ({ launch }) => {
   for (const key of ['Home', 'ArrowLeft', 'ArrowDown', 'ArrowLeft']) await page.keyboard.press(key);
   await expect(trace.getByRole('complementary')).toContainText('defpackage.t81');
   await shot(page, 'rastreo');
-  await page.keyboard.press('Control+w');
+  await page.keyboard.press('Enter');
+  await expect(code(page, 't81.java')).toBeFocused();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(trace).toBeVisible();
+  await page.keyboard.press('Alt+ArrowLeft');
 
   // A name and a note.
-  await expect(editor).toBeVisible();
+  await expect(editor).toBeFocused();
   await caretIn(editor, 'f', 0);
   await editor.press('n');
   await page.keyboard.type('openUrl');
@@ -71,6 +75,16 @@ test('the walk of the guide', async ({ launch }) => {
   const uses = code(page, 'dk.java');
   await expect(uses.locator('.cm-activeLine')).toContainText('u81.h(b6Var, o81VarB');
   await shot(page, 'principal');
+
+  // What that setting is called.
+  await caretIn(uses, 'H', 0);
+  await uses.press('F12');
+  const settings = code(page, 'k01.java');
+  await expect(settings.locator('.cm-activeLine')).toContainText(' H');
+  await page.keyboard.press('Control+f');
+  await page.keyboard.type('send_scan_url');
+  await expect(settings).toContainText('"send_scan_url", this.H');
+  await page.keyboard.press('Escape');
 
   // Saved.
   const project = join(home, 'binaryeye.forja.json');

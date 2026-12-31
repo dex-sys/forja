@@ -18,7 +18,7 @@ Hace falta un Linux x86_64. No hace falta Java: Forja lleva el suyo. Descarga el
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
-sudo apt install ./forja_*_amd64.deb
+sudo apt install ./forja_<versión>_amd64.deb
 forja
 ```
 
@@ -28,8 +28,8 @@ Para actualizar, instala el `.deb` nuevo del mismo modo. Para quitarla, `sudo ap
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
-chmod +x Forja-*-x86_64.AppImage
-./Forja-*-x86_64.AppImage
+chmod +x Forja-<versión>-x86_64.AppImage
+./Forja-<versión>-x86_64.AppImage
 ```
 
 **Si no arranca:**
@@ -47,7 +47,9 @@ El ejemplo es [Binary Eye](https://f-droid.org/packages/de.markusfisch.android.b
 pregunta: **¿manda a algún sitio lo que escaneas?** Su código está ofuscado, como el de casi cualquier app.
 
 Los nombres de clases de esta guía son los de la
-[versión 184](https://f-droid.org/repo/de.markusfisch.android.binaryeye_184.apk); en otra serán distintos.
+[versión 184](https://f-droid.org/repo/de.markusfisch.android.binaryeye_184.apk); en otra serán distintos. Si ese enlace ya no va,
+F-Droid la habrá pasado a su [archivo](https://f-droid.org/archive/de.markusfisch.android.binaryeye_184.apk). Su SHA-256 es
+`6995b9a4242ea54141ac0a31a8b933a764c84d64e45d6082a33d7d808fdabedb`.
 
 Si te pierdes: `F1` enseña todos los atajos y `Ctrl+Shift+P`, todas las acciones. Todo está también en los menús.
 
@@ -77,7 +79,7 @@ Con las flechas se va de una función a otra, y `Enter` abre su código. La dire
 
 ### 4. Renombrar y anotar
 
-Vuelve a `u81` con `Alt+←`. Ya sabes qué hace `f`, así que ponle nombre: cursor encima, `N`, `openUrl` y `Enter`. Cambia en todo
+Vuelve a `u81` por su pestaña, o con `Alt+←` hasta llegar. Ya sabes qué hace `f`, así que ponle nombre: cursor encima, `N`, `openUrl` y `Enter`. Cambia en todo
 el proyecto. Con `;` dejas una nota en la línea.
 
 ![El método ya se llama openUrl, y la caja de la nota está abierta](img/nota.png)
@@ -90,16 +92,19 @@ Cursor en `h` y `Shift+F12`: sus usos. Uno está en `dk`, justo después de esca
 
 ![Usos de h: la llamada en dk va dentro de una condición sobre los ajustes G y H](img/principal.png)
 
-Solo se llama si `k01Var.G` está activo y `k01Var.H` no está vacío. `F12` sobre `H` lleva a su clase, donde se ve cómo se llaman esos
-ajustes: `send_scan_active` y `send_scan_url`.
+Solo se llama si `k01Var.G` está activo y `k01Var.H` no está vacío. `F12` sobre `H` lleva a su clase. Busca ahí `send_scan` con `Ctrl+F`:
+los ajustes se llaman `send_scan_active` y `send_scan_url`.
 
 **Respuesta:** por este camino, Binary Eye solo manda lo escaneado si activas esa opción y escribes una dirección. Añade también un
 `deviceId`, que sale de otro ajuste.
 
 ### 6. Guardar
 
-`Ctrl+S` guarda un fichero `.forja.json` con tus nombres, notas, marcadores y pestañas. No lleva el APK dentro: guárdalos juntos.
-Se abre como un APK.
+`Ctrl+S` guarda un fichero `.forja.json` con tus nombres, notas, marcadores y pestañas. Se abre como
+un APK.
+
+**Para llevarte el trabajo a otro equipo, copia tres cosas juntas:** ese fichero, el APK y, si has hecho scripts de Frida, la carpeta
+que hay al lado, con el mismo nombre acabado en `.forja`.
 
 ### Para seguir
 
@@ -123,7 +128,8 @@ En el equipo:
 
 ```sh
 sudo apt install adb pipx
-pipx install frida-tools      # la versión 17 o posterior
+pipx install frida-tools      # trae Frida
+frida --version               # tiene que ser la 17 o posterior
 ```
 
 En el móvil, activa la depuración por USB. Luego abre **View → Frida**: el panel dice qué falta y cómo arreglarlo.
@@ -132,7 +138,7 @@ En el móvil, activa la depuración por USB. Luego abre **View → Frida**: el p
 |---|---|---|
 | Un emulador con root | **Start frida-server** lo copia, lo arranca y lo para al terminar | Una imagen sin Google Play: las que lo llevan no dan root |
 | Un móvil con root | Lo mismo; el móvil te pedirá permiso | Permitir root a «Shell» en la app que lo gestiona |
-| Un móvil sin root | **Patch the APK…** mete Frida en una copia de la app, la instala y la abre | Las herramientas de abajo |
+| Un móvil sin root | **Patch the APK…** mete Frida en una copia de la app. Después, **Install…** la pone en el móvil y **Open and attach** la abre | Las herramientas de abajo |
 
 ### Sin root
 
@@ -153,10 +159,10 @@ salvo el 3.0.0 y el 3.0.1. Los demás tienen un fallo de seguridad, y Forja se n
 
 1. En el panel, elige la app y pulsa **Open** o **Attach**.
 2. En el código, con el cursor en un método, abre el menú con `Shift+F10` y añade su hook a un script.
-3. En la pestaña Frida, `Ctrl+Enter` carga el script, y lo recarga cada vez que lo cambias.
+3. En la pestaña Frida, `Ctrl+Enter` carga el script. Si lo cambias, púlsalo otra vez: hasta entonces la app sigue con el anterior.
 
-Debajo están la consola, con lo que dice la app, y una terminal para probar JavaScript dentro de ella. Los scripts se guardan con el
-proyecto. **Si te pasan un proyecto con scripts, léelos antes:** Forja no los carga sin tu permiso.
+Debajo están la consola, con lo que dice la app, y una terminal para probar JavaScript dentro de ella. Los scripts se guardan
+en la carpeta `.forja` del proyecto. **Si te pasan un proyecto con scripts, léelos antes:** Forja no los carga sin tu permiso.
 
 ## Cuándo sale Forja a la red
 

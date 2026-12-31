@@ -7,6 +7,8 @@ export default defineConfig({
   outputDir: '../out/guide-results',
   workers: 1,
   retries: 0,
+  // On a pull request Playwright would run `git fetch` for its report, which is a connection.
+  captureGitInfo: { commit: false, diff: false },
   timeout: 5 * 60_000,
   expect: { timeout: 20_000 },
   reporter: [['list']],
