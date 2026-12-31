@@ -717,7 +717,7 @@ async function recoverWindow(win: BrowserWindow, reason: string): Promise<void> 
 }
 
 /** With the page loaded, how long to wait for it to be drawn before showing the window. */
-const SHOW_ANYWAY_MS = 500;
+const SHOW_ANYWAY_MS = 1000;
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -753,6 +753,9 @@ function createWindow(): void {
   win.webContents.once('did-finish-load', () => {
     setTimeout(show, SHOW_ANYWAY_MS);
   });
+  // Nor when the page fails before it is drawn: what is said about it needs its window.
+  win.webContents.once('did-fail-load', show);
+  win.webContents.once('render-process-gone', show);
 
   // New windows, navigation and <webview> are refused for every web contents (security.ts).
 

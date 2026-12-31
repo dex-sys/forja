@@ -18,13 +18,23 @@ exec env XDG_SESSION_TYPE=wayland "$app" > "$out/wayland-app.log" 2>&1
 EOF
 sway -c "$XDG_RUNTIME_DIR/config" > "$out/sway.log" 2>&1 &
 sway=$!
-trap 'kill "$sway" 2> /dev/null || true; wait "$sway" 2> /dev/null || true' EXIT
+finish() {
+  # Forja goes with its display; its engine a moment later.
+  kill "$sway" 2> /dev/null || true
+  wait "$sway" 2> /dev/null || true
+  for _ in $(seq 20); do
+    [[ -n $(find /proc -maxdepth 2 -name exe -lname "$(dirname "$app")/*" 2> /dev/null) ]] || break
+    sleep 0.5
+  done
+  rm -rf "$XDG_RUNTIME_DIR"
+}
+trap finish EXIT
 
 for _ in $(seq 60); do
   SWAYSOCK=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'sway-ipc.*' | head -n 1)
   export SWAYSOCK
-  # Only the window of an application has a "pid".
-  if [[ -n $SWAYSOCK ]] && swaymsg -t get_tree 2> /dev/null | grep '"pid": [0-9]' > /dev/null; then
+  # Its title: an error box is a window too.
+  if [[ -n $SWAYSOCK ]] && swaymsg -t get_tree 2> /dev/null | grep '"name": "Forja"' > /dev/null; then
     echo "PASS  the window shows in Wayland without a graphics card"
     exit 0
   fi
