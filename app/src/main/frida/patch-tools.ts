@@ -66,6 +66,15 @@ function newest(folder: string): string[] {
   }
 }
 
+/**
+ * Takes out where each component runs, and the list of processes of Android 11, whose entries are nothing
+ * without their names. In what `apktool` writes, a `<` or a quote is only of the XML itself.
+ */
+const ONE_PROCESS =
+  's#<processes[[:space:]]*/>##g; s#<processes[[:space:]]*>.*</processes>##; ' +
+  ':a; s#(<(application|activity|activity-alias|service|receiver|provider)[[:space:]][^<]*)' +
+  '[[:space:]]([[:alnum:]_.-]+:)?process="[^"]*"#\\1#g; ta';
+
 const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
 /** Puts in `folder` how to call each one, and gives the environment to run `objection` with. */
@@ -107,7 +116,7 @@ export function shims(
       // What `decode` wrote: a value has no quotes nor new lines in it.
       const merged = together
         ? `[ "$1" != build ] || for folder in "$@"; do\n  [ ! -f "$folder/AndroidManifest.xml" ] || ` +
-          `sed -i -E 's/[[:space:]][[:alnum:]_.-]+:process="[^"]*"//g' "$folder/AndroidManifest.xml"\ndone\n`
+          `sed -i -z -E ${quoted(ONE_PROCESS)} "$folder/AndroidManifest.xml"\ndone\n`
         : '';
       put(
         name,

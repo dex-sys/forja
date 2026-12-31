@@ -23,10 +23,12 @@ function setUp({
   there = true,
   packageName = 'com.example.app',
   hasGadget = false,
+  main = 'com.example.app',
 }: {
   readonly there?: boolean;
   readonly packageName?: string | null;
   readonly hasGadget?: boolean;
+  readonly main?: string;
 } = {}) {
   let status: FridaStatus = { state: 'stopped' };
   let onStatus: (status: FridaStatus) => void = () => undefined;
@@ -71,7 +73,8 @@ function setUp({
     bridge,
     adb: () => tool,
     packageName: () => Promise.resolve(packageName),
-    processes: () => Promise.resolve(['com.example.app:x', 'own.name', 'com.example.app', 'bad name;']),
+    processes: () =>
+      Promise.resolve({ main, others: ['com.example.app:x', 'own.name', 'com.google.gms', 'bad name;'] }),
     gadget: () => ({ gadgetFile: '~/gadget.so', hasGadget }),
     server: ({ id }) => ({ id, file: null, offer: null, own: { state: 'off' } }),
   });
@@ -115,9 +118,12 @@ describe('FridaPanel', () => {
       { id: 'com.example.app', name: 'App', pid: 5 },
       { id: 'com.b', name: 'B', pid: 6 },
     ]);
-    t.answers.set(
-      'ps -A -o PID,NAME',
-      '  PID NAME\n    3 com.example.app\n    5 com.example.app:x\n    6 com.b:sync\n    7 com.unknown:x\n    8 com.b:$(id)\n    9 zygote64\n',
+    const ps = (...lines: string[]) => t.answers.set('ps -A -o UID,PID,NAME', ['  UID   PID NAME', ...lines].join('\n'));
+    ps(
+      '10100 3 com.example.app', '10100 5 com.example.app:x', '10200 6 com.b:sync', '10300 7 com.unknown:x',
+      '10200 8 com.b:$(id)', '0 9 zygote64',
+      // Of another app, by the name that the APK says; and of another user of the device.
+      '10999 10 com.google.gms', '1010100 11 com.example.app:x', '1010100 12 com.example.app',
     );
     t.panel.open();
     t.phones(phone());
@@ -127,11 +133,35 @@ describe('FridaPanel', () => {
     await t.panel.look('A1');
     expect(await t.panel.apps('A1')).toEqual([
       { id: 'com.example.app', name: 'App', pid: 3 },
-      { id: 'com.b', name: 'B', pid: 0 },
+      { id: 'com.b', name: 'B', pid: 6 },
       { id: 'com.example.app:x', name: 'com.example.app:x', pid: 5, of: 'com.example.app' },
       { id: 'own.name', name: 'own.name', pid: 0, of: 'com.example.app' },
+      { id: 'com.google.gms', name: 'com.google.gms', pid: 0, of: 'com.example.app' },
       { id: 'com.b:sync', name: 'com.b:sync', pid: 6, of: 'com.b' },
     ]);
+    // Frida gives one with a name that is not offered: it is still not the app.
+    ps('10100 5 com.example.app:a:b', '10100 3 com.example.app', '10200 6 com.b');
+    expect((await t.panel.apps('A1'))[0]?.pid).toBe(3);
+    // Only the other one is running.
+    ps('10100 5 com.example.app:x', '10200 6 com.b');
+    expect((await t.panel.apps('A1'))[0]?.pid).toBe(0);
+    // Without an answer, what Frida says.
+    ps();
+    expect((await t.panel.apps('A1')).map((a) => a.pid)).toEqual([5, 6]);
+  });
+
+  it('knows the main process of the open APK by the name it gives it', async () => {
+    const t = setUp({ main: 'com.example.app:all' });
+    t.bridge.device.mockResolvedValue(info('full'));
+    t.bridge.apps.mockResolvedValue([{ id: 'com.example.app', name: 'App', pid: 5 }]);
+    t.answers.set('ps -A -o UID,PID,NAME', '10100 5 com.example.app:all\n10100 6 com.example.app:x\n');
+    t.panel.open();
+    t.phones(phone());
+    await t.settled();
+    const apps = await t.panel.apps('A1');
+    expect(apps[0]).toEqual({ id: 'com.example.app', name: 'App', pid: 5 });
+    expect(apps.map((a) => a.id)).not.toContain('com.example.app:all');
+    expect(apps.find((a) => a.id === 'com.example.app:x')?.pid).toBe(6);
   });
 
   it('sees a device leave, also one that comes back at once (#232)', async () => {

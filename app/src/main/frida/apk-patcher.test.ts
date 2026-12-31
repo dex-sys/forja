@@ -94,8 +94,13 @@ describe('what is known of an APK', () => {
       '      A: android:process(0x01010011)=":preview" (Raw: ":preview")',
       '      A: x(0x01010011)=":preview"',
       '      A: http://schemas.android.com/apk/res/android:process(0x01010011)=":preview"',
-    ]) expect(readLook(BADGING, line).processes).toBe(true);
-    expect(readLook(BADGING, 'A: android:name(0x01010003)="process"').processes).toBe(false);
+    ]) expect(readLook(BADGING, `    E: service (line=3)\n${line}`).processes).toBe(true);
+    // Nothing to Android: without its number, of something else, or only a text.
+    for (const manifest of [
+      'E: service (line=3)\n A: process=":x"',
+      'E: service (line=3)\n A: android:name(0x01010003)="(0x01010011)"',
+      'E: service (line=3)\n E: meta-data (line=4)\n A: android:process(0x01010011)=":x"',
+    ]) expect(readLook(BADGING, manifest).processes).toBe(false);
   });
 
   it.each([
@@ -262,7 +267,7 @@ describe('patching', () => {
   });
 
   it('gives nothing if something would still run in another process', async () => {
-    const t = await ready({ manifest: 'A: android:process(0x01010011)=":x"' });
+    const t = await ready({ manifest: 'E: service (line=3)\n A: android:process(0x01010011)=":x"' });
     expect(t.patcher.state.plan?.processes).toBe(true);
     await t.patcher.start({ ...START, together: true }, t.to);
     expect(t.patcher.state.work).toMatchObject({ state: 'failed', why: 'processes-stay' });

@@ -399,7 +399,7 @@ const frida = new FridaPanel({
   },
   processes: async () => {
     const summary = await project.projectEngine.request<ApkSummaryResult>(Methods.apkSummary);
-    return summary.processes.map((p) => p.name);
+    return { main: summary.mainProcess ?? null, others: summary.processes.map((p) => p.name) };
   },
   gadget: (arch) => gadgetFile(arch, process.env, homedir()),
 });

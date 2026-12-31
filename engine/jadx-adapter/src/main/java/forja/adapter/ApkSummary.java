@@ -123,6 +123,7 @@ final class ApkSummary {
                 s.odd,
                 s.permissions,
                 s.components,
+                known ? cut(s.mainProcess()) : null,
                 s.processes.entrySet().stream()
                         .map(p -> new SummaryProcess(p.getKey(), p.getValue()))
                         .toList(),
@@ -274,14 +275,18 @@ final class ApkSummary {
     private void process(Open c) {
         if (c.process == null || c.name.isEmpty() || c.kind.equals(ALIAS)) return;
         String name = processName(c.process);
-        String main = appProcess == null ? packageName : processName(appProcess);
-        if (name.equals(main) || name.length() > MAX_TEXT || inProcesses >= MAX_ROWS) return;
+        if (name.equals(mainProcess()) || name.length() > MAX_TEXT || inProcesses >= MAX_ROWS)
+            return;
         inProcesses++;
         String full = ManifestAnnotations.qualified(c.name, packageName);
         Found own = classes.named(full);
         processes
                 .computeIfAbsent(name, n -> new ArrayList<>())
                 .add(cut(own == null ? full : own.rawName()));
+    }
+
+    private String mainProcess() {
+        return appProcess == null ? packageName : processName(appProcess);
     }
 
     /** One that begins with a colon is the app's own: it goes after its package. */

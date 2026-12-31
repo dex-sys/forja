@@ -455,7 +455,6 @@ export interface SummaryComponent {
   readonly enabled?: string | null;
 }
 
-/** `apk/summary` (S2-14): what the Manifest says of the APK. */
 export interface SummaryProcess {
   /** As the system names it: `com.a:sync`, or one of its own. */
   readonly name: string;
@@ -463,6 +462,7 @@ export interface SummaryProcess {
   readonly classes: readonly string[];
 }
 
+/** `apk/summary` (S2-14): what the Manifest says of the APK. */
 export interface ApkSummaryResult {
   /** Only `ok` and `partial` (broken XML: what comes before) have more. */
   readonly status: 'ok' | 'partial' | 'none' | 'tooLarge' | 'unreadable';
@@ -484,6 +484,8 @@ export interface ApkSummaryResult {
   readonly odd: boolean;
   readonly permissions: readonly SummaryPermission[];
   readonly components: readonly SummaryComponent[];
+  /** Where the application runs: its package, or what it says. */
+  readonly mainProcess?: string | null;
   /** The processes that are not the main one, with what runs in them, exported or not. */
   readonly processes: readonly SummaryProcess[];
   /** How many more the limit left out. */

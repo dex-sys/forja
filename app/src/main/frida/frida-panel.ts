@@ -23,8 +23,8 @@ export interface FridaPanelDeps {
   readonly adb: () => AdbTool;
   /** The package of the open APK, if it has one. */
   readonly packageName: () => Promise<string | null>;
-  /** The processes that its Manifest says it has beside the main one. */
-  readonly processes: () => Promise<readonly string[]>;
+  /** How its Manifest calls its main process, if it says so, and the others. */
+  readonly processes: () => Promise<{ readonly main: string | null; readonly others: readonly string[] }>;
   /** Where Frida looks for the gadget of a device, and whether one for it is there. */
   readonly gadget: (arch: string) => Pick<FridaTarget, 'gadgetFile' | 'hasGadget'>;
   /** What there is of the server that Forja starts (S5-07). */
@@ -129,32 +129,39 @@ export class FridaPanel {
    * The other processes of the apps (#260): those that are running, and those that the Manifest of the
    * open APK says it has. Android says which is which: Frida calls them all by the name of the app, and
    * gives any of them for it. Only with a server can they be gone into.
+   *
+   * The name is not enough: an APK may give its own the name of one of another app, and an app may be
+   * running for two users of the device. They have to be of the same user of Linux as what Frida gives.
    */
   async #withProcesses(id: string, apps: readonly FridaApp[]): Promise<FridaApp[]> {
-    const [running, own, declared] = await Promise.all([
+    const [running, own, manifest] = await Promise.all([
       this.#tool ? processesIn(this.#tool, id) : [],
       this.#deps.packageName().catch(() => null),
-      this.#deps.processes().catch(() => []),
+      this.#deps.processes().catch(() => null),
     ]);
+    if (running.length === 0) return [...apps];
+    const uids = new Map(running.map(({ pid, uid }) => [pid, uid]));
+    const byUid = Map.groupBy(running, ({ uid }) => uid);
     const known = new Set(apps.map((app) => app.id));
-    const found = new Map<string, FridaApp>();
-    if (own !== null && known.has(own)) {
-      for (const name of declared) {
-        if (isProcess(name) && !known.has(name)) found.set(name, { id: name, name, pid: 0, of: own });
-      }
-    }
-    for (const { name, pid } of running) {
-      const of = found.get(name)?.of ?? name.split(':')[0] ?? '';
-      if ((found.has(name) || name.includes(':')) && isProcess(name) && known.has(of)) {
-        found.set(name, { id: name, name, pid, of });
-      }
-    }
-    const main = new Map(running.map(({ name, pid }) => [name, pid]));
-    const others = new Set([...found.values()].map(({ pid }) => pid));
-    return [
-      ...apps.map((app) => (others.has(app.pid) ? { ...app, pid: main.get(app.id) ?? 0 } : app)),
-      ...found.values(),
-    ];
+    const others: FridaApp[] = [];
+    const mains = apps.map((app): FridaApp => {
+      const said = app.id === own ? manifest : null;
+      const main = said?.main ?? app.id;
+      const found = new Map<string, FridaApp>();
+      const put = (name: string, pid: number) => {
+        if (name !== main && isProcess(name) && !known.has(name)) found.set(name, { id: name, name, pid, of: app.id });
+      };
+      for (const name of said?.others ?? []) put(name, 0);
+      const uid = app.pid > 0 ? uids.get(app.pid) : undefined;
+      const its = uid === undefined ? [] : (byUid.get(uid) ?? []);
+      for (const { name, pid } of its) if (found.has(name) || name.startsWith(`${app.id}:`)) put(name, pid);
+      others.push(...found.values());
+      const pid = its.find(({ name }) => name === main)?.pid;
+      if (uid === undefined || pid === app.pid) return app;
+      // Of an app that is not the open one, nobody knows whether its main one is called otherwise.
+      return pid === undefined && !said?.main ? app : { ...app, pid: pid ?? 0 };
+    });
+    return [...mains, ...others];
   }
 
   async appsAndOwn(id: string): Promise<FridaApps> {
@@ -340,15 +347,25 @@ async function describe(
   return { name: id.startsWith('emulator-') ? 'Android emulator' : whole.trim(), android, arch };
 }
 
-/** Frida does not say it: the program that runs is asked. Null if it is not found by its name. */
-async function processesIn(tool: AdbTool, id: string): Promise<{ name: string; pid: number }[]> {
-  const { out } = await tool.shell(id, 'ps -A -o PID,NAME');
+interface Running {
+  readonly name: string;
+  readonly pid: number;
+  /** Of Linux: each app has its own, for each user of the device. */
+  readonly uid: number;
+}
+
+/** What runs in a device, as Android calls it; nothing if it does not say. */
+async function processesIn(tool: AdbTool, id: string): Promise<Running[]> {
+  const { out } = await tool.shell(id, 'ps -A -o UID,PID,NAME');
   return out.split('\n').flatMap((line) => {
-    const [, pid, name] = /^\s*(\d{1,9})\s+(\S{1,255})\s*$/.exec(line) ?? [];
-    return pid !== undefined && name !== undefined ? [{ name, pid: Number(pid) }] : [];
+    const [, uid, pid, name] = /^\s*(\d{1,10})\s+(\d{1,9})\s+(\S{1,255})\s*$/.exec(line) ?? [];
+    return uid !== undefined && pid !== undefined && name !== undefined
+      ? [{ name, pid: Number(pid), uid: Number(uid) }]
+      : [];
   });
 }
 
+/** Frida does not say it: the program that runs is asked. Null if it is not found by its name. */
 async function serverVersion(tool: AdbTool, id: string): Promise<string | null> {
   const { out } = await tool.shell(id, 'ps -A -o ARGS');
   const programs = out.split('\n').map((line) => line.trim().split(/\s/)[0] ?? '');

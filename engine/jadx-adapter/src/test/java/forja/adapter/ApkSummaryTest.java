@@ -122,11 +122,11 @@ class ApkSummaryTest {
                         tuple("a:preview", java.util.List.of("a.Preview", "a.Sync")),
                         tuple("b.own", java.util.List.of("b.Own")));
         // The whole app has another one: that is its main one.
-        assertThat(
-                        manifest("", "android:process=':all'", inside.replace(":preview", ":all"))
-                                .processes())
-                .extracting("name")
-                .containsExactly("b.own", "a");
+        ApkSummaryResult all =
+                manifest("", "android:process=':all'", inside.replace(":preview", ":all"));
+        assertThat(all.mainProcess()).isEqualTo("a:all");
+        assertThat(all.processes()).extracting("name").containsExactly("b.own", "a");
+        assertThat(manifest("", "", "").mainProcess()).isEqualTo("a");
     }
 
     @Test
