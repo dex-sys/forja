@@ -1,7 +1,8 @@
 // How far something long is, and for how long it has been at it.
-import { useEffect, useState } from 'react';
+import { formatElapsed } from '../format';
 import { cx } from './cx';
 import styles from './Progress.module.css';
+import { useElapsed } from './useElapsed';
 
 interface ProgressProps {
   readonly label: string;
@@ -11,21 +12,8 @@ interface ProgressProps {
   readonly since: number;
 }
 
-export const clock = (ms: number): string => {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
-};
-
 export function Progress({ label, value, since }: ProgressProps) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, []);
+  const elapsed = useElapsed(since);
   // Not 100 until it is over: then there is no bar.
   const percent = Math.min(99, Math.floor(value * 100));
   return (
@@ -41,7 +29,7 @@ export function Progress({ label, value, since }: ProgressProps) {
         <div className={cx(styles.fill)} style={{ transform: `scaleX(${String(percent / 100)})` }} />
       </div>
       <span className={cx(styles.said)}>{`${String(percent)} %`}</span>
-      <span className={cx(styles.said)}>{clock(now - since)}</span>
+      <span className={cx(styles.said)}>{formatElapsed(elapsed)}</span>
     </div>
   );
 }

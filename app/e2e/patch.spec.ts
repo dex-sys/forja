@@ -75,7 +75,7 @@ test('patches a copy of the APK, and says what comes out (S5-08)', async ({ laun
   const bar = dialog.getByRole('progressbar', { name: 'How far the patch is' });
   await expect(bar).toHaveAttribute('aria-valuenow', '12');
   await expect(bar).toBeInViewport({ ratio: 1 });
-  await expect(dialog).toContainText(/12 %0:\d\d/);
+  await expect(dialog).toContainText(/12 %\d+ s/);
   await screen(page, 's5-08-patching');
   expect(await violations(page, '[role=dialog]')).toEqual([]);
   await page.keyboard.press('Escape');

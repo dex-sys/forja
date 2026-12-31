@@ -3,7 +3,7 @@
 import { TriangleAlert } from 'lucide-react';
 import type { EngineStop, ProjectState } from '@shared/project';
 import { formatElapsed } from '../format';
-import { useElapsed } from '../project/Opening';
+import { useElapsed } from '../ui/useElapsed';
 import { strings } from '../strings';
 import { Button } from '../ui/Button';
 import { iconProps } from '../ui/cx';
