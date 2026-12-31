@@ -7,13 +7,12 @@ import { MAX_SCRIPT_BYTES, type Script } from '@shared/project-file';
 import {
   copyScripts,
   createScript,
-  folderOf,
+  folderBeside,
   GITIGNORE,
   readScript,
   removeCopied,
   scriptsNotice,
   writeScript,
-  writeSession,
 } from './script-files';
 
 const OPEN = { folder: 0o777, file: 0o666 };
@@ -31,7 +30,7 @@ describe('the scripts of a project', () => {
   const list = (path: string) => fs.readdir(path).then((names) => names.sort());
   beforeEach(async () => {
     dir = await fs.mkdtemp(join(tmpdir(), 'forja-scripts ñ '));
-    folder = folderOf(join(dir, 'p.forja.json'));
+    folder = folderBeside(join(dir, 'p.forja.json'));
   });
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true });
@@ -66,47 +65,6 @@ describe('the scripts of a project', () => {
       expect(made.file).toMatch(/-2\.js$/);
       expect(await readScript(folder, made.file)).toMatchObject({ text: '2' });
     }
-  });
-
-  it('have beside them what each session said, which git leaves out', async () => {
-    const one = await writeSession(folder, '2026-12-29 10.00.00', ['{"a":1}\n', '{"b":2}\n'], OPEN);
-    const two = await writeSession(folder, '2026-12-29 10.00.00', ['other'], OPEN);
-    expect(one).toBe(join(folder, 'sessions', '2026-12-29 10.00.00.jsonl'));
-    expect(two).toBe(join(folder, 'sessions', '2026-12-29 10.00.00-2.jsonl'));
-    expect(await fs.readFile(one, 'utf8')).toBe('{"a":1}\n{"b":2}\n');
-    expect(await fs.readFile(join(folder, '.gitignore'), 'utf8')).toBe(GITIGNORE);
-    expect(GITIGNORE).toContain('sessions/');
-  });
-
-  it('leave no session half written', async () => {
-    function* parts() {
-      yield 'one';
-      throw new Error('no more');
-    }
-    await expect(writeSession(folder, 'x', parts(), OPEN)).rejects.toThrow('no more');
-    expect(await list(join(folder, 'sessions'))).toEqual(['.gitignore']);
-    // Also where the project came with a .gitignore of its own.
-    const inner = join(folder, 'sessions', '.gitignore');
-    expect(await fs.readFile(inner, 'utf8')).toBe('*\n');
-    // Or with this one, or a link in its place.
-    const other = join(folder, 'other');
-    await fs.writeFile(other, '!*');
-    for (const put of [() => fs.writeFile(inner, '!*'), () => fs.symlink(other, inner)]) {
-      await fs.rm(inner);
-      await put();
-      await fs.rm(await writeSession(folder, 's', ['x'], OPEN));
-      expect((await fs.lstat(inner)).isFile()).toBe(true);
-      expect(await fs.readFile(inner, 'utf8')).toBe('*\n');
-      expect(await fs.readFile(other, 'utf8')).toBe('!*');
-    }
-    // A folder is put aside with what it has.
-    await fs.rm(inner);
-    await fs.mkdir(inner);
-    await fs.writeFile(join(inner, 'a'), 'mine');
-    await fs.rm(await writeSession(folder, 's', ['x'], OPEN));
-    expect(await fs.readFile(inner, 'utf8')).toBe('*\n');
-    const aside = (await list(join(folder, 'sessions'))).find((name) => name !== '.gitignore') ?? '';
-    expect(await fs.readFile(join(folder, 'sessions', aside, 'a'), 'utf8')).toBe('mine');
   });
 
   it('are only written over if nobody else did', async () => {
@@ -183,8 +141,8 @@ describe('the scripts of a project', () => {
   });
 
   it('that are not there are told, with why', async () => {
-    const project = join(dir, 'p.forja.json');
-    const notice = (scripts: Script[], unread = 0) => scriptsNotice(project, { scripts, unread });
+    const place = { folder, where: 'the folder p.forja, beside the project' };
+    const notice = (scripts: Script[], unread = 0) => scriptsNotice(place, { scripts, unread });
     expect(await notice([])).toBeUndefined();
     expect(await notice([script('a.js')])).toBe(
       '1 script is not in the folder p.forja, beside the project: a.js.',

@@ -1,7 +1,7 @@
 // Notes on the code (S3-05): written with ";" or the mouse, drawn on their line in Java and smali,
 // listed in their panel, and there when Forja opens again.
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import {
@@ -20,6 +20,7 @@ import {
   TRACE_APK,
   type Forja,
 } from './helpers';
+import { projectJson, writeProject } from './project-zip';
 
 const box = (page: Page) => page.getByRole('dialog', { name: /^Note on / });
 const field = (page: Page) => box(page).getByRole('textbox');
@@ -47,8 +48,8 @@ async function withNotes(
   notes: readonly object[],
 ): Promise<void> {
   const { app, page, apk, home } = forja;
-  const path = join(home, 'given.forja.json');
-  writeFileSync(
+  const path = join(home, 'given.forja');
+  writeProject(
     path,
     JSON.stringify({
       format: 'forja-project',
@@ -408,10 +409,10 @@ test('what is being written is kept when Forja closes or reads the project again
       return { response: 0, checkboxChecked: false };
     };
   });
-  const path = join(again.home, 'given.forja.json');
-  const file = JSON.parse(readFileSync(path, 'utf8')) as { notes: object[] };
+  const path = join(again.home, 'given.forja');
+  const file = JSON.parse(projectJson(path)) as { notes: object[] };
   file.notes.push(note('b', `${id('Greeter')}->brand()Ljava/lang/String;`, 'by a colleague'));
-  writeFileSync(path, JSON.stringify(file));
+  writeProject(path, JSON.stringify(file));
   const code2 = code(page, 'Greeter.java');
   await caretIn(code2, 'count', 1);
   await expect
@@ -427,7 +428,7 @@ test('what is being written is kept when Forja closes or reads the project again
   if (await box(page).isVisible()) await field(page).press('Enter');
   await expect(lineOf(page, 'mine too')).toContainText('count++');
   await expect(drawn(page)).toHaveCount(3);
-  await expect.poll(() => readFileSync(path, 'utf8'), { timeout: 15_000 }).toContain('mine too');
+  await expect.poll(() => projectJson(path), { timeout: 15_000 }).toContain('mine too');
 });
 
 test('an open box keeps its text and lets the keys of the app work', async ({ launch }) => {

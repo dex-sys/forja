@@ -1,8 +1,9 @@
 /** The scripts of the project (S5-05): made, edited, renamed and deleted in the Frida tab. */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { answerSaveDialog, caretIn, code, expect, id, openFromFilter, projectOpen, screen, tabs, test } from './helpers';
+import { projectJson, scriptsOf, writeProject } from './project-zip';
 import { fakes, openFrida, PIXEL, region, SERVER, violations } from './phones';
 
 const rows = (page: Page) => region(page).getByRole('listbox', { name: 'Scripts of the project' }).getByRole('option');
@@ -12,13 +13,15 @@ const button = (page: Page, name: string) => region(page).getByRole('button', { 
 const saved = (page: Page) => region(page).getByText('Saved with the project');
 const nameField = (page: Page) => region(page).getByRole('textbox', { name: 'Name of the script' });
 
-/** Saves the project where its scripts can be looked at. */
+/** Saves the project; gives where its scripts are while it is open, for other programs. */
 async function saveAs(app: ElectronApplication, page: Page, path: string): Promise<string> {
+  const open = join(dirname(path), '.config/Forja/projects/open');
   await answerSaveDialog(app, path);
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Save project as…' }).click();
   await expect.poll(() => existsSync(path)).toBe(true);
-  return join(path.replace(/\.json$/, ''), 'scripts');
+  const [folder = ''] = readdirSync(open);
+  return join(open, folder, 'scripts');
 }
 const read = (folder: string, file: string) => readFileSync(join(folder, file), 'utf8');
 
@@ -27,7 +30,7 @@ test('makes a script, edits it, renames it, deletes it and puts it back', async 
   phone.put([{ ...PIXEL, ...SERVER }]);
   const { app, page, home } = await launch({ env: phone.env });
   await projectOpen(page);
-  const folder = await saveAs(app, page, join(home, 'login.forja.json'));
+  const folder = await saveAs(app, page, join(home, 'login.forja'));
   await openFrida(page);
   await expect(region(page).getByText(/^None yet/)).toBeVisible();
   await expect(region(page).getByRole('heading', { name: 'frida-server ready' })).toBeVisible();
@@ -96,6 +99,22 @@ test('makes a script, edits it, renames it, deletes it and puts it back', async 
   await button(page, 'Undo').click();
   await expect(row(page, 'pin.js')).toContainText('Off');
   expect(read(folder, 'pin.js')).toBe(before);
+
+  // For another program, from its own folder.
+  await app.evaluate(({ shell }) => {
+    shell.showItemInFolder = (path) => {
+      (globalThis as unknown as { shown: string }).shown = path;
+    };
+  });
+  await button(page, 'Show the file, to edit it in another program').click();
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { shown?: string }).shown))
+    .toBe(join(folder, 'pin.js'));
+
+  // All of it in one file, with nothing beside it.
+  await app.close();
+  expect(scriptsOf(join(home, 'login.forja'))).toEqual({ 'pin.js': before });
+  expect(readdirSync(home).filter((name) => name.includes('login'))).toEqual(['login.forja']);
 });
 
 test('adds the hook of a method to a new script, and to one that is there', async ({ launch }, info) => {
@@ -103,7 +122,7 @@ test('adds the hook of a method to a new script, and to one that is there', asyn
   phone.put([{ ...PIXEL, ...SERVER }]);
   const { app, page, home } = await launch({ env: phone.env });
   await projectOpen(page);
-  const folder = await saveAs(app, page, join(home, 'login.forja.json'));
+  const folder = await saveAs(app, page, join(home, 'login.forja'));
   await openFromFilter(page, 'Greeter', id('Greeter'));
   const java = code(page, 'Greeter.java');
   await expect(java).toBeFocused();
@@ -144,7 +163,7 @@ test('adds the hook of a method to a new script, and to one that is there', asyn
   await app.close();
 
   // Also in one that has not been on screen since the project was opened.
-  const again = await launch({ home, file: join(home, 'login.forja.json'), env: phone.env });
+  const again = await launch({ home, file: join(home, 'login.forja'), env: phone.env });
   await projectOpen(again.page);
   const code2 = code(again.page, 'Greeter.java');
   await caretIn(code2, 'greet');
@@ -163,7 +182,7 @@ test('a script changed outside is read again, asks if both changed, and has to b
   phone.put([{ ...PIXEL, ...SERVER }]);
   const first = await launch({ env: phone.env });
   await projectOpen(first.page);
-  const project = join(first.home, 'login.forja.json');
+  const project = join(first.home, 'login.forja');
   const folder = await saveAs(first.app, first.page, project);
   await openFrida(first.page);
   await button(first.page, 'New script').click();
@@ -175,11 +194,9 @@ test('a script changed outside is read again, asks if both changed, and has to b
 
   // Someone else gives the project back with one more script.
   const friend = 'Java.perform(function () {\n  send(Java.androidVersion);\n});\n';
-  const given = JSON.parse(readFileSync(project, 'utf8')) as { frida: { scripts: object[] } };
+  const given = JSON.parse(projectJson(project)) as { frida: { scripts: object[] } };
   given.frida.scripts.push({ id: 'friend', file: 'from-a-friend.js', enabled: true, createdAt: '2026-12-29T10:00:00.000Z' });
-  writeFileSync(project, JSON.stringify(given));
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'from-a-friend.js'), friend);
+  writeProject(project, JSON.stringify(given), { ...scriptsOf(project), 'from-a-friend.js': friend });
 
   const { app, page } = await launch({ home: first.home, file: project, env: phone.env });
   await projectOpen(page);
@@ -196,6 +213,7 @@ test('a script changed outside is read again, asks if both changed, and has to b
   writeFileSync(join(folder, 'from-a-friend.js'), `${friend}// more\n`);
   await expect(editor(page, 'from-a-friend.js')).toContainText('// more');
   await expect(row(page, 'from-a-friend.js')).toContainText('Review first');
+  await expect.poll(() => scriptsOf(project)['from-a-friend.js']).toBe(`${friend}// more\n`);
 
   await row(page, 'mine.js').click();
   await page.keyboard.press('Enter');
@@ -228,6 +246,6 @@ test('a script changed outside is read again, asks if both changed, and has to b
 
   rmSync(join(folder, 'mine.js'));
   await expect(row(page, 'mine.js')).toContainText('Missing');
-  await expect(region(page).getByText('This script is not in the project’s folder.')).toBeVisible();
+  await expect(region(page).getByText('The file of this script is not there.')).toBeVisible();
   await screen(page, 's5-05-missing');
 });

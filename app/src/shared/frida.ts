@@ -457,4 +457,5 @@ export interface ConsoleBatch {
   readonly more: boolean;
 }
 
-export type SavedOutput = { readonly file: string } | { readonly failed: string };
+/** Null: the user did not choose where. */
+export type SavedOutput = { readonly file: string } | { readonly failed: string } | null;

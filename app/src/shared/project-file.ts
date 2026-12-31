@@ -1,4 +1,4 @@
-// The project file (`.forja.json`, ADR-0004): its shape, its strict parser and its writer. A file
+// The JSON of a project (ADR-0004), inside a `.forja` (ADR-0011) or alone: its shape, its strict parser and its writer. A file
 // may come from someone else, so everything in it is checked and limited; fields this version does
 // not know are kept, and written back as they were.
 
@@ -9,7 +9,10 @@ import { MAX_FILTER_QUERY } from './tree';
 export const PROJECT_FORMAT = 'forja-project';
 /** The last one this version reads. It writes 2 only for a project with something of Frida's. */
 export const FORMAT_VERSION = 2;
-export const PROJECT_SUFFIX = '.forja.json';
+/** A project the user saves: one file with all of it (ADR-0011). */
+export const PROJECT_SUFFIX = '.forja';
+/** Its JSON alone, with a folder beside it: those of the profile, and those saved before 1.0.0. */
+export const JSON_SUFFIX = '.forja.json';
 export const MAX_PROJECT_BYTES = 20 * 1024 * 1024;
 export const MAX_TABS = 200;
 /** Of the tree nodes kept expanded: with thousands of rows, each step of bringing them back is felt. */
@@ -109,7 +112,7 @@ export interface BookmarkChange {
   readonly remove: readonly string[];
 }
 
-/** A Frida script: a file in the folder beside the project (ADR-0009). */
+/** A Frida script: a file of the project (ADR-0011). */
 export interface Script {
   readonly id: string;
   /** Its name, with no folder. */
@@ -172,7 +175,9 @@ export const MIGRATIONS: Migrations = {
   1: (raw) => raw,
 };
 
-export const isProjectPath = (path: string): boolean => path.toLowerCase().endsWith(PROJECT_SUFFIX);
+export const isArchivePath = (path: string): boolean => path.toLowerCase().endsWith(PROJECT_SUFFIX);
+export const isProjectPath = (path: string): boolean =>
+  isArchivePath(path) || path.toLowerCase().endsWith(JSON_SUFFIX);
 
 class Damaged extends Error {}
 

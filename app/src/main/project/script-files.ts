@@ -1,8 +1,9 @@
-// The folder beside a project (ADR-0009): `p.forja/` for `p.forja.json`, with its scripts as normal
-// files. The project may come from someone else, so nothing here follows a link nor leaves it.
+// The folder of the scripts of the open project, as normal files (ADR-0009, ADR-0011): beside its
+// JSON, or in the profile for a project in one file. It may come from someone else, so nothing here
+// follows a link nor leaves it.
 import { constants } from 'node:fs';
 import * as fs from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import {
   isScriptFile,
   MAX_SCRIPT_BYTES,
@@ -13,7 +14,6 @@ import {
 import type { ScriptProblem, ScriptRead } from '@shared/scripts';
 import { stampOf, temporaryName, writeAtomic, writeReason, type Stamp } from './atomic-write';
 
-const IGNORE_ALL = '*\n';
 export const GITIGNORE = `# What a session says may have passwords in it, and a patched APK can be made again.
 sessions/
 patched/
@@ -24,7 +24,8 @@ export interface Modes {
   readonly file: number;
 }
 
-export const folderOf = (projectPath: string): string => resolve(projectPath).replace(/\.json$/i, '');
+/** `p.forja/` for `p.forja.json`. */
+export const folderBeside = (jsonPath: string): string => resolve(jsonPath).replace(/\.json$/i, '');
 export const scriptsIn = (folder: string) => join(folder, 'scripts');
 
 const codeOf = (e: unknown) => (e instanceof Error && 'code' in e ? String(e.code) : '');
@@ -80,8 +81,8 @@ class NotAFolder extends Error {}
 export const scriptReason = (e: unknown): string =>
   e instanceof NotAFolder ? e.message : writeReason(e);
 
-async function makeFolder(folder: string, modes: Modes, inside = scriptsIn(folder)): Promise<void> {
-  for (const path of [folder, inside]) {
+async function makeFolder(folder: string, modes: Modes): Promise<void> {
+  for (const path of [folder, scriptsIn(folder)]) {
     await fs.mkdir(path, { mode: modes.folder }).catch((e: unknown) => {
       if (codeOf(e) !== 'EEXIST') throw e;
     });
@@ -148,77 +149,6 @@ async function takeName(path: string, modes: Modes): Promise<boolean> {
     if (codeOf(e) === 'EEXIST') return false;
     throw e;
   }
-}
-
-/**
- * The one above may have come with the project, and leave them in: what an app says may have secrets.
- * So may this one: one that says anything else is put right.
- */
-async function ignoreAll(sessions: string, modes: Modes): Promise<void> {
-  const path = join(sessions, '.gitignore');
-  const there = await fs.lstat(path).catch(() => null);
-  if (there?.isFile() && there.size === IGNORE_ALL.length && (await fs.readFile(path, 'utf8')) === IGNORE_ALL) return;
-  // The link, not what it leads to.
-  if (there?.isDirectory()) await fs.rename(path, `${path}-${String(Date.now())}`);
-  else if (there) await fs.rm(path);
-  await fs.writeFile(path, IGNORE_ALL, { flag: 'wx', mode: modes.file });
-}
-
-/**
- * What a session said (S5-06), in a new file of `sessions/`, which git leaves out. Gives its path.
- * `parts` is written as it comes: it may be long.
- */
-export async function writeSession(
-  folder: string,
-  name: string,
-  parts: Iterable<string>,
-  modes: Modes,
-): Promise<string> {
-  const sessions = join(folder, 'sessions');
-  await makeFolder(folder, modes, sessions);
-  await ignoreAll(sessions, modes);
-  for (let n = 1; ; n++) {
-    const path = join(sessions, n === 1 ? `${name}.jsonl` : `${name}-${String(n)}.jsonl`);
-    if (!(await takeName(path, modes))) continue;
-    try {
-      await fs.writeFile(path, parts, { flush: true });
-      return path;
-    } catch (e) {
-      await fs.rm(path, { force: true }).catch(() => undefined);
-      throw e;
-    }
-  }
-}
-
-/**
- * What the sessions said goes with the project. One that cannot be taken stays where it was, and
- * nothing there is written over.
- */
-export async function takeSessions(from: string, to: string, modes: Modes): Promise<void> {
-  const old = join(from, 'sessions');
-  const names = await fs.readdir(old).catch(() => []);
-  const files = names.filter((name) => name.endsWith('.jsonl'));
-  if (files.length === 0 || !(await fs.lstat(old)).isDirectory()) return;
-  const sessions = join(to, 'sessions');
-  await makeFolder(to, modes, sessions);
-  await ignoreAll(sessions, modes);
-  for (const name of files) {
-    const path = join(old, name);
-    if (!(await fs.lstat(path)).isFile()) continue;
-    // Its name is taken first, with who may read it there.
-    if (!(await takeName(join(sessions, name), modes))) continue;
-    try {
-      await fs.copyFile(path, join(sessions, name));
-    } catch (e) {
-      await fs.rm(join(sessions, name), { force: true }).catch(() => undefined);
-      throw e;
-    }
-    await fs.rm(path);
-  }
-  const ours = join(old, '.gitignore');
-  const left = await fs.readdir(old).catch(() => []);
-  if (left.length === 1 && (await fs.readFile(ours, 'utf8').catch(() => '')) === IGNORE_ALL) await fs.rm(ours);
-  await fs.rmdir(old).catch(() => undefined);
 }
 
 /** Writes a script of the project that is not there any more, with the name it had. */
@@ -318,7 +248,7 @@ export async function removeCopied(
   copy: string,
   scripts: readonly Script[],
 ): Promise<void> {
-  // It may have had only what its sessions said.
+  // It may have only what its sessions said, from before 1.0.0.
   const problem = await folderProblem(folder);
   if (problem && problem !== 'missing') return;
   for (const { file } of problem ? [] : scripts) {
@@ -330,6 +260,40 @@ export async function removeCopied(
   // Only if they are empty.
   await fs.rmdir(scriptsIn(folder)).catch(() => undefined);
   await fs.rmdir(folder).catch(() => undefined);
+}
+
+/** Whether `folder` has only scripts that `copy` has the same, and what Forja puts there. */
+export async function isAllCopied(folder: string, copy: string): Promise<boolean> {
+  if (await folderProblem(folder)) return false;
+  for (const name of await fs.readdir(folder)) {
+    if (name === 'scripts') continue;
+    if (name !== '.gitignore' || (await fs.readFile(join(folder, name), 'utf8').catch(() => '')) !== GITIGNORE) return false;
+  }
+  for (const file of await fs.readdir(scriptsIn(folder))) {
+    const [there, here] = await Promise.all([readScript(copy, file), readScript(folder, file)]);
+    if (!('text' in there && 'text' in here && there.text === here.text)) return false;
+  }
+  return true;
+}
+
+/** Writes `scripts` in a new folder at `folder`, in place of what there was: whole or not at all. */
+export async function unpackScripts(
+  folder: string,
+  scripts: ReadonlyMap<string, Uint8Array>,
+  modes: Modes,
+): Promise<void> {
+  const made = join(dirname(folder), temporaryName());
+  try {
+    await makeFolder(made, modes);
+    for (const [file, bytes] of scripts) {
+      if (isScriptFile(file)) await fs.writeFile(join(scriptsIn(made), file), bytes, { flag: 'wx', mode: modes.file });
+    }
+    await fs.rm(folder, { recursive: true, force: true });
+    await fs.rename(made, folder);
+  } catch (e) {
+    await fs.rm(made, { recursive: true, force: true }).catch(() => undefined);
+    throw e;
+  }
 }
 
 const PROBLEMS: Record<Exclude<ScriptProblem, 'missing'>, string> = {
@@ -345,12 +309,17 @@ const named = (names: readonly string[]) =>
     ? names.join(', ')
     : `${names.slice(0, NAMED).join(', ')} and ${String(names.length - NAMED)} more`;
 
+/** The folder of the scripts of a project, and where the user knows them to be. */
+export interface ScriptsPlace {
+  readonly folder: string;
+  readonly where: string;
+}
+
 /** What to tell of the scripts of a project as it opens; undefined if they are all there. */
 export async function scriptsNotice(
-  projectPath: string,
+  { folder, where }: ScriptsPlace,
   { scripts, unread }: { readonly scripts: readonly Script[]; readonly unread: number },
 ): Promise<string | undefined> {
-  const folder = folderOf(projectPath);
   const missing: string[] = [];
   const wrong: string[] = [];
   for (const { file } of scripts) {
@@ -362,7 +331,7 @@ export async function scriptsNotice(
   const said: string[] = [];
   if (missing.length) {
     const what = missing.length === 1 ? '1 script is' : `${String(missing.length)} scripts are`;
-    said.push(`${what} not in the folder ${basename(folder)}, beside the project: ${named(missing)}.`);
+    said.push(`${what} not in ${where}: ${named(missing)}.`);
   }
   if (wrong.length) {
     const what = wrong.length === 1 ? '1 script' : `${String(wrong.length)} scripts`;

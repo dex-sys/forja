@@ -1,9 +1,10 @@
 // What earlier versions saved (S7-01): a project, the settings and the recent files of each one
 // published since the first with projects, as it wrote them (e2e/fixtures/saved/README.md).
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { TestInfo } from '@playwright/test';
-import { caretLine, code, codeRegion, expect, id, openFromFilter, projectOpen, tabs, test } from './helpers';
+import type { ElectronApplication, TestInfo } from '@playwright/test';
+import { answerOpenDialog, caretLine, code, codeRegion, expect, id, openFromFilter, projectOpen, screen, tabs, test } from './helpers';
+import { projectJson, scriptsOf } from './project-zip';
 import { fakes, openFrida, PIXEL, region, SERVER } from './phones';
 
 const SAVED = resolve(__dirname, 'fixtures/saved');
@@ -32,6 +33,20 @@ function homeOf(version: string, info: TestInfo, change: (project: Json) => Json
   writeFileSync(path, `${JSON.stringify(change(read(join(from, 'analysis.forja.json'))), null, 2)}\n`);
   return { home, path, project: read(path) };
 }
+
+/** Whether to make a project of two pieces one file: 0, and trash them; 1, and keep them; 2, not now. */
+async function answerOneFile(app: ElectronApplication, response: number): Promise<void> {
+  await app.evaluate(({ dialog }, answer) => {
+    const asked: string[] = [];
+    Object.assign(globalThis, { asked });
+    dialog.showMessageBox = ((_window: unknown, { message }: { message: string }) => {
+      asked.push(message);
+      return Promise.resolve({ response: answer, checkboxChecked: false });
+    }) as typeof dialog.showMessageBox;
+  }, response);
+}
+const asked = (app: ElectronApplication) =>
+  app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked);
 
 test('there is one of each version published with projects', () => {
   const root = resolve(__dirname, '../..');
@@ -67,9 +82,13 @@ for (const version of VERSIONS) {
     phone.put([{ ...PIXEL, ...SERVER }]);
 
     // Opening the APK finds the project, through the link in the profile.
-    const first = await launch({ home, from: APK, env: phone.env });
+    const first = await launch({ home, from: APK, env: phone.env, open: false });
     const { page } = first;
+    await answerOneFile(first.app, 2);
+    await answerOpenDialog(first.app, first.apk);
+    await page.keyboard.press('Control+o');
     await projectOpen(page);
+    await expect.poll(() => asked(first.app)).toEqual(['Make this project one file?']);
     await expect(tabs(page)).toHaveText(['Greeter', 'LongList', 'Report']);
     await expect(tabs(page).nth(2)).toHaveAccessibleName('Report, preview');
     await expect(tabs(page).nth(2)).toHaveAttribute('aria-selected', 'true');
@@ -127,11 +146,46 @@ for (const version of VERSIONS) {
     const again = await launch({ home, from: APK, open: false });
     const recent = again.page.getByRole('grid', { name: 'Recent' });
     await expect(recent.getByRole('row')).toHaveCount(2);
+    await answerOneFile(again.app, 1);
+    const old = readFileSync(path);
+    const its = read(path);
     await recent.getByRole('row', { name: 'analysis.forja.json' }).click();
     await projectOpen(again.page);
     await expect(tabs(again.page).first()).toHaveText('Greeter');
+
+    // Made one file: all of it is there, and the old ones too.
+    await expect(again.page.getByRole('banner')).toContainText('analysis.forja');
+    const one = join(home, 'analysis.forja');
+    await expect.poll(() => existsSync(one) && statSync(one).isFile() && !existsSync(path)).toBe(true);
+    await again.app.close();
+    const now = JSON.parse(projectJson(one)) as Json;
+    expect({ ...now, createdWith: null, ui: null }).toEqual({ ...its, createdWith: null, ui: null });
+    expect((now.ui as { tabs: unknown[] }).tabs).toHaveLength((its.ui as { tabs: unknown[] }).tabs.length);
+    expect(scriptsOf(one)).toEqual(project.frida ? { 'pin.js': 'console.log("pin");' } : {});
+    expect(readFileSync(`${path}.kept`)).toEqual(old);
+    expect(existsSync(`${one}.kept`)).toBe(project.frida !== undefined);
+
+    // Its APK leads to it, with nothing more to ask.
+    const last = await launch({ home, from: APK });
+    await projectOpen(last.page);
+    await expect(last.page.getByRole('banner')).toContainText('analysis.forja');
+    await expect(tabs(last.page).first()).toHaveText('Greeter');
   });
 }
+
+test('trashes the two pieces of a project, if the user says so', async ({ launch }, info) => {
+  const { home, path } = homeOf('0.5.1', info);
+  const { app, page } = await launch({ home, from: APK, open: false });
+  await answerOneFile(app, 0);
+  await answerOpenDialog(app, path);
+  await page.keyboard.press('Control+o');
+  await projectOpen(page);
+  const pieces = () => readdirSync(home).filter((name) => name.startsWith('analysis')).sort();
+  await expect.poll(pieces).toEqual(['analysis.forja']);
+  expect(scriptsOf(join(home, 'analysis.forja'))).toEqual({ 'pin.js': 'console.log("pin");' });
+  await expect(page.getByText('could not go to the trash')).toHaveCount(0);
+  await screen(page, 's7-09-one-file');
+});
 
 test('refuses a project of a later format, says why and leaves it as it was', async ({ launch }, info) => {
   const { home, path } = homeOf('0.5.0', info, (p) => ({ ...p, formatVersion: 3 }));

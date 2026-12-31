@@ -1,5 +1,4 @@
 import { arch, homedir, release, totalmem, type } from 'node:os';
-import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import {
   app,
@@ -47,7 +46,6 @@ import { ApkPatcher } from './frida/apk-patcher';
 import { findPatchTools } from './frida/patch-tools';
 import { ServerFiles } from './frida/server-file';
 import { gadgetFile } from './frida/gadget-file';
-import { messageOf } from './child';
 import { LiveSession } from './frida/live-session';
 import {
   parseAttachArgs,
@@ -81,7 +79,7 @@ import {
   parseWriteScriptArgs,
 } from './project/project-work';
 import { displayFolder, RecentFiles, type RecentEntry } from './project/recents';
-import { writeReason } from './project/atomic-write';
+import { writeAtomic, writeReason } from './project/atomic-write';
 import { SearchedCode, searchedFolder } from './project/searched-code';
 import { characterNames, parseCharactersArgs } from './project/characters-service';
 import { CodeService } from './project/code-service';
@@ -473,7 +471,7 @@ async function openWithDialog(): Promise<void> {
       properties: ['openFile'],
       filters: [
         { name: 'Android apps and Java archives', extensions: [...OPENABLE_EXTENSIONS] },
-        { name: 'Forja projects', extensions: ['json'] },
+        { name: 'Forja projects', extensions: ['forja', 'json'] },
         { name: 'All files', extensions: ['*'] },
       ],
     });
@@ -573,6 +571,17 @@ const workDialogs: WorkDialogs = {
     });
     return answer === 0;
   },
+  async oneFile({ old, now }) {
+    const answer = await ask(2, {
+      type: 'question',
+      message: 'Make this project one file?',
+      detail:
+        `Until now Forja kept it in two pieces: ${old}, and a folder with its scripts. Now all of it goes in one compressed file, ${now}.\n\n` +
+        'The old ones can go to the trash, or stay where they are with “.kept” at the end of their names.',
+      buttons: ['Yes, and trash the old ones', 'Yes, and keep them', 'Not now'],
+    });
+    return answer === 0 ? 'trash' : answer === 1 ? 'keep' : 'later';
+  },
   async saveAs(defaultPath) {
     if (!mainWindow || dialogOpen) return null;
     dialogOpen = true;
@@ -580,7 +589,7 @@ const workDialogs: WorkDialogs = {
       const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
         title: 'Save project as',
         defaultPath,
-        filters: [{ name: `Forja projects (${PROJECT_SUFFIX})`, extensions: ['json'] }],
+        filters: [{ name: `Forja projects (${PROJECT_SUFFIX})`, extensions: [PROJECT_SUFFIX.slice(1)] }],
       });
       return canceled || !filePath ? null : filePath;
     } finally {
@@ -645,6 +654,12 @@ function collectWork(): Promise<void> {
 
 // Its listener before the one that tells the window, so that the work is being loaded by then.
 const work = new ProjectWork({
+  forget: (path) => {
+    void recents.remove(path).then(() => {
+      broadcast(ProjectChannels.recentsChanged);
+    });
+  },
+  trash: (path) => shell.trashItem(path),
   approved: new ApprovedScripts(app.getPath('userData')),
   request: project.projectEngine.request,
   files: new ProjectFiles(join(app.getPath('userData'), 'projects')),
@@ -691,6 +706,7 @@ let savedOutput: string | undefined;
 
 // Another program may write the scripts while the window is beside it (S5-05).
 const scriptWatch = new ScriptWatch(() => {
+  void work.scriptsEdited();
   broadcast(ScriptChannels.changed);
 });
 function followScripts(): void {
@@ -906,6 +922,10 @@ handleFromApp(ScriptChannels.remove, appUrl, parseScriptArgs, async (session, id
 handleFromApp(ScriptChannels.restore, appUrl, parseScriptArgs, (session, id) =>
   work.restoreScript(session, id),
 );
+handleFromApp(ScriptChannels.show, appUrl, parseScriptArgs, (session, id) => {
+  const path = work.scriptPath(session, id);
+  if (path !== null) shell.showItemInFolder(path);
+});
 handleFromApp(TreeChannels.children, appUrl, parseNodeIdArgs, (id) => tree.children(id));
 handleFromApp(TreeChannels.filter, appUrl, parseFilterArgs, (query) => tree.filter(query));
 handleFromApp(CodeChannels.classCode, appUrl, parseNodeIdArgs, (id) => code.classCode(id));
@@ -987,20 +1007,32 @@ handleFromApp(FridaChannels.output, appUrl, noArgs, () => live.take());
 handleFromApp(FridaChannels.clear, appUrl, noArgs, () => {
   live.clear();
 });
-handleFromApp(FridaChannels.save, appUrl, parseScriptsArgs, async (session): Promise<SavedOutput> => {
-  const parts = live.saved();
-  if (!parts) return { failed: 'There is nothing to save.' };
+handleFromApp(FridaChannels.save, appUrl, noArgs, async (): Promise<SavedOutput> => {
+  if (!live.saved()) return { failed: 'There is nothing to save.' };
+  if (!mainWindow || dialogOpen) return null;
   // As a file can be called: 2026-12-29 14.28.31.
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString();
   const name = local.slice(0, 19).replace('T', ' ').replaceAll(':', '.');
+  dialogOpen = true;
   try {
-    const path = await work.saveSession(session, name, parts);
-    if (path === null) return { failed: 'Another project was opened.' };
-    savedOutput = path;
-    return { file: basename(path) };
+    // Never in the project, which is shared: what an app says may have passwords in it.
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save what the session said',
+      defaultPath: join(work.folder ?? homedir(), `Frida ${name}.jsonl`),
+      filters: [{ name: 'Lines of JSON (.jsonl)', extensions: ['jsonl'] }],
+    });
+    if (canceled || !filePath) return null;
+    // It may have been cleared meanwhile.
+    const said = live.saved();
+    if (!said) return { failed: 'There is nothing to save.' };
+    await writeAtomic(filePath, said);
+    savedOutput = filePath;
+    return { file: basename(filePath) };
   } catch (e) {
-    return { failed: messageOf(e) };
+    return { failed: writeReason(e) };
+  } finally {
+    dialogOpen = false;
   }
 });
 handleFromApp(FridaChannels.talk, appUrl, parseTalkArgs, (asked) => live.talk(asked));
@@ -1010,10 +1042,7 @@ handleFromApp(FridaChannels.giveUp, appUrl, noArgs, () => {
 handleFromApp(FridaChannels.functions, appUrl, noArgs, () => live.functions());
 handleFromApp(FridaChannels.names, appUrl, parseNamesArgs, (script, before) => live.names(script, before));
 handleFromApp(FridaChannels.showSaved, appUrl, noArgs, () => {
-  if (savedOutput === undefined) return;
-  // "Save as" takes it along.
-  const moved = join(work.scriptsFolder ?? '', 'sessions', basename(savedOutput));
-  shell.showItemInFolder(existsSync(savedOutput) ? savedOutput : moved);
+  if (savedOutput !== undefined) shell.showItemInFolder(savedOutput);
 });
 live.onLive((state) => {
   broadcast(FridaChannels.liveChanged, state);

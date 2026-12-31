@@ -45,7 +45,7 @@ a una coincidencia, con los mismos nodos que `tree/children` (S1-09).
 **Proyecto, S3-02.** El proceso main es el único que lee y escribe ficheros de proyecto (ADR-0004); el
 renderer solo manda su parte (`ui`: las pestañas de código) y nunca ve una ruta.
 - **Uno por APK en el perfil**, `userData/projects/<sha256>.forja.json` (0600), que se escribe con el primer
-  cambio. "Save project as…" lo lleva donde diga el usuario y deja en el perfil un enlace
+  cambio. "Save project as…" lo lleva donde diga el usuario, a un solo fichero `.forja`, y deja en el perfil un enlace
   (`{"format":"forja-link","path":…}`). Al arrancar se borran los
   proyectos del perfil sin nada del usuario (renombres, notas, marcadores), salvo los 20 usados por última
   vez. Los enlaces se quedan aunque su fichero no esté (puede ser un disco sin montar) o no se pueda usar:
@@ -58,7 +58,11 @@ renderer solo manda su parte (`ui`: las pestañas de código) y nunca ve una rut
 - **La ventana manda su trabajo** 300 ms después de tocar las pestañas y 1 s después de mover el cursor, con
   el número de sesión del proyecto, para que nada caiga en otro. Antes de salir o de abrir otra cosa, el main
   se lo pide (`project:collect`) y espera como mucho 1 s, y 3 s a que se escriba.
-- **Un `.forja.json` puede venir de fuera:** se analiza con límites (20 MB, 200 pestañas, 4.096
+- **Un `.forja` es un ZIP** con `project.json` y `scripts/` ([ADR-0011](adr/0011-proyecto-en-un-fichero.md)). **`archive`** lo lee y lo
+  escribe. Mientras está abierto, sus scripts están en `projects/open/<huella de la ruta>/scripts`, y cada cambio de ahí vuelve al
+  fichero.
+- **Un proyecto puede venir de fuera:** su ZIP tiene topes de tamaño y de entradas, y sus nombres no deciden dónde se escribe. El
+  JSON se analiza con límites (20 MB, 200 pestañas, 4.096
   caracteres, o 70.000 en el identificador de lo que lleva una nota, un marcador o un nombre),
   se rechazan las claves `__proto__`, `constructor` y `prototype`, los campos que no se conocen se conservan,
   y la ruta del APK pasa las mismas comprobaciones que cualquier fichero que se abre.

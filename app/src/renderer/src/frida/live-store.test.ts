@@ -137,7 +137,7 @@ describe('LiveStore', () => {
 
   it('says why it was not saved', async () => {
     const t = setUp();
-    await t.store.save(scripts({}));
+    await t.store.save();
     expect(t.store.snapshot().saved).toEqual({ failed: 'full' });
   });
 });

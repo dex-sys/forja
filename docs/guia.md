@@ -125,11 +125,13 @@ los ajustes se llaman `send_scan_active` y `send_scan_url`.
 
 ### 6. Guardar
 
-`Ctrl+S` guarda un fichero `.forja.json` con tus nombres, notas, marcadores y pestañas. Se abre como
+`Ctrl+S` guarda un fichero `.forja` con tus nombres, notas, marcadores, pestañas y scripts de Frida. Se abre como
 un APK.
 
-**Para llevarte el trabajo a otro equipo, copia tres cosas juntas:** ese fichero, el APK y, si has hecho scripts de Frida, la carpeta
-que hay al lado, con el mismo nombre acabado en `.forja`.
+**Para llevarte el trabajo a otro equipo, copia dos cosas juntas:** ese fichero y el APK.
+
+Si abres un proyecto de una versión anterior (un `.forja.json` con una carpeta al lado), Forja te pregunta si lo pasa a un solo
+fichero. Puedes decir que no y seguir como estaba.
 
 ### Para seguir
 
@@ -187,7 +189,8 @@ salvo el 3.0.0 y el 3.0.1. Los demás tienen un fallo de seguridad, y Forja se n
 3. En la pestaña Frida, `Ctrl+Enter` carga el script. Si lo cambias, púlsalo otra vez: hasta entonces la app sigue con el anterior.
 
 Debajo están la consola, con lo que dice la app, y una terminal para probar JavaScript dentro de ella. Los scripts se guardan
-en la carpeta `.forja` del proyecto. **Si te pasan un proyecto con scripts, léelos antes:** Forja no los carga sin tu permiso.
+dentro del proyecto. Para editar uno con otro programa, pulsa el botón de la carpeta que hay encima: te enseña dónde está mientras
+el proyecto siga abierto. **Si te pasan un proyecto con scripts, léelos antes:** Forja no los carga sin tu permiso.
 
 **Si un hook no dice nada,** casi siempre es por una de estas dos cosas:
 
