@@ -1,6 +1,7 @@
 import { Search, TriangleAlert, X } from 'lucide-react';
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -793,36 +794,59 @@ export function ClassTree({ roots, onOpen, ref, saved, onWork, onRename }: Class
             onOpen={open}
           />
         ) : (
-          <StoreContext.Provider value={store}>
-            <RowActionsContext.Provider value={browseActions}>
-              <Virtualizer layout={TreeLayout} layoutOptions={LAYOUT}>
-                <Tree
-                  ref={treeRef}
-                  aria-label={strings.tree.label}
-                  className={cx(treeClass.tree, styles.tree)}
-                  items={store.roots}
-                  selectionMode="single"
-                  selectionBehavior="replace"
-                  escapeKeyBehavior="none"
-                  selectedKeys={selected ? [selected] : []}
-                  onSelectionChange={(keys) => {
-                    pick(onlyKey(keys));
-                  }}
-                  expandedKeys={expanded}
-                  onExpandedChange={(keys) => {
-                    store.setExpanded(stringKeys(keys));
-                  }}
-                >
-                  {renderBrowseRow}
-                </Tree>
-              </Virtualizer>
-            </RowActionsContext.Provider>
-          </StoreContext.Provider>
+          <BrowseTree treeRef={treeRef} store={store} actions={browseActions} selected={selected} onSelect={pick} />
         )}
       </div>
     </div>
   );
 }
+
+/**
+ * The whole tree. On its own, as the filtered one (#241): React Aria draws every row on screen
+ * again each time that its tree is rendered, whatever for, and the panel is rendered for much more.
+ */
+const BrowseTree = memo(function BrowseTree({
+  treeRef,
+  store,
+  actions,
+  selected,
+  onSelect,
+}: {
+  readonly treeRef: Ref<HTMLDivElement>;
+  readonly store: TreeStore;
+  readonly actions: RowActions;
+  readonly selected: string | null;
+  readonly onSelect: (id: string | null) => void;
+}) {
+  const expanded = useSyncExternalStore(store.subscribe, () => store.expanded);
+  return (
+    <StoreContext.Provider value={store}>
+      <RowActionsContext.Provider value={actions}>
+        <Virtualizer layout={TreeLayout} layoutOptions={LAYOUT}>
+          <Tree
+            ref={treeRef}
+            aria-label={strings.tree.label}
+            className={cx(treeClass.tree, styles.tree)}
+            items={store.roots}
+            selectionMode="single"
+            selectionBehavior="replace"
+            escapeKeyBehavior="none"
+            selectedKeys={selected ? [selected] : []}
+            onSelectionChange={(keys) => {
+              onSelect(onlyKey(keys));
+            }}
+            expandedKeys={expanded}
+            onExpandedChange={(keys) => {
+              store.setExpanded(stringKeys(keys));
+            }}
+          >
+            {renderBrowseRow}
+          </Tree>
+        </Virtualizer>
+      </RowActionsContext.Provider>
+    </StoreContext.Provider>
+  );
+});
 
 /** What the panel asks the filtered tree while it is shown. */
 interface FilteredRows {
@@ -832,7 +856,7 @@ interface FilteredRows {
   readonly filling: boolean;
 }
 
-function FilteredTree({
+const FilteredTree = memo(function FilteredTree({
   treeRef,
   rowsRef,
   roots,
@@ -928,7 +952,7 @@ function FilteredTree({
       </Virtualizer>
     </RowActionsContext.Provider>
   );
-}
+});
 
 /** How many classes match, read out as the filter changes. */
 function FilterStatus({ filter }: { readonly filter: ReturnType<typeof useTreeFilter> }) {

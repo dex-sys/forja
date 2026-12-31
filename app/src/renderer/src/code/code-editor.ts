@@ -1,6 +1,6 @@
 import { defaultKeymap } from '@codemirror/commands';
-import { java } from '@codemirror/lang-java';
-import { syntaxHighlighting } from '@codemirror/language';
+import { javaLanguage } from '@codemirror/lang-java';
+import { Language, syntaxHighlighting } from '@codemirror/language';
 import { searchKeymap } from '@codemirror/search';
 import { EditorState, Prec, StateEffect, StateField, type Extension } from '@codemirror/state';
 import {
@@ -20,6 +20,7 @@ import { tags as t, tagHighlighter } from '@lezer/highlight';
 import type { CodeAnnotation, NodeDescription } from '@shared/protocol';
 import { matchAt, matchesIn, NO_MATCHES, type Matches } from './find';
 import { grammar, smaliGrammar } from './grammar';
+import { KeptParser } from './kept-parser';
 import { json, xml } from './markup-language';
 import { smali } from './smali-language';
 import {
@@ -82,11 +83,13 @@ function semanticLayer(doc: CodeDocument): Extension {
   return Prec.high(EditorView.decorations.of(marks(own)));
 }
 
+const java = new Language(javaLanguage.data, new KeptParser(javaLanguage.parser), [], 'java');
+
 /** The grammar of a document's language; plain text has none. */
 function languageOf(language: DocumentLanguage): Extension {
   switch (language) {
     case 'java':
-      return java();
+      return java.extension;
     case 'smali':
       return [smali(), syntaxHighlighting(smaliGrammar)];
     case 'xml':
