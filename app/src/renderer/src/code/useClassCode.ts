@@ -101,7 +101,22 @@ export function useClassCode(
   stale: Stale = NOT_STALE,
 ): ClassCode {
   const [shown, setShown] = useState<ShownCode | null>(null);
-  const [request, setRequest] = useState({ node, view, target, number: 0, refresh: false });
+  const [request, setRequest] = useState({
+    node,
+    view,
+    target,
+    number: 0,
+    refresh: false,
+    /** The renames its target knows of. */
+    renames: stale.n,
+  });
+  /** The same, asked once more; a rename since may have moved its line. */
+  const again = (r: typeof request): typeof request => ({
+    ...r,
+    target: r.renames === stale.n ? r.target : r.target && staleSpot(r.target),
+    number: r.number + 1,
+    renames: stale.n,
+  });
   const [outdated, setOutdated] = useState<ShownCode | null>(null);
   const [seenStale, setSeenStale] = useState(stale.n);
   const [slowRequest, setSlowRequest] = useState<number | null>(null);
@@ -109,7 +124,14 @@ export function useClassCode(
   const [seen, setSeen] = useState(life);
   if (seen !== life) setSeen(life);
   if (request.node !== node || request.view !== view) {
-    setRequest({ node, view, target, number: request.number + 1, refresh: false });
+    setRequest({
+      node,
+      view,
+      target,
+      number: request.number + 1,
+      refresh: false,
+      renames: stale.n,
+    });
   } else if (stale.n !== seenStale) {
     setSeenStale(stale.n);
     // Smali and files keep the names of the APK.
@@ -119,15 +141,13 @@ export function useClassCode(
     if (view === 'java' && node && node.kind !== 'file' && (pending || onScreen)) {
       // One on its way is asked again as it was.
       setRequest({
-        ...request,
-        target: request.target && staleSpot(request.target),
-        number: request.number + 1,
+        ...again(request),
         refresh: !pending || request.refresh,
       });
     }
   } else if (seen !== life && shown && ('error' in shown || shown.request !== request.number)) {
     // The engine is back: what it could not answer is asked again.
-    setRequest({ ...request, number: request.number + 1 });
+    setRequest(again(request));
   }
   const kept = useRef(new Map<string, Answer>());
   const number = request.number;
@@ -184,17 +204,29 @@ export function useClassCode(
           asking = nextRequest();
           const places = await window.forja.notes
             .places(asking, result.classId, 'java', [mark])
-            .catch(() => null);
+            .catch((e: unknown) => {
+              if (engineStopped(e)) return ipcErrorMessage(e);
+              return null;
+            });
           asking = null;
+          if (!isLive()) return;
+          // Its line is asked again when the engine is back.
+          if (typeof places === 'string') {
+            setShown({ node, request: number, view: requestView, error: places });
+            return;
+          }
           const at = places?.[0]?.start;
           // Not known: its class, not another line.
-          if (isLive()) setShown(shown(result, at === undefined ? null : { at }));
+          setShown(shown(result, at === undefined ? null : { at }));
         },
         (e: unknown) => {
           // The old code stays; it is asked again when the engine is back.
           if (!live || (refresh && engineStopped(e))) return;
-          const before = engineStopped(e) ? keptFor(answers, requestView, node.id) : undefined;
-          if (before) setShown(shown(before, movedMark(requestTarget) ? null : requestTarget));
+          const before =
+            engineStopped(e) && !movedMark(requestTarget)
+              ? keptFor(answers, requestView, node.id)
+              : undefined;
+          if (before) setShown(shown(before));
           else setShown({ node, request: number, view: requestView, error: ipcErrorMessage(e) });
         },
       )
@@ -216,7 +248,7 @@ export function useClassCode(
     refreshing: pending !== null && refresh,
     outdated: shown !== null && outdated === shown,
     retry: () => {
-      setRequest((r) => ({ ...r, number: r.number + 1 }));
+      setRequest(again);
     },
   };
 }

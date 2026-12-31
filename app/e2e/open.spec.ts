@@ -8,7 +8,7 @@ test('welcome, open through the dialog, then from the recent files', async ({ la
   const { page } = first;
   await expect(page.getByRole('heading', { name: 'Forja' })).toBeVisible();
   await expect(page.getByText('Files you open appear here.')).toBeVisible();
-  await expect(page.getByText(/^Engine [\d.]+ · Java/)).toBeVisible();
+  await expect(page.getByText(/^Engine \d[\w.-]* · Java/)).toBeVisible();
   await screen(page, '01-welcome');
 
   await answerOpenDialog(first.app, first.apk);

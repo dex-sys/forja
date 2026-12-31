@@ -80,10 +80,10 @@ describe('the code read before', () => {
     expect(counted.steps).toBe(steps);
     read('C0');
     expect(counted.steps).toBeGreaterThan(steps);
-    // Nor of too much code.
+    // One that is too long is not kept, and leaves the others.
     ensureSyntaxTree(open(`//${'x'.repeat(4_000_000)}`), 4_000_002, 60_000);
     const then = counted.steps;
     read('C0');
-    expect(counted.steps).toBeGreaterThan(then);
+    expect(counted.steps).toBe(then);
   });
 });

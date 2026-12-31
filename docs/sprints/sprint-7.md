@@ -92,3 +92,4 @@ Son funciones nuevas, para la 1.1.0 en adelante. El PO puede adelantar cualquier
 | 2026-12-31 | #124, #114, #210, #212, #237 | Hechas | El primer rastreo de Element, de 4,4 s a 0,4 s |
 | 2026-12-31 | #241 | Decide el PO | Mejora, pero RNF-01 y RNF-02 no se alcanzan del todo: [rendimiento](../rendimiento.md) |
 | 2026-12-31 | #243 | Hecha | [Guía](../guia.md). Un guion repite sus pasos y saca las capturas |
+| 2026-12-31 | #242 | En curso | Escalado, arrastrar un APK y Orca: hechos. Sale un fallo crítico, arreglado: sin tarjeta gráfica, en Wayland no había ventana |
