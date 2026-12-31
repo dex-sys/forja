@@ -223,7 +223,13 @@ const project = new ProjectController({
   cacheDir: () => (settings.current.keepSearched ? searched.folder : undefined),
 });
 const tree = new TreeService({ engine: project.projectEngine, state: () => project.state });
-const code = new CodeService({ engine: project.projectEngine, state: () => project.state });
+const code = new CodeService({
+  engine: project.projectEngine,
+  state: () => project.state,
+  onProgress: (progress) => {
+    broadcast(CodeChannels.classProgress, progress);
+  },
+});
 const usages = new UsagesService({ engine: project.projectEngine, state: () => project.state });
 const symbols = new SymbolsService({ engine: project.projectEngine, state: () => project.state });
 const search = new SearchService({ engine: project.projectEngine, state: () => project.state });

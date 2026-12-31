@@ -678,6 +678,14 @@ en los hooks de Frida, que necesitan precisamente los nombres de runtime.
   el filtro: jadx no puede parar una clase a medias, y unas pocas lentas dejarían el árbol
   esperando (revisión de S1-10). La app cancela la petición anterior al abrir otra clase; si aún
   no había empezado, no llega a correr.
+- **Cuánto lleva** (#263, protocolo 0.30). jadx no lo dice, así que el adaptador lo cuenta y sale como `percentage` en
+  `$/progress`. Cada parte pesa lo que tarda, medido con APKs reales: es trabajo hecho, no una previsión del tiempo.
+  - *Una clase* (`DecompileProgress`): jadx procesa antes las clases que usa. Se mira desde otro hilo cuáles están ya, por
+    tamaño. De la propia clase se sabe la pasada, con marcas metidas entre las de jadx. Una pasada larga no se puede partir:
+    la barra espera ahí y el tiempo sigue. Solo `class/code` con `progressToken` lo cuenta, desde los 150 ms.
+  - *Abrir* (`LoadProgress`): se cuentan las clases leídas y las recorridas para saber quién usa qué, casi la mitad del
+    tiempo. Esa pasada la recorre Forja llamando al método privado de jadx. Si una versión nueva lo cambia, la hace jadx y
+    la barra salta; `ProgressContractTest` avisa.
 - `System.out` se redirige a stderr al arrancar, para que **nada** contamine el canal stdio.
 
 ## 5. Estructura del monorepo

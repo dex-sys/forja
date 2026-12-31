@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectState } from '@shared/project';
-import { ErrorCodes, type ClassCodeResult, type ProjectSummary } from '@shared/protocol';
+import type { ClassProgress } from '@shared/code';
+import {
+  ErrorCodes,
+  type ClassCodeResult,
+  type ProgressParams,
+  type ProjectSummary,
+} from '@shared/protocol';
 import { CodeService } from './code-service';
 
 const summary = (name: string): ProjectSummary => ({
@@ -41,10 +47,26 @@ function setup(initial: ProjectState = openState(summary('a.apk'))) {
       });
     },
   };
-  const service = new CodeService({ engine, state: () => state });
+  let tell: (p: ProgressParams) => void = () => undefined;
+  const told: ClassProgress[] = [];
+  const service = new CodeService({
+    engine: {
+      ...engine,
+      onProgress: (listener) => {
+        tell = listener;
+        return () => undefined;
+      },
+    },
+    state: () => state,
+    onProgress: (p) => told.push(p),
+  });
   return {
     service,
     calls,
+    told,
+    tell: (token: unknown, percentage?: number) => {
+      tell({ token: String(token), value: { kind: 'report', ...(percentage !== undefined && { percentage }) } });
+    },
     setState: (s: ProjectState) => {
       state = s;
     },
@@ -58,6 +80,29 @@ describe('CodeService', () => {
     expect(calls[0]).toMatchObject({ method: 'class/code', params: { classId: 'Lcom/a/A$B;' } });
     calls[0]?.resolve(CODE);
     await expect(answer).resolves.toEqual(CODE);
+  });
+
+  it('says how far the class on its way to the screen is, and no other (#263)', async () => {
+    const { service, calls, told, tell } = setup();
+    const token = (n: number) => (calls[n]?.params as { progressToken: string }).progressToken;
+    const first = service.classCode('Lcom/a/A;');
+    tell(token(0), 10);
+    tell(token(0));
+    tell('open-0', 50);
+    const second = service.classCode('Lcom/a/B;');
+    expect(token(1)).not.toBe(token(0));
+    // jadx goes on with the one that was left.
+    tell(token(0), 60);
+    calls[0]?.reject(new Error('cancelled'));
+    await first;
+    tell(token(1), 20);
+    calls[1]?.resolve(CODE);
+    await second;
+    tell(token(1), 99);
+    expect(told).toEqual([
+      { classId: 'Lcom/a/A;', whole: 0.1 },
+      { classId: 'Lcom/a/B;', whole: 0.2 },
+    ]);
   });
 
   it('answers null if another project opened meanwhile', async () => {

@@ -68,6 +68,10 @@ export interface ClassCode {
   readonly pending: TreeNode | null;
   /** The pending class has taken longer than SLOW_CODE_MS. */
   readonly slow: boolean;
+  /** How far the pending class is (#263): from 0 to 1, or `null` if it is not known yet. */
+  readonly whole: number | null;
+  /** When the pending class was asked for. */
+  readonly since: number;
   /** Asks again for the class on screen (after a failure). */
   readonly retry: () => void;
   /** The code on screen is of before a rename, and the new one is on its way. */
@@ -120,6 +124,9 @@ export function useClassCode(
   const [outdated, setOutdated] = useState<ShownCode | null>(null);
   const [seenStale, setSeenStale] = useState(stale.n);
   const [slowRequest, setSlowRequest] = useState<number | null>(null);
+  const [progress, setProgress] = useState<{ request: number; whole: number | null; since: number }>(
+    { request: -1, whole: null, since: 0 },
+  );
   const { life } = useEngine();
   const [seen, setSeen] = useState(life);
   if (seen !== life) setSeen(life);
@@ -170,9 +177,15 @@ export function useClassCode(
     /** The line asked for, to cancel it. */
     let asking: number | null = null;
     // The same code is on screen: nothing to say while it is brought up to date.
+    const since = Date.now();
     const timer = setTimeout(() => {
-      if (live && !refresh) setSlowRequest(number);
+      if (!live || refresh) return;
+      setSlowRequest(number);
+      setProgress((p) => (p.request === number ? p : { request: number, whole: null, since }));
     }, SLOW_CODE_MS);
+    const stopHearing = window.forja.code.onClassProgress(({ classId, whole }) => {
+      if (live && classId === node.id) setProgress({ request: number, whole, since });
+    });
     const code = window.forja.code;
     const shown = (result: Answer, target = requestTarget): ShownCode =>
       'nodeId' in result
@@ -232,9 +245,11 @@ export function useClassCode(
       )
       .finally(() => {
         clearTimeout(timer);
+        stopHearing();
       });
     return () => {
       live = false;
+      stopHearing();
       clearTimeout(timer);
       if (asking !== null) void window.forja.notes.cancel(asking);
     };
@@ -245,6 +260,8 @@ export function useClassCode(
     shown,
     pending,
     slow: pending !== null && slowRequest === number,
+    whole: progress.request === number ? progress.whole : null,
+    since: progress.since,
     refreshing: pending !== null && refresh,
     outdated: shown !== null && outdated === shown,
     retry: () => {

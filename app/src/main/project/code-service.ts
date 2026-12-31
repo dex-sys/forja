@@ -5,9 +5,11 @@ import {
   type ApkSummaryResult,
   type ClassCodeResult,
   type MethodSignatureResult,
+  type ProgressParams,
   type ProjectSummary,
   type ResourceContentResult,
 } from '@shared/protocol';
+import type { ClassProgress } from '@shared/code';
 import type { HookedMethod } from '@shared/project';
 import { isCancelled, type TreeEngine } from './tree-service';
 
@@ -29,14 +31,34 @@ export class CodeService {
   /** The last request of each kind: what is on screen, and the smali of a place to go to. */
   readonly #current: Partial<Record<'screen' | 'beside', AbortController | undefined>> = {};
 
-  constructor(deps: { engine: TreeEngine; state: () => ProjectState }) {
+  /** The class being decompiled for the screen, and the token its progress comes with. */
+  #telling: { readonly token: string; readonly classId: string } | undefined;
+  #next = 0;
+
+  constructor(deps: {
+    engine: TreeEngine & { onProgress(listener: (p: ProgressParams) => void): () => void };
+    state: () => ProjectState;
+    /** Told only of the class on its way to the screen. */
+    onProgress: (progress: ClassProgress) => void;
+  }) {
     this.#engine = deps.engine;
     this.#state = deps.state;
+    deps.engine.onProgress(({ token, value: { kind, percentage } }) => {
+      if (token !== this.#telling?.token || kind !== 'report' || percentage === undefined) return;
+      deps.onProgress({ classId: this.#telling.classId, whole: percentage / 100 });
+    });
   }
 
   /** The code of the top-level class that holds `classId`; `null` if the project changed. */
-  classCode(classId: string): Promise<ClassCodeResult | null> {
-    return this.#code(Methods.classCode, classId);
+  async classCode(classId: string): Promise<ClassCodeResult | null> {
+    const telling = { token: `class-${String(this.#next++)}`, classId };
+    const asked = this.#code(Methods.classCode, { classId, progressToken: telling.token });
+    this.#telling = telling;
+    try {
+      return await asked;
+    } finally {
+      if (this.#telling === telling) this.#telling = undefined;
+    }
   }
 
   /**
@@ -95,7 +117,7 @@ export class CodeService {
 
   async #code<T = ClassCodeResult>(
     method: string,
-    params: string | { readonly nodeId: string },
+    params: string | object,
     kind: 'screen' | 'beside' = 'screen',
   ): Promise<T | null> {
     const project = this.#openProject();

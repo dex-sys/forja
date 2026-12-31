@@ -97,8 +97,9 @@ function fakeEngine() {
       holdStart = false;
       heldStart?.(s);
     },
-    progress: (token: string, message: string) => {
-      for (const l of progress) l({ token, value: { kind: 'report', message } });
+    progress: (token: string, message?: string, percentage?: number) => {
+      const said = { ...(message !== undefined && { message }), ...(percentage !== undefined && { percentage }) };
+      for (const l of progress) l({ token, value: { kind: 'report', ...said } });
     },
     status: (s: EngineStatus) => {
       for (const l of status) l(s);
@@ -175,6 +176,10 @@ describe('ProjectController', () => {
     const token = t.pending[0]?.params.progressToken ?? '';
     t.progress(token, 'loading');
     expect(t.controller.state).toMatchObject({ kind: 'opening', phase: 'loading' });
+    expect(t.controller.state).toMatchObject({ whole: null });
+    t.progress(token, undefined, 40);
+    t.progress('open-of-another', undefined, 90);
+    expect(t.controller.state).toMatchObject({ phase: 'loading', whole: 0.4 });
     t.progress(token, 'not-a-phase');
     expect(t.controller.state).toMatchObject({ phase: 'loading' });
     t.pending[0]?.resolve(result('app.apk'));

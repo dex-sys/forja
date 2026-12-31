@@ -3,6 +3,8 @@ import type { TreeNode } from './protocol';
 /** IPC channels of the code view (main ↔ renderer). */
 export const CodeChannels = {
   classCode: 'code:class',
+  /** How far the class on its way to the screen is (#263), from the main process. */
+  classProgress: 'code:class-progress',
   /** The smali of a class (S2-09). */
   classSmali: 'code:smali',
   /** The same, to find a place in it (#100): what is on screen goes on. */
@@ -25,6 +27,12 @@ export const CodeChannels = {
   /** The Unicode names of some characters (S2-21). */
   characters: 'code:characters',
 } as const;
+
+/** How far a class being decompiled is, as asked for: from 0 to 1. */
+export interface ClassProgress {
+  readonly classId: string;
+  readonly whole: number;
+}
 
 /** Longest query of global search, and the most items one request of text covers. */
 export const MAX_SEARCH_QUERY = 512;

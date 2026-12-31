@@ -39,6 +39,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -74,6 +75,7 @@ final class CodeInput implements JadxPlugin {
 
     private final long limit;
     private final List<File> inputs;
+    private final LoadProgress progress;
     private long code;
     private long inner;
     private boolean tooMuch;
@@ -81,8 +83,9 @@ final class CodeInput implements JadxPlugin {
     /** jadx asks about each entry of a ZIP more than once. */
     private final Set<String> leftOut = Collections.synchronizedSet(new LinkedHashSet<>());
 
-    CodeInput(long memory, List<File> inputs) {
+    CodeInput(long memory, List<File> inputs, LoadProgress progress) {
         this.inputs = inputs;
+        this.progress = progress;
         // Forja's own come first in the classpath, by the names of the JARs (ADR-0005).
         for (Class<?> ours : List.of(SectionReader.class, SmaliUtils.class)) {
             if (!Objects.equals(from(ours), from(CodeInput.class))) {
@@ -166,6 +169,9 @@ final class CodeInput implements JadxPlugin {
         private final List<JavaClassReader> classes = new ArrayList<>();
         private boolean classLeft;
 
+        /** Classes there are, in all. */
+        private long count;
+
         /** The DEX files that Android runs; any other is only a file to it. */
         private Set<String> own = Set.of();
 
@@ -187,7 +193,7 @@ final class CodeInput implements JadxPlugin {
             if (classLeft && dexes.isEmpty()) tooMuch = true;
             var found = new ArrayList<>(dexes);
             if (!classes.isEmpty()) found.add(new JavaLoadResult(classes));
-            return new Found(found);
+            return new Found(found, count, progress);
         }
 
         private void file(Path path) throws IOException {
@@ -304,6 +310,7 @@ final class CodeInput implements JadxPlugin {
                 // Only what is good counts: files that only look like code do not stop the opening.
                 dexes.add(dexInput.loadDex(content, name));
                 code += content.length;
+                count += DexCheck.classes(content);
             } catch (DexCheck.BadDexException | RuntimeException e) {
                 leaveOut(called, e);
             }
@@ -312,6 +319,7 @@ final class CodeInput implements JadxPlugin {
         private void clazz(String name, byte[] content) {
             classes.add(javaInput.loadClass(content, name));
             code += content.length;
+            count++;
         }
 
         private void noRoom(String name) {
@@ -417,10 +425,17 @@ final class CodeInput implements JadxPlugin {
     }
 
     /** All of them, in order: of a class that is there twice, jadx keeps the first. */
-    private record Found(List<ICodeLoader> loaders) implements ICodeLoader {
+    private record Found(List<ICodeLoader> loaders, long count, LoadProgress progress)
+            implements ICodeLoader {
         @Override
         public void visitClasses(Consumer<IClassData> consumer) {
-            for (ICodeLoader loader : loaders) loader.visitClasses(consumer);
+            var read = new AtomicLong();
+            Consumer<IClassData> counted =
+                    cls -> {
+                        consumer.accept(cls);
+                        progress.classRead(read.incrementAndGet(), count);
+                    };
+            for (ICodeLoader loader : loaders) loader.visitClasses(counted);
         }
 
         @Override

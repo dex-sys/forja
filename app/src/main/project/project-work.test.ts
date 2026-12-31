@@ -85,7 +85,7 @@ describe('ProjectWork', () => {
         onReopen();
         if (!(await checkOpenable(path)).ok) return;
         opened.push(path);
-        set({ kind: 'opening', path, name: '', phase: null, startedAt: 0, cancelling: false });
+        set({ kind: 'opening', path, name: '', phase: null, whole: null, startedAt: 0, cancelling: false });
         const sha256 = await sha256Of(path);
         const project = { name: basename(path), sha256, sizeBytes: 3, classCount: 1, jadxVersion: '1.5.6' };
         set({ kind: 'open', path, project, roots: [], engine: 'ready', life: 0 } as unknown as ProjectState);
@@ -817,7 +817,7 @@ describe('ProjectWork', () => {
     // And up to the very moment the other one starts to open.
     checks(() => undefined);
     work.changed((await session(work)).session, ui(8));
-    set({ kind: 'opening', path: apk, name: '', phase: null, startedAt: 0, cancelling: false });
+    set({ kind: 'opening', path: apk, name: '', phase: null, whole: null, startedAt: 0, cancelling: false });
     await vi.waitFor(async () => {
       expect((await onDisk(theirs)).ui).toEqual(ui(8));
     });
@@ -830,7 +830,7 @@ describe('ProjectWork', () => {
     const other = join(dir, 'b.apk');
     await writeFile(other, 'two');
     collects(() => {
-      set({ kind: 'opening', path: apk, name: '', phase: null, startedAt: 0, cancelling: false });
+      set({ kind: 'opening', path: apk, name: '', phase: null, whole: null, startedAt: 0, cancelling: false });
     });
     await work.openPath(other);
     expect(opened).toEqual([apk, other]);
@@ -960,7 +960,7 @@ describe('ProjectWork', () => {
     // Up to the very moment the other one starts to open.
     checks(() => undefined);
     work.marksChanged((await session(work)).session, change(note('just before', 'b')));
-    set({ kind: 'opening', path: apk, name: '', phase: null, startedAt: 0, cancelling: false });
+    set({ kind: 'opening', path: apk, name: '', phase: null, whole: null, startedAt: 0, cancelling: false });
     await vi.waitFor(async () => {
       expect(await notesOnDisk(theirs)).toEqual([note('just before', 'b')]);
     });
