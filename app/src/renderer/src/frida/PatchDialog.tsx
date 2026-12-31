@@ -182,7 +182,7 @@ export function PatchDialog({ arch, onClose, onInstall }: PatchDialogProps) {
           </div>
           {busy && work.whole !== null && (
             <div className={cx(styles.progress)}>
-              <Progress label={s.progress} value={work.whole} since={work.since} />
+              <Progress label={work.step === 'download' ? s.downloaded : s.progress} value={work.whole} since={work.since} />
             </div>
           )}
           <div className={cx(styles.foot)}>

@@ -44,7 +44,8 @@ export function wholeOf(step: PatchStep, { said, built, written, size }: Seen): 
     }
     case 'build': {
       if (/Building apk file/i.test(said)) return WRITE + Math.min(1, written / Math.max(1, size)) * (SIGN - WRITE);
-      const files = new Set(said.match(/Baksmaling \S+\.dex/g)).size;
+      // Only those of the root, which are the ones `lookAt` finds put together.
+      const files = new Set(said.match(/Baksmaling [^\s/]+\.dex/g)).size;
       return BUILD + Math.min(1, built / Math.max(1, files)) * (WRITE - BUILD);
     }
     case 'sign':

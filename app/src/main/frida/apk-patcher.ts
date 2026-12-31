@@ -247,7 +247,8 @@ export class ApkPatcher {
     signal.throwIfAborted();
     const args = ['patchapk', '-s', 'app.apk', '-a', abi, '-V', version, '-c', config, ...(certificates ? ['-N'] : [])];
     const full = new AbortController();
-    const { size } = statSync(apk);
+    // Of the copy: the original may be gone by now.
+    const { size } = statSync(join(room, 'app.apk'));
     let looking = false;
     const watch = setInterval(() => {
       if (!looking) {

@@ -27,6 +27,8 @@ describe('how far a patch is', () => {
     const said = `I: ${THREE.join('\nI: ')}\n`;
     const [none, one, two] = [0, 1, 2].map((built) => wholeOf('build', { ...seen, said, built })) as [number, number, number];
     expect(one - none).toBeCloseTo(two - one);
+    // One kept among the assets is not looked for.
+    expect(wholeOf('build', { ...seen, said: `${said}I: Baksmaling assets/plugin.dex...\n`, built: 2 })).toBe(two);
     const writing = (written: number) => wholeOf('build', { ...seen, said: `${said}I: Building apk file...\n`, built: 2, written });
     expect(writing(0)).toBeCloseTo(two);
     expect(writing(500)).toBeGreaterThan(two);
