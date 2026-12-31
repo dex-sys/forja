@@ -2,6 +2,8 @@ import { Parser, type Input, type PartialParse, type Tree, type TreeFragment } f
 
 /** Trees kept: as many as the tabs that one goes back and forth between. */
 const MAX_KEPT = 12;
+/** And as much code, whatever the tabs: it stays when its APK is closed. */
+const MAX_CHARS = 4_000_000;
 
 /**
  * A parser that keeps what it read of the last texts (#124). A tab shown again is a new state of
@@ -63,7 +65,12 @@ export class KeptParser extends Parser {
     if (to < (this.#kept.get(text)?.to ?? 0)) return;
     this.#kept.delete(text);
     this.#kept.set(text, { tree, to });
-    const [oldest] = this.#kept.keys();
-    if (this.#kept.size > MAX_KEPT && oldest !== undefined) this.#kept.delete(oldest);
+    let chars = 0;
+    for (const kept of this.#kept.keys()) chars += kept.length;
+    for (const oldest of this.#kept.keys()) {
+      if (this.#kept.size <= MAX_KEPT && chars <= MAX_CHARS) break;
+      this.#kept.delete(oldest);
+      chars -= oldest.length;
+    }
   }
 }

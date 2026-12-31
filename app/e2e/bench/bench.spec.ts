@@ -145,7 +145,8 @@ const longest = (tasks: readonly LongTask[]) => Math.round(Math.max(0, ...tasks.
 /**
  * The longest task of `action`, each of `times`; `before` and `after` are not measured. What the
  * test looks for goes in `after` where it can: Playwright walks the whole page to find it, in the
- * window's own thread, and that was counted as the app's (up to 35 ms).
+ * window's own thread, and that was counted as the app's (up to 35 ms). `after` only looks: a key
+ * that did nothing has to fail there.
  */
 async function scenario(
   page: Page,
@@ -153,7 +154,7 @@ async function scenario(
   action: () => Promise<void>,
   before?: () => Promise<void>,
   after?: () => Promise<void>,
-): Promise<{ longestMs: number; each: number[]; ms: number[] }> {
+): Promise<{ longestMs: number; each: number[]; ms?: number[] }> {
   const each: number[] = [];
   const ms: number[] = [];
   for (let i = 0; i < times; i++) {
@@ -167,7 +168,8 @@ async function scenario(
     each.push(longest(await tasksSince(page, from)));
     await after?.();
   }
-  return { longestMs: Math.max(...each), each, ms };
+  // With `after`, the action is only a key: how long that took says nothing.
+  return { longestMs: Math.max(...each), each, ...(!after && { ms }) };
 }
 
 /** An open that never painted counts as the slowest, so no percentile looks better than it is. */
@@ -501,14 +503,23 @@ for (const [key, apk] of Object.entries(APKS)) {
       await expect(tree(page)).toHaveAccessibleName('Classes');
       await expect(tree(page).getByRole('row').first()).toBeVisible();
     };
+    const isFiltered = () => expect(tree(page)).toHaveAccessibleName(/filtered|matching/i);
+    const isWhole = async () => {
+      await expect(filterField(page)).toHaveValue('');
+      await expect(tree(page)).toHaveAccessibleName('Classes');
+    };
     const inField = (start: () => Promise<void>) => async () => {
       await start();
+      // Leaving the filter gives the focus to the tree, once it is whole: after that.
+      await tasksSince(page, await now(page));
       await filterField(page).focus();
+      await tasksSince(page, await now(page));
+      await expect(filterField(page)).toBeFocused();
     };
     const type = () => page.keyboard.press('a');
-    save('filterA', await scenario(page, TIMES, type, inField(cleared), filtered));
+    save('filterA', await scenario(page, TIMES, type, inField(cleared), isFiltered));
     const leave = () => page.keyboard.press('Escape');
-    save('leaveFilter', await scenario(page, TIMES, leave, inField(filtered), cleared));
+    save('leaveFilter', await scenario(page, TIMES, leave, inField(filtered), isWhole));
     await cleared();
 
     save('symbolSearch', await scenario(page, TIMES, () => symbolSearch(page, 'Act')));
@@ -546,9 +557,10 @@ for (const [key, apk] of Object.entries(APKS)) {
         if ((await code(page, label).count()) === 0) await next();
         await expect(code(page, label)).toBeVisible();
       };
+      const shows = (label: string) => () => expect(code(page, label)).toBeVisible();
       await on(long)();
-      save('toLongClass', await scenario(page, TIMES, next, on(other), on(long)));
-      save('fromLongClass', await scenario(page, TIMES, next, on(long), on(other)));
+      save('toLongClass', await scenario(page, TIMES, next, on(other), shows(long)));
+      save('fromLongClass', await scenario(page, TIMES, next, on(long), shows(other)));
     }
 
     const after = machine();
